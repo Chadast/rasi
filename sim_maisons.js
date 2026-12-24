@@ -15,20 +15,20 @@ const houseAcct = c => centralState().accts[houseKey(c)];
 const houseSite = c => centralSites().find(z => z.kind === 'house' && z.house === c) || null;
 const housesAllowed = () => chosenOption('foreign', 'presence') === 'maisons';
 const housePrivilege = () => chosenOption('foreign', 'privileges') || 'aucun';
-const houseName = c => `maison de commerce ${affDe(MARKETS[c].name)}`;
-const relationOf = c => state.relations[c] ?? DIPLOMACY.relationStart;
+const houseName = c => `maison de commerce ${affDe(houseM(c).name)}`;
+const relationOf = c => partOf(c) ? clamp((state.relations[baseOf(c)] ?? DIPLOMACY.relationStart) + (abroadState().part[c] || 0), 0, 100) : state.relations[c] ?? DIPLOMACY.relationStart; // une principauté miji : la confiance de Miji, plus ou moins la sienne (sim_postes.js)
 
 // ---------- Les prix : ceux de son pays, plus la route ----------
 // La route : par mer ; un pays sans côte passe par le port de son voisin
 function houseWay(c) {
-  const v = HOUSES.via[c], R = ROUTES[c], V = v && ROUTES[v];
+  const v = HOUSES.via[c], R = ROUTES[baseOf(c)], V = v && ROUTES[v];
   return { weeks: R.weeks + (V ? V.weeks : 0) + IMPORT.loadingWeeks, freight: R.freightPerTon + (V ? V.freightPerTon : 0), via: v || null, open: c !== 'aarin' || aarinOpen() };
 }
 const houseGood = g => GOODS[g] && !GOODS[g].noTrade && !GOODS[g].well && !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].perishable && g !== 'cattle'; // les bêtes voyagent avec leurs vivres : elles restent aux contrats
-const houseSells = c => Object.keys(MARKETS[c].sells || {}).filter(g => houseGood(g) && !GOODS[g].exportOnly && !GOODS[g].localOnly);
-const houseBuys = c => Object.keys(MARKETS[c].buys || {}).filter(houseGood);
-const houseDuty = (c, g) => customsFor(c, g) * (housePrivilege() === 'douane' ? 1 - HOUSES.dutyCut : 1);
-const houseValue = (c, g) => { const l = (MARKETS[c].sells || {})[g]; return l ? GOODS[g].importPrice * (l[2] + l[3]) / 2 : 0; };
+const houseSells = c => Object.keys(houseM(c).sells || {}).filter(g => houseGood(g) && !GOODS[g].exportOnly && !GOODS[g].localOnly);
+const houseBuys = c => Object.keys(houseM(c).buys || {}).filter(houseGood);
+const houseDuty = (c, g) => customsFor(baseOf(c), g) * (housePrivilege() === 'douane' ? 1 - HOUSES.dutyCut : 1);
+const houseValue = (c, g) => { const l = (houseM(c).sells || {})[g]; return l ? GOODS[g].importPrice * (l[2] + l[3]) / 2 : 0; };
 // Ce que lui coûte une unité rendue au port : le prix de son pays, le fret, la douane
 const houseLanded = (c, g) => (houseValue(c, g) + houseWay(c).freight * GOODS[g].tons) * (1 + houseDuty(c, g));
 // Le prix de la Société de distribution, plafond des maisons ; quand sa caisse et ses entrepôts sont vides, il ne retient plus personne
@@ -42,8 +42,8 @@ function housePrice(c, g) {
 }
 // Ce que son pays paie une unité, départ Rasi
 function houseOutPrice(c, g) {
-  const l = (MARKETS[c].buys || {})[g]; if (!l) return 0;
-  return exportPrice(g, c) * (l[2] + l[3]) / 2 - (houseWay(c).freight - ROUTES[c].freightPerTon) * GOODS[g].tons;
+  const l = (houseM(c).buys || {})[g]; if (!l) return 0;
+  return exportPrice(g, baseOf(c)) * (l[2] + l[3]) / 2 - (houseWay(c).freight - ROUTES[baseOf(c)].freightPerTon) * GOODS[g].tons;
 }
 // Le prix qu'elle affiche à la bourse : celui de son pays moins le droit de sortie, le quai et sa marge
 const houseBid = (c, g) => { const h = houseOf(c), P = h && housePort(h); return (houseOutPrice(c, g) * (1 - exportDutyRate(g)) - (P ? quayFeePerT(P) : 0) * GOODS[g].tons) * (1 - HOUSES.margin); };
@@ -72,7 +72,7 @@ function houseSurplus(g) {
 const housePort = h => { const d = depotById(h.depotId); return d ? portOf((byDistanceFrom(d, allPorts().map(P => depotById(P.depotId)))[0] || {}).id) : state.port; };
 
 // ---------- S'installer, partir ----------
-const houseBlocked = c => houseOf(c) ? 'Cette maison est déjà là.' : gameDate().getUTCFullYear() < HOUSES.from ? `Aucune maison étrangère ne s’installe avant ${HOUSES.from}.` : !housesAllowed() ? 'La loi sur la diplomatie ne le permet pas.'
+const houseBlocked = c => houseOf(c) || partOf(c) && houseOf(baseOf(c)) ? 'Cette maison est déjà là.' : gameDate().getUTCFullYear() < HOUSES.from ? `Aucune maison étrangère ne s’installe avant ${HOUSES.from}.` : !housesAllowed() ? 'La loi sur la diplomatie ne le permet pas.'
   : houseList().length >= HOUSES.max ? `Il y a déjà ${fmtP(HOUSES.max)} maisons, c’est le maximum.` : relationOf(c) < HOUSES.relMin ? `Notre relation avec ce pays est trop froide (${fmtP(relationOf(c))} sur 100, il en faut ${HOUSES.relMin}).` : !houseWay(c).open ? 'La guerre ferme la route.' : '';
 function houseWelcome(c) {
   const err = houseBlocked(c); if (err) return err;
@@ -86,7 +86,7 @@ function houseOpen(h) {
   const port = portDepot(), taken = new Set(); let x = null;
   for (let i = 0; i < 20 && !x; i++) { const k = planCell('warehouse', taken, cellOf(port)); if (!k) break; taken.add('warehouse:' + k.x + ':' + k.y); if (!state.depots.some(d => d.warehouse && !d.demolished && d.x === k.x && d.y === k.y)) x = k; }
   if (!x) x = cellOf(port);
-  const n = state.depots.filter(w => w.warehouse && w.x === x.x && w.y === x.y).length, d = { id: state.nextId++, name: `Entrepôt de la maison ${affDe(MARKETS[h.c].name)}${n ? ' ' + (n + 1) : ''}`, x: x.x, y: x.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0, owner: houseKey(h.c) };
+  const n = state.depots.filter(w => w.warehouse && w.x === x.x && w.y === x.y).length, d = { id: state.nextId++, name: `Entrepôt de la maison ${affDe(houseM(h.c).name)}${n ? ' ' + (n + 1) : ''}`, x: x.x, y: x.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0, owner: houseKey(h.c) };
   state.depots.push(d); h.depotId = d.id; h.status = 'open'; h.openDay = state.day;
   const z = centralSite(-90000000 - HOUSES.countries.indexOf(h.c), 'house', houseKey(h.c), cap1(houseName(h.c)), d); z.house = h.c;
   houseMoney(h, HOUSES.capital);
@@ -108,7 +108,7 @@ function houseLeave(c, why) {
   for (const B of allBourses()) for (const k of [...B.contracts]) if (k.siteFrom === z.id || k.siteTo === z.id) closeContract(B, k, 'done');
   state.ships = state.ships.filter(s => s.owner !== houseKey(c));
   addLog(`La ${houseName(c)} ferme : ${why}.`);
-  pushEvent('house:' + c, 1, `La ${houseName(c)} ferme : ${why}. Ce qu’elle livrait et ce qu’elle achetait s’arrête.`, goTo('foreign', 'Relations par pays', 'Maisons de commerce'));
+  pushEvent('house:' + c, 1, `La ${houseName(c)} ferme : ${why}. Ce qu’elle livrait et ce qu’elle achetait s’arrête.`, goTo('foreign', 'Ceux qui s’installent chez nous', 'Maisons de commerce'));
 }
 function houseClear(h) {
   const z = houseSite(h.c), a = houseAcct(h.c), d = depotById(h.depotId), mine = o => { const k = o.contract && findContract(o.contract); return (o.payer && o.payer === houseKey(h.c)) || (k && (k.c.siteFrom === z.id || k.c.siteTo === z.id)); };
@@ -149,7 +149,7 @@ function houseSpecs() {
     const L = houseBuys(h.c).filter(g => !h.noOut[g] && !(hungry && householdKeep(g) > 0)).map(g => ({ g, bid: houseBid(h.c, g) })).filter(x => x.bid > 0).sort((a, b) => b.bid / GOODS[b.g].tons - a.bid / GOODS[a.g].tons);
     for (const { g, bid } of L) {
       const late = (state.contracts || []).some(c => c.good === g && c.endDay > state.day && c.reason && c.lastQty < c.monthly / WEEKS_PER_MONTH * 0.9); if (late) continue; // un contrat de l'État en manque passe d'abord
-      const flow = Math.floor(Math.min(MARKETS[h.c].buys[g][1], houseSurplus(g), tons / GOODS[g].tons, cash / bid)); if (flow < 1) continue;
+      const flow = Math.floor(Math.min(houseM(h.c).buys[g][1], houseSurplus(g), tons / GOODS[g].tons, cash / bid)); if (flow < 1) continue;
       tons -= flow * GOODS[g].tons; cash -= flow * bid;
       z.specs.push({ g, flowMonthly: flow, T: flow / WEEKS_PER_MONTH * HOUSES.outWeeks, kind: 'inputs' }); z.bids[g] = bid;
     }
@@ -174,7 +174,7 @@ function housesWeek() {
   }
 }
 function houseOrder(h, z, g) {
-  const way = houseWay(h.c), a = houseAcct(h.c), d = depotById(h.depotId), line = (MARKETS[h.c].sells || {})[g];
+  const way = houseWay(h.c), a = houseAcct(h.c), d = depotById(h.depotId), line = (houseM(h.c).sells || {})[g];
   if (h.noIn[g] || !way.open || !line || regimeOf(g) === 'closed') return;
   const landed = houseLanded(h.c, g), price = clamp(landed * (1 + HOUSES.margin), landed * (1 + HOUSES.minMargin), Math.max(landed * (1 + HOUSES.minMargin), houseCeiling(g)));
   if (landed * (1 + HOUSES.minMargin) > houseCeiling(g)) return; // plus cher que la Société : elle ne trouverait personne
@@ -186,7 +186,7 @@ function houseOrder(h, z, g) {
   const P = state.port, value = q * houseValue(h.c, g), freight = q * way.freight * GOODS[g].tons, duty = (value + freight) * houseDuty(h.c, g), kept = duty * customsKept(P.depotId), cost = value + freight + kept;
   entCost(a, 'inputs', cost); flow('customs', kept); if (duty > kept) flow('customsLost', duty - kept); flow('goldOutPrivate', value + freight); extOut('imports', value + freight); gflow(g, 'importPrivate', q);
   h.cur.in = (h.cur.in || 0) + cost; h.cur.state = (h.cur.state || 0) + kept;
-  for (let left = q; left > 0.5;) { const n = Math.min(left, Math.floor(IMPORT.shipCapacityT / GOODS[g].tons)); left -= n; state.ships.push({ id: state.nextId++, name: IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length], good: g, qty: n, orderDay: state.day, arriveDay: state.day + way.weeks * 7, status: 'sea', orderUntil: state.day, route: h.c, owner: key, land: false, forDepot: null, portId: P.depotId, unitCost: cost / q }); }
+  for (let left = q; left > 0.5;) { const n = Math.min(left, Math.floor(IMPORT.shipCapacityT / GOODS[g].tons)); left -= n; state.ships.push({ id: state.nextId++, name: IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length], good: g, qty: n, orderDay: state.day, arriveDay: state.day + way.weeks * 7, status: 'sea', orderUntil: state.day, route: baseOf(h.c), owner: key, land: false, forDepot: null, portId: P.depotId, unitCost: cost / q }); }
 }
 // Sa cargaison débarque : elle paie le quai, puis ses charrettes la portent à son entrepôt (unloadAt)
 function houseReceive(s, n, P) {
@@ -210,7 +210,7 @@ function housesLoad(quayLeft) {
       const revenue = q * price, duty = revenue * exportDutyRate(g), tons = q * GOODS[g].tons, fee = tons * quayFeePerT(P);
       z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) * (1 - q / z.paid[g])); z.paid[g] -= q; d.stock[g] -= q;
       quayLeft[P.depotId] -= tons; state.quayLoaded[P.depotId] = (state.quayLoaded[P.depotId] || 0) + tons;
-      entSale(a, revenue - duty); entCost(a, 'transport', fee); portDue(P, fee, houseKey(h.c)); flow('exportDuty', duty); flow('goldIn', revenue); extIn('exports', revenue); recordSale(g, q, revenue, 'export', h.c);
+      entSale(a, revenue - duty); entCost(a, 'transport', fee); portDue(P, fee, houseKey(h.c)); flow('exportDuty', duty); flow('goldIn', revenue); extIn('exports', revenue); recordSale(g, q, revenue, 'export', baseOf(h.c));
       { const gap = q * (price - marketPrice(g)); flow('exportGap', gap); flow('exportGap:' + g, gap); }
       state.trade.exports[g] = (state.trade.exports[g] || 0) + q; gflow(g, 'export', q);
       h.cur.out = (h.cur.out || 0) + revenue; h.cur.state = (h.cur.state || 0) + duty; h.cur.goods = h.cur.goods || {}; h.cur.goods[g] = (h.cur.goods[g] || 0) + q;
@@ -226,7 +226,7 @@ function housesMonth() {
     const a = houseAcct(h.c), extra = a.cash - HOUSES.keep;
     if (extra > 1) houseMoney(h, -extra);
     h.months = [{ in: 0, out: 0, state: 0, home: 0, ...h.cur }, ...h.months].slice(0, 12); h.cur = {};
-    if (relationOf(h.c) < HOUSES.relClose) houseLeave(h.c, `notre relation avec ${MARKETS[h.c].name} est tombée à ${fmtP(relationOf(h.c))} sur 100`);
+    if (relationOf(h.c) < HOUSES.relClose) houseLeave(h.c, `notre relation avec ${houseM(h.c).name} est tombée à ${fmtP(relationOf(h.c))} sur 100`);
     else if (!housesAllowed()) houseLeave(h.c, 'la loi sur la diplomatie n’admet plus que des missions de passage');
     else if ((h.sent || 0) - (h.home || 0) > HOUSES.capital * HOUSES.lossMax) houseLeave(h.c, 'elle a perdu trop d’argent chez nous'); // son pays ne la renfloue pas sans fin
   }
@@ -246,7 +246,7 @@ function houseBar(c, side, g) {
 
 // ---------- Le canal discret ----------
 // Une question à la fois, portée par la maison à son pays : la réponse revient en un mois comme celle d'un envoyé (progressMissions)
-const envoyMissions = () => state.missions.filter(m => !m.canal);
+const envoyMissions = () => state.missions.filter(m => !m.canal && !m.post);
 const canalOpen = () => state.missions.find(m => m.canal) || null;
 const canalHouses = () => openHouses().filter(h => h.c !== HOUSES.tutor);
 function canalAsk(c, mandate) {
@@ -254,22 +254,22 @@ function canalAsk(c, mandate) {
   if (canalOpen()) return 'Une question est déjà partie : une seule à la fois.';
   if (HOUSES.canal.cost > spendable()) return NO_MONEY;
   const weeks = Math.round(HOUSES.canal.days / 7);
-  state.missions.push({ id: state.nextId++, country: c, startDay: state.day, endDay: state.day + weeks * 7, cost: HOUSES.canal.cost, weekly: HOUSES.canal.cost / weeks, spent: 0, mandate, canal: true });
+  state.missions.push({ id: state.nextId++, country: baseOf(c), house: c, startDay: state.day, endDay: state.day + weeks * 7, cost: HOUSES.canal.cost, weekly: HOUSES.canal.cost / weeks, spent: 0, mandate, canal: true });
   addLog(`Canal discret : la ${houseName(c)} porte notre question (${mandateText(mandate)}). Réponse vers le ${shortDate(state.day + weeks * 7)}.`);
   return null;
 }
 function canalBack(m) {
   if (makeRng(state.seed * 7331 + m.id * 13)() >= HOUSES.canal.leak) return;
   changeRelation(HOUSES.tutor, -HOUSES.canal.leakRelation); houseState().known++; tutorState().canal = { country: m.country, day: state.day };
-  const t = `La question portée par la ${houseName(m.country)} s’est sue. ${MARKETS[HOUSES.tutor].name}, qui préside la Commission, n’a pas aimé l’apprendre ainsi : relation −${HOUSES.canal.leakRelation}.`;
-  addLog(t); pushEvent('canal', 1, t, goTo('foreign', 'Relations par pays', 'Maisons de commerce'));
+  const t = `La question portée par la ${houseName(m.house || m.country)} s’est sue. ${houseM(HOUSES.tutor).name}, qui préside la Commission, n’a pas aimé l’apprendre ainsi : relation −${HOUSES.canal.leakRelation}.`;
+  addLog(t); pushEvent('canal', 1, t, goTo('foreign', 'Ceux qui s’installent chez nous', 'Maisons de commerce'));
 }
 
 // ---------- Les pièces du parapheur ----------
 // La maison qui demande à venir : la relation d'abord ; un refus vaut deux ans
 function houseAsking() {
   const S = houseState(); if (gameDate().getUTCFullYear() < HOUSES.from || !founded('foreign') || houseList().length + S.wait.length >= HOUSES.max || (S.lastAsk !== null && state.day - S.lastAsk < HOUSES.askDays)) return null;
-  return HOUSES.countries.filter(c => !houseOf(c) && !S.wait.includes(c) && relationOf(c) >= HOUSES.relMin && houseWay(c).open && !(S.refused[c] !== undefined && state.day - S.refused[c] < HOUSES.refuseDays)).sort((a, b) => relationOf(b) - relationOf(a) || HOUSES.countries.indexOf(a) - HOUSES.countries.indexOf(b))[0] || null;
+  return HOUSES.countries.filter(c => !houseOf(c) && !(partOf(c) && houseOf(baseOf(c))) && placeInterest(c).v >= HOUSES.interest && !S.wait.includes(c) && relationOf(c) >= HOUSES.relMin && houseWay(c).open && !(S.refused[c] !== undefined && state.day - S.refused[c] < HOUSES.refuseDays)).sort((a, b) => relationOf(b) - relationOf(a) || HOUSES.countries.indexOf(a) - HOUSES.countries.indexOf(b))[0] || null;
 }
 // Ce que demande le moins cher de nos producteurs, rendu à son entrepôt (null : personne n'en vend)
 function houseLocalAsk(h, g) {
@@ -278,11 +278,11 @@ function houseLocalAsk(h, g) {
 }
 const houseGoodsText = L => affList(L.slice(0, 4).map(affWhat));
 const houseBrings = c => houseSells(c).filter(g => houseLanded(c, g) * (1 + HOUSES.minMargin) <= houseCeiling(g));
-const houseTakes = c => houseBuys(c).filter(g => houseBid(c, g) > 0).sort((a, b) => MARKETS[c].buys[b][1] * GOODS[b].importPrice - MARKETS[c].buys[a][1] * GOODS[a].importPrice);
+const houseTakes = c => houseBuys(c).filter(g => houseBid(c, g) > 0).sort((a, b) => houseM(c).buys[b][1] * GOODS[b].importPrice - houseM(c).buys[a][1] * GOODS[a].importPrice);
 Object.assign(AFFAIRS, {
   houseAsk: {
     subject: 'trade', ministry: 'foreign', with: 'commerce', sort: () => 'diplo',
-    check() { const c = houseAsking(); return c ? [{ key: 'houseAsk:' + c, prio: 58, v: Math.round(relationOf(c)), d: { c: MARKETS[c].name, dc: affDe(MARKETS[c].name) } }] : []; },
+    check() { const c = houseAsking(); return c ? [{ key: 'houseAsk:' + c, prio: 58, v: Math.round(relationOf(c)), d: { c: houseM(c).name, dc: affDe(houseM(c).name) } }] : []; },
     title: a => `Une maison ${a.d.dc} veut s’installer au port`,
     open: ['un négociant {dc} attend dans mon antichambre. Il veut ouvrir une maison au port, à ses frais.', 'des marchands {dc} demandent à s’établir chez nous. Ils bâtissent tout et ne nous réclament qu’un terrain.', '{c} nous propose une maison de commerce. Celui qui la dirigera parle bien, et compte mieux encore.'],
     cause(a) { const c = a.key.split(':')[1], I = houseBrings(c), O = houseTakes(c); return `${I.length ? `Ce qu’elle vendrait ici, moins cher que la Société de distribution : ${houseGoodsText(I)}. ` : 'Elle n’a presque rien à nous vendre. '}${O.length ? `Ce qu’elle achèterait pour son pays : ${houseGoodsText(O)}.` : 'Elle n’achèterait rien.'}`; },

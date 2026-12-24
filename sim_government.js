@@ -486,7 +486,7 @@ const REC_GEN = {
   foreign: () => {
     const out = [];
     for (const k in state.relations) if (state.relations[k] < 40) out.push({ key: 'rel:' + k, prio: 40, title: `Relation dégradée avec ${MARKETS[k].name}`,
-      text: `La relation avec ${MARKETS[k].name} est à ${fmt(state.relations[k])} : ses offres se resserrent. Tenir les livraisons promises et y envoyer une mission la rétablirait.`, go: goTo('foreign', 'Relations par pays') });
+      text: `La relation avec ${MARKETS[k].name} est à ${fmt(state.relations[k])} : ses offres se resserrent. Tenir les livraisons promises et y envoyer une mission la rétablirait.`, go: goTo('foreign', 'Les pays') });
     const free = hqBuilt('foreign') ? freeDiplomats() : (envoyMissions().length ? 0 : 1);
     const unknown = Object.keys(MARKETS).filter(k => !(state.marketFiles || {})[k] && !state.missions.some(m => m.country === k));
     if (free > 0) out.push({ key: 'free', prio: 40, title: free > 1 ? `${fmt(free)} envoyés sont libres` : 'Un envoyé est libre',

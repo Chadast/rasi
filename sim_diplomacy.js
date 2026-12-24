@@ -16,7 +16,7 @@ function launchMission(country, mandate = { kind: 'explore' }) {
   const M = MISSIONS[country];
   const months = Math.round(between(r, M.months));
   const cost = Math.round(between(r, M.cost) / 100) * 100;
-  const weeks = Math.max(1, Math.round(months * WEEKS_PER_MONTH));
+  const weeks = Math.max(1, Math.round(months * WEEKS_PER_MONTH * (guestOf(country) ? ABROAD.guests.talk : 1))); // il a un comptoir chez nous : on se parle plus vite
   // L'envoyé est déjà payé par le corps diplomatique : la mission coûte en plus les assistants, le voyage et la représentation
   // (le Gouverneur n'a pas de corps diplomatique : il paie tout)
   const extra = byGovernor ? cost : Math.max(0, cost - months * WAGES.D);
@@ -87,6 +87,7 @@ function progressMissions() {
     const offers = m.mandate && m.mandate.kind !== 'explore' ? negotiate(m.country, m.mandate) : makeOffers(m.country);
     archive('missions', m, `${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} rapportée${offers.length > 1 ? 's' : ''}`);
     if (m.canal) canalBack(m);
+    if (m.post) { addLog(`Réponse de ${MARKETS[m.country].name}, portée par notre poste : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''}.`); continue; }
     addLog(`${m.canal ? 'Canal discret, réponse' : 'Retour de la mission'} ${m.canal ? affDe(MARKETS[m.country].name) : 'de ' + MARKETS[m.country].name} : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} (${ministryActive('foreign') ? 'Relations extérieures' : 'Gouverneur'}).`);
   }
   state.missions = state.missions.filter(m => !m.done);
@@ -615,8 +616,8 @@ function partnerLimits(o) {
   const T = MARKETS[o.country], rel = state.relations[o.country] ?? DIPLOMACY.relationStart;
   const b = relationBoost(o.country);
   const pref = o.condition === 'préférence' ? DIPLOMACY.preferenceBonus : 1; // une clause de préférence élargit un peu le prix accepté
-  if (o.kind === 'buyer') { const l = T.buys[o.good] || [o.monthly, o.monthly, 1, 1]; return { maxPrice: exportPrice(o.good, o.country) * l[3] * (1 + b) * pref, maxVol: Math.max(1, l[1] * (1 + b)) }; }
-  if (o.kind === 'supplier') { const l = T.sells[o.good] || [o.monthly, o.monthly, o.factor, o.factor]; return { minFactor: l[2] * (1 - b) / pref, maxVol: Math.max(1, l[1] * (1 + b)) }; }
+  if (o.kind === 'buyer') { const l = T.buys[o.good] || [o.monthly, o.monthly, 1, 1]; return { maxPrice: exportPrice(o.good, o.country) * l[3] * (1 + b) * pref * placeEdge(o.country), maxVol: Math.max(1, l[1] * (1 + b)) }; }
+  if (o.kind === 'supplier') { const l = T.sells[o.good] || [o.monthly, o.monthly, o.factor, o.factor]; return { minFactor: l[2] * (1 - b) / pref / placeEdge(o.country), maxVol: Math.max(1, l[1] * (1 + b)) }; }
   if (o.kind === 'transit') return { minFee: TRANSIT.feeRange[0] + (TRANSIT.feeRange[1] - TRANSIT.feeRange[0]) * clamp(1 - (state.relations[o.country] ?? DIPLOMACY.relationStart) / 100, 0, 1) * 0.8, maxYears: TRANSIT.years[1] };
   if (o.kind === 'loan') { const L = LENDERS[o.country]; return { minRate: L.rate * 0.85 * (1.3 - rel / 200), maxAmount: Math.max(1, (loanRoom(o.country) ? loanRoom(o.country).ceiling : L.max)) * (1 + b), maxYears: L.years[1] + NEGOTIATION.loanExtraYears, inKind: Object.keys(T.buys) }; }
   return {};
@@ -791,6 +792,7 @@ function readCounterForm(o, root = document) { // root : le parapheur, ou la pag
 }
 
 function changeRelation(country, delta) {
+  if (partOf(country)) { const P = abroadState().part; P[country] = clamp((P[country] || 0) + delta * 0.6, -40, 40); country = baseOf(country); delta *= 0.4; } // une principauté miji garde l'essentiel pour elle, Miji entend le reste
   state.relations[country] = clamp((state.relations[country] ?? DIPLOMACY.relationStart) + delta, 0, 100);
 }
 // Chaque mois : livraisons tenues ou non (pénalité, relation), contrats et fournisseurs arrivés à terme
@@ -807,7 +809,7 @@ function checkContractsMonth() {
       penaltiesMonth += penalty;
       c.penalties = (c.penalties || 0) + penalty;
       c.lastPenalty = penalty;
-      const loss = DIPLOMACY.relationLossMax * short / req;
+      const loss = DIPLOMACY.relationLossMax * short / req * (embAt(c.partner) ? ABROAD.soften : 1); // notre délégué s'explique sur place
       state.deliveryHist = state.deliveryHist || {}; state.deliveryHist[c.partner] = [false, ...(state.deliveryHist[c.partner] || [])].slice(0, 12);
       changeRelation(c.partner, -loss);
       addLog(`Livraison manquée pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered)} sur ${fmt(req)} exigés${c.reason ? ` (${c.reason})` : ''}. Pénalité de ${fmt(penalty)} ; la relation se dégrade (−${fmt(loss)}).`);
@@ -1024,7 +1026,7 @@ const transitFee = () => { const t = activeTransit(); return t ? t.fee : 0; };
 // Chaque mois : la guerre d'Aarin, l'échéance du transit, les débouchés
 function foreignMonth() {
   const r = makeRng(state.seed * 9173 + state.day);
-  if (aarinOpen() && r() < TRANSIT.aarinCloseChance) { state.aarinWarClosed = true; addLog('Aarin : la guerre ferme la route de terre ce mois-ci.'); pushEvent('aarin', 1, 'La guerre ferme la route d’Aarin (vivres, transit vers Irin par Aarin).', goTo('foreign', 'Relations par pays')); }
+  if (aarinOpen() && r() < TRANSIT.aarinCloseChance) { state.aarinWarClosed = true; addLog('Aarin : la guerre ferme la route de terre ce mois-ci.'); pushEvent('aarin', 1, 'La guerre ferme la route d’Aarin (vivres, transit vers Irin par Aarin).', goTo('foreign', 'Les pays')); }
   else if (!aarinOpen() && r() < TRANSIT.aarinReopenChance) { state.aarinWarClosed = false; addLog('Aarin : la route de terre rouvre.'); }
   if (state.transit && state.transit.endDay <= state.day) { archive('transit', state.transit, 'arrivé à terme'); addLog(`L’accord de transit avec ${MARKETS[state.transit.via].name} arrive à terme : Irin n’est plus joignable.`); state.transit = null; }
   refreshTransitRoute();

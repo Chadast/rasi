@@ -108,8 +108,8 @@ const countryKnown = c => !!((state.marketFiles || {})[c] || (state.reports || [
 // Une page par pays (lot R4) : son profil, sa productivité par secteur, sa population et son PIB, sa capacité de prêt ; puis, une fois
 // le pays connu, un tableau par famille de biens (consommation, part importée, demande du mois, ce que Rasi en capte, prix d'achat)
 function countriesHtml() {
-  let html = '<h3>Pays voisins et marchés extérieurs</h3>';
-  for (const c in FOREIGN_PROFILE) {
+  const at = FOREIGN_PROFILE[baseOf(ui.extC || '')] ? baseOf(ui.extC) : 'visiwani'; let html = extTabs(Object.keys(FOREIGN_PROFILE), at, 'Tous les chiffres');
+  for (const c of [at]) {
     const C = COUNTRIES[c], P = FOREIGN_PROFILE[c], m = foreignMetrics(c), cap = captureShare(c), M = MARKETS[c], known = countryKnown(c);
     html += `<div class="card"><h4>${M.name}<small>${C.position} ; ${C.role}${C.areaKm2 ? ` ; ${fmt(C.areaKm2)} km²` : ''} · route ${routeOpen(c) ? 'ouverte' : '<span class="warn">fermée</span>'}${c === 'aarin' && !aarinOpen() ? ' (guerre)' : ''}${c === 'irin' ? ' (par la terre, avec un accord de transit)' : ''}</small></h4>`;
     html += `<p>${P.text}</p>`;
@@ -144,7 +144,8 @@ function marketFilesHtml() {
   const F = state.marketFiles || {};
   let html = '<h3>Dossiers de marché</h3>';
   if (!Object.keys(F).length) return html + note('Aucun dossier. Une mission « étude de marché » rapporte celui du pays visité : tous les biens qu’il achète et vend, les volumes, les prix, les concurrents, la part de Rasi et les leviers pour la monter.');
-  for (const [c, f] of Object.entries(F)) {
+  const at = F[baseOf(ui.extC || '')] ? baseOf(ui.extC) : Object.keys(F)[0]; html = extTabs(Object.keys(F), at, 'Fournisseurs et dossiers de marché');
+  for (const [c, f] of [[at, F[at]]]) {
     const age = (state.day - f.day) / 30.44;
     html += `<div class="card"><h4>${MARKETS[c].name} ${age > MARKET_STUDY.staleMonths ? '<span class="stamp amber">Dossier ancien</span>' : ''}<small>étude du ${shortDate(f.day)} (il y a ${fmt(Math.round(age))} mois) · population ${fmtP(f.pop)} · part de Rasi ${fmt(f.share * 100)} % (base ${fmt(f.base * 100)} %)</small></h4>`;
     html += '<table class="grid"><tr><th>Il achète</th><th>Importation par mois</th><th>Débouché pour Rasi</th><th>Prix départ Rasi</th><th>Coefficients du prix</th></tr>'

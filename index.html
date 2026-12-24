@@ -430,6 +430,19 @@
   #bureau table.free.lt td:not(:first-child):not(:last-child) { white-space: nowrap; }
   #bureau table.cap tr > :last-child { white-space: nowrap; } #bureau table.meas td:last-child { text-align: right; white-space: nowrap; }
   .charts.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Relations extérieures : nos postes, un poste, un pays, les étrangers chez nous (ui_exterieur.js) */
+  .ext-dots { display: inline-flex; gap: 4px; vertical-align: 1px; } .ext-dots i { width: 10px; height: 10px; border-radius: 50%; border: 1.2px solid var(--ink); } .ext-dots i.f { background: var(--ink); } .ext-dots.bad i.f { background: var(--accent); border-color: var(--accent); } .ext-dots.good i.f { background: #3e5a34; border-color: #3e5a34; }
+  .ext-seg { display: inline-flex; gap: 4px; } .ext-seg i { font-style: normal; font-size: 12.5px; width: 23px; height: 23px; display: grid; place-items: center; border: 1.2px solid #cdb27a; color: #6f5a24; } .ext-seg i.f { background: var(--prussian); border-color: var(--prussian); color: var(--paper); font-weight: 700; }
+  .ext-list { width: 100%; border-collapse: collapse; } table.ext-list.low td, table.ext-list.low th { text-align: left; height: 32px; padding-left: 0; } .ext-list .ext-dots { margin-right: 16px; } .ext-list th { text-align: left; font-weight: 400; color: var(--muted); font-size: 14px; border-bottom: 1px solid var(--ink); padding: 0 12px 4px 0; } .ext-list td { height: 54px; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--line); line-height: 1.28; text-align: left; } .ext-list td small { display: block; color: var(--muted); } .ext-list .cn { font: 400 20px var(--display); white-space: nowrap; } .ext-list td:nth-last-child(-n+2), .ext-list th:nth-last-child(-n+2) { text-align: right; padding-right: 0; white-space: nowrap; } .ext-list td:last-child { padding-left: 14px; }
+  .ext-foot { display: flex; justify-content: space-between; gap: 24px; margin: 10px 0 0; }
+  .ext-post { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 20px; background: var(--folder); border: 1px solid #cdb27a; padding: 12px 16px; } .ext-post > div { display: grid; gap: 9px; align-content: start; }
+  .ext-letter { background: var(--paper); border: 1.5px solid var(--ink); padding: 14px 22px; display: flex; flex-direction: column; } .ext-letter p { margin: 0 0 9px; text-wrap: pretty; line-height: 1.4; } .ext-letter .big { font: 400 23px/1.22 var(--display); } .ext-letter footer { margin-top: auto; border-top: 1px solid var(--line); padding-top: 7px; display: flex; justify-content: space-between; color: var(--muted); }
+  .ext-post section, .ext-place section, .ext-guests section { background: var(--paper); border: 1.5px solid var(--ink); padding: 8px 15px; } .ext-post h4, .ext-place h5 { margin: 0 0 4px; font: 700 13px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; } .ext-post table, .ext-place table { width: 100%; border-collapse: collapse; } .ext-post td, .ext-place td { padding: 4px 0; border-bottom: 1px solid var(--line); line-height: 1.28; text-align: left; } .ext-post tr:last-child td { border: 0; } .ext-post td + td { padding-left: 12px; } .ext-post td small { display: block; color: var(--muted); } .ext-post section:not(:first-child) td:last-child { text-align: right; } .ext-post section p { margin: 0 0 4px; } .ext-post section p button { margin: 0 4px 4px 0; } .ext-post input { width: 74px; }
+  .ext-place { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; background: var(--folder); border: 1px solid #cdb27a; padding: 12px 14px; } .ext-place h4, .ext-guests h4 { font: 400 22px/1.2 var(--display); margin: 0 0 5px; } .ext-place h5 { margin-top: 10px; } .ext-place p { margin: 5px 0; text-wrap: pretty; } .ext-place td + td { text-align: right; padding-left: 10px; } .ext-con th { font-weight: 400; color: var(--muted); font-size: 13.5px; text-align: right; border-bottom: 1px solid var(--ink); } .ext-place .neg, .ext-post .neg { color: var(--accent); font-weight: 700; } .ext-place .pos, .ext-post .pos { color: #3e5a34; font-weight: 700; }
+  .ext-big { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; border-top: 1px solid var(--ink); padding-top: 7px; } .ext-big small { display: block; color: var(--muted); } .ext-big b { font-size: 19px; }
+  .ext-im { display: grid; grid-template-columns: 124px 1fr 48px; gap: 9px; align-items: center; padding: 2.5px 0; font-size: 14.5px; } .ext-im i { height: 9px; background: #e3d9bf; position: relative; } .ext-im u { position: absolute; inset: 0 auto 0 0; background: var(--prussian); } .ext-im span:last-child { text-align: right; }
+  .ext-story { border-left: 2px solid var(--ink); margin: 8px 0 12px 5px; padding-left: 16px; display: grid; gap: 11px; } .ext-story div { position: relative; line-height: 1.35; } .ext-story div::before { content: ""; position: absolute; left: -23px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink); } .ext-story .b::before { background: var(--accent); border-color: var(--accent); } .ext-story small { display: block; color: var(--muted); }
+  .ext-guests { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; } .ext-guests header { display: flex; justify-content: space-between; align-items: baseline; border: 0; padding: 0; } .ext-guests ul { list-style: none; margin: 6px 0 10px; padding: 0; border-top: 1px solid var(--ink); } .ext-guests li { display: grid; grid-template-columns: 104px 1fr; gap: 10px; border-bottom: 1px solid var(--line); padding: 5px 0; } .ext-guests li span:first-child, .ext-guests small { color: var(--muted); }
   .bil-tabs { display: flex; gap: 6px; margin: 4px 0 0; flex-wrap: wrap; } .bil-tabs button { border: 1px solid #cdb27a; border-bottom: 0; background: #e6d5a8; padding: 5px 14px; } .bil-tabs button.on { background: var(--folder); font-weight: 700; }
   .bil { background: var(--folder); border: 1px solid #cdb27a; padding: 11px 16px; } .bil.one { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 22px; font-size: 15px; } .bil article { background: var(--paper); border: 1.5px solid var(--ink); padding: 14px 22px; } .bil article p { margin: 0 0 7px; text-wrap: pretty; line-height: 1.38; } .bil article .big { font: 400 23px/1.22 var(--display); }
   .bil article footer { border-top: 1px solid #cdc4ae; padding-top: 7px; color: var(--muted); } .bil article footer b { color: var(--ink); } .bil.one > div h4 { margin: 0 0 4px; } .bil.one > div table + h4 { margin-top: 10px; } .bil-t .mid, .bil-t .neg, .bil-t .pos { white-space: nowrap; } .bil-t { width: 100%; border-collapse: collapse; } .bil-t th { font-weight: 400; color: var(--muted); font-size: 13.5px; text-align: right; border-bottom: 1px solid var(--ink); padding: 1px 0 3px 12px; } .bil-t td { text-align: right; border-bottom: 1px solid #dcc994; padding: 2.5px 0 2.5px 12px; line-height: 1.3; font-variant-numeric: tabular-nums; } .bil-t tr > :first-child { text-align: left; padding-left: 0; } .bil-t .neg { color: var(--accent); font-weight: 700; } .bil-t .pos { color: #3e5a34; font-weight: 700; } .bil-t .mid { color: #8f671f; font-weight: 700; }
@@ -863,7 +876,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261429';
+    const VERSION = '20261430';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -913,7 +926,7 @@
       'sim_institut.js',
       'sim_participations.js',
       'sim_filieres.js',
-      'sim_sante.js', 'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_ecole.js',
+      'sim_sante.js', 'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_postes.js', 'sim_ecole.js',
       'sim_parapheur.js',
       'sim_plan.js',
       'sim_session.js', 'sim_bilan.js', 'sim_propos.js',
@@ -942,6 +955,7 @@
       'ui_contracts.js',
       'ui_labor_goods.js',
       'ui_summaries.js',
+      'ui_exterieur.js',
       'ui_catalog_projects.js',
       'ui_sheets.js',
       'ui_actions.js',

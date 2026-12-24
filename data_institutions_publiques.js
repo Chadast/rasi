@@ -356,10 +356,10 @@ const ACCESS = { places: 12, nearKm: 5, farKm: 25 }; // 12 places pour mille hab
 SCHOOL.level = { primarySchool: SCHOOL.primary, lycee: SCHOOL.lycee, techSchool: SCHOOL.tech };
 // Maisons de commerce étrangères (22 décembre 2026, sim_maisons.js). Valeurs de départ, à caler en jouant
 const HOUSES = {
-  countries: ['visiwani', 'bahari', 'irin', 'aarin', 'miji', 'agba'], // une maison par pays
+  countries: ['visiwani', 'bahari', 'irin', 'aarin', 'miji-nord', 'agba', 'miji-centre', 'miji-sud'], // une maison par pays, une par principauté miji (24 décembre 2026)
   via: { irin: 'miji', aarin: 'agba' },  // un pays sans côte passe par le port de son voisin
   tutor: 'bahari',                       // préside la tutelle : sa maison ne porte pas de question discrète
-  from: 1867, max: 3, relMin: 50, relClose: 35, // première année ; maisons au plus ; relation pour venir, et pour rester
+  from: 1867, max: 8, interest: 2, relMin: 50, relClose: 35, // première année ; maisons au plus ; relation pour venir, et pour rester
   openDays: 56, capital: 15000, keep: 25000, reserve: 1500, // ouverture ; capital apporté ; caisse gardée, le reste repart ; fonds pour ses frais
   rent: 300, staff: { N: 2, Q: 1 },      // loyer du terrain par mois ; ses commis
   margin: 0.10, minMargin: 0.03,         // marge sur ce qu'elle vend et sur ce qu'elle exporte ; au moins, pour passer sous le prix de la Société
@@ -505,7 +505,7 @@ const FOUNDING_CHOICES = {
   foreign: {
     presence: { name: 'La présence étrangère', default: 'passage', quiet: true, options: {
       passage: { name: 'Missions de passage', text: 'Les étrangers viennent, négocient et repartent. Aucun marchand étranger ne s’installe.' },
-      maisons: { name: 'Maisons déclarées', text: `Une maison de commerce par pays, trois au plus, peut s’installer au port avec son entrepôt. Elle importe et exporte avec son argent, et verse ${HOUSES.rent} de loyer par mois.` },
+      maisons: { name: 'Maisons déclarées', text: `Une maison de commerce par pays, et une par principauté miji, peut s’installer au port avec son entrepôt. Elle importe et exporte avec son argent, et verse ${HOUSES.rent} de loyer par mois.` },
     } },
     privileges: { name: 'Les privilèges des maisons', default: 'aucun', quiet: true, options: {
       aucun: { name: 'Aucun', text: 'Elles paient la douane, le quai et le loyer de leur terrain.' },
@@ -1150,9 +1150,11 @@ const MINISTRIES = {
   ],
   foreign: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
+    ['Nos postes', [['Nos postes', ['@fn:postList']], ['Un poste', ['@fn:postPage']]]],
+    ['Les pays', [['La fiche', ['@fn:placePage']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Tous les chiffres', ['@fn:countries']], ['Transit vers Irin', ['@fn:transit']]]],
+    ['Ceux qui s’installent chez nous', [['Demandes et comptoirs', ['@fn:guestPage']], ['Maisons de commerce', ['@fn:houses']]]],
     ['Missions', [['Préparer une mission', ['Préparer une mission', 'Destinations']], ['Missions', ['Missions en cours', '@fn:archiveMissions']]]],
     ['Offres', [['Offres', ['Offres rapportées par les missions', '@fn:archiveOffers']]]],
-    ['Relations par pays', [['Relations', ['@fn:relations']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Voisins et transit vers Irin', ['@fn:countries', '@fn:transit']], ['Maisons de commerce', ['@fn:houses']]]],
   ],
   agriculture: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d)), ['Reboisement', [['Reboisement', ['@fn:reforest']]]]],
   research: [

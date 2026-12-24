@@ -192,7 +192,7 @@ function computeAlerts() {
   }
   for (const o of state.offers) if (o.expiresDay - state.day < ALERTS.offerWeeks * 7 && !o.pending && !o.renewal)
     add('offer:' + o.id, 1, `Offre de ${MARKETS[o.country].name} : expire le ${shortDate(o.expiresDay)} (${offerText(o)}).`, goTo('foreign', 'Offres'), { id: 'offer', noun: 'offres qui expirent bientôt', name: MARKETS[o.country].name });
-  for (const k in state.relations) if (state.relations[k] < ALERTS.relationBelow) add('rel:' + k, 1, `Relation avec ${MARKETS[k].name} à ${fmt(state.relations[k])} : ses offres se resserrent.`, goTo('foreign', 'Relations par pays'), { id: 'rel', noun: 'relations qui se dégradent', name: `${MARKETS[k].name} (${fmt(state.relations[k])})` });
+  for (const k in state.relations) if (state.relations[k] < ALERTS.relationBelow) add('rel:' + k, 1, `Relation avec ${MARKETS[k].name} à ${fmt(state.relations[k])} : ses offres se resserrent.`, goTo('foreign', 'Les pays'), { id: 'rel', noun: 'relations qui se dégradent', name: `${MARKETS[k].name} (${fmt(state.relations[k])})` });
   // Port : quai saturé
   for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports'));
   // Chantiers

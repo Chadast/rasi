@@ -464,7 +464,7 @@ function centralesWeek() {
     }
   }
   capWeek();
-  housesWeek();
+  housesWeek(); embsWeek();
   chantiersRelease();
   // Remboursement : une caisse qui dépasse un mois de ses achats rembourse l'avance du Trésor
   for (const k in C.accts) {

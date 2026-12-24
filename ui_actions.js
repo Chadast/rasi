@@ -197,6 +197,17 @@ function onAction(btn, ev) {
     case 'seek-buyers': toast(seekBuyers(btn.dataset.good)); break;
     case 'bourse-central': ui.bourseCentrale = btn.dataset.key; break; // lot V4A-1c : fiche d'une centrale
     case 'bourse-good': ui.bourseKey = btn.dataset.key; ui.bourseGood = btn.dataset.good || null; break; // lot V4A-1a : page Bourse
+    case 'ext-go': ui.extC = btn.dataset.c; { const p = btn.dataset.page, d = btn.dataset.dir || 'Les pays'; ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'foreign'; ui.secs.foreign = d; ui.subs = ui.subs || {}; ui.subs['foreign|' + d] = p; } break; // Relations extérieures : un pays, un poste (ui_exterieur.js)
+    case 'emb-open': toast(embOpen(btn.dataset.c) || 'Le délégué est en route'); break;
+    case 'emb-seg': toast(embSeg(id, btn.dataset.k, !!btn.dataset.on) || (btn.dataset.on ? 'Service ouvert' : 'Service fermé')); break;
+    case 'emb-up': toast(embUpgrade(id) || 'L’ambassade est ouverte'); break;
+    case 'emb-close': toast(embClose(id) || 'Le poste ferme'); break;
+    case 'emb-recall': toast(embRecall(id) || 'Un autre délégué prend sa place'); break;
+    case 'emb-plead': toast(embPlead(id) || 'Notre cause est plaidée'); break;
+    case 'emb-ask': { const p = openEmbs().find(x => x.id === id), k = p && embAsks(p).find(x => x[0] === btn.dataset.k); toast(k ? embAsk(id, k[2]) || 'La question part' : 'Ce poste ne peut pas la poser.'); break; }
+    case 'guest-yes': toast(guestAnswer(btn.dataset.c, true) || 'Son comptoir ouvre'); break;
+    case 'guest-no': toast(guestAnswer(btn.dataset.c, false) || 'Demande refusée'); break;
+    case 'guest-out': toast(guestLeave(btn.dataset.c) || 'Son comptoir ferme'); break;
     case 'accept-offer': toast(parapheurDecide('offer', id, 'accept') || 'Offre acceptée'); break;
     case 'reject-offer': parapheurDecide('offer', id, 'refuse'); break;
     case 'sp-preset': ui.spGood = btn.dataset.good; ui.spQty = Math.max(1, Math.round(Number(btn.dataset.qty) || 1)); // commande spéciale préparée, puis comme « goto »

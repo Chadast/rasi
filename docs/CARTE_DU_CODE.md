@@ -112,6 +112,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_justice.js` | 479 | justice (deux niveaux de tribunal), inspection générale (corruption) et inspection du travail par district : tribunaux et préfet, affaires et délai, crimes, prison, procès contre l'État, litiges, leurs pièces au parapheur (après `sim_affaires.js`) |
 | `sim_refugies.js` | 262 | réfugiés d'Aarin : office des étrangers et guichets, camps, terres, travail au noir, troupeaux, aide de la Commission, pièces du parapheur. |
 | `sim_maisons.js` | 327 | maisons de commerce étrangères : prix, installation et départ, offres et achats à la bourse, commandes chez elles, chargement sur le quai, canal discret, pièces du parapheur. |
+| `sim_postes.js` | 210 | nos postes à l'étranger (comptoir, ambassade, services, délégué, lettre), les principautés miji, l'intérêt et le rapport de force, les comptoirs étrangers chez nous. |
 | `sim_ecole.js` | 239 | école : classes par âge, lycée (Q), établissement spécialisé (T), études à l'étranger (D), liste des T et des D, pièces du parapheur. |
 | `sim_commission.js` | 238 | Commission de tutelle : cinq axes, demandes, rapport de novembre, avis de décembre et dotation, loi exigée, pièces du parapheur. |
 | `sim_council.js` | 498 | conseil local : sièges, opinions, lois, ordonnances et décrets, sessions, démarches, promesses, pièces du conseil au parapheur |
@@ -146,6 +147,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_contracts.js` | 252 | interface : contrats entre États en cartes, suivi, synthèses des transports et du commerce. |
 | `ui_labor_goods.js` | 303 | interface : listes de projets, marché du travail, emploi (4 vues), demande de la construction, bilan par bien. |
 | `ui_summaries.js` | 299 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
+| `ui_exterieur.js` | 65 | interface des Relations extérieures : nos postes, un poste, la fiche d'un pays, ceux qui s'installent chez nous. |
 | `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
 | `ui_sheets.js` | 238 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
 | `ui_cloud.js` | 108 | interface : volet « En ligne » (connexion par lien e-mail, liste de toutes les parties du compte, sauvegardes de la partie choisie). |

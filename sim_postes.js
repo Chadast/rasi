@@ -1,0 +1,208 @@
+'use strict';
+// Rasi – nos postes à l'étranger, et les comptoirs étrangers chez nous (maquettes validées par l'auteur le 24 décembre 2026).
+// Un comptoir avant l'ambassade : un délégué et son manœuvre. Un service de plus, c'est une équipe de plus : un T, un Q et deux N. Le délégué tient la relation, l'étude du marché
+// et les petits contrats ; l'argent et le reste montent au Gouverneur. Une relation se lit en trois : l'intérêt, la confiance (state.relations), le rapport de force.
+// Miji est une confédération : trois principautés, chacune avec son intérêt et sa part de confiance ; leur confiance commune reste celle de Miji.
+
+const ABROAD = {
+  places: ['visiwani', 'bahari', 'irin', 'miji-nord', 'miji-centre', 'miji-sud', 'agba', 'aarin'],
+  parts: {
+    'miji-nord': { of: 'miji', name: 'Miji du nord', what: 'le fer et les machines', buys: ['iron', 'coal', 'rawWood', 'limestone', 'charcoal', 'ironOre'], sells: ['tools', 'iron'] },
+    'miji-centre': { of: 'miji', name: 'Miji du centre', what: 'la transformation', buys: ['food', 'palmOil', 'hides', 'dairy', 'cattle'], sells: ['consumerGoods', 'soap', 'dairy'] },
+    'miji-sud': { of: 'miji', name: 'Miji du sud', what: 'les navires et le négoce', buys: ['sawnWood', 'rawWood', 'bricks'], sells: ['consumerGoods', 'soap', 'tools'] },
+  },
+  open: { near: 4000, far: 10000 }, farAway: ['bahari', 'irin'], openDays: 28, // création : maison louée, voyage, cadeaux ; le trajet s'ajoute au délai
+  base: { D: 1, N: 1 }, crew: { T: 1, Q: 1, N: 2 },                             // le délégué arrive avec un seul N ; un service, une équipe
+  gain: { comptoir: 0.5, embassy: 1 }, cap: { comptoir: 70, embassy: 90 },      // confiance regagnée par mois, et jusqu'où
+  soften: 0.75,            // une livraison manquée s'explique sur place : un quart de confiance perdue en moins
+  quarter: 91, ask: { cost: 300, days: 28 }, // une lettre et une étude par trimestre ; une question posée sur place : sans envoyé, réponse en quatre semaines
+  limits: { cut: 5, month: 2000 },
+  bias: { month: 2, lean: 40, much: 70, over: 1.5 }, // il s'attache au pays où il vit ; au-delà de « much », il signe jusqu'à une fois et demie la baisse permise
+  plead: { gain: 8, cost: 2000, days: 365 }, // une ambassade plaide notre cause, une fois par an
+  guests: { from: 1867, who: ['bahari', 'irin', 'visiwani', 'miji'], interest: 3, rent: 400, wait: 120, again: 730, yes: 4, no: 6, know: 0.98, talk: 0.7 }, // un comptoir étranger : loyer, délai après l'ouverture du nôtre, relation, il voit nos prix (offres 2 % plus basses), nos envoyés négocient plus vite
+  edge: 0.02,              // le rapport de force déplace les prix de 2 %
+};
+const ABROAD_SEGS = {
+  C: { name: 'Commerce', what: 'marché, offres, renouvellements' }, T: { name: 'Coopération technique', what: 'professeurs pour nos écoles' }, A: { name: 'Accords commerciaux', what: 'accords, baisse des droits, transit' },
+};
+const abroadState = () => state.abroad = state.abroad || { posts: [], part: {}, guests: [], asks: [], refused: {}, no: {} };
+const partOf = c => ABROAD.parts[c] || null, baseOf = c => partOf(c) ? partOf(c).of : c;
+const extName = c => partOf(c) ? partOf(c).name : MARKETS[c].name;
+// Un pays, ou la part d'un pays qui parle pour elle-même : ses achats et ses ventes sont ceux de ses métiers
+function houseM(c) {
+  const P = partOf(c); if (!P) return MARKETS[c]; const M = MARKETS[P.of], only = (x, L) => Object.fromEntries(Object.entries(x || {}).filter(([g]) => L.includes(g)));
+  return { name: P.name, role: P.what, buys: only(M.buys, P.buys), sells: only(M.sells, P.sells) };
+}
+const embOf = c => abroadState().posts.find(p => p.c === c) || null;
+const embAt = c => abroadState().posts.find(p => baseOf(p.c) === c && p.status === 'open') || null; // un poste ouvert dans ce pays, où que ce soit
+const openEmbs = () => (state.abroad ? state.abroad.posts : []).filter(p => p.status === 'open');
+const guestOf = c => (state.abroad ? state.abroad.guests : []).find(g => g.c === c) || null;
+
+// ---------- La relation, lue en trois ----------
+// L'intérêt : ce qu'il achète dehors et que nous faisons, puis ce qui nous lie déjà. De 0 à 5
+function placeInterest(c) {
+  const b = baseOf(c), P = partOf(c), F = FOREIGN_PROFILE[b]; if (!F) return { v: 0, why: '' };
+  const L = FOREIGN_FAMILIES.filter(g => GOODS[g] && (!P || P.buys.includes(g)) && (F.goods[g] || {}).import > 0 && (rasiMakes(g) || g === 'dairy') && goodMonth(g).prod > 0).map(g => [g, F.goods[g].import]).sort((x, y) => y[1] - x[1]), s = L.reduce((t, x) => t + x[1], 0);
+  const cons = state.contracts.filter(k => k.partner === b && k.endDay > state.day && (!P || P.buys.includes(k.good))), folk = b === 'visiwani' && (state.laborContracts || []).length > 0, tutor = b === HOUSES.tutor, house = houseOf(c), v = clamp(Math.round(Math.min(3, s / (P ? 0.8 : 1.6)) + (cons.length ? 1 : 0) + (folk || tutor || house ? 1 : 0)), 0, 5);
+  const top = L[0], vital = L.find(x => x[0] === 'food');
+  return { v, L, why: vital && vital[1] >= 0.4 ? `Il achète dehors ${bPc(vital[1])} de ses vivres` : top ? `Il achète dehors ${bPc(top[1])} ${ofGood(top[0])}` : 'Il n’achète rien de ce que nous faisons' };
+}
+// Le rapport de force : qui a le plus besoin de l'autre
+function placeForce(c) {
+  const b = baseOf(c), E = state.contracts.filter(k => k.endDay > state.day), val = L => L.reduce((t, k) => t + k.monthly * k.price, 0), mine = val(E) > 0 ? val(E.filter(k => k.partner === b)) / val(E) : 0, sup = Object.keys((state.suppliers || {})[b] || {}).length, owed = activeLoans().filter(l => l.lender === b).reduce((t, l) => t + l.principal, 0) / Math.max(1, gdpYear()), big = ['bahari', 'irin'].includes(b), tutor = b === HOUSES.tutor;
+  const us = mine * 0.8 + Math.min(0.3, sup * 0.15) + Math.min(0.4, owed * 4) + (big ? 0.5 : 0) + (tutor ? 0.4 : 0), I = placeInterest(c), them = I.v / 5 * 0.8, d = us - them, v = d > 0.25 ? -1 : d < -0.25 ? 1 : 0;
+  const why = tutor && v < 0 ? 'Il préside la Commission qui nous juge' : owed > 0.02 && v < 0 ? 'Nous lui devons de l’argent' : big && v < 0 ? 'Il est riche, et peut se passer de nous' : v < 0 ? 'Nos ventes dépendent de lui' : v > 0 ? 'Il a plus besoin de nous que nous de lui' : mine > 0.3 ? 'Il tient nos ventes, nous tenons ses achats' : 'Chacun peut se passer de l’autre';
+  return { v, label: v < 0 ? 'à lui' : v > 0 ? 'à nous' : 'à égalité', why };
+}
+// Le prix qu'il accepte bouge un peu avec le rapport de force, et avec ce que son comptoir voit chez nous
+const placeEdge = c => FOREIGN_PROFILE[baseOf(c)] ? (1 + placeForce(c).v * ABROAD.edge) * (guestOf(baseOf(c)) ? ABROAD.guests.know : 1) : 1;
+const placeTrust = c => clamp(Math.round(relationOf(c) / 20), 0, 5);
+function trustWhyOf(c) {
+  const b = baseOf(c), E = state.contracts.filter(k => k.partner === b && k.endDay > state.day && k.lastMonth), late = E.filter(k => k.lastMonth.required > 0 && k.lastMonth.delivered < k.lastMonth.required * DIPLOMACY.deliveredOk).length;
+  return E.length ? late ? `${E.length > 1 ? `${bP(E.length)} contrats` : 'Un contrat'}, ${late === E.length ? 'en retard' : `${bP(late)} en retard`}` : `${E.length > 1 ? `${bP(E.length)} contrats tenus` : 'Un contrat tenu'}` : relationOf(c) >= 50 ? 'Rien ne nous a brouillés' : 'Personne ne lui a parlé depuis longtemps';
+}
+
+// Ce qui reste à vendre : la production, moins l'usage et tout ce que nous avons déjà promis ; ce qu'on n'arrive pas à livrer ne se vend pas deux fois
+const lateOn = g => state.contracts.some(k => k.good === g && k.endDay > state.day && k.lastMonth && k.lastMonth.required > 0 && k.lastMonth.delivered < k.lastMonth.required * DIPLOMACY.deliveredOk);
+const freeToSell = g => { const m = goodMonth(g), due = state.contracts.filter(k => k.good === g && k.endDay > state.day).reduce((t, k) => t + k.monthly, 0), f = m.prod - m.use - Math.max(due, m.exp); return f > Math.max(1, m.prod * 0.05) ? f : 0; };
+// ---------- Ouvrir, agrandir, fermer ----------
+const embCost = c => ABROAD.farAway.includes(baseOf(c)) ? ABROAD.open.far : ABROAD.open.near;
+const embSegs = p => Object.keys(ABROAD_SEGS).filter(s => p.seg[s]);
+const embStaff = p => { const t = { ...ABROAD.base }; for (const s of embSegs(p)) for (const q in ABROAD.crew) t[q] = (t[q] || 0) + ABROAD.crew[q]; return t; };
+const embMonth = p => p.status === 'open' ? crewCost(embStaff(p)) : crewCost(ABROAD.base);
+const embsCost = () => (state.abroad ? state.abroad.posts : []).reduce((t, p) => t + embMonth(p), 0);
+const embPeople = p => Object.values(p.status === 'open' ? embStaff(p) : ABROAD.base).reduce((a, b) => a + b, 0);
+function embWhy(c) { // pourquoi on ne peut pas y ouvrir un comptoir, ou ''
+  const b = baseOf(c); if (embOf(c)) return 'Nous y sommes déjà.'; if (!hqBuilt('foreign')) return 'Il faut d’abord le Bureau des relations extérieures.';
+  if (!routeOpen(b)) return b === 'irin' ? 'Sa route est fermée : il faut un accord de transit.' : b === 'aarin' ? 'La guerre ou l’absence de poste frontière ferme sa route.' : 'Sa route est fermée : il faut un poste frontière.';
+  if (embCost(c) + (state.pendingForeign || 0) > spendable()) return NO_MONEY; return crewWhy(ABROAD.base) || '';
+}
+function embOpen(c) {
+  const e = embWhy(c); if (e) return e; const A = abroadState(), days = ABROAD.openDays + ROUTES[baseOf(c)].weeks * 7; abroadPay(embCost(c));
+  A.posts.push({ id: state.nextId++, c, kind: 'comptoir', env: newEnvoy(), since: state.day, openDay: state.day + days, status: 'coming', seg: {}, bias: 0, limits: { ...ABROAD.limits }, letters: [], signed: [] }); updateLabor();
+  addLog(`${embOf(c).env} part ouvrir un comptoir à ${extName(c)}, avec un manœuvre pour toute équipe. Arrivée vers le ${shortDate(state.day + days)}.`); return null;
+}
+const newEnvoy = () => { const n = makeLeader(true).name; state.nextId++; return n; };
+function embSeg(id, s, on) {
+  const p = abroadState().posts.find(x => x.id === id); if (!p || !ABROAD_SEGS[s] || p.status !== 'open') return 'Ce poste n’est pas ouvert.';
+  if (!on) { delete p.seg[s]; updateLabor(); addLog(`${extName(p.c)} : le service « ${ABROAD_SEGS[s].name.toLowerCase()} » de notre poste ferme, son équipe rentre.`); return null; }
+  const e = crewWhy(ABROAD.crew); if (e) return e; p.seg[s] = state.day; updateLabor(); if (s === 'C') marketStudy(baseOf(p.c));
+  addLog(`${extName(p.c)} : notre poste ouvre un service « ${ABROAD_SEGS[s].name.toLowerCase()} », avec un technicien, un qualifié et deux manœuvres.`); return null;
+}
+function embUpgrade(id) {
+  const p = abroadState().posts.find(x => x.id === id); if (!p || p.status !== 'open' || p.kind === 'embassy') return 'Rien à agrandir.';
+  if (relationOf(p.c) < 40) return `${extName(p.c)} ne reçoit pas d’ambassadeur d’un pays en qui il n’a pas confiance (${bP(relationOf(p.c))} sur 100, il en faut 40).`; if (!embSegs(p).length) return 'Il faut au moins un service ouvert.';
+  if (embCost(p.c) + (state.pendingForeign || 0) > spendable()) return NO_MONEY; abroadPay(embCost(p.c)); p.kind = 'embassy'; p.embassyDay = state.day; changeRelation(p.c, 3);
+  addLog(`Notre comptoir de ${extName(p.c)} devient une ambassade. ${p.env} remet ses lettres de créance.`); return null;
+}
+function embClose(id) { const A = abroadState(), p = A.posts.find(x => x.id === id); if (!p) return 'Ce poste n’existe plus.'; A.posts = A.posts.filter(x => x !== p); changeRelation(p.c, -5); updateLabor(); addLog(`Notre poste de ${extName(p.c)} ferme. Relation −5.`); return null; }
+function embRecall(id) { const p = abroadState().posts.find(x => x.id === id); if (!p) return 'Ce poste n’existe plus.'; const old = p.env; p.env = newEnvoy(); p.bias = 0; p.since = state.day; p.fresh = state.day + 90; addLog(`${old} rentre de ${extName(p.c)}. ${p.env} prend sa place ; il lui faudra trois mois pour se faire connaître.`); return null; }
+function embLimit(id, k, v) { const p = abroadState().posts.find(x => x.id === id); if (p && isFinite(v)) p.limits[k] = clamp(Math.round(v), 0, k === 'cut' ? 25 : 50000); }
+// Une question posée sur place : le poste la porte lui-même, sans envoyé
+function embAsk(id, mandate) {
+  const p = abroadState().posts.find(x => x.id === id); if (!p || p.status !== 'open') return 'Ce poste n’est pas ouvert.'; const c = baseOf(p.c);
+  if (state.missions.some(m => m.post === id)) return 'Il porte déjà une question : une seule à la fois.'; if (ABROAD.ask.cost + (state.pendingForeign || 0) > spendable()) return NO_MONEY;
+  const w = ABROAD.ask.days / 7; state.missions.push({ id: state.nextId++, country: c, startDay: state.day, endDay: state.day + ABROAD.ask.days, cost: ABROAD.ask.cost, weekly: ABROAD.ask.cost / w, spent: 0, mandate, post: id });
+  addLog(`${p.env} porte notre question à ${extName(p.c)} (${mandateText(mandate)}). Réponse vers le ${shortDate(state.day + ABROAD.ask.days)}.`); return null;
+}
+function embPlead(id) { const p = abroadState().posts.find(x => x.id === id), K = ABROAD.plead; if (!p || p.kind !== 'embassy') return 'Il faut une ambassade.'; if (p.plead && state.day - p.plead < K.days) return `Déjà fait cette année : pas avant le ${shortDate(p.plead + K.days)}.`; if (K.cost + (state.pendingForeign || 0) > spendable()) return NO_MONEY; abroadPay(K.cost); p.plead = state.day; changeRelation(p.c, K.gain); addLog(`${p.env} plaide notre cause à ${extName(p.c)} : relation +${K.gain}.`); return null; }
+// Ce qu'on peut demander sur place, selon les services ouverts
+function embAsks(p) {
+  const c = baseOf(p.c), out = []; if (p.seg.C) out.push(['explore', 'Chercher des offres', { kind: 'explore' }]);
+  if (p.seg.T && SCHOOL.abroad.countries.includes(c) && schoolFounded()) { const N = coopNeed(); if (N.D + N.T) out.push(['coop', 'Des professeurs, au salaire normal', { kind: 'coop', pay: 'normal' }]); }
+  if (p.seg.A) { out.push(['agreement', 'Un accord commercial', { kind: 'agreement' }]); if (TRANSIT.via.includes(c) && !activeTransit()) out.push(['transit', 'Le passage vers Irin', { kind: 'transit' }]); }
+  if (p.kind === 'embassy' && LENDERS[c]) for (const a of [20000, 50000]) out.push(['credit' + a, `Un prêt de ${fmt(a)}`, { kind: 'credit', amount: a }]);
+  return out;
+}
+
+// ---------- Ce que le délégué signe seul ----------
+// Une reconduction dont le prix ne baisse pas trop, ou un petit contrat neuf que nous pouvons livrer. Le reste attend au parapheur
+function embSigns(p) {
+  if (!p.seg.C) return; const c = baseOf(p.c), P = partOf(p.c), over = p.bias >= ABROAD.bias.much ? ABROAD.bias.over : 1;
+  for (const o of [...state.offers]) {
+    if (o.country !== c || o.pending || o.locked || o.day === state.day || !['buyer', 'supplier'].includes(o.kind) || P && !(o.kind === 'buyer' ? P.buys : P.sells).includes(o.good)) continue; let ok = false, what = '';
+    // il ne s'engage pas sur un bien que nous livrons déjà mal, où que ce soit
+    if (o.renewal && o.kind === 'buyer') { const k = state.contracts.find(x => x.id === o.renewOf); if (k && k.price > 0) { const cut = (1 - o.price / k.price) * 100; ok = cut <= p.limits.cut * over + 1e-6 && (k.dueMonths ? (k.okMonths || 0) / k.dueMonths : 1) >= 0.5 && !lateOn(o.good); what = `${GOODS[o.good].name.toLowerCase()} reconduit à ${bN(o.price)}${cut > 0.5 ? `, ${fmt(Math.round(cut))} % de moins` : ''}`; } }
+    else if (o.renewal) { const s = ((state.suppliers || {})[c] || {})[o.good], up = s ? (o.factor / s.factor - 1) * 100 : 99; ok = up <= p.limits.cut * over + 1e-6; what = `fourniture reconduite : ${GOODS[o.good].name.toLowerCase()}`; }
+    else if (o.kind === 'buyer' && !o.condition) { ok = o.monthly * o.price <= p.limits.month && routeOpen(c) && freeToSell(o.good) >= o.monthly; what = `${GOODS[o.good].name.toLowerCase()} : ${cargo(o.good, o.monthly)} par mois à ${bN(o.price)}`; }
+    if (!ok) continue; const e = acceptOffer(o.id); if (e) continue; p.signed.unshift({ day: state.day, t: what }); p.signed = p.signed.slice(0, 8); addLog(`${p.env} a signé seul à ${extName(p.c)} : ${what}.`);
+  }
+}
+
+// ---------- La lettre du trimestre ----------
+function embLetter(p) {
+  const c = baseOf(p.c), P = partOf(p.c), name = extName(p.c), F = [], add = (w, tone, head, t) => F.push({ w, [tone]: head, t }), E = state.contracts.filter(k => k.partner === c && k.endDay > state.day && (!P || P.buys.includes(k.good))), months = Math.round((state.day - p.since) / 30.44);
+  const late = E.filter(k => k.lastMonth && k.lastMonth.required > 0 && k.lastMonth.delivered < k.lastMonth.required * DIPLOMACY.deliveredOk).sort((a, b) => (b.lastMonth.required - b.lastMonth.delivered) * b.price - (a.lastMonth.required - a.lastMonth.delivered) * a.price), good = E.filter(k => !late.includes(k) && k.lastMonth), pen = E.reduce((t, k) => t + (k.penalties || 0), 0), I0 = placeInterest(p.c), I = { ...I0, why: I0.why.replace('Il achète', 'Ils achètent').replace('Il n’achète', 'Ils n’achètent').replace('ses vivres', 'leurs vivres') };
+  if (late.length) { const k = late[0]; add(60 + Math.min(30, pen / 10000), 'bad', 'ils ne nous croient plus', `Le contrat dit ${cargo(k.good, k.monthly)} par mois. Le mois dernier, ${k.lastMonth.delivered < 0.5 ? 'rien n’est arrivé' : `${bN(k.lastMonth.delivered)} ${k.lastMonth.delivered >= 2 ? 'sont arrivés' : 'est arrivé'}`}. ${pen >= 500 ? `Nos retards nous ont déjà coûté ${bN(pen)} de pénalités, et chaque navire à moitié vide se commente sur le quai.` : 'On me le rappelle à chaque visite.'}`); }
+  if (good.length) add(40, 'good', 'ils comptent sur nous', `${good.length > 1 ? `${bP(good.length)} contrats sont tenus` : `Le contrat ${ofGood(good[0].good)} est tenu`}. Ici, une livraison à l’heure vaut mieux qu’un discours, et je peux m’asseoir à toutes les tables.`);
+  if (I.v >= 4) add(38, 'good', 'ils ont besoin de nous', `${I.why}. ${late.length ? 'Ils ne rompront pas demain. Mais ils cherchent ailleurs, et ils finiront par trouver.' : 'Tant que nous livrons, ils ne regarderont pas ailleurs.'}`); else if (I.v <= 1) add(30, 'bad', 'ils n’ont pas besoin de nous', `${I.why}. On me reçoit poliment, et on me raccompagne tôt.`);
+  const R = state.offers.filter(o => o.country === c && o.renewal && !o.pending && (!P || !o.good || P.buys.includes(o.good) || P.sells.includes(o.good)))[0]; if (R) { const k = state.contracts.find(x => x.id === R.renewOf), cut = k && k.price > 0 && R.price ? Math.round((1 - R.price / k.price) * 100) : 0; add(50, 'bad', 'ils attendent une réponse', `${R.good ? `Leur contrat ${ofGood(R.good)}` : 'Notre accord'} finit le ${shortDate(R.expiresDay)}. ${R.kind === 'buyer' && k ? `Ils le reprendraient ${bN(R.price) === bN(k.price) ? 'au même prix' : `à ${bN(R.price)} au lieu de ${bN(k.price)}`}. ${cut > p.limits.cut ? `Vous me laissez signer jusqu’à ${fmt(p.limits.cut)} % de baisse, et cela en fait plus : c’est donc à vous de trancher.` : p.seg.C ? 'Mais nous livrons si mal que je n’ose pas signer sans vous.' : 'Sans service de commerce, je ne peux pas signer.'}` : 'Leur offre est chez vous.'}`); }
+  const G = I.L.map(x => x[0]).filter(g => !GOODS[g].noTrade && !E.some(k => k.good === g) && freeToSell(g) > 0)[0]; if (G) add(34, 'good', 'il y a quelque chose à leur vendre', `Ils font venir de loin ${bPc(FOREIGN_PROFILE[c].goods[G].import)} de ce qu’ils consomment ${ofGood(G)}. Nous en avons de trop, et ils ne nous en achètent pas. ${p.seg.C ? 'Je cherche un acheteur.' : 'Avec une équipe de commerce, je leur en parlerais autrement qu’entre deux portes.'}`);
+  if (c === 'visiwani') { const n = Math.round((state.laborContracts || []).reduce((t, x) => t + x.n + x.q + x.t + (x.deps || 0), 0)); if (n > 50) add(33, 'good', 'leurs familles vivent chez nous', `On me demande chaque semaine si leurs gens sont payés à Rasi. Ils sont ${bP(n)} sous contrat, familles comprises. C’est notre meilleur argument ici.`); }
+  const owe = activeLoans().filter(l => l.lender === c), dl = owe.filter(l => l.late > 0).length; if (owe.length) add(dl ? 55 : 26, dl ? 'bad' : 'good', dl ? 'ils veulent être remboursés' : 'nous payons nos dettes', dl ? `Nous avons ${bP(owe.reduce((t, l) => t + l.late, 0))} mois de retard sur ce qu’ils nous ont prêté. Leur ministre des Finances ne me salue plus.` : `Il nous reste ${bN(owe.reduce((t, l) => t + l.principal, 0))} à leur rendre. Chaque mensualité payée est une porte qui reste ouverte.`);
+  if (!routeOpen(c)) add(58, 'bad', 'la route est fermée', 'Plus rien ne passe, ni marchandises ni courrier régulier. Cette lettre a mis longtemps à vous parvenir.');
+  if (p.signed.length && p.signed[0].day > state.day - ABROAD.quarter) add(36, 'good', 'j’ai signé en votre nom', `Dans la limite que vous m’avez donnée, j’ai signé : ${affList(p.signed.filter(s => s.day > state.day - ABROAD.quarter).slice(0, 3).map(s => s.t))}.`);
+  if (!F.length) add(10, 'good', 'il ne se passe rien, et c’est une nouvelle', `Aucun contrat, aucune dette, aucune dispute. ${I.why}. Il faudra bien commencer par quelque chose.`);
+  F.sort((a, b) => b.w - a.w); const g = F.find(f => f.good), x = F.find(f => f.bad), big = g && x ? `${bCap(g.good)}, mais ${x.bad}.` : `${bCap((g || x).good || (g || x).bad)}.`;
+  const end = p.bias >= ABROAD.bias.much ? `Je vis parmi eux depuis ${bP(months)} mois. Leurs raisons me paraissent souvent bonnes, et je les plaide. Vous trouverez que je les défends. Il faut bien que quelqu’un le fasse.` : p.bias >= ABROAD.bias.lean ? `Voilà ${bP(months)} mois que je suis ici. Je commence à les comprendre. Méfiez-vous un peu de moi, donc.` : months < 6 ? 'Je connais encore peu de monde. Donnez-moi une saison, et je vous dirai qui décide vraiment ici.' : 'Je reste à mon poste, et j’attends vos ordres.';
+  p.letters.unshift({ day: state.day, env: p.env, big, body: [...new Set([x, g, ...F])].filter(Boolean).slice(0, 5).map(f => f.t).concat(end) }); p.letters = p.letters.slice(0, 6); p.unread = true;
+}
+
+// ---------- Chaque semaine, chaque mois ----------
+function embsWeek() {
+  if (!state.abroad) return;
+  for (const p of abroadState().posts) { if (p.status === 'coming' && state.day >= p.openDay) { p.status = 'open'; p.next = state.day + 30; changeRelation(p.c, 3); updateLabor(); addLog(`Notre comptoir ouvre à ${extName(p.c)}. ${p.env} y tient nos affaires.`); if (ABROAD.guests.who.includes(baseOf(p.c))) p.mirror = state.day + ABROAD.guests.wait; } if (p.status === 'open') { embSigns(p); if (state.day >= (p.next || 0)) { if (p.seg.C) embMarket(p); embLetter(p); p.next = state.day + ABROAD.quarter; } } }
+}
+// Le service de commerce : l'étude du marché à jour, et une affaire par trimestre
+function embMarket(p) {
+  const c = baseOf(p.c); marketStudy(c); if (state.offers.filter(o => o.country === c && !o.renewal).length >= 2) return;
+  const M = houseM(p.c).buys || {}, taken = new Set(state.contracts.filter(k => k.partner === c && k.endDay > state.day).map(k => k.good)), g = Object.keys(M).filter(x => rasiMakes(x) && !taken.has(x) && freeToSell(x) > 1).sort((a, b) => goodMonth(b).prod * GOODS[b].importPrice - goodMonth(a).prod * GOODS[a].importPrice)[0]; if (!g) return;
+  const free = freeToSell(g), [lo, hi, a, b] = M[g], o = clampToLimits({ id: state.nextId++, country: c, kind: 'buyer', good: g, months: 24, condition: null, day: state.day, expiresDay: state.day + DIPLOMACY.offerValidWeeks * 7, monthly: Math.max(1, Math.floor(Math.min(hi, free * 0.8))), price: exportPrice(g, c) * (a + b) / 2 });
+  state.offers.push(o); state.reports = [{ day: state.day, country: c, text: `notre poste a trouvé un acheteur : ${cargo(g, o.monthly)} par mois à ${fmt(o.price)}.` }, ...(state.reports || [])].slice(0, 12); addLog(`${p.env} a trouvé un acheteur à ${extName(p.c)} : ${cargo(g, o.monthly)} par mois à ${fmt(o.price)}. L’offre attend aux Relations extérieures.`);
+}
+function embsMonth() {
+  if (!state.abroad) return; const A = abroadState();
+  for (const p of openEmbs()) { p.bias = Math.min(100, (p.bias || 0) + ABROAD.bias.month); if (!(p.fresh > state.day) && relationOf(p.c) < ABROAD.cap[p.kind] && !(guestSulk(baseOf(p.c)))) changeRelation(p.c, ABROAD.gain[p.kind]); }
+  for (const g of A.guests) { state.pendingForeign = (state.pendingForeign || 0) - ABROAD.guests.rent; extOut('foreign', -ABROAD.guests.rent); g.paid = (g.paid || 0) + ABROAD.guests.rent; } // leur loyer : il vient en moins de ce que nous dépensons à l'étranger
+  for (const p of openEmbs()) { const c = baseOf(p.c); if (p.mirror && state.day >= p.mirror && !guestOf(c) && !A.asks.some(a => a.c === c) && !(A.refused[c] && state.day - A.refused[c] < ABROAD.guests.again) && placeInterest(p.c).v >= ABROAD.guests.interest && gameDate().getUTCFullYear() >= ABROAD.guests.from) A.asks.push({ c, day: state.day }); }
+}
+const guestSulk = c => { const r = abroadState().refused[c]; return r && state.day - r < 365; };
+function guestAnswer(c, yes) {
+  const A = abroadState(); if (!A.asks.some(a => a.c === c)) return 'Cette demande n’attend plus.'; A.asks = A.asks.filter(a => a.c !== c);
+  if (yes) { A.guests.push({ c, since: state.day }); changeRelation(c, ABROAD.guests.yes); addLog(`${MARKETS[c].name} ouvre un comptoir chez nous. Il paie ${fmt(ABROAD.guests.rent)} de loyer par mois, et il ouvre l’œil.`); }
+  else { A.refused[c] = state.day; changeRelation(c, -ABROAD.guests.no); addLog(`${MARKETS[c].name} n’aura pas de comptoir chez nous. Relation −${ABROAD.guests.no}, et notre poste là-bas s’en ressentira pendant un an.`); } return null;
+}
+function guestLeave(c) { const A = abroadState(); A.guests = A.guests.filter(g => g.c !== c); A.refused[c] = state.day; changeRelation(c, -ABROAD.guests.no * 2); addLog(`Le comptoir ${affDe(MARKETS[c].name)} ferme sur votre ordre. Relation −${ABROAD.guests.no * 2}.`); return null; }
+
+// ---------- Notre histoire avec un pays : ce qui a une date ----------
+function placeStory(c) {
+  const b = baseOf(c), out = [], add = (day, t, bad) => { if (day >= 0) out.push({ day, t, bad }); }, A = state.archive || {};
+  const gone = (A.contracts || []).filter(x => x.partner === b), E = [...gone, ...state.contracts.filter(x => x.partner === b)].filter(x => x.good && x.since !== undefined).sort((x, y) => x.since - y.since);
+  E.forEach((k, i) => { const reg = k.dueMonths ? (k.okMonths || 0) / k.dueMonths : null; add(k.since, `${i ? k.renewal ? 'Contrat reconduit' : 'Un contrat de plus' : 'Premier contrat'} : ${cargo(k.good, k.monthly)} par mois.${reg === null ? '' : reg >= 0.8 ? ' Il a été tenu.' : reg < 0.5 ? ` Nous avons manqué ${bPc(1 - reg)} des mois.` : ''}`, reg !== null && reg < 0.5); });
+  for (const l of state.loans || []) if (l.lender === b) add(l.day, `Il nous prête ${bN(l.amount)}.${l.defaulted ? ' Nous n’avons pas remboursé.' : ''}`, l.defaulted); for (const a of state.agreements || []) if (a.country === b) add(a.startDay, 'Un accord commercial est signé.');
+  if (state.transit && state.transit.via === b) add(state.transit.startDay, 'Il nous laisse passer vers Irin.'); for (const p of abroadState().posts) if (p.c === c) { add(p.openDay, 'Notre comptoir ouvre.'); if (p.embassyDay) add(p.embassyDay, 'Il devient une ambassade.'); } const g = guestOf(b); if (g) add(g.since, 'Il ouvre un comptoir chez nous.');
+  const h = houseOf(c); if (h && h.status === 'open') add(h.openDay, 'Sa maison de commerce ouvre au port.'); { const H = state.history.filter(r => r.relations && r.relations[b] !== undefined), i = H.findIndex((r, j) => j > 0 && r.relations[b] < 15 && H[j - 1].relations[b] >= 15); if (i > 0) add(H[i].day ?? 0, `Sa confiance passe sous 15 sur 100.`, true); }
+  return out.filter(x => x.day <= state.day).sort((x, y) => x.day - y.day);
+}
+Object.assign(AFFAIRS, {
+  postOpen: {
+    subject: 'trade', ministry: 'foreign', sort: () => 'pros',
+    check() { if (!hqBuilt('foreign') || (state.abroad && state.abroad.posts.some(p => p.status === 'coming'))) return []; const N = abroadState().no, L = ABROAD.places.filter(c => !embAt(baseOf(c)) && !embWhy(c) && !(N[c] > state.day)).map(c => ({ c, v: placeInterest(c).v })).filter(x => x.v >= 3).sort((a, b) => b.v - a.v || relationOf(a.c) - relationOf(b.c))[0]; return L ? [{ key: 'postOpen:' + L.c, prio: 51, v: L.v, d: { c: extName(L.c), r: bP(relationOf(L.c)), w: placeInterest(L.c).why.toLowerCase() } }] : []; },
+    title: a => `Quelqu’un à nous à ${a.d.c}`,
+    open: ['{w}, et personne n’y parle en notre nom. Un délégué y tiendrait un comptoir.', 'nos affaires avec {c} se règlent par lettres. La confiance est à {r} sur 100. Il nous faut quelqu’un sur place.'],
+    cause: a => { const c = a.key.split(':')[1]; return `Un comptoir coûte ${fmt(embCost(c))} à ouvrir et ${bN(crewCost(ABROAD.base))} par mois. Le délégué arrive avec un seul manœuvre ; chaque service de plus demande une équipe, à ${bN(crewCost(ABROAD.crew))} par mois.`; },
+    after: () => [['Sans personne', 'un retard se paie plein tarif, et les renouvellements nous surprennent']],
+    options(a) { const c = a.key.split(':')[1]; return [{ id: 'open', x: 'p', label: `Ouvrir un comptoir à ${extName(c)}`, when: `Dans ${bP(ABROAD.openDays / 7 + ROUTES[baseOf(c)].weeks)} semaines`, cost: embCost(c), on: true, text: 'Il entretient la relation et vous écrit chaque trimestre. Avec une équipe de commerce, il suit le marché et signe les petits contrats.', run: () => embOpen(c) }, { id: 'no', x: 'p', label: 'Pas cette année', when: 'Tout de suite', on: false, text: 'Nos envoyés suffiront.', run: () => { abroadState().no[c] = state.day + 365; return null; } }]; },
+  },
+  guestAsk: {
+    subject: 'trade', ministry: 'foreign', sort: () => 'diplo',
+    check: () => (state.abroad ? state.abroad.asks : []).map(x => ({ key: 'guestAsk:' + x.c, prio: 66, v: bP(1), d: { c: MARKETS[x.c].name } })),
+    title: a => `${a.d.c} veut son comptoir chez nous`,
+    open: ['vous avez un poste chez eux. {c} demande la même porte ici.', '{c} trouve juste d’avoir chez nous ce que nous avons chez lui.'],
+    cause: () => `Il paierait ${fmt(ABROAD.guests.rent)} de loyer par mois, et nos envoyés négocieraient plus vite avec lui. Mais il verrait nos prix et nos stocks : ses offres seraient un peu plus basses.`,
+    after: () => [['Un refus', `coûte ${fmt(ABROAD.guests.no)} points de confiance, et notre poste là-bas n’avance plus pendant un an`]],
+    options(a) { const c = a.key.split(':')[1]; return [{ id: 'yes', x: 'g', label: 'Accepter', when: 'Tout de suite', on: true, text: `Relation +${ABROAD.guests.yes}.`, run: () => guestAnswer(c, true) }, { id: 'no', x: 'g', label: 'Refuser', when: 'Tout de suite', on: false, text: `Relation −${ABROAD.guests.no}. Il ne redemandera pas avant deux ans.`, run: () => guestAnswer(c, false) }]; },
+  },
+});
+// Partie antérieure (SAVE_VERSION 102)
+function migratePostes() { abroadState(); addLog('Relations extérieures : vous pouvez ouvrir un comptoir dans un pays, puis une ambassade. Un délégué y tient la relation, vous écrit chaque trimestre et signe les petits contrats. Miji parle désormais par ses trois principautés.'); }

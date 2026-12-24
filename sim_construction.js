@@ -56,7 +56,7 @@ function opexNeed(id) {
   if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + officeOpex(x), 0) * fxM('officeOpex') * civilPay(); // loi sur la fonction publique
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * (portQuays(P) - portWild(P)) + QUAY.wildOpex * portWild(P), 0);
-  if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
+  if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D + embsCost(); // les envoyés, puis nos postes à l'étranger (sim_postes.js)
   if (id === 'finance') m += secCostNow(); // les secrétariats du Cabinet
   if (id === 'works' && live) m += cellsMonth(); // les cellules de marchés publics
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
