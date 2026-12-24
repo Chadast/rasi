@@ -57,6 +57,8 @@ function onAction(btn, ev) {
     case 'sites-modernize': toast(modernize(btn.dataset.type, btn.dataset.ids.split(',').map(Number)) || 'Sites modernisés'); break;
     case 'ent-view': ui.entView = btn.dataset.view; break;
     case 'open-group': ui.enterprise = 'grpp:' + btn.dataset.id; ui.project = null; ui.cardOpen = null; ui.natAsk = null; break;
+    case 'state-buy': toast(stateBuy(id, PATRONS.stake.step) || 'Le Trésor prend des parts'); break;
+    case 'state-sell': toast(stateSell(id) || 'Nos parts sont vendues'); break;
     case 'nationalise': if (ui.natAsk !== id) { ui.natAsk = id; break; } ui.natAsk = null; toast(nationalise(id) || 'La société est à l’État'); break;
     case 'friche-takeover': toast(takeOverPublic(facilityById(id)) || 'Friche reprise en régie'); break;
     case 'friche-demolish': toast(demolish(facilityById(id)) || 'Friche démolie'); break;

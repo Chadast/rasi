@@ -33,5 +33,10 @@ const PATRONS = {
   foreign: { countries: ['bahari', 'irin', 'miji'], from: 1868, rel: 50, purse: 12000 },
   vc: { min: 12, share: 0.06, keep: 6, pays: 0.6, stake: 0.4, searchYears: 2, earn: 0.2 }, // le fonds naît à douze techniciens et diplômés ; ils y mettent 6 % de leur paie
   pub: { cell: 0.025, max: 0.12 }, // une entreprise publique sans directeur au siège : 2,5 % de production en moins par case de plus, 12 % au plus
+  talk: { from: 0.88, step: 0.04, rounds: 3 }, // une négociation : l'acheteur offre au moins 88 % de ce que le vendeur attend ; il cède 4 % par mois, trois mois au plus
+  cut: { rest: 0.7, every: 365 },          // une découpe : le vendeur garde 30 % de la société nouvelle, sauf s'il lui faut de l'argent
+  lone: { pact: 0.35, years: 5, vote: 2, court: 6, drag: 0.9 }, // un groupe sans majoritaire : alliance, directeur élu au bout de deux mois, administrateur au bout de six
+  fall: { months: 3, ep: 0.02, epMin: 3000, men: 0.25, good: 0.4, help: 6, rate: 0.06, years: 3 }, // une chute qui menace : trois mois impayés, et 2 % de l'épargne, un quart des ouvriers du district ou 40 % d'un bien
+  stake: { max: 0.49, step: 0.1, offer: 180 }, // les parts de l'État dans une société privée
   court: { every: 120, inquiry: 61, cheats: 0.2, hide: 0.4, least: 200 },
 };

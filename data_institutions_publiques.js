@@ -534,6 +534,7 @@ const FOUNDING_CHOICES = {
     faillite: { name: 'Qui paie une faillite', default: 'biens', quiet: true, options: {
       biens: { name: 'Le patron, sur ses biens', text: 'Quand sa société tombe, il rend ce qu’il doit avec la moitié de sa poche.' },
       limitee: { name: 'La société seule', text: 'Il ne perd que ses parts. Ceux qui ont prêté perdent le reste.' },
+      sursis: { name: 'La société seule, avec un sursis', text: 'Une société qui ne paie plus a un an au lieu de six mois, et ne rembourse plus son prêt après trois mois. Son patron ne perd que ses parts.' },
     } },
     nationaliser: { name: 'Reprendre une société', default: 'interdit', quiet: true, options: {
       interdit: { name: 'Interdit', text: 'L’État ne reprend pas une société privée.' },
@@ -1160,7 +1161,7 @@ const COUNCIL_SHORT = {
   'school.programme': { lire: 'Trois sur dix iront au lycée.', metier: 'Six sur dix iront au lycée.', longues: 'Plus de réussite pour devenir T.' },
   'economy.etrangers': { ferme: 'Cinq pour cent au plus.', minoritaire: '49 % au plus.', ouvert: 'Tout peut s’acheter.' },
   'economy.concurrence': { aucune: 'Un seul vendeur peut tout tenir.', haut: 'La Justice s’en mêle.', bas: 'La Justice s’en mêle.' },
-  'economy.faillite': { biens: 'Jusqu’à la moitié de sa poche.', limitee: 'Il ne perd que ses parts.' },
+  'economy.faillite': { biens: 'Jusqu’à la moitié de sa poche.', limitee: 'Il ne perd que ses parts.', sursis: 'Un an pour se relever.' },
   'economy.nationaliser': { interdit: 'L’État n’y touche pas.', indemnite: 'Les investisseurs se méfient deux ans.', sans: 'Les investisseurs se méfient cinq ans.' },
   'works.construction': { regie: 'Nos ouvriers, nos techniciens.', mixte: 'La tête de la file à l’État, le reste en appel d’offres.', entreprises: 'Tout en appel d’offres.' },
   'foreign.presence': { passage: 'Ils négocient et repartent.', maisons: 'Trois maisons au plus, au port.' },
@@ -1228,7 +1229,8 @@ const COUNCIL_STAKES = {
     bas: { commerce: [6, 'Aucun marché à un seul homme.'], capital: [-9, 'On punit ceux qui réussissent.'], savoir: [3], travail: [2] } },
   'economy.faillite': {
     biens: { capital: [-4, 'Une mauvaise année, et on perd sa maison.'], travail: [3, 'Celui qui ferme en répond.'], terre: [2] },
-    limitee: { capital: [7, 'On ose, quand on ne risque pas tout.'], commerce: [3], travail: [-4, 'Il ferme, et il rentre dîner.'] } },
+    limitee: { capital: [7, 'On ose, quand on ne risque pas tout.'], commerce: [3], travail: [-4, 'Il ferme, et il rentre dîner.'] },
+    sursis: { capital: [5, 'Un an, c’est assez pour se relever.'], travail: [4, 'On garde nos places un peu plus longtemps.'], commerce: [-5, 'Pendant ce temps, qui nous paie ?'] } },
   'economy.nationaliser': {
     interdit: { capital: [8, 'Ce qu’on bâtit reste à nous.'], travail: [-3] },
     indemnite: { capital: [-7, 'L’État peut tout reprendre.'], travail: [5, 'Une maison qui ferme peut être sauvée.'], savoir: [2], armee: [3] },

@@ -328,7 +328,7 @@ function firmsMonth() {
       addLog(`${x.name} : fin du roulement de l’obligation, le solde (${fmt(x.loan)}) devient un crédit classique de ${fmt(RANCH.classicTermMonths)} mois (mensualité ${fmt(x.loanPayment)}).`);
     }
     if (x.loan > 0 && !inGrace(x)) {
-      const principalDue = ranchBond(x) ? 0 : Math.min(x.loan, Math.max(0, (x.loanPayment || privateMonthlyPayment(x.loan)) - interest)); // obligation : intérêts seuls
+      const principalDue = ranchBond(x) || inRespite(x) ? 0 : Math.min(x.loan, Math.max(0, (x.loanPayment || privateMonthlyPayment(x.loan)) - interest)); // obligation : intérêts seuls
       const repay = Math.min(principalDue, Math.max(0, x.cash - protectedCash(x)));
       x.loan -= repay; x.cash -= repay; state.debt.reserve += repay;
       state.privFin.installments++;
@@ -337,7 +337,7 @@ function firmsMonth() {
     } else x.paymentShortfall = 0;
     // Défense, puis cessation de paiements : la faillite ne vient plus des pertes seules, mais d'une caisse vide plusieurs mois de suite
     firmDefense(x, site, profit);
-    if ((x.unpaidMonths || 0) >= PRIVATE.defaultMonths) { if (groupDefault(x)) continue; const p = patronById(x.boss); addLog(`${x.name} est en défaut depuis ${fmt(PRIVATE.defaultMonths)} mois : ${p ? p.L.name : 'son directeur'} pose les clés.`); liquidateFirm(x); continue; }
+    if ((x.unpaidMonths || 0) >= fallMonths()) { if (groupDefault(x)) continue; const p = patronById(x.boss); addLog(`${x.name} est en défaut depuis ${fmt(fallMonths())} mois : ${p ? p.L.name : 'son directeur'} pose les clés.`); liquidateFirm(x); continue; }
     if (profit <= 0 || x.cash <= 0) { x.lastProfit = profit; continue; }
     const after = Math.min(profit - t, Math.max(0, x.cash));
     // Remboursement anticipé : la moitié du bénéfice après impôt, au-delà de la trésorerie protégée
@@ -374,7 +374,7 @@ function firmDefense(x, f, profit) {
     for (const [q, k] of Object.entries(U)) f.wanted[q] = Math.min(f.wanted[q] || 0, minU * k);
     addLog(`${x.name} ramène ${facilityName(f).toLowerCase()} à son effectif plancher pour tenir.`);
   }
-  if (broke) addLog(`${x.name} ne peut plus payer (${fmt(x.unpaidMonths)} mois sur ${fmt(PRIVATE.defaultMonths)} avant la faillite).`);
+  if (broke) addLog(`${x.name} ne peut plus payer (${fmt(x.unpaidMonths)} mois sur ${fmt(fallMonths())} avant la faillite).`);
 }
 // Filtre d'entrée (8 décembre 2026) : avant de déposer un dossier, l'investisseur estime le coût de revient d'une unité au lieu choisi, à
 // l'effectif de départ : salaires, intrants au prix du marché, charroi jusqu'à l'entrepôt ou au port le plus proche, mensualité du prêt
@@ -436,7 +436,7 @@ function liquidateFirm(x, quiet = false) { // quiet : la fin d'une concession, p
   if (f) f.ruin = { since: state.day, firmName: x.name, firm: x.id };
   if (f) pushEvent('friche:' + f.id, 1, `Nouvelle friche : ${x.name} a fait faillite en ${cellName(f)} (reprise, démolition ou abandon).`, goTo('holdings', 'Friches'));
   state.bankruptcies = (state.bankruptcies || 0) + 1;
-  addLog(`Faillite de ${x.name} : cessation de paiements (${fmt(PRIVATE.defaultMonths)} mois sans pouvoir payer). Les ouvriers retournent au marché du travail ; stocks rachetés ${fmt(sold)} ; ${fmt(back)} remboursés à l’épargne, ${fmt(x.lostLoan)} perdus. Le site devient une friche${f ? ` en ${cellName(f)}` : ''} : reprise, démolition ou abandon (Économie).`);
+  addLog(`Faillite de ${x.name} : cessation de paiements (${fmt(fallMonths())} mois sans pouvoir payer). Les ouvriers retournent au marché du travail ; stocks rachetés ${fmt(sold)} ; ${fmt(back)} remboursés à l’épargne, ${fmt(x.lostLoan)} perdus. Le site devient une friche${f ? ` en ${cellName(f)}` : ''} : reprise, démolition ou abandon (Économie).`);
 }
 const friches = () => state.facilities.filter(f => f.ruin);
 // Coût de construction d'origine d'un site, et prix de reprise d'une friche
