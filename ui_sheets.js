@@ -101,7 +101,7 @@ function orderSheetHtml(p) {
   const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
   const label = own ? 'Lancer' + (tot.n > 1 ? ` ${fmt(tot.n)} chantiers` : ' le chantier') : `${off ? 'Commander hors programme' : 'Commander'} ${fmt(tot.n)} chantier${tot.n > 1 ? 's' : ''}`;
   html += `<div class="order-box order-tot"><h4>Totaux</h4>${cardRows([['Chantiers', fmt(tot.n)], ['Coût estimé', fmt(tot.cost)], ['Matériaux', matsText(tot.materials)]]
-      .concat(Object.keys(tot.camp).length ? [['Matériel des camps', `en plus : ${matsText(tot.camp)}`]] : []))}${machinesLine(p)}${(p.equip || []).length ? `<p class="sub">Il ouvrira équipé (${p.equip.map(k => TECHS[k].name).join(', ')}), avec un ouvrier qualifié pour conduire l’équipement.</p>` : ''}`
+      .concat(Object.keys(tot.camp).length ? [['Matériel des camps', `en plus : ${matsText(tot.camp)}`]] : []))}${machinesLine(p)}`
     + (off ? `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
       + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>' : '')
     + `<p>${button('launch', label, `data-id="${p.id}" ${bad ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p></div>`;

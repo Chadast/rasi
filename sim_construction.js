@@ -319,7 +319,6 @@ function createProject(type) {
     p = newProjectRecord({ type, name, ministry: tpl.ministry, x: site.x, y: site.y,
       materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
     if (tpl.stoneSwap) { p.stoneT = tpl.materials[BUILDING.stone.infrastructure] || 0; placeStone(p); } // briques pour un bâtiment, calcaire pour une infrastructure
-    equipFresh(p);
   }
   state.projects.push(p);
   return p;

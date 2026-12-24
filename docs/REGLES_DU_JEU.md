@@ -1637,9 +1637,9 @@ Code : `sim_groupes.js` ; valeurs `PATRONS` (`data_groupes.js`) ; écrans dans `
 - **Pêche** (`fishLeft`) : c'est le banc qui décide (sain, et encore de la prise soutenable), et la capacité du pays ne doit pas déjà couvrir la demande.
 - **Où** : parmi les lieux où il gagnerait sa vie, l'investisseur va là où le plus de gens cherchent du travail ; un atelier de périssables reste près de ses producteurs.
 
-### Ouvrir équipé (`freshTechs`, `equipFresh`, `sim_research.js`)
+### L'équipement d'un site neuf
 
-- Un chantier de site emporte les améliorations au point qui se remboursent en un an (sauf les machines, qui se commandent), si un ouvrier qualifié est libre. Le site ouvre avec un poste de Q pour les conduire (`f.lead`).
+- Rien n'est donné à l'ouverture (20261417 ; l'essai de 20261416, qui posait les améliorations sans machine ni chantier, est retiré). Un site neuf commande aux Ateliers les machines des améliorations du standard du pays, comme avant ; les autres améliorations viennent par la modernisation, avec leur machine, leur chantier et leur qualifié.
 
 ### La cible proposée à une entreprise publique (doctrine mixte ; `setGoal`, `goalUnits`, `goalState`, `goalNeed`, `sim_enterprises.js`)
 

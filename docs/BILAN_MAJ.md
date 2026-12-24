@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 24/12/2026 · Un site neuf n’ouvre plus équipé d’avance : ses machines se commandent aux Ateliers et ses autres améliorations viennent par la modernisation, comme pour les sites déjà ouverts.
 - 24/12/2026 · Un vrai marché du travail : chaque entreprise fixe ses salaires, sans suivre les prix, et les gens vont vers le mieux payé ; le privé agrandit avant d’ouvrir, n’ouvre plus là où les sites sont vides et va là où il y a des chômeurs ; en doctrine mixte, l’État propose à une entreprise une cible de production ou d’emplois ; un site neuf ouvre déjà équipé si un ouvrier qualifié est libre ; le bon de commande dit quand une piste d’abord coûterait moins cher.
 - 24/12/2026 · Recherche et Commerce refaits : les programmes gardent leurs équipes et veulent un directeur, une page dit quoi trouver pour fabriquer ce qu’on importe ; le marché se lit district par district ; chaque entreprise a son livre de comptes, opération par opération ; les essais de la recherche et la réserve stratégique, qui n’arrivaient à rien, marchent enfin.
 - 24/12/2026 · Sociétés privées, suite : l’État peut y prendre des parts, aider une société dont la chute menace le pays, ou lui laisser un sursis par la loi ; un groupe peut découper et vendre une partie de ses maisons, négocier sur trois mois, et une société sans majorité élit son directeur.

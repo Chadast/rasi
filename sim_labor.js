@@ -369,10 +369,10 @@ function siteValueMonth(f) {
   return Math.max(0, base * marketPrice(def.output) - Object.entries(inputsOf(def, f)).reduce((t, [g, per]) => t + base * per * marketPrice(g), 0));
 }
 function foremenWanted(f) {
-  const n = f.wanted.N || 0, lead = f.lead && n > 0 ? 1 : 0; // un site ouvert équipé garde le qualifié qui conduit son équipement
-  if (n <= FOREMAN.free) return lead;
+  const n = f.wanted.N || 0;
+  if (n <= FOREMAN.free) return 0;
   const base = siteValueMonth(f);
-  let k = lead;
+  let k = 0;
   while (k < maxOf(f, 'Q') && base * (supervisionFactor(n, k + 1) - supervisionFactor(n, k)) > offerOf(entOf(f), 'Q')) k++;
   return k;
 }

@@ -53,7 +53,7 @@ const siteRank = f => { let n = 1; for (const x of state.facilities) if (x !== f
 // Lot R6 : les sites n'ont plus de Q permanent ; les contremaîtres (Q) viennent au-delà de FOREMAN.free ouvriers N, leur nombre possible suit
 // l'effectif maximal en N du site. Les postes d'un site : ses qualifications (N) plus les contremaîtres.
 const staffKeys = def => (def.max.Q === undefined ? [...Object.keys(def.max), 'Q'] : Object.keys(def.max));
-const foremanCap = f => Math.max(f.lead ? 1 : 0, Math.ceil((maxOf(f, 'N') - FOREMAN.free) / FOREMAN.span - 1e-9)); // f.lead : le qualifié d'un site ouvert équipé
+const foremanCap = f => Math.max(0, Math.ceil((maxOf(f, 'N') - FOREMAN.free) / FOREMAN.span - 1e-9));
 const maxOf = (f, q) => FACILITIES[f.type].max[q] === undefined ? (q === 'Q' ? foremanCap(f) : 0) : landCap(f, q, rawPosts(f, q));
 // Facteur d'encadrement : bonus de management au prorata des N encadrés, moins 1 % par N non encadré au-delà du seuil (au plus 50 %)
 const supervisionFactor = (n, q) => n < 1 ? 1
@@ -61,7 +61,7 @@ const supervisionFactor = (n, q) => n < 1 ? 1
 const foremanFactor = f => supervisionFactor(f.workers.N || 0, f.workers.Q || 0);
 const unsupervised = f => Math.max(0, (f.workers.N || 0) - FOREMAN.free - (f.workers.Q || 0) * FOREMAN.span);
 // Correctif du 1er décembre : en effectif fixe (État entrepreneur), les contremaîtres suivent les N, assez pour les encadrer tous
-const foremenFor = (f, n) => Math.min(maxOf(f, 'Q'), Math.max(f.lead && n > 0 ? 1 : 0, Math.ceil((n - FOREMAN.free) / FOREMAN.span - 1e-9)));
+const foremenFor = (f, n) => Math.min(maxOf(f, 'Q'), Math.max(0, Math.ceil((n - FOREMAN.free) / FOREMAN.span - 1e-9)));
 const foremenFollow = f => FACILITIES[f.type].max.Q === undefined && !f.firm && staffMode(f) === 'fixed';
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Postes d'un site à un niveau donné, avant le plafond de la terre
@@ -249,11 +249,6 @@ function openFacility(p, type) {
   if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
   state.facilities.push(f);
   adoptStandards(f); // lot V4I-1 : les recherches du standard du pays, à pratique 1
-  if ((p.equip || []).length) { // il ouvre équipé (24 décembre 2026), avec un qualifié pour conduire son équipement
-    for (const k of p.equip) if (!(f.techs || {})[k]) adoptTech(f, k, true);
-    f.lead = 1; f.wanted.Q = Math.max(1, f.wanted.Q || 0);
-    addLog(`${facilityName(f)} ouvre équipée : ${p.equip.map(k => TECHS[k].name).join(', ')}.`);
-  }
   const comp = siteHa(type) * fxA('compensationPerHa'); // régime foncier (Intérieur) : indemnité aux cultivateurs, par hectare d'emprise
   if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
     addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
