@@ -356,6 +356,17 @@ const leaseDue = () => { const o = housingOffice(); return o ? o.leases.reduce((
 function leasePay(budget) { const o = housingOffice(); if (!o) return 0; const due = leaseDue(), v = Math.min(budget, due); o.late = due - v; o.cash += v; o.in.leases = (o.in.leases || 0) + v; for (const l of o.leases) if (l.left > 0 && --l.left <= 0) { o.sold += PROG.house.homes; } return v; }
 function officeWeek(o) { if (agencyProjects(o).length >= 2 || quayRoom() < 40 || o.cash < typeCost('houseBlock') * 1.3) return; const c = settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places && c.pop > placesAt(c)).sort((a, b) => b.pop - placesAt(b) - a.pop + placesAt(a))[0]; if (c) agencyStart(o, { t: 'p', type: 'houseBlock', x: c.x, y: c.y }); }
 
+// L'office bâtit où l'on veut (24 décembre 2026) : sur sa caisse, et le Trésor peut la garnir ; ses maisons se rendent chaque mois, l'argent resservira
+const officeSpots = () => settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places).sort((a, b) => (b.pop - placesAt(b)) - (a.pop - placesAt(a)));
+function officeFund(v) {
+  if (!(v > 0)) return 'Une somme, d’abord.'; if (v > spendableCapital()) return NO_CAPITAL;
+  const o = housingOffice(true); o.cash += v; o.in.budget = (o.in.budget || 0) + v; state.pendingCapital += v; addLog(`Le Trésor verse ${fmt(v)} à l’office du logement.`); return null;
+}
+function officeBuild(x, y) {
+  const o = housingOffice(), c = cellAt(x, y); if (!o) return 'L’office n’existe pas encore : garnissez d’abord sa caisse.'; if (!officeSpots().includes(c)) return 'Plus assez de lots sur cette case.';
+  if (o.cash < typeCost('houseBlock')) return 'Sa caisse ne suffit pas.'; return agencyStart(o, { t: 'p', type: 'houseBlock', x, y });
+}
+
 // ---------- Un ouvrage d'agence achevé ----------
 function agencyDone(p) {
   const e = (PROJECTS[p.type] || {}).effect || {}, c = cellAt(p.x, p.y);

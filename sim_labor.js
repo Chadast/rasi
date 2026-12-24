@@ -151,10 +151,13 @@ const payrollMonth = (e, staff) => Object.entries(staff || {}).reduce((t, [q, n]
 const yearPrice = g => { const H = (state.priceHist || []).slice(-LABOR_MARKET.priceMonths).map(r => r.p && r.p[g]).filter(v => v > 0); return H.length ? H.reduce((t, v) => t + v, 0) / H.length : marketPrice(g); };
 // Ce que gagne un indépendant sur sa terre, récolte mangée comprise, en moyenne sur l'année
 const landNow = () => { const h = state.hh, n = h && h.groups ? Object.values(h.groups).reduce((t, x) => t + (x.indep || 0), 0) : 0; return n >= 1 ? ((h.independent || 0) + (h.kindValue || 0)) * WEEKS_PER_MONTH / n : null; };
-const landIncome = () => state.landPay ?? landNow() ?? 0;
+// jamais plus que la récolte d'une parcelle au prix de l'année : quand ils ne sont plus que quelques-uns, les ventes des récoltes d'avant, partagées entre eux, faisaient croire
+// à une fortune, et tous les salaires montaient derrière (sauvegarde de 1870, 24 décembre 2026)
+const landMost = () => qOf('food', indepHarvestMonth()) * yearPrice('food');
+const landIncome = () => Math.min(state.landPay ?? landNow() ?? 0, landMost());
 function landIncomeWeek() {
   const v = landNow();
-  if (v !== null) { state.landPay = state.landPay === undefined ? v : state.landPay + (v - state.landPay) / WEEKS_PER_YEAR; }
+  if (v !== null) { const v = Math.min(landNow(), landMost()); state.landPay = state.landPay === undefined ? v : state.landPay + (v - state.landPay) / WEEKS_PER_YEAR; }
 }
 // Le salaire moyen que paient les entreprises (le barème de l'État si elles n'emploient personne)
 function marketWage(q) {
@@ -210,6 +213,12 @@ function stateWagesYear() {
 function migrateLaborMarket() {
   delete state.cpiAtIndex; delete state.lastIndexation;
   addLog(`Marché du travail : les salaires ne suivent plus l’indice des prix. Chaque entreprise fixe les siens ; elles partent toutes de ${fmtP(WAGES.N)} par mois pour un N.`);
+}
+// Partie antérieure (une seule fois, SAVE_VERSION 98) : les salaires montés par l'erreur sur le gain d'un paysan reviennent à ce qu'un ouvrier rapporte, ou au plancher
+function migrateWages98() {
+  let n = 0; state.landPay = state.landPay === undefined ? undefined : Math.min(state.landPay, landMost());
+  for (const q of QS) for (const [e, sites] of sitesByEnt()) { const p = (e.pay || {})[q]; if (!p) continue; const top = Math.max(wageCap(sites, q), wageFloor(q), WAGES[q]); if (p.w > top * 1.02 || p.o > top * 1.02) { p.w = Math.min(p.w, top); p.o = Math.min(p.o, top); n++; } }
+  if (n) { state.wageIndex = marketWage('N') / WAGES_BASE.N; addLog(`Salaires corrigés : ${fmt(n)} entreprises payaient bien plus qu’un ouvrier ne rapporte, à cause d’une erreur sur ce que gagne un paysan.`); }
 }
 // Qui travaille où, chaque semaine : chacun garde son poste ; ceux qui cherchent vont au mieux payé, distance comptée ; quelques-uns quittent le moins bien payé
 // pour un poste vide mieux payé. Quand les bras manquent, le moins bien payé perd les siens. Rend ce que chaque site garde pour la semaine (f.hold).

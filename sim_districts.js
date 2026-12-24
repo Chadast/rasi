@@ -121,7 +121,9 @@ function districtLand12(d) { // dont l'impôt foncier (lot C), même rythme
 }
 const districtReserve = d => DISTRICT.reserveMonths * (districtLoanPay(d) + districtServicesCost(d) + districtRoadCost(d)) + (d.arrears || 0); // V4A-0 : la réserve garde aussi 3 mois de services et d'entretien : un chantier ne mange pas l'argent des salaires
 // Pourquoi ce district ne lance plus de chantier ni n'emprunte : un arriéré de mensualités, ou des recettes qui ne couvrent plus les mensualités
+let districtSaving = null; // le district qui met de côté pour sa priorité, pendant qu'il passe ses chantiers en revue
 function districtStop(d) {
+  if (districtSaving === d) return `le district garde son argent pour sa priorité (${DISTRICT_PRIORITY[d.priority].toLowerCase()})`;
   if ((d.arrears || 0) > 0.5) return `arriéré de mensualités : ${fmt(d.arrears)}`;
   if (d.road && d.road.unpaid > 0.01) return `entretien des voies impayé (${fmt(d.road.cost - d.road.paid)} sur ${fmt(d.road.cost)} le mois dernier)`;
   if ((d.loans || []).length && districtLoanPay(d) > 0 && districtRev12(d) < districtLoanPay(d) * 12) return 'ses recettes des 12 derniers mois ne couvrent plus ses mensualités';
@@ -130,8 +132,19 @@ function districtStop(d) {
 
 // ================= Impôt sur le revenu du district =================
 // Le taux : réglé par le joueur, réduit pour que celui de l'État plus celui du district ne dépasse jamais le maximum
-const districtRateSet = () => state.districtTaxRate ?? DISTRICT.taxRate;
-const districtRateEff = () => clamp(Math.min(districtRateSet(), Math.max(0, taxMax() - state.taxRate)), 0, 1);
+// 24 décembre 2026 : chaque chef fixe le sien, sous ce plafond ; le taux moyen (pondéré par les habitants enregistrés) sert au calcul des ménages
+const districtRateSet = () => state.districtTaxRate ?? DISTRICT.rateCap;
+const districtRateMax = () => clamp(Math.min(districtRateSet(), Math.max(0, taxMax() - state.taxRate)), 0, 1);
+const districtRateOf = d => Math.min(d.rate ?? DISTRICT.taxRate, districtRateMax());
+const districtRateEff = () => { const P = districtPops(); return P.inside > 0 ? [...P.by].reduce((t, [d, n]) => t + districtRateOf(d) * n, 0) / P.inside : 0; };
+// Chaque 1er janvier : le chef monte son taux quand ses recettes ne couvrent pas son fonctionnement, et le baisse quand la caisse déborde
+function districtSetRate(d) {
+  const run = districtLoanPay(d) + districtServicesCost(d) + districtRoadCost(d), own = districtRev12(d) / 12, was = d.rate ?? DISTRICT.taxRate, max = districtRateMax();
+  if (run < 1) return;
+  if (own < run && was < max - 1e-9) d.rate = Math.min(max, was + DISTRICT.rateStep);
+  else if (own > run * 1.5 && d.cash > run * 24 && was > DISTRICT.rateStep) d.rate = was - DISTRICT.rateStep;
+  if (Math.abs((d.rate ?? was) - was) > 1e-9) addLog(`${d.name} : le chef ${d.rate > was ? 'monte' : 'baisse'} l’impôt du district de ${fmt(was * 100)} à ${fmt(d.rate * 100)} %.`);
+}
 // Où vit la population : par district (le plus ancien d'abord pour une case dans deux territoires) et au total.
 // Lot B : seule la population enregistrée à l'état civil (`by`) paie l'impôt du district ; `byAll` compte tous les habitants du district.
 function districtPops() {
@@ -153,7 +166,8 @@ const districtCover = () => { const P = districtPops(); return P.all > 0 ? P.ins
 // Le partage de l'impôt de la semaine : [id du district, part], figé au moment où les ménages le paient
 function districtTaxShares() {
   const P = districtPops();
-  return P.inside > 0 ? [...P.by].map(([d, n]) => [d.id, n / P.inside]) : [];
+  const all = [...P.by].reduce((t, [d, n]) => t + n * districtRateOf(d), 0);
+  return all > 0 ? [...P.by].map(([d, n]) => [d.id, n * districtRateOf(d) / all]) : [];
 }
 // À l'étape des paiements, en même temps que l'impôt de l'État : l'impôt du district entre dans la caisse de chaque district
 function districtsCollectTax() {
@@ -193,6 +207,29 @@ const marketTarget = (m, pops = marketPops()) => Math.ceil((pops[m.key] || 0) / 
 // Un chantier d'extension de ce marché, de n'importe quel maître d'ouvrage (le district ou l'État), déjà prévu ou en cours
 const marketWork = (m, type) => state.projects.find(p => p.type === type && p.x === m.x && p.y === m.y && ['planned', 'queued', 'active'].includes(p.status));
 const MARKET_EXT = { marketShops: '10 boutiques', marketDepots: '2 dépôts' };
+// ---------- Les halles en concession (24 décembre 2026, décision de l'auteur) ----------
+// Quand la dotation votée dépasse ses recettes propres, un district ne bâtit plus ses boutiques seul : un commerçant qui a de l'épargne paie d'avance les loyers
+// de plusieurs années de la nouvelle halle, le district bâtit, garde le reste en caisse, et la halle lui revient à la fin.
+const districtGranted = (d, y = districtYearNow()) => { const b = districtBudgetFor(d, y); return b && b.voted ? (b.granted || 0) + (b.opGranted || 0) : 0; };
+const districtNeedsPartner = d => { const g = districtGranted(d); return g > 0.5 && districtRev12(d) < g; };
+const annuity = (years, r) => (1 - Math.pow(1 + r, -years)) / r;
+const botPlaces = m => (m.bot || []).filter(b => b.from !== null && state.day < b.until).reduce((t, b) => t + b.n, 0);
+function botOffer(m, quote) {
+  const B = DISTRICT.bot, busy = clamp((m.shops || 0) > 0 ? placesUsedShops(m) / m.shops : 1, 0.3, 1), year = 10 * MARKET.placeRentWeek * 52 * busy;
+  let n = B.min; while (n < B.max && year * annuity(n, B.yield) < quote * B.margin) n++;
+  const v = Math.round(year * annuity(n, B.yield)); if (v < quote * B.margin) return null;
+  const x = (state.merchants || []).filter(x => (x.savings || 0) >= v * B.keep).sort((a, b) => b.savings - a.savings)[0];
+  return x && state.debt.reserve - v >= 0 ? { x, v, n } : null;
+}
+// Le loyer de la semaine d'une boutique : la part des halles en concession va à ceux qui les ont payées ; rend ce qui revient au district
+function botRent(m, shopRent) {
+  const n = botPlaces(m); if (!(n > 0) || !(shopRent > 0) || !(m.shops > 0)) return shopRent;
+  let left = shopRent;
+  for (const b of m.bot) { if (b.from === null || state.day >= b.until) continue; const x = (state.merchants || []).find(y => y.id === b.id), v = shopRent * Math.min(1, b.n / m.shops); if (x) x.cash += v; else state.ownersCash = (state.ownersCash || 0) + v; b.got += v; left -= v; } // le commerçant parti, sa famille garde la halle jusqu'au bout
+  return Math.max(0, left);
+}
+function botOpen(p, m) { for (const b of m.bot || []) if (b.p === p.id && b.from === null) { b.from = state.day; b.until = state.day + Math.round(b.years * 365); addLog(`${marketName(m)} : la halle de ${b.name} ouvre ; ses loyers sont à lui jusqu’au ${shortDate(b.until)}, puis elle revient au district.`); } }
+
 // Lance l'extension : si la caisse couvre le devis (avec une marge pour les prix), sinon le district attend
 function districtLaunch(d, m, type) {
   const tpl = PROJECTS[type];
@@ -201,10 +238,16 @@ function districtLaunch(d, m, type) {
   if (stop) { d.stop = stop; return false; } // lot A2 : arriéré ou mensualités non couvertes : plus de nouveau chantier
   const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   const wait = why => { if (!d.wait) d.wait = { market: marketName(m), ext: MARKET_EXT[type], need, have: Math.max(0, free), why: why || null }; };
-  if (free < need) { wait(); return false; }
+  const bot = type === 'marketShops' && districtNeedsPartner(d) ? botOffer(m, need) : null;
+  if (free + (bot ? bot.v : 0) < need) { wait(); return false; }
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); wait(err); return false; }
+  if (bot) {
+    bot.x.savings -= bot.v; state.debt.reserve -= bot.v; d.cash += bot.v; districtBook(d, 'bot', bot.v);
+    (m.bot = m.bot || []).push({ id: bot.x.id, name: bot.x.name, p: p.id, n: 10, paid: bot.v, years: bot.n, day: state.day, from: null, until: null, got: 0 });
+    addLog(`${d.name} : ${bot.x.name} verse ${fmt(bot.v)} pour une halle de 10 boutiques au ${marketName(m)} ; il en touche les loyers pendant ${fmt(bot.n)} ans, puis elle revient au district.`);
+  }
   d.launched.push({ day: state.day, type });
   d.launched = d.launched.filter(l => state.day - l.day <= 730);
   d.ytd.ext = (d.ytd.ext || 0) + 1;
@@ -220,6 +263,11 @@ function districtBuildMarkets(d) {
   d.stop = null;
   // Le marché le plus en retard d'abord (boutiques manquantes, puis file d'attente) : c'est lui qui passe en premier sur la caisse
   const late = m => Math.max(0, marketTarget(m, pops) - (m.shops || 0)) + (m.shopQueue || []).length + (m.depotQueue || []).length;
+  // Un district sans marché ouvre le sien, dans son bourg le plus peuplé (24 décembre 2026)
+  if (!districtMarkets(d).length) {
+    const c = districtCells(d).filter(c => (isCapital(c) || townsAt(c).length) && c.pop >= DISTRICT.peoplePerShop).sort((a, b) => b.pop - a.pop)[0], m = c && { key: idx(c.x, c.y), x: c.x, y: c.y, shops: 0, depots: 0 };
+    if (m && !marketWork(m, 'marketShops')) districtLaunch(d, m, 'marketShops');
+  }
   for (const m of districtMarkets(d).sort((a, b) => late(b) - late(a) || a.key - b.key)) {
     const target = marketTarget(m, pops), shops = m.shops || 0, running = marketWorks(m, 'marketShops');
     let n = Math.max(0, Math.ceil((target - shops - 10 * running) / 10));
@@ -415,7 +463,8 @@ function districtOpSupport(d) {
   if (b && b.voted) return (b.opGranted || 0) / 12;
   return d.firstOp && state.day < d.firstOp.until ? d.firstOp.monthly : 0;
 }
-const districtIncome = d => districtRev12(d) / 12 + districtOpSupport(d); // par mois
+// Une caisse pleine compte aussi : ce qui dépasse sa réserve, étalé sur cinq ans (24 décembre 2026 ; un district riche restait sans service faute de recettes)
+const districtIncome = d => districtRev12(d) / 12 + districtOpSupport(d) + Math.max(0, d.cash - districtReserve(d)) / DISTRICT.cashMonths; // par mois
 
 // ================= Versements et emprunts (lot A2) =================
 // L'argent que le Trésor doit aux districts, payé à l'étape des paiements de la semaine (state.grantsDue : id du district → somme)
@@ -577,7 +626,8 @@ function districtServiceNeeds(d) {
   const cells = districtCells(d).filter(c => c.pop > 0);
   for (const type of ['police', 'dispensary']) {
     const kind = o => type === 'police' ? (o.type === 'police' || o.type === 'prefecture') : o.type === 'dispensary';
-    const list = [...state.offices.filter(o => kind(o) && officeWorks(o)), ...state.projects.filter(p => kind(p) && ['planned', 'queued', 'active'].includes(p.status))].map(o => ({ type: o.type, x: o.x, y: o.y }));
+    const list = [...state.offices.filter(o => kind(o) && (!o.district || o.open)), // un bureau ouvert sans personnel compte : en bâtir un autre ne le pourvoirait pas
+      ...state.projects.filter(p => kind(p) && ['planned', 'queued', 'active'].includes(p.status))].map(o => ({ type: o.type, x: o.x, y: o.y }));
     for (let n = 0; n < DISTRICT.serviceMaxPerKind; n++) {
       const f = capacityFactor(list, capacityReach);
       let worst = null, most = DISTRICT.serviceMinUnserved - 1e-9;
@@ -870,7 +920,7 @@ function districtsWeek() {
   for (const d of state.districts || []) {
     ensureDistrictFinance(d);
     if (d.naming) continue; // un district que le joueur n'a pas encore nommé ne bâtit pas encore
-    if (d.ytd.y !== year) districtCloseYear(d);
+    if (d.ytd.y !== year) { districtCloseYear(d); districtSetRate(d); }
     if (d.month.key !== key) { // le mois a changé : relevé du mois écoulé, versement du douzième, mensualités, puis le district décide ses chantiers
       d.hist.unshift({ ...d.month, cash: d.cash, pop: districtPop(d) });
       d.hist.length = Math.min(d.hist.length, DISTRICT.historyMonths);
@@ -880,11 +930,14 @@ function districtsWeek() {
       districtPayLoans(d);
       districtRoadsMonth(d); // lot D : l'entretien des voies, avant les services
       districtServicesMonth(d); // lot B : personnel, salaires, savon, fermeture faute de recettes
-      districtBuildMarkets(d);
-      districtTownMonth(d); // lot BV4-11 : versement de la dotation d'un bourg, puis le bourg d'une case pleine
-      districtBuildServices(d); // lot B : état civil, police, dispensaire, après les marchés
-      districtPipeMonth(d); // un bourg à raccorder à une grande conduite, avec ce qui reste
-      districtBuildRoad(d); // lot D : la piste vers le point le plus proche qui n'est pas relié, après les marchés et les services
+      // Les chantiers, un métier après l'autre : marchés, bourgs, services, raccordements, pistes ; la priorité du Gouverneur passe la première, et tant qu'elle
+      // attend son argent le reste attend aussi (24 décembre 2026)
+      const steps = { marches: [districtBuildMarkets, () => d.wait], logement: [districtTownMonth, () => d.town.wait], services: [districtBuildServices, () => d.services.wait], eau: [districtPipeMonth, () => d.pipe.wait], routes: [districtBuildRoad, () => d.road.wait] };
+      const first = steps[d.priority] ? d.priority : null;
+      if (d.priority === 'caisse') districtSaving = d;
+      if (first) { steps[first][0](d); const w = steps[first][1](); if (w && w.kind !== 'stop' && w.need > 0) districtSaving = d; }
+      for (const k in steps) if (k !== first) steps[k][0](d);
+      districtSaving = null;
     }
   }
   // Premier relevé de septembre : les budgets de l'année suivante
@@ -898,16 +951,16 @@ function districtsWeek() {
 // Alertes (une ligne par cause) : des districts attendent l'argent d'un marché ; des districts ne couvrent plus leurs mensualités
 function districtAlerts() {
   const late = (state.districts || []).filter(d => d.wait && d.waitSince && state.day - d.waitSince > DISTRICT.waitAlertMonths * 30.44);
-  const out = late.map(d => ({ key: 'dwait:' + d.id, level: 1, text: `${d.name} attend l’argent d’une extension de marché depuis plus de ${fmt(DISTRICT.waitAlertMonths)} mois.`, go: goTo('interior', 'Administration territoriale', 'Districts'),
+  const out = late.map(d => ({ key: 'dwait:' + d.id, level: 1, text: `${d.name} attend l’argent d’une extension de marché depuis plus de ${fmt(DISTRICT.waitAlertMonths)} mois.`, go: goTo('districts'),
     grp: { id: 'dwait', noun: `districts qui attendent l’argent d’un marché depuis plus de ${fmt(DISTRICT.waitAlertMonths)} mois`, name: d.name } }));
   for (const d of state.districts || []) {
     const why = (d.loans || []).length || (d.arrears || 0) > 0 ? districtStop(d) : null;
-    if (why) out.push({ key: 'dloan:' + d.id, level: 2, text: `${d.name} ne couvre plus ses mensualités : ${why}. Plus de nouveau chantier ni d’emprunt.`, go: goTo('interior', 'Administration territoriale', 'Districts'),
+    if (why) out.push({ key: 'dloan:' + d.id, level: 2, text: `${d.name} ne couvre plus ses mensualités : ${why}. Plus de nouveau chantier ni d’emprunt.`, go: goTo('districts'),
       grp: { id: 'dloan', noun: 'districts qui ne couvrent plus leurs mensualités', name: d.name } });
   }
   for (const d of state.districts || []) { // lot B : un service fermé faute de recettes
     const shut = districtOffices(d).filter(o => !o.open);
-    if (shut.length) out.push({ key: 'dsvc:' + d.id, level: 2, text: `${d.name} a fermé ${shut.length > 1 ? fmt(shut.length) + ' services' : 'un service'} faute de recettes : ${shut.map(o => `${SERVICE_NAME[o.type]} de ${cellName(o)}`).join(', ')}.`, go: goTo('interior', 'Administration territoriale', 'Districts'),
+    if (shut.length) out.push({ key: 'dsvc:' + d.id, level: 2, text: `${d.name} a fermé ${shut.length > 1 ? fmt(shut.length) + ' services' : 'un service'} faute de recettes : ${shut.map(o => `${SERVICE_NAME[o.type]} de ${cellName(o)}`).join(', ')}.`, go: goTo('districts'),
       grp: { id: 'dsvc', noun: 'districts qui ont fermé un service faute de recettes', name: d.name } });
   }
   return out;
@@ -957,4 +1010,15 @@ function migrateDistrictsD() {
   for (const c of state.cells) if (c.road && !c.paved) c.trackCondition = 1;
   for (const d of state.districts || []) { ensureDistrictFinance(d); d.road = { unpaid: 0, wait: null, next: null, skip: {} }; }
   addLog(`Entretien des voies : ${fmt(ROAD.trackUpkeepPerKmMonth)} par km de piste et ${fmt(ROAD.pavedUpkeepPerKmMonth)} par km de route empierrée et par mois, payé par le district dans son territoire, par les Travaux publics ailleurs ; sans entretien, une piste s’use en un an puis disparaît. Toutes les pistes sont en bon état.${(state.districts || []).length ? ' Chaque district relie son siège, par des pistes, aux points de son territoire qui n’y sont pas reliés.' : ''}`);
+}
+// Partie antérieure (une seule fois, SAVE_VERSION 98) : chaque chef part du taux commun d'avant et le règle lui-même chaque janvier, sous un plafond ;
+// les bureaux de l'État commandés plusieurs fois dans la même case, ou dans une case de district, sont annulés
+function migrateDistrictsE() {
+  const old = state.districtTaxRate ?? DISTRICT.taxRate;
+  for (const d of state.districts || []) { ensureDistrictFinance(d); if (d.rate === undefined) d.rate = old; }
+  state.districtTaxRate = Math.max(old, DISTRICT.rateCap);
+  const seen = new Set(), dead = state.projects.filter(p => { if (!['queued', 'planned'].includes(p.status) || p.district || p.agency || !((PROJECTS[p.type] || {}).effect || {}).office) return false; const k = p.type + ':' + p.x + ':' + p.y, inD = DISTRICT_ONLY.includes(p.type) && districtOf(cellAt(p.x, p.y)); if (inD || seen.has(k) || state.offices.some(o => o.type === PROJECTS[p.type].effect.office && o.x === p.x && o.y === p.y)) return true; seen.add(k); return false; });
+  for (const p of dead) { p.status = 'stopped'; p.endDay = state.day; }
+  if (dead.length) addLog(`${fmtP(dead.length)} bureau${dead.length > 1 ? 'x commandés' : ' commandé'} en double ${dead.length > 1 ? 'sont annulés' : 'est annulé'} : ils n’avaient pas commencé.`);
+  if ((state.districts || []).length) addLog(`Districts : ils ont leur institution. Chaque chef fixe son impôt chaque 1er janvier, sous votre plafond (${fmt(state.districtTaxRate * 100)} %), et vous lui donnez une priorité. Quand la dotation dépasse ses recettes propres, il fait payer ses halles d’avance par un commerçant.`);
 }

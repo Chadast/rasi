@@ -77,6 +77,7 @@ const roadUpkeep = k => k.track * ROAD.trackUpkeepPerKmMonth + k.paved * ROAD.pa
 // Chaque semaine, sans entretien payé : l'empierrement s'use et redevient piste, la piste s'use puis disparaît (lot D).
 // La part non payée : hors district, celle du budget des Travaux publics ; dans un district, celle que sa caisse n'a pas couverte ce mois-ci.
 function roadsWeek() {
+  roadTrafficWeek();
   const out = 1 - funded('works') * staffed('works'), lost = { paved: 0, track: {} };
   for (const c of state.cells) {
     if (!c.road && !c.paved) continue;
@@ -90,7 +91,7 @@ function roadsWeek() {
       const wear = ROAD.trackDecayPerWeek * unpaid;
       if (wear <= 0) { if (c.trackCondition < 1) c.trackCondition = Math.min(1, c.trackCondition + 0.01); continue; }
       c.trackCondition = (c.trackCondition ?? 1) - wear;
-      if (c.trackCondition <= 0) { c.road = false; delete c.trackCondition; const k = dd ? dd.name : 'hors district'; lost.track[k] = (lost.track[k] || 0) + 1; }
+      if (c.trackCondition <= 0) { c.road = false; delete c.trackCondition; delete c.lanes; const k = dd ? dd.name : 'hors district'; lost.track[k] = (lost.track[k] || 0) + 1; }
     }
   }
   const tracks = Object.entries(lost.track);
@@ -624,6 +625,7 @@ function workSites() {
       if (!(p.materials[m] > 0)) continue; // un matériau demandé à 0 (route empierrée sur une piste : ni bois ni outils) ne freine rien ; sinon 0 ÷ 0
       let fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : Math.min(d.stock[m] || 0, chantierOwned(p, m)); // la commission en apporte encore : on l'attend
       capOf[m] = (p.consumed[m] + fromDepot + giftOn(p, m)) / p.materials[m];
+      if (p.materials[m] - p.consumed[m] < tailOf(p.materials[m])) capOf[m] = 1; // une miette ne retient pas un chantier fini
       matCap = Math.min(matCap, capOf[m]);
     }
     const next = Math.max(p.progress, Math.min(laborCap, matCap, 1));
@@ -733,7 +735,7 @@ function estimateEta(p, d) {
     }
     // Charroi : les charrettes du port d'arrivée, sinon celles du pays (le port d'arrivée peut en être dépourvu)
     const carts = cartsInService(portDepot()) || cartsInService();
-    if (!atPort && carts < 1) { p.eta = null; p.etaReason = 'aucune charrette en service pour acheminer les matériaux (Transports › Charrettes)'; return; }
+    if (!atPort && carts < 1) { p.eta = null; p.etaReason = 'aucune charrette en service pour acheminer les matériaux (Veille économique › Société des charrettes)'; return; }
     const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / (carts * cartLoad(cellOf(port), cellOf(d)) * 7 / (2 * trip)) + trip / 7;
     weeks = Math.max(weeks, shipWeeks + (atPort ? 0 : trip / 7), cartWeeks);
   }
@@ -785,7 +787,7 @@ function completeProject(p) {
     if (SCHOOL.level[o.type]) { schoolFill(); updateLabor(); } // ses premières classes ouvrent
     computeCoverage();
   }
-  if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
+  if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; botOpen(p, m); addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
   if (tpl && tpl.effect && tpl.effect.office === 'borderPost') {
     const d = depotById(p.depotId), k = borderCountryOf(p);
     if (d && !d.warehouse) d.name = `Poste frontière ${cellName(d)}`;
@@ -842,7 +844,7 @@ function completeProject(p) {
     const moved = d.id === port.id ? 0 : Math.min(2, Math.max(0, (port.carts || 0) - 4));
     port.carts -= moved;
     d.carts = (d.carts || 0) + moved;
-    addLog(`${d.name} ouvert (${fmt(capacityOf(d))} t) : la production voisine y est livrée, les chantiers voisins s’y servent${moved ? `, ${fmt(moved)} charrettes y sont rattachées` : ' ; il n’a pas encore de charrettes'}. Réserves et flotte se règlent au Commerce.`);
+    addLog(`${d.name} ouvert (${fmt(capacityOf(d))} t) : la production voisine y est livrée, les chantiers voisins s’y servent${moved ? `, ${fmt(moved)} charrettes y sont rattachées` : ' ; il n’a pas encore de charrettes'}. Ses réserves se règlent sur la fiche de la Société de distribution.`);
   }
   if (p.agency) agencyDone(p);
   if (p.type === 'segment') finishSegment(p);

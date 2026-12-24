@@ -12,6 +12,7 @@ function adminShare() {
 // Travail indépendant : les terres et ateliers autour de la capitale, des bourgs et des hameaux
 // Places d'indépendants : les hectares libres des cases habitées (capitale, bourgs, hameaux), 1 ha chacun
 const indepHa = () => SPACE.independentHa * fxM('indepHa'); // hectares d'un indépendant (régime foncier)
+const indepHarvestMonth = () => indepHa() * HOUSEHOLDS.independentTPerHaMonth * fxM('indepYield') * (1 - trampled()); // tonnes de vivres d'un indépendant par mois
 const independentSlots = () => Math.floor(settlementCells().reduce((t, c) => t + freeHa(c) / indepHa(), 0));
 const GROUP_ORDER_JOBS = ['founders', 'migrants', 'contract'];   // les résidents d'abord (fondateurs, puis migrants), les contractuels ensuite
 const GROUP_ORDER_LAND = ['founders', 'migrants'];               // les fondateurs ont les terres
@@ -266,7 +267,7 @@ function households() {
   const atHome = h.pop > 0 ? Math.max(0, 1 - inCamps / h.pop) : 1;
   // Prix de détail à la tonne (les vivres se comptent en sacs, le poisson en kg)
   const pT = g => retailPrice(g) / GOODS[g].tons;
-  const harvestWeek = indepHa() * HOUSEHOLDS.independentTPerHaMonth * fxM('indepYield') * (1 - trampled()) / WEEKS_PER_MONTH; // récolte d'un indépendant
+  const harvestWeek = indepHarvestMonth() / WEEKS_PER_MONTH; // récolte d'un indépendant
   // Chaque groupe fait son budget : l'alimentation d'abord, selon le besoin réel (unités de consommation) ;
   // les familles d'indépendants mangent leur récolte en nature et vendent le surplus ; le reste du revenu se partage selon le panier
   const G = {};

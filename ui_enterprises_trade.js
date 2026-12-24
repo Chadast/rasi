@@ -281,7 +281,7 @@ const PL_LINES = {
   snt: [['sales', 'Charroi facturé', 1], ['wages', 'Charretiers', -1], ['feed', 'Ration des bœufs', -1], ['=', 'Résultat']],
   port: [['dues', 'Droits de déchargement', 1], ['holdFees', 'Droits d’attente', 1], ['liquidations', 'Marchandises saisies et vendues', 1], ['dockers', 'Dockers (remboursés au Trésor)', -1], ['=', 'Résultat']],
 };
-const PL_BELOW = [['recap', 'Recapitalisation par le Trésor', 1], ['issue', 'Actions vendues', 1], ['capex', 'Investissements (chantiers sur sa caisse)'], ['dividends', 'Dividendes versés au Trésor'], ['reversed', 'Excédent reversé au Trésor']];
+const PL_BELOW = [['subs', 'Dividendes de ses filiales', 1], ['recap', 'Recapitalisation par le Trésor', 1], ['issue', 'Actions vendues', 1], ['capex', 'Investissements (chantiers sur sa caisse)'], ['dividends', 'Dividendes versés au Trésor'], ['reversed', 'Excédent reversé au Trésor']];
 function plHtml(e, kind) {
   const P = e.pl || { month: {}, hist: [] };
   const now = { label: 'Mois en cours', ...P.month, cash: e.cash };
@@ -319,7 +319,7 @@ function entUnitCostHtml(type) {
 }
 // ---------- Les comptes d'une entreprise (24 décembre 2026) : ce qui entre et ce qui sort, mois par mois ; au clic, le détail, puis chaque opération ----------
 const BOOK_KINDS = { sale: 'Ventes', wages: 'Salaires', inputs: 'Intrants', wear: 'Outils et usure', transport: 'Transport', capex: 'Chantiers et équipement', import: 'Importations', buy: 'Achats aux producteurs', quay: 'Droits de quai', dues: 'Droits de quai reçus',
-  demurrage: 'Attente des navires', cabotage: 'Transport par mer', tax: 'Impôts', div: 'Dividendes', interest: 'Intérêts', loan: 'Emprunts reçus', repay: 'Emprunts remboursés', royalty: 'Redevance sur le sous-sol', recap: 'Capital apporté', advance: 'Avances du Trésor', advback: 'Avances rendues au Trésor',
+  demurrage: 'Attente des navires', cabotage: 'Transport par mer', tax: 'Impôts', div: 'Dividendes', subs: 'Dividendes de ses filiales', interest: 'Intérêts', loan: 'Emprunts reçus', repay: 'Emprunts remboursés', royalty: 'Redevance sur le sous-sol', recap: 'Capital apporté', advance: 'Avances du Trésor', advback: 'Avances rendues au Trésor',
   penalties: 'Pénalités payées', penaltiesIn: 'Pénalités reçues', boss: 'Paie du patron', idle: 'Salaires sans travail' };
 const BOOK_STEPS = { between: 'Décisions du Gouverneur', treasuryAdvances: 'Avances du Trésor, reçues ou rendues', transportWeek: 'Charrettes et parcs', payDividends: 'Dividendes', advanceShips: 'Navires et déchargement', unloadPort: 'Navires et déchargement', centralesWeek: 'Agrandissements', bourseWeek: 'Bourse', firmsWeek: 'Vie de la société' };
 const bookLabel = k => k.startsWith('step:') ? BOOK_STEPS[k.slice(5)] || LEDGER_LABELS[k.slice(5)] || AUDIT_STEPS[k.slice(5)] || 'Autres mouvements' : BOOK_KINDS[k] || 'Autres mouvements';
@@ -364,8 +364,14 @@ function sndSheetHtml() {
   html += note(`Elle n’importe plus sur ses ventes. Un bien produit dans le pays : elle n’importe que le manque de la bourse (volume demandé moins volume offert, ramené au volume demandé : le spread), quand il dépasse ${fmt(SPREAD.threshold * 100)} % (${fmt(SPREAD.foodThreshold * 100)} % pour les vivres) depuis ${fmt(SPREAD.importAfterWeeks)} semaines de suite et que la réserve de ce bien est vide ou n’existe pas ; elle commande alors le manque d’un mois et la durée du trajet. Un bien que personne ne produit (les outils) : un flux régulier, le quart de l’écart chaque semaine entre son stock visé (la demande moyenne de la bourse sur 3 mois, pour le délai de ses dernières livraisons plus un mois) et ce qu’elle a, stock et en mer ; la première fois, elle attend un mois pour voir les offres de la bourse. La demande de la bourse compte celle des commerçants.`);
   const rows = Object.entries(snd.stock).filter(([, q]) => q > 0.01).map(([g, q]) => [g, q, q * (snd.avg[g] || marketPrice(g)), weeklyUse(g)]).sort((a, b) => b[2] - a[2]);
   html += '<h3>Stocks</h3>' + (rows.length ? '<table class="grid"><tr><th>Bien</th><th>Quantité</th><th>Valeur (au coût)</th><th>Couverture</th></tr>' + rows.map(([g, q, v, u]) => `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, q)}</td><td>${fmt(v)}</td><td>${u > 0 ? fmt(q / u) + ' sem.' : '<span class="warn">rien ne se vend</span>'}${(snd.clearance || {})[g] ? ` <span class="stamp amber">Soldé −${fmt(snd.clearance[g] * 100)} %</span>` : ''}</td></tr>`).join('') + '</table>' + note(`Un stock qui dort (plus de ${fmt(DISTRIBUTION.clearanceWeeks)} semaines de ventes) est soldé : vendu ${fmt(DISTRIBUTION.clearanceDiscount * 100)} % moins cher, pour libérer la caisse.`) : note('Aucun stock.'));
+  html += '<h3>Ses entrepôts</h3>' + warehouseTableHtml(warehouses().filter(w => ['snd', 'cap', 'border'].includes(whOwner(w)) && !(portAt(w) && whOwner(w) === 'port')));
   html += plHtml(snd, 'snd') + cashBookHtml(snd);
   return html + '</div>';
+}
+// Les entrepôts d'un propriétaire, sur sa fiche : ce qu'ils reçoivent, leurs réserves, et l'agrandissement
+function warehouseTableHtml(L) {
+  if (!L.length) return note('Aucun entrepôt : elle garde ses stocks au port.');
+  return `<table class="grid even free lt"><tr><th>Entrepôt</th><th>Rempli</th><th>Vocation</th><th>Biens et réserves</th><th>Bâtiment</th></tr>${L.map(w => `<tr><td>${esc(w.name)} <small>(${cellName(w)})</small></td><td class="${stockTons(w) > capacityOf(w) * 0.9 ? 'neg' : ''}">${eN(stockTons(w))} / ${eN(capacityOf(w))} t</td><td>${warehouseVocationCell(w)}</td><td>${warehouseSummary(w)}${whPrivate(w) ? '' : `<br>${button('card-open', 'Biens et réserves', `data-card="wh:${w.id}"`)}`}</td><td>${warehouseExpandCell(w)}</td></tr>`).join('')}</table>`;
 }
 // Autorité portuaire : le dernier mois complet de son compte de résultat (sinon le mois en cours), et un cumul sur l'historique gardé
 const portPlLast = a => (a.pl && a.pl.hist && a.pl.hist[0]) || (a.pl && a.pl.month) || {};
@@ -386,7 +392,7 @@ function portAuthSheetHtml(depotId) {
     : building ? 'un quai est en chantier'
     : use >= PORT_EXPAND.growFill ? `quai saturé depuis ${fmt(P.fillWeeks || 0)} semaine${(P.fillWeeks || 0) > 1 ? 's' : ''} sur ${fmt(PORT_EXPAND.growWeeks)} ; ${a.cash >= cost ? 'la caisse couvre un quai' : `il manque ${fmt(cost - a.cash)} à la caisse`}`
     : `rien à bâtir : le quai tourne sous ${fmt(PORT_EXPAND.growFill * 100)} %`;
-  html += `<p>Croissance : ${grow}. Un quai en bois coûte environ ${fmt(cost)}. ${button('open-sec', 'Le port aux Transports', 'data-id="transport" data-sec="Ports et navires"')}</p>`;
+  html += `<p>Croissance : ${grow}. Un quai en bois coûte environ ${fmt(cost)}. ${goBtn('Ses quais, aux Transports', 'transport', 'Ports')}</p><p>Docks : ${eN(stockTons(d))} t sur ${eN(capacityOf(d))}. ${warehouseExpandCell(d)}</p>${d.id === portDepot().id ? `<p>${warehouseSummary(d)} ${button('card-open', 'Biens et réserves', `data-card="wh:${d.id}"`)}</p>` : ''}`;
   html += plHtml(a, 'port') + cashBookHtml(a);
   return html + '</div>';
 }
@@ -394,8 +400,16 @@ function portAuthSheetHtml(depotId) {
 function sntSheetHtml() {
   const T = state.snt;
   let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${NATIONAL_TRANSPORT.name}</h2><span class="sub">Entreprise publique · charrettes, charretiers, charroi facturé</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
-  html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, 'data-type="snt"')} <small>caisse ${fmt(T.cash)}</small></p>`;
-  html += typeof transportHtml === 'function' ? transportHtml() : '';
+  const L = T.lastWeek || { revenue: 0, wages: 0 }, m = WEEKS_PER_MONTH, F = state.transports, blk = F.filter(o => o.blocked), run = cartsInService();
+  html += finTile([['Charrettes', fmt(totalCarts())], ['En route', `${fmtP(run > 0 ? (T.busyCarts || 0) / run * 100 : 0)} %`], ['Charroi facturé par mois', eN(L.revenue * m)], ['Marge par mois', fmtSigned(Math.round((L.revenue - L.wages) * m)) || '0', L.revenue < L.wages ? 'neg' : 'pos'], ['Caisse', eN(T.cash), T.cash < 0 ? 'neg' : ''], ['Livraisons bloquées', blk.length ? fmt(blk.length) : 'aucune', blk.length ? 'neg' : '']]);
+  html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, 'data-type="snt"')}</p>`;
+  const W = warehouses().filter(w => (w.carts || 0) >= 1 || w.blockedWeeks).sort((a, b) => (b.blockedWeeks || 0) - (a.blockedWeeks || 0) || (b.carts || 0) - (a.carts || 0));
+  const parc = `<h4>Où sont ses charrettes</h4><table class="grid even free" data-limit="12"><tr><th>Entrepôt</th><th>Charrettes</th><th>Occupées</th><th>Tonnes par semaine</th><th></th></tr>${W.map(w => `<tr><td>${esc(w.name)}</td><td>${fmt(w.carts || 0)}</td><td>${fmtP((w.cartsUsed || 0) / Math.max(1, cartsInService(w)) * 100)} %</td><td>${eN(cartCapacityWeek(w))}</td><td>${w.blockedWeeks ? `<span class="warn">saturé depuis ${fmt(w.blockedWeeks)} sem.</span>` : ''}</td></tr>`).join('')}</table><p class="sub">Une charrette libre part de l’entrepôt le plus proche. Quand il n’en a plus, une autre vient d’un entrepôt à moins de ${fmt(NATIONAL_TRANSPORT.reachDays)} jours de route.</p>`;
+  // Un bien vers un même entrepôt : une ligne, quel que soit le nombre d'ordres
+  const by = {}; for (const o of F) { const k = o.good + ':' + o.to, x = by[k] = by[k] || { g: o.good, to: o.to, q: 0, road: 0, why: '' }; x.q += o.qty; x.road += sumQty(state.inTransit, t => t.order === o.id); if (o.blocked) x.why = o.blocked; }
+  const G = Object.values(by).sort((a, b) => !!b.why - !!a.why || (b.q + b.road) * GOODS[b.g].tons - (a.q + a.road) * GOODS[a.g].tons);
+  const flows = `<h4>Ce qu’elle transporte</h4>${G.length ? `<table class="grid even free" data-limit="9"><tr><th>Bien</th><th>Vers</th><th>À prendre</th><th>En route</th><th></th></tr>${G.map(x => `<tr><td>${GOODS[x.g].name}</td><td>${esc(depotById(x.to).name)}</td><td>${x.q >= 0.05 ? `${eQ(x.q)} <small>${GOODS[x.g].unit}</small>` : '—'}</td><td>${x.road >= 0.05 ? `${eQ(x.road)} <small>${GOODS[x.g].unit}</small>` : '—'}</td><td>${x.why ? `<span class="warn" title="${esc(x.why)}">${/stock vide|ni dans/.test(x.why) ? 'rien à charger' : /route est pleine/.test(x.why) ? 'route pleine' : /charrette/.test(x.why) ? 'manque de charrettes' : 'attend'}</span>` : ''}</td></tr>`).join('')}</table>` : '<p>Aucun transport en cours.</p>'}`;
+  html += finSplit(parc, flows, 'half') + transportHtml();
   html += plHtml(T, 'snt') + cashBookHtml(T);
   return html + '</div>';
 }
@@ -439,9 +453,6 @@ const WAREHOUSE_VOCATION_HELP = {
   distrib: 'Garde les réserves que vous fixez, remplies par charrettes depuis le stock du pays. Les commerçants y achètent.',
   goods: 'Garde le stock et les réserves des seuls biens choisis, aucun autre. Les commerçants y achètent ces biens.',
 };
-const warehousePathNote = () => ('<p class="sub">' + 'Chaque entrepôt a un propriétaire, et lui seul y met et y prend : les entrepôts que vous bâtissez sont à la Société de distribution, sauf le premier de la capitale, qui est celui de la centrale d’achat public ; le port et le poste frontière ne sont que des zones de transit. La production d’un site reste sur le site (son stockage), jusqu’à ce qu’un contrat de la bourse l’emporte. '
-  + 'La vocation décide de ce qui entre dans un entrepôt de la Société : chantiers, camps et ateliers (une scierie, un ranch) se servent par charrettes dans ses entrepôts, et les commerçants y achètent dans les polyvalents, de distribution et dédiés. '
-  + 'Ce que les chantiers, camps et ateliers bâtis sur la case même de l’entrepôt attendent passe toujours. Un port reçoit tout ce qui arrive par mer, et ce qu’un contrat ou un accord fera partir.</p>');
 // Les catégories du volet « Biens et réserves » : les familles de biens (politique commerciale), plus « Autres biens » pour les stockables qui n'en ont pas
 function whCategories() {
   const sg = stockGoods(), used = new Set();
@@ -493,8 +504,6 @@ function warehouseCardHtml(id) {
   }
   return html + '</table></div>';
 }
-// Rôle d'un port sur sa carte : tout port importe et exporte ; seul le port d'arrivée a un rôle à part
-const vocationCell = P => P === state.port ? '<small>port d’arrivée</small>' : '';
 // Suivi d'un contrat : départ, stock au départ, en route, acheminé ce mois et d'où, reste à livrer, cause du manque
 // Phase d'un contrat : préavis, montée à 50 %, plein volume (avec les dates)
 function contractPhase(c) {
@@ -502,25 +511,4 @@ function contractPhase(c) {
   if (state.day < s) return `préavis jusqu’au ${shortDate(s)} (rien n’est exigé), puis montée à ${fmt(DIPLOMACY.rampShare * 100)} % jusqu’au ${shortDate(ramp)}`;
   if (state.day < ramp) return `montée à ${fmt(DIPLOMACY.rampShare * 100)} % du volume (${cargo(c.good, c.monthly * DIPLOMACY.rampShare)} par mois) jusqu’au ${shortDate(ramp)}, plein volume ensuite`;
   return `plein volume (${cargo(c.good, c.monthly)} par mois) depuis le ${shortDate(ramp)}, jusqu’au ${shortDate(c.endDay)}`;
-}
-// Entrepôts, bien par bien : stock, propriétaire, semaines de couverture, tendance sur 4 semaines, capacité utilisée
-function warehouseGoodsHtml() {
-  let html = '<h3>Stocks par entrepôt</h3>';
-  for (const w of warehouses()) {
-    const goods = stockGoods().filter(g => (w.stock[g] || 0) >= 0.01 || ((w.hist || [])[4] || {})[g] >= 0.01);
-    const cap = capacityOf(w) || 1;
-    html += `<p><b>${w.name}</b> <small>(${cellName(w)})</small> · ${bar(Math.min(1, stockTons(w) / cap), `${fmt(stockTons(w))} / ${fmt(cap)} t`)}</p>`;
-    if (!goods.length) { html += note('Vide.'); continue; }
-    html += '<table class="grid"><tr><th>Bien</th><th>Stock</th><th>Propriétaire</th><th>Couverture</th><th>Tendance (4 sem.)</th><th>Capacité utilisée</th><th></th></tr>';
-    for (const g of goods) {
-      const q = Math.max(0, w.stock[g] || 0), use = weeklyUse(g), weeks = use > 1e-6 ? physicalStock(g) / use : Infinity;
-      const was = ((w.hist || [])[4] || (w.hist || [])[w.hist ? w.hist.length - 1 : 0] || {})[g] || 0, trend = q - was;
-      const own = stockOwners(g), owner = own.prod + own.snd < 0.01 ? '—' : own.prodShare >= 0.99 ? 'producteurs' : own.prodShare <= 0.01 ? 'Société nationale' : `producteurs ${fmt(own.prodShare * 100)} %, Société nationale ${fmt((1 - own.prodShare) * 100)} %`;
-      const pile = use > 0 && q > use * ALERTS.pileWeeks, short = use > 0 && weeks < ALERTS.shortageWeeks;
-      html += `<tr class="${pile ? 'pile' : short ? 'short' : ''}"><td>${GOODS[g].name}</td><td>${cargo(g, q)}</td><td><small>${owner}</small></td><td>${weeks === Infinity ? '<small>pas de consommation</small>' : fmt(weeks) + ' sem.'}</td>`
-        + `<td>${Math.abs(trend) < 0.01 ? 'stable' : (trend > 0 ? '↗ ' : '↘ ') + fmtSigned(trend)}</td><td>${fmt(q * GOODS[g].tons / cap * 100)} %</td><td>${pile ? '<span class="stamp amber">Accumulation</span>' : short ? '<span class="stamp">Pénurie</span>' : ''}</td></tr>`;
-    }
-    html += '</table>';
-  }
-  return html + note(`Couverture : stock du pays divisé par la consommation de la semaine (moyenne des 4 dernières). Accumulation : plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation dans l’entrepôt ; pénurie : moins de ${fmt(ALERTS.shortageWeeks)} semaines dans le pays. Seul le stock des producteurs s’exporte.`);
 }

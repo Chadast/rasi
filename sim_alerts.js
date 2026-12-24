@@ -135,7 +135,7 @@ function computeAlerts() {
       const need = siteInputWeek(f, g);
       if (need <= 1e-6) continue;
       const have = physicalStock(g), weeks = have / need;
-      if (weeks < ALERTS.shortageWeeks) add(`short:${f.id}:${g}`, weeks < 0.5 ? 0 : 1, `Pénurie imminente : ${GOODS[g].name.toLowerCase()} pour ${facilityName(f)} (${fmt(weeks)} semaine${weeks >= 2 ? 's' : ''} de besoin en stock).`, goTo('transport', 'Entrepôts'), { id: 'short:' + g, noun: `sites en pénurie imminente de ${GOODS[g].name.toLowerCase()}`, name: facilityName(f) });
+      if (weeks < ALERTS.shortageWeeks) add(`short:${f.id}:${g}`, weeks < 0.5 ? 0 : 1, `Pénurie imminente : ${GOODS[g].name.toLowerCase()} pour ${facilityName(f)} (${fmt(weeks)} semaine${weeks >= 2 ? 's' : ''} de besoin en stock).`, goTo('transport', 'Stocks'), { id: 'short:' + g, noun: `sites en pénurie imminente de ${GOODS[g].name.toLowerCase()}`, name: facilityName(f) });
     }
   }
   for (const p of state.projects) {
@@ -151,12 +151,12 @@ function computeAlerts() {
   // Accumulation en entrepôt
   for (const d of warehouses()) {
     const fill = stockTons(d) / (capacityOf(d) || 1);
-    if (fill > ALERTS.pileFill) add('pile:' + d.id, 1, `Entrepôt ${d.name} plein à ${fmt(fill * 100)} %.`, goTo('transport', 'Entrepôts'), { id: 'pile', noun: 'entrepôts presque pleins', name: d.name });
+    if (fill > ALERTS.pileFill) add('pile:' + d.id, 1, `Entrepôt ${d.name} plein à ${fmt(fill * 100)} %.`, goTo('transport', 'Stocks'), { id: 'pile', noun: 'entrepôts presque pleins', name: d.name });
     for (const g in d.stock) {
       const q = d.stock[g] || 0;
       if (q < 1 || GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
       const use = weeklyUse(g);
-      if (use > 0 && q > use * ALERTS.pileWeeks) add(`pileg:${d.id}:${g}`, 2, `Accumulation à ${d.name} : ${cargo(g, q)}, plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation.`, goTo('transport', 'Entrepôts'), { id: 'pileg', noun: 'accumulations de stock en entrepôt', name: `${d.name} (${GOODS[g].name.toLowerCase()})` });
+      if (use > 0 && q > use * ALERTS.pileWeeks) add(`pileg:${d.id}:${g}`, 2, `Accumulation à ${d.name} : ${cargo(g, q)}, plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation.`, goTo('transport', 'Stocks'), { id: 'pileg', noun: 'accumulations de stock en entrepôt', name: `${d.name} (${GOODS[g].name.toLowerCase()})` });
     }
   }
   // Excédent invendu chez un producteur
@@ -194,7 +194,7 @@ function computeAlerts() {
     add('offer:' + o.id, 1, `Offre de ${MARKETS[o.country].name} : expire le ${shortDate(o.expiresDay)} (${offerText(o)}).`, goTo('foreign', 'Offres'), { id: 'offer', noun: 'offres qui expirent bientôt', name: MARKETS[o.country].name });
   for (const k in state.relations) if (state.relations[k] < ALERTS.relationBelow) add('rel:' + k, 1, `Relation avec ${MARKETS[k].name} à ${fmt(state.relations[k])} : ses offres se resserrent.`, goTo('foreign', 'Relations par pays'), { id: 'rel', noun: 'relations qui se dégradent', name: `${MARKETS[k].name} (${fmt(state.relations[k])})` });
   // Port : quai saturé
-  for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports et navires'));
+  for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports'));
   // Chantiers
   const held = heldProjects().filter(p => p.hold.kind !== 'pause');
   if (held.length) add('hold', 0, `${fmt(held.length)} chantier${held.length > 1 ? 's' : ''} suspendu${held.length > 1 ? 's' : ''} faute de fonds (${[...new Set(held.map(p => p.hold.cause))].join(', ')}) : ${held.map(p => p.name).join(', ')}.`, goTo('finance', 'Secrétariat général', 'Résumé'));
@@ -209,7 +209,7 @@ function computeAlerts() {
     if (empty && arrivalExpected(o)) continue;
     const kind = empty ? 'empty' : /charrette/.test(o.blocked) ? 'carts' : 'other';
     if (kind === 'carts') continue; // marché du transport : le manque de charrettes se lit en livraisons en retard (ci-dessous)
-    add('tr:' + o.id, 1, `Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`, goTo('transport', 'Transport'),
+    add('tr:' + o.id, 1, `Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`, goTo('transport', 'Secrétariat général'),
       { id: 'tr:' + kind, noun: { empty: 'transports dont la source est à sec, sans arrivage en vue', carts: 'transports arrêtés faute de charrettes libres', other: 'transports bloqués' }[kind], name: depotById(o.to).name });
   }
   // Livraisons en retard faute de transport (12 décembre 2026) : une ligne par entrepôt d'arrivée, avec les charrettes en mer
@@ -218,7 +218,7 @@ function computeAlerts() {
     const sea = state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done'), seaN = sea.reduce((t, x) => t + x.qty, 0);
     const seaTxt = seaN ? ` ; ${fmt(seaN)} charrettes en mer, la première le ${shortDate(Math.min(...sea.map(x => x.arriveDay || state.day)))}` : ' ; aucune charrette commandée';
     for (const [k, x] of late) { const d = depotById(k); if (!d) continue;
-      add('late:' + k, 1, `${fmt(x.n)} livraison${x.n > 1 ? 's' : ''} en retard faute de transport vers ${d.name} : ${fmt(x.t)} t${x.c ? `, dont ${fmt(x.c)} sous contrat` : ''}${x.p ? `, ${fmt(x.p)} pour des chantiers` : ''}${seaTxt}.`, goTo('transport', 'Transport'),
+      add('late:' + k, 1, `${fmt(x.n)} livraison${x.n > 1 ? 's' : ''} en retard faute de transport vers ${d.name} : ${fmt(x.t)} t${x.c ? `, dont ${fmt(x.c)} sous contrat` : ''}${x.p ? `, ${fmt(x.p)} pour des chantiers` : ''}${seaTxt}.`, goTo('transport', 'Secrétariat général'),
         { id: 'late', noun: 'entrepôts où des livraisons attendent faute de transport', name: `${d.name} (${fmt(x.t)} t)` }); } }
   for (const [g, e] of Object.entries(state.importBlocked || {})) add('imp:' + g, 1, `Importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`, goTo('commerce', 'Importations'));
   // Économie

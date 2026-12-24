@@ -109,7 +109,7 @@ function contractTrack(c) {
   const g = c.good;
   const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g, c.monthly));
   if (!from) return ROUTES[c.partner].mode === 'land' ? '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>'
-    : '<span class="warn">Aucun port : il faut un quai (Transports › Ports et navires).</span>';
+    : '<span class="warn">Aucun port : il faut un quai (Transports › Ports).</span>';
   const req = requiredVolume(c), left = Math.max(0, req - (c.monthDelivered || 0));
   const dest = ROUTES[c.partner].mode === 'land' ? from : exportPort(g, c.monthly) || from; // le port où l'on achemine le volume du mois
   const enRoute = sumQty(state.transports, o => o.to === dest.id && o.good === g);
@@ -124,20 +124,58 @@ function contractTrack(c) {
   if (c.lastMonth) html += `<br>Mois dernier : ${cargo(g, c.lastMonth.delivered)} livrés sur ${fmt(c.lastMonth.required)} exigés${c.lastMonth.from ? `, venus de ${c.lastMonth.from}` : ''}.`;
   return html;
 }
-// Transports : quais, charrettes, cargaisons, entrepôts (les pages viennent de la vue du Commerce)
-function transportSummary() {
-  const sea = state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
-  return kpis([
-    ['Quai effectif', allPorts().map(P => `${depotById(P.depotId).name} ${fmt(quayCapacity(P))} t`).join(' · ') + ' / sem.'],
-    ['Multiplicateur du quai', fmt(Math.max(0.3, funded('transport') * staffed('transport')) * 100) + ' %', funded('transport') * staffed('transport') < 1 ? 'neg' : ''],
-    ['Déchargé la semaine passée', fmt(allPorts().reduce((t, P) => t + (P.lastUnloadedT || 0), 0)) + ' t'],
-    ['Cargaisons en mer', fmt(sea) + ' t'],
-    ['Charrettes', `${fmt(cartsInService())} en service sur ${fmt(totalCarts())}`],
-    ['Entrepôts', fmt(warehouses().length)],
-  ]);
+// ================= Transports (revue du lot 8, 24 décembre 2026) : résumé, ports, navires, stocks =================
+// Les charrettes et les flux sont chez la Société des charrettes, l'agrandissement d'un entrepôt chez son propriétaire.
+const entLink = (t, l) => `<a href="#" class="lk" data-action="open-enterprise" data-type="${t}">${l}</a>`;
+const shipsWaiting = () => state.ships.filter(s => s.status === 'anchor');
+const shipOwner = s => s.license ? 'une société' : { private: 'commerçants', snd: 'distribution', snt: 'charrettes', commission: 'commission', cap: 'centrale d’achat', atelier: 'un Atelier' }[s.owner] || (houseCountry(s.owner) ? `maison ${affDe(MARKETS[houseCountry(s.owner)].name)}` : 'l’État');
+const dayMonth = d => shortDate(d).replace(/ \d{4}$/, '');
+// Le ministère lui-même, en trois lignes : la même colonne dans tous les résumés
+const ownMinistryHtml = id => { const P = topProjects().filter(p => p.ministry === id && statePaid(p) && p.status === 'active').length; return `<h3>Le ministère</h3><table>${row('Confiance du ministre', `<span title="${esc(trustWhy(id))}">${trustWord(id)}</span>`)}${opexNeed(id) ? row('Fonctionnement par mois', `${eN(opexRunning(id))} <small>${fmtP(funded(id) * 100)} % du besoin</small>`) : ''}${row('Chantiers portés', P ? `${fmt(P)} en cours ${goBtn('Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')}</table>`; };
+function transportSummaryHtml() {
+  const W = shipsWaiting(), sea = state.ships.filter(s => s.status !== 'anchor').reduce((t, s) => t + shipTons(s), 0), cap = allPorts().reduce((t, P) => t + quayCapacity(P), 0), un = allPorts().reduce((t, P) => t + (P.lastUnloadedT || 0), 0), use = cap > 0 ? un / cap : 0;
+  const D = warehouses(), room = D.reduce((t, w) => t + capacityOf(w), 0), held = D.reduce((t, w) => t + stockTons(w), 0), blk = state.transports.filter(o => o.blocked), wt = W.reduce((t, s) => t + shipTons(s), 0);
+  const h = recsLineHtml('transport') + finTile([['Quais utilisés', `${fmtP(use * 100)} %`, use > 0.85 ? 'neg' : ''], ['Navires qui attendent', W.length ? `${fmt(W.length)} <small>${eN(wt)} t</small>` : 'aucun', W.length ? 'neg' : ''], ['En mer', `${eN(sea)} t`], ['Entrepôts remplis', `${fmtP(room > 0 ? held / room * 100 : 0)} %`, held > room * 0.9 ? 'neg' : ''], ['Livraisons bloquées', blk.length ? fmt(blk.length) : 'aucune', blk.length ? 'neg' : '']]);
+  const old = W.slice().sort((a, b) => (a.anchorDay ?? 1e9) - (b.anchorDay ?? 1e9)), dem = W.reduce((t, s) => t + (anchorAgeDays(s) >= ANCHORAGE.freeWeeks * 7 && s.owner !== 'commission' ? demurrageWeekly(s) : 0), 0);
+  const a = `<h3>Les navires qui attendent</h3>${old.length ? `<table class="grid even free one"><tr><th>Navire</th><th>Port</th><th>Cargaison</th><th>Attend</th></tr>${old.slice(0, 10).map(s => `<tr><td>${s.name}</td><td>${depotById(shipPortId(s)).name}</td><td>${cargo(s.good, s.qty)}</td><td class="${anchorAgeDays(s) >= ANCHORAGE.freeWeeks * 7 ? 'neg' : ''}">${fmt(Math.floor(anchorAgeDays(s) / 7))} sem.</td></tr>`).join('')}</table>${old.length > 10 ? `<p class="sub">Et ${fmt(old.length - 10)} autres. ${goBtn('Navires', 'transport', 'Navires')}</p>` : ''}` : '<p>Aucun navire n’attend.</p>'}`;
+  const by = {}; for (const o of blk) { const k = o.blocked.split(/ : | \(|, /)[0]; by[k] = (by[k] || 0) + 1; } const T = state.snt, full = D.filter(w => stockTons(w) > capacityOf(w) * ALERTS.pileFill);
+  const b = `<h3>À regarder</h3><table>${row('Surestaries par semaine', dem >= 0.5 ? `<span class="neg">${eN(dem)}</span>` : 'aucune')}${row(goBtn('Entrepôts pleins', 'transport', 'Stocks'), full.length ? `<span class="neg">${full.slice(0, 4).map(w => esc(w.name)).join(', ')}${full.length > 4 ? ` et ${fmt(full.length - 4)} autres` : ''}</span>` : 'aucun')}${Object.entries(by).sort((p, q) => q[1] - p[1]).slice(0, 4).map(([k, n]) => row(`${fmt(n)} livraison${n > 1 ? 's' : ''} bloquée${n > 1 ? 's' : ''}`, `<span class="warn">${k}</span>`)).join('')}${T ? row(entLink('snt', NATIONAL_TRANSPORT.name), `${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())}`) : ''}</table>` + ownMinistryHtml('transport');
+  return h + finSplit(a, b, 'half');
+}
+// ---------- Ports : une ligne par port ; à côté, les quais de celui qu'on regarde ----------
+function portsPageHtml() {
+  const L = allPorts(); if (!L.length) return '<h3>Ports</h3>' + note('Aucun port.');
+  const cur = L.find(P => String(P.depotId) === String(ui.trPort)) || L[0], fig = P => { const d = depotById(P.depotId), a = centralState().accts['port:' + P.depotId] || { cash: 0 }, l = portPlLast(a), cap = quayCapacity(P); return { d, a, inc: (l.dues || 0) + (l.holdFees || 0) + (l.liquidations || 0), pay: l.dockers || 0, cap, use: cap > 0 ? Math.min(1, (P.lastUnloadedT || 0) / cap) : 0, wait: shipsWaiting().filter(s => shipPortId(s) === P.depotId) }; };
+  const t = `<h3>Les ports</h3><table class="grid even free"><tr><th>Port</th><th>Quais</th><th>Débit par semaine</th><th>Utilisé</th><th>Navires en attente</th><th>Docks remplis</th><th>Recettes par mois</th><th>Dockers</th><th>Résultat</th><th>Caisse</th></tr>${L.map(P => { const F = fig(P); return `<tr class="fold-head${P === cur ? ' open' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="trPort" data-v="${P.depotId}">${esc(F.d.name)}</a></td><td>${portQuays(P) ? `${fmt(portQuays(P))} <small>sur ${fmt(quayLimit(P))}</small>` : '<small>la plage</small>'}</td><td>${eN(F.cap)} t</td><td class="${F.use >= PORT_EXPAND.growFill ? 'neg' : ''}">${fmtP(F.use * 100)} %</td><td>${F.wait.length ? fmt(F.wait.length) : '—'}</td><td class="${P.full ? 'neg' : ''}">${fmtP(stockTons(F.d) / (capacityOf(F.d) || 1) * 100)} %</td><td>${eN(F.inc)}</td><td>${eN(F.pay)}</td><td>${hNeg(F.inc - F.pay)}</td><td>${eN(F.a.cash)}</td></tr>`; }).join('')}</table>`;
+  const P = cur, F = fig(P), d = F.d, n = portQuays(P), lim = quayLimit(P), wild = portWild(P), at = types => state.projects.find(x => types.includes(x.type) && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status)), busy = at(['port', 'jetty', 'wildQuay']), gear = at(['quayGear']), free = n - wild - quayCats(P).length;
+  const Q = n ? Array.from({ length: n }, (_, i) => i < wild ? ['sauvage', '—', QUAY.wildT] : (c => [c ? QUAY_CATS[c].name.toLowerCase() : 'tous les biens', c ? QUAY_CATS[c].gear : 'aucun', QUAY.tPerWeek * (1 + (c ? QUAY_CATS[c].gain : 0))])((P.cats || [])[i - wild])) : [['plage, sans quai', '—', QUAY.beachT]];
+  const left = `<h3>${esc(d.name)} : les quais</h3><table class="grid even free"><tr><th>Quai</th><th>Pour</th><th>Équipement</th><th>Débit par semaine</th></tr>${Q.map(([k, g, q], i) => `<tr><td>${n ? `Quai ${fmt(i + 1)}` : 'Plage'}</td><td>${k}</td><td>${g}</td><td>${eN(q)} t</td></tr>`).join('')}</table>${passengerQuaysAt(P) ? '<p class="sub">Un quai des voyageurs, à part.</p>' : ''}`;
+  const acts = busy ? `<p>${busy.status === 'active' ? `Un quai en chantier : ${fmt(busy.progress * 100)} %.` : 'Un quai commandé, en attente.'}</p>` : n >= lim ? '<p>La côte ne permet pas un quai de plus.</p>' : `<p>${[['wild', 'Quai sauvage'], ['wood', 'Quai en bois'], ['stone', 'Quai en pierre']].map(([k, l]) => button('expand-port', l, `data-id="${P.depotId}" data-kind="${k}"${k === 'wild' ? '' : ` title="environ ${eN(portQuayCost(k))}"`}`)).join(' ')}</p>`;
+  const eq = n && free > 0 ? gear ? `<p>Un équipement ${gear.status === 'active' ? `en chantier : ${fmt(gear.progress * 100)} %` : 'commandé, en attente'}.</p>` : `<p>${Object.keys(QUAY_CATS).map(c => button('equip-port', QUAY_CATS[c].name, `data-id="${P.depotId}" data-cat="${c}" title="${QUAY_CATS[c].gear} : +${fmt(QUAY_CATS[c].gain * 100)} % de débit pour ces biens"`)).join(' ')}</p>` : '';
+  const right = `<h3>Bâtir un quai</h3>${acts}${eq ? `<h3>Équiper un quai</h3>${eq}` : ''}<h3>Son autorité</h3><table>${row('Fiche', entLink('port:' + P.depotId, `Autorité portuaire de ${esc(d.name)}`))}${row('Droit de déchargement', `${fmt(quayFeePerT(P))} par tonne`)}${row('Docks', `${eN(stockTons(d))} t sur ${eN(capacityOf(d))}`)}${row('Elle bâtit seule', `un quai de plus, sur ses recettes, après ${fmt(PORT_EXPAND.growWeeks)} semaines à ${fmt(PORT_EXPAND.growFill * 100)} %`)}</table>${allPorts().length > 1 ? `<p>${demolishPortBtn(P)}</p>` : ''}`;
+  return t + finSplit(left, right, 'half');
+}
+// ---------- Navires : un navire, une ligne ----------
+function shipsPageHtml() {
+  const L = state.ships.slice().sort((a, b) => (b.status === 'anchor') - (a.status === 'anchor') || (a.status === 'anchor' ? (a.anchorDay ?? 1e9) - (b.anchorDay ?? 1e9) : a.arriveDay - b.arriveDay)); if (!L.length) return '<h3>Navires</h3>' + note('Aucun navire attendu.');
+  const line = s => { const wait = s.status === 'anchor', wk = Math.floor(anchorAgeDays(s) / 7), pay = wait && s.owner !== 'commission' ? demurrageWeekly(s) : 0, late = wk >= ANCHORAGE.freeWeeks, to = wait && s.owner !== 'private' && s.owner !== 'commission' ? importPorts().filter(P => P.depotId !== shipPortId(s)) : [];
+    return `<tr><td>${s.name}</td><td>${cargo(s.good, s.qty)}</td><td>${eN(shipTons(s))}</td><td>${shipOwner(s)}</td><td>${ROUTES[s.route || 'bahari'].name}</td><td>${depotById(shipPortId(s)) ? esc(depotById(shipPortId(s)).name) : '—'}</td><td>${wait ? `<span class="${late ? 'neg' : ''}" title="${esc(anchorWhy(s))}">${wk ? `attend, ${fmt(wk)} sem.` : 'vient d’arriver'}</span>` : s.status === 'order' ? 'va commander' : s.land ? borderDepot() ? 'sur la route' : '<span class="warn">attend un poste frontière</span>' : 'en mer'}${wait ? '' : `, arrive le ${dayMonth(s.arriveDay)}`}</td><td>${late && pay >= 0.5 ? `<span class="neg">${eN(pay)}</span>` : '—'}</td><td>${to.length ? `<select data-redirect="${s.id}"><option value="">Envoyer vers…</option>${to.map(P => `<option value="${P.depotId}">${esc(depotById(P.depotId).name)}</option>`).join('')}</select>` : ''}</td></tr>`; };
+  const W = shipsWaiting(), y = gameDate().getUTCFullYear(), paid = Object.values((state.demurrage || {}).byPort || {}).reduce((t, b) => t + (b[y] || 0), 0);
+  return finTile([['Navires', fmt(L.length)], ['Attendent', W.length ? fmt(W.length) : 'aucun', W.length ? 'neg' : ''], ['En route', `${eN(L.filter(s => s.status !== 'anchor').reduce((t, s) => t + shipTons(s), 0))} t`], [`Surestaries de ${y}`, eN(paid), paid >= 1 ? 'neg' : '']])
+    + `<table class="grid even free one" data-limit="17"><tr><th>Navire</th><th>Cargaison</th><th>Tonnes</th><th>Pour</th><th>Vient de</th><th>Port</th><th>Où il est</th><th>Surestaries</th><th></th></tr>${L.map(line).join('')}</table>`;
+}
+// ---------- Stocks : tout le pays, ou un district ; la part de la réserve ----------
+function stocksPageHtml() {
+  const all = warehouses(), dk = w => { const d = districtOf(cellAt(w.x, w.y)); return d ? String(d.id) : '0'; }, keys = [...new Set(all.map(dk))], cur = keys.includes(String(ui.stDist)) ? String(ui.stDist) : '', D = cur ? all.filter(w => dk(w) === cur) : all, isRes = w => whOwner(w) === 'reserve';
+  const name = k => k === '0' ? 'Hors district' : districtById(Number(k)).name, res = g => cur ? D.filter(isRes).reduce((t, w) => t + Math.max(0, w.stock[g] || 0), 0) : Math.min((reserveState().goods[g] || { qty: 0 }).qty || 0, D.reduce((t, w) => t + Math.max(0, w.stock[g] || 0), 0));
+  const G = stockGoods().map(g => ({ g, q: D.reduce((t, w) => t + Math.max(0, w.stock[g] || 0), 0) })).filter(x => x.q >= 0.5).map(x => ({ ...x, r: res(x.g), use: weeklyUse(x.g), v: x.q * marketPrice(x.g) })).sort((a, b) => b.v - a.v), room = D.reduce((t, w) => t + capacityOf(w), 0), held = D.reduce((t, w) => t + stockTons(w), 0), rv = G.reduce((t, x) => t + x.r * marketPrice(x.g), 0), tv = G.reduce((t, x) => t + x.v, 0);
+  const h = (keys.length > 1 ? ecoTabs('stDist', [['', 'Tout le pays'], ...keys.map(k => [k, name(k)])], cur) : '') + finTile([['En stock', `${eN(held)} t`], ['Place', `${eN(room)} t`], ['Rempli', `${fmtP(room > 0 ? held / room * 100 : 0)} %`, held > room * 0.9 ? 'neg' : ''], ['Valeur', eN(tv)], ['Dont la réserve', rv >= 0.5 ? `${fmtP(rv / tv * 100)} %` : 'rien']]);
+  const t = `<h3>Ce qui est en stock</h3>${G.length ? `<table class="grid even free one" data-limit="14"><tr><th>Bien</th><th>En stock</th><th>Réserve</th>${cur ? '' : '<th>Tient</th>'}<th>Valeur</th></tr>${G.map(x => { const w = x.use > 1e-6 ? x.q / x.use : null; return `<tr><td>${GOODS[x.g].name}</td><td>${eQ(x.q)} <small>${GOODS[x.g].unit}</small></td><td>${x.r >= 0.5 ? `${fmtP(x.r / x.q * 100)} %` : '—'}</td>${cur ? '' : `<td class="${w !== null && w < ALERTS.shortageWeeks ? 'neg' : ''}">${w === null ? '—' : w > 104 ? 'plus de 2 ans' : `${eQ(w)} sem.`}</td>`}<td>${eN(x.v)}</td></tr>`; }).join('')}</table>` : '<p>Rien en stock.</p>'}`;
+  const own = w => { const o = whOwner(w); return o === 'port' && portAt(w) ? entLink('port:' + w.id, 'l’autorité portuaire') : o === 'snd' ? entLink('snd', 'la Société de distribution') : o === 'port' || o === 'border' ? 'zone de transit' : WH_OWNER_NAME[o] || 'une maison de commerce'; };
+  const b = `<h3>Où</h3><table class="grid even free" data-limit="14"><tr><th>Entrepôt</th><th>À qui</th><th>En stock</th><th>Rempli</th></tr>${D.slice().sort((p, q) => stockTons(q) / (capacityOf(q) || 1) - stockTons(p) / (capacityOf(p) || 1)).map(w => { const f = stockTons(w) / (capacityOf(w) || 1); return `<tr><td>${esc(w.name)} <small>${cellName(w)}</small></td><td>${own(w)}</td><td>${eN(stockTons(w))} t</td><td class="${f > ALERTS.pileFill ? 'neg' : ''}">${fmtP(f * 100)} %</td></tr>`; }).join('')}</table><p class="sub">Un entrepôt s’agrandit depuis la fiche de son propriétaire.</p>`;
+  return h + finSplit(t, b, 'half');
 }
 function commerceSummary() {
-  const port = portDepot();
   const exportsWeek = state.contracts.reduce((s, c) => s + (c.lastRevenue || 0), 0) + Object.values(state.agreementWeek || {}).reduce((s, r) => s + (r.revenue || 0), 0);
   const R = districtTrade(), val = f => R.reduce((t, x) => t + x.G.reduce((s, y) => s + y[f] * marketPrice(y.g), 0), 0), dem = val('dem'), served = dem > 0 ? val('sold') / dem : null, late = stateContracts().filter(x => x.kind === 'Livraison' && x.state === 'late').length, imports = (state.tradeWeeks || []).reduce((t, w) => t + w.imp, 0);
   let html = kpis([
@@ -176,41 +214,6 @@ function commerceSummary() {
     }
     html += '</table>';
   }
-  // Ports : une carte par quai (catégorie, débit, occupation, navires, stock au quai, surestaries) (lot V4-L1)
-  html += '<h3>Ports</h3><div class="portgrid">';
-  for (const P of allPorts()) {
-    const d = depotById(P.depotId), n = portQuays(P), lim = quayLimit(P);
-    const busy = state.projects.find(x => ['port', 'jetty', 'wildQuay'].includes(x.type) && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status));
-    const act = busy ? `<small>quai en chantier : ${fmt(busy.progress * 100)} %</small>`
-      : n < lim ? button('expand-port', 'Quai sauvage', `data-id="${P.depotId}" data-kind="wild" title="30 planches, 60 t par semaine, 2 dockers"`) + button('expand-port', 'Quai en bois', `data-id="${P.depotId}" data-kind="wood"`) + button('expand-port', 'Quai en pierre', `data-id="${P.depotId}" data-kind="stone"`)
-      : '<small>côte pleine</small>';
-    const held = Object.values(state.portHold || {}).filter(h => h.port === P.depotId);
-    const heldT = held.reduce((t, h) => t + h.q * GOODS[h.good].tons, 0), heldFees = held.reduce((t, h) => t + h.fees, 0);
-    const cap = quayCapacity(P), occ = cap > 0 ? Math.min(1, (P.lastUnloadedT || 0) / cap) : 0;
-    const wild = portWild(P), cats = quayCats(P), free = n - wild - cats.length;
-    const quayCard = (title, c) => {
-      const cat = c && c !== 'wild' ? QUAY_CATS[c] : null, q = c === 'wild' ? QUAY.wildT : n ? QUAY.tPerWeek + (cat ? QUAY.tPerWeek * cat.gain : 0) : QUAY.beachT;
-      return `<div class="quaycard"><b>${title}</b> · ${c === 'wild' ? 'sauvage, sans équipement' : cat ? cat.name.toLowerCase() : n ? 'généraliste' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
-    };
-    const equip = n && free > 0 && !state.projects.some(x => x.type === 'quayGear' && ['active', 'queued'].includes(x.status) && x.x === d.x && x.y === d.y)
-      ? ' <small>Équiper un quai :</small> ' + Object.keys(QUAY_CATS).map(c => button('equip-port', QUAY_CATS[c].name, `data-id="${P.depotId}" data-cat="${c}" title="${QUAY_CATS[c].gear} : +${fmt(QUAY_CATS[c].gain * 100)} % de débit pour ces biens"`)).join('') : '';
-    let cardsHtml = n ? '' : quayCard('Plage', null);
-    for (let i = 0; i < n; i++) cardsHtml += i < wild ? quayCard(`Quai ${i + 1}`, 'wild') : quayCard(`Quai ${i + 1}`, (P.cats || [])[i - wild] || null);
-    // Ce que le port sait faire : ses modules (quais, équipements, quai des passagers), pas une vocation
-    const byCat = {}; for (const c of cats) byCat[c] = (byCat[c] || 0) + 1;
-    const mods = [n ? `${fmt(n)} quai${n > 1 ? 's' : ''} sur ${fmt(lim)}` : 'la plage seule',
-      ...(wild ? [`${fmt(wild)} sauvage${wild > 1 ? 's' : ''}`] : []), ...(free > 0 ? [`${fmt(free)} généraliste${free > 1 ? 's' : ''}`] : []),
-      ...Object.entries(byCat).map(([c, k]) => `${fmt(k)} ${QUAY_CATS[c].name.toLowerCase()}`), ...(passengerQuaysAt(P) ? ['quai des passagers'] : [])];
-    const acct = centralState().accts['port:' + P.depotId] || { cash: 0 }, last = portPlLast(acct), res = (last.dues || 0) + (last.holdFees || 0) + (last.liquidations || 0) - (last.dockers || 0);
-    html += `<div class="portcard"><div class="pc-head"><b>${d.name}</b> <small>(${cellName(d)})</small> ${vocationCell(P)} <a href="#" data-action="open-enterprise" data-type="port:${P.depotId}"><small>autorité portuaire</small></a></div>`
-      + `<div class="pc-stats"><b>${mods.join(' · ')}</b><br>Quai utilisé à <b class="${occ >= PORT_EXPAND.growFill ? 'warn' : ''}">${fmt(occ * 100)} %</b> : ${fmt(P.lastUnloadedT || 0)} t sur ${fmt(cap)} t · mouillage : ${anchorageCell(P).replace('<br>', ' · ')}<br>`
-      + `Entrepôt ${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t${P.full ? ' <span class="warn">plein</span>' : ''}${heldT >= 0.5 ? ` · laissé au quai ${fmt(heldT)} t` : ''} · autorité : caisse ${fmt(acct.cash)}, résultat ${fmtSigned(res)} par mois</div>`
-      + `<div class="pc-quays">${cardsHtml}</div><div class="pc-acts">${act}${busy ? '' : demolishPortBtn(P)}${equip}</div></div>`;
-  }
-  html += '</div>';
-  html += note('Tout port reçoit et expédie ; ce qu’il sait faire vient de ses quais. Un quai généraliste débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; équipé pour une catégorie, il débite davantage de ces biens. L’autorité portuaire bâtit un quai de plus sur ses recettes quand le sien tourne à ' + fmt(PORT_EXPAND.growFill * 100) + ' % pendant ' + fmt(PORT_EXPAND.growWeeks) + ' semaines.')
-    + `<details><summary>Droits de port</summary>${note('Déchargement facturé au propriétaire de la cargaison au coût des dockers plus ' + fmt(PORT_FEES.margin * 100) + ' %. Navire libre ' + fmt(ANCHORAGE.freeWeeks) + ' semaines au mouillage, puis surestaries. Marchandise laissée au port : libre ' + fmt(PORT_FEES.storageFreeWeeks) + ' semaines, puis ' + fmt(PORT_FEES.storagePerTWeek) + ' par tonne et par semaine ; après ' + fmt(PORT_FEES.liquidateWeeks) + ' semaines, vendue à la Société à ' + fmt(PORT_FEES.liquidateShare * 100) + ' % du prix, au profit du port.')}</details>`;
-
   // Routes : délai et fret
   // La fiche du poste : personnel, caisse, tarif de dédouanement, cours d'arrivée et de départ, corral
   const postFiche = (r, P) => {
@@ -235,28 +238,6 @@ function commerceSummary() {
   }
   html += '</table>' + note(`Transport terrestre : ${fmt(LAND.costPerTonKm)} par tonne et par km. Pour un site du nord, la frontière est souvent moins chère que le port.`);
 
-  html += '<div class="cols">';
-
-  // Entrepôts et leurs réserves ; commandes spéciales (matériel, équipes)
-  html += '<div><h3>Entrepôts</h3>' + warehousePathNote() + '<table class="grid"><tr><th>Entrepôt</th><th>Vocation</th><th>Rempli</th><th>Charrettes</th><th>Stock</th><th>Biens et réserves</th></tr>';
-  for (const w of warehouses()) {
-    const stock = stockGoods().filter(g => (w.stock[g] || 0) >= 0.5).map(g => `${fmt(w.stock[g])} ${GOODS[g].unit} ${GOODS[g].name.toLowerCase()}`).join(', ') || 'vide';
-    const v = whVocationOf(w);
-    // Un résumé et un bouton : les biens et les réserves se choisissent dans un volet, par catégorie (warehouseCardHtml)
-    const reserves = isPortDepot(w) && w.id !== port.id ? '<small>port</small>' : warehouseSummary(w)
-      + (whPrivate(w) ? '' : `<br>${button('card-open', 'Biens et réserves', `data-card="wh:${w.id}"`)}`);
-    const carts = w.id === port.id ? `${fmt(w.carts || 0)} <small>(réserve de flotte)</small>`
-      : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`;
-    html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${warehouseVocationCell(w)}</td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`
-      + `<td>${carts}<br><small>${fmt(w.cartsUsed || 0)} occupées${w.blockedWeeks ? ' · <span class="warn">saturé</span>' : ''}</small></td><td>${stock}</td><td>${reserves}<br>${warehouseExpandCell(w)}</td></tr>`;
-  }
-  html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Les réserves sont des seuils minimaux que la Société nationale remplit ; celle du port d’arrivée est ce qu’il garde en plus, et ne vend pas. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
-  html += warehouseGoodsHtml();
-  html += '</div></div>';
-
-  // Navires et flux en cours (automatiques)
-  const flows = state.transports;
-  html += `<div class="cols"><div><h3>Navires</h3>${shipsHtml()}</div><div><h3>Flux en cours</h3>${flows.length ? `<ul class="list">${flows.slice(0, 12).map(transportLine).join('')}</ul>${flows.length > 12 ? note(`… et ${fmt(flows.length - 12)} autres.`) : ''}` : note('Aucun.')}</div></div>`;
   return html;
 }
 

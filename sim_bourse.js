@@ -221,11 +221,19 @@ function bidPrice(f, g) {
   return f.acct ? Math.min(marketPrice(g) * BOURSE.publicBidFactor, b) : b;
 }
 // Le prix demandé par un vendeur (f.ask[g]), gardé d'une semaine à l'autre ; au départ, le prix du bien. Jamais sous son coût variable d'une unité ; plus de plafond à la parité import depuis le 13 décembre 2026
+// Un stock de plus de deux mois de sa pleine production est déjà payé : son coût ne compte plus, il part au prix du marché. Avant (24 décembre 2026), une ferme qui
+// ne vendait plus s'arrêtait, son coût par sac montait, elle demandait encore plus cher, et des dizaines de milliers de sacs dormaient pendant que le pays avait faim.
+function siteGlut(f, g) {
+  if (f.ruin || f.acct || GOODS[g].perishable || g !== siteGood(f)) return false;
+  const full = Object.fromEntries(Object.keys(staffUnit(f)).map(q => [q, maxOf(f, q)]));
+  return Math.max(0, siteOwn(f)[g] || 0) > BOURSE.glutMonths * Math.max(siteOutputMonth(FACILITIES[f.type], full), siteOut(f, g) * WEEKS_PER_MONTH, 1);
+}
 function askBounds(f, g) {
   if (f.house) { const p = housePrice(f.house, g); return { floor: p, ceil: p }; } // une maison de commerce fixe son prix elle-même (sim_maisons.js)
   if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); return { floor: cost, ceil: Math.max(cost, importParity(g) * (1 + DISTRIBUTION.margin)) }; } // la Société : jamais sous son coût rendu
   const ceil = Infinity; // 13 décembre 2026 : le prix d'un vendeur n'est plus plafonné à la parité d'import ; l'acheteur prend le moins cher
   let floor = priceBand(g).floor;
+  if (siteGlut(f, g)) return { floor, ceil: Math.max(floor, marketPrice(g)) };
   if (g === siteGood(f)) { const e = entOf(f), v = e ? variableUnitCost(e) : null; if (v > 0) floor = Math.max(floor, v * (e.distress || (!f.firm && e.cash <= 0 && siteHasCat(f, 'tenseSell')) ? PRIVATE.fireSaleFloor : 1)); } // en difficulté : vente à prix bas ; une entreprise publique à caisse vide qui vend à flux tendu aussi (fiches de décision 2.6)
   return { floor: Math.min(floor, ceil), ceil };
 }

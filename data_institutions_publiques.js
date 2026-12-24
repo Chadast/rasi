@@ -200,6 +200,8 @@ const LEADERS = {
 const NATIONAL_TRANSPORT = {
   name: 'Société des charrettes de Rasi',
   capitalMonths: 3,           // capital de départ : trois mois de salaires des charretiers, versés par le Trésor
+  buyAfterWeeks: 3,           // elle n'achète que pour ce qui attend depuis trois semaines de suite, jamais pour une pointe
+  reachDays: 6,               // une charrette libre vient chercher jusqu'à six jours de route de son entrepôt
   clearWeeks: 2,              // elle compte les charrettes qu'il faut pour écouler en 2 semaines ce qui attend (R2f), et commande le manque d'un coup
   keepMonths: 1,              // elle garde un mois de salaires avant d'investir
 };
@@ -684,6 +686,13 @@ const ROAD = {
   trackDecayPerWeek: 1 / 52,   // lot D : sans entretien, l'état d'une piste baisse de 1 à 0 en un an, puis la piste disparaît
   trackWornBelow: 0.5,         // lot D : sous cet état, la piste se voit plus pâle sur la carte
   coverageKm: 5,               // le long d'une route, l'administration porte 5 km plus loin
+  // Ce qu'une voie laisse passer (conçu avec Duet le 16 décembre, repris le 24 décembre 2026) : la plus petite limite entre la voie et la pâture des bœufs, en t par an
+  lanes: [1, 2, 4], laneNames: { 1: 'une voie', 2: 'deux voies', 4: 'quatre voies' },
+  capacityT: { track: { 1: 34000, 2: 114000, 4: 216000 }, paved: { 1: 91000, 2: 304000, 4: 577000 } },
+  pastureT: { track: 136000, paved: 364000 }, // savane humide
+  relief: { ridge: 0.85, pass: 0.6, mountain: 0.4 },
+  repairShare: 0.5,            // gros entretien : la moitié du travail (et de la pierre) d'une voie neuve, pour la part usée
+  repairBelow: 0.95,
 };
 
 // Dotation annuelle de la commission (lot R9a) : 120 000 la première année, puis 20 % du PIB de l'année civile d'avant,
@@ -745,7 +754,11 @@ const ADMIN_SCHEDULE = [
 // impôt sur le revenu de 2 % en plus de celui de l'État ; une boutique de marché pour 100 habitants servis.
 // Lot A2 : budget présenté le 1er septembre (budgetMonth 8 = septembre), dotation aux investissements votée en octobre et versée par douzièmes,
 // emprunt sur l'épargne privée (loanYears ans, au taux des obligations, mensualités au plus loanShare de l'excédent courant), réserve de trésorerie.
-const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
+// La priorité que le Gouverneur donne au chef d'un district (24 décembre 2026) : elle passe la première sur la caisse, et le reste attend qu'elle soit payée
+const DISTRICT_PRIORITY = { equilibre: 'Équilibre', marches: 'Marchés', logement: 'Logement', services: 'Services', routes: 'Routes', caisse: 'Garder la caisse' };
+const DISTRICT = { cashMonths: 60, rateCap: 0.05, rateStep: 0.005, // le chef fixe son taux chaque janvier, sous le plafond du Gouverneur
+  bot: { min: 5, max: 15, yield: 0.15, margin: 1.3, keep: 1.5 }, // halles en concession : durée, rendement voulu par le commerçant, ce qu'il verse au moins pour un devis, ce qu'il garde d'épargne
+  minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
   serviceMargin: 1.1, serviceMinUnserved: 1000, serviceMaxPerKind: 10, // choix des lieux des postes de police et dispensaires (districtServiceNeeds) : au moins 1 000 habitants non servis dans une case, 10 postes de chaque sorte au plus dans le programme
    landTaxRate: 0.1, cadastrePop: 2500, cadastreStep: 250, // lot C : impôt foncier = 10 % des loyers ; un bureau du cadastre pour 2 500 habitants, il enregistre 250 habitants par mois
    roadSkipDays: 365, // lot D : un point que la piste du district n'a pas pu rejoindre (aucun tracé) n'est pas retenté avant un an
@@ -820,7 +833,7 @@ const MINISTRY_OPEX = {
   mines:    { label: 'Service des mines', effect: 'Notes et rapports', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau de la veille économique', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
-  transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
+  transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Suivi des ports, des navires et des stocks', floor: 0 },
 };
 // Lot R8 : l'administration achète des biens avec une part de son fonctionnement (l'archive : 8 %, ici 20 %), répartie entre ces biens
 const ADMIN_CONSUMPTION = { share: 0.20, goods: { consumerGoods: 0.7, sawnWood: 0.3 } };
@@ -911,15 +924,16 @@ const BUREAUS = [
   { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Neuf sièges, deux sessions par an.' },
   { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Un rapport en novembre, un avis en décembre, la dotation au bout.' },
   { id: 'exchange', name: 'Bourse', group: 'Institutions', role: 'Une direction par marché, payée par la commission.' },
+  { id: 'districts', name: 'Districts', group: 'Institutions', role: 'Une direction par district, son chef, votre consigne.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
   { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Licences, commerçants, marchés et commandes spéciales auprès de la Société nationale.' },
-  { id: 'transport', name: 'Transports', group: 'Ministères', role: 'Transport, logistique, port et quais, entrepôts, société de transport.' },
+  { id: 'transport', name: 'Transports', group: 'Ministères', role: 'Les ports, les navires et les stocks.' },
   { id: 'industry', name: 'Industrie', group: 'Ministères', role: 'Les ateliers : sciage, briques, savon, charbon de bois, fer, outils.' },
   { id: 'mines', name: 'Mines', group: 'Ministères', role: 'Carrières, mines de fer et prospection du sous-sol.' },
-  { id: 'holdings', name: 'Veille économique', group: 'Ministères', role: 'Toutes les entreprises publiques sur une page, avec leurs leviers.' },
-  { id: 'interior', name: 'Intérieur', group: 'Ministères', role: 'Administration du territoire.' },
-  { id: 'works', name: 'Travaux publics', group: 'Ministères', role: 'Chantiers publics : projets, ouvriers, matériaux.' },
+  { id: 'holdings', name: 'Veille économique', group: 'Ministères', role: 'Les entreprises publiques et les parts de l’État.' },
+  { id: 'interior', name: 'Intérieur', group: 'Ministères', role: 'La population, le logement, l’immigration, les bureaux de l’État.' },
+  { id: 'works', name: 'Travaux publics', group: 'Ministères', role: 'Les chantiers publics, les voies, les eaux.' },
   { id: 'health', name: 'Santé', group: 'Ministères', role: 'Santé publique.' },
   { id: 'agriculture', name: 'Agriculture', group: 'Ministères', role: 'Terres et production agricole.' },
   { id: 'defense', name: 'Défense', group: 'Ministères', role: 'Milice et sécurité.' },
@@ -1024,7 +1038,7 @@ const MINISTRIES = {
   ],
   economy: [
     ['Secrétariat général', [['Résumé', ['@fn:ecoSummary', '@dossiers']]]],
-    ['Programmes', [['Agences', ['@fn:programmes']], ['Office du logement', ['@fn:housingOffice']]]],
+    ['Programmes', [['Programmes', ['@fn:programmes']]]],
     ['PIB', [['Croissance', ['@fn:gdp']], ['Qui le produit', ['@fn:gdpDetail']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']]]],
     ['Production et prix', [['Bilan par bien', ['@fn:goodsBalance']], ['Prévision de la demande', ['@fn:forecast']], ['Chaîne de prix', ['@fn:priceChain']], ['Structure des coûts', ['@fn:costStructure']]]],
@@ -1040,10 +1054,10 @@ const MINISTRIES = {
     ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']]]],
   ],
   transport: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
-    ['Ports et navires', [['Ports', ['commerce:Ports']], ['Navires', ['commerce:Navires']]]],
-    ['Entrepôts', [['Entrepôts', ['commerce:Entrepôts']], ['Stocks par bien', ['commerce:Stocks par entrepôt']]]],
-    ['Transport', [['Charrettes', ['@fn:carts']], ['Flux en cours', ['commerce:Flux en cours']]]],
+    ['Secrétariat général', [['Résumé', ['@fn:trSummary']]]],
+    ['Ports', [['Ports', ['@fn:ports']]]],
+    ['Navires', [['Navires', ['@fn:shipsPage']]]],
+    ['Stocks', [['Stocks', ['@fn:stocksPage']]]],
   ],
   industry: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ['Ateliers et Chantiers', [['Ateliers et Chantiers', ['@fn:ateliers']]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
   mines: [
@@ -1053,24 +1067,27 @@ const MINISTRIES = {
   ],
   holdings: [
     ['Secrétariat général', [['Résumé', ['@fn:holdSummary', '@dossiers']]]],
-    ['Entreprises publiques', [['Entreprises publiques', ['@fn:holdings']]]],
+    ['Entreprises publiques', [['Entreprises publiques', ['@fn:holdings']], ['Holdings', ['@fn:holdTree']]]],
+    ['Participations', [['Participations', ['@fn:stakes']]]],
     ['Comptes annuels', [['Comptes annuels', ['@fn:accounts']]]],
     ['Restructuration', [['Diagnostic et mesures', ['@fn:restr']], ['Sociétés de district', ['@fn:groupPage']]]],
     ['Capital', [['Dividende et caisse', ['@fn:capitalPolicy']], ['Ouverture du capital', ['@fn:shares']]]],
     ['Friches', [['Friches', ['@fn:holdingsFriches']]]],
   ],
   works: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Plafond de dépense', ['@fn:worksCapLink']]]],
+    ['Secrétariat général', [['Résumé', ['@fn:worksSummary']]]],
     ['Entreprises', [['Marchés publics', ['@fn:btpPage']]]],
     ['Routes', [['Routes', ['@fn:roads']]]],
-    ['Camps', [['Camps', ['@fn:camps']]]],
-    ['Corps des ouvriers', [['Corps des ouvriers', ['@fn:corps']]]],
+    ['Eaux', [['Eaux', ['@fn:waters']]]],
+    ['Corps des ouvriers', [['Effectif', ['@fn:corps']], ['Où il travaille', ['@fn:corpsWhere']], ['Semaine par semaine', ['@fn:corpsWeeks']]]],
   ],
   interior: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Population', ['Groupes de population']]]],
-    ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Districts', ['@fn:districts']], ['Où vivent les gens', ['@fn:residence']], ['Logement', ['Logement']]]],
-    ['Immigration', [['Attractivité', ['Attractivité']], ['Pays', ['@reforms']], ['Réfugiés', ['@fn:refugees']]]],
-    ['Police', [['Police', ['@fn:police']]]],
+    ['Secrétariat général', [['Résumé', ['@fn:intSummary']]]],
+    ['Population et statistiques', [['Groupes', ['@fn:popGroups']], ['Démographie', ['@fn:demography']], ['Où vivent les gens', ['@fn:residence']]]],
+    ['Logement', [['Logement', ['@fn:housingStats']]]],
+    ['Office du logement', [['Office du logement', ['@fn:housingOffice']]]],
+    ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Camps', ['@fn:camps']]]],
+    ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']], ['Réfugiés', ['@fn:refugees']]]],
   ],
   foreign: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
@@ -1078,7 +1095,7 @@ const MINISTRIES = {
     ['Offres', [['Offres', ['Offres rapportées par les missions', '@fn:archiveOffers']]]],
     ['Relations par pays', [['Relations', ['@fn:relations']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Voisins et transit vers Irin', ['@fn:countries', '@fn:transit']], ['Maisons de commerce', ['@fn:houses']]]],
   ],
-  agriculture: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d))],
+  agriculture: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d)), ['Reboisement', [['Reboisement', ['@fn:reforest']]]]],
   research: [
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@fn:researchBoard', '@totals']]]],
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],

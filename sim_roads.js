@@ -56,8 +56,61 @@ function defaultRoadEnd(from = cellOf(portDepot())) {
   return state.cells.filter(c => c.y === 0 && isLandCell(c)).sort((a, b) => travelDays(from, a) - travelDays(from, b))[0];
 }
 
+// ---------- Ce qu'une voie laisse passer, et l'inventaire des voies (24 décembre 2026) ----------
+const lanesOf = c => c.lanes || 1;
+const roadCapYear = c => { const k = c.paved ? 'paved' : 'track'; return Math.min(ROAD.capacityT[k][lanesOf(c)] * (ROAD.relief[c.bank] || 1), ROAD.pastureT[k]); };
+const roadCond = c => c.paved ? c.condition ?? 1 : c.trackCondition ?? 1;
+let cartRoutes = new Map(); // les cases à piste que traverse un trajet, gardées jusqu'au prochain changement de carte
+function roadCellsBetween(a, b) {
+  const k = idx(a.x, a.y) * S * S + idx(b.x, b.y);
+  if (!cartRoutes.has(k)) cartRoutes.set(k, (cartPath(a, b) || []).map(([x, y]) => cellAt(x, y)).filter(c => c.road || c.paved));
+  return cartRoutes.get(k);
+}
+// Les tonnes qui peuvent encore passer cette semaine entre deux cases
+const roadRoom = (a, b) => roadCellsBetween(a, b).reduce((m, c) => Math.min(m, roadCapYear(c) / 52 - (c.passT || 0)), Infinity);
+const roadPass = (a, b, t) => { for (const c of roadCellsBetween(a, b)) c.passT = (c.passT || 0) + t; };
+// Chaque semaine : le passage d'une case devient sa moyenne sur un trimestre (c.passAvg, t par semaine)
+function roadTrafficWeek() { for (const c of state.cells) { if (!c.passT && !c.passAvg) continue; c.passAvg = (c.passAvg || 0) * 12 / 13 + (c.passT || 0) / 13; if (c.passAvg < 0.01) delete c.passAvg; delete c.passT; } }
+// Les liaisons du pays : une ligne par route faite (la plus récente pour un même trajet), et ce qui reste de voies hors de tout tracé
+function roadLinks() {
+  const seen = new Set(), out = [];
+  for (const p of [...state.projects].reverse()) {
+    if (p.type !== 'road' || p.status !== 'done' || p.work || !(p.route || []).length) continue;
+    const a = p.route[0], b = p.route[p.route.length - 1], key = [idx(...a), idx(...b)].sort((x, y) => x - y).join('-');
+    if (seen.has(key)) continue; seen.add(key);
+    const cells = p.route.map(([x, y]) => cellAt(x, y)), on = cells.filter(c => c.road || c.paved); if (!on.length) continue;
+    out.push({ id: p.id, from: cells[0], to: cells[cells.length - 1], path: p.route, on, ...roadStats(p.route, on) });
+  }
+  return out;
+}
+function roadStats(path, on) {
+  const km = path.slice(1).reduce((t, x, i) => t + stepKm(path[i], x), 0), paved = on.filter(c => c.paved).length / on.length, cond = Math.min(...on.map(roadCond)), use = Math.max(...on.map(c => (c.passAvg || 0) * 52 / roadCapYear(c)));
+  return { km, gap: path.length - on.length, paved, lanes: Math.min(...on.map(lanesOf)), cond, avg: on.reduce((t, c) => t + roadCond(c), 0) / on.length, cap: Math.min(...on.map(roadCapYear)), pass: Math.max(...on.map(c => (c.passAvg || 0) * 52)), use };
+}
+// Des travaux sur une voie qui existe : empierrer, élargir, gros entretien (work) ; même chantier par segments qu'une route neuve, sur le tracé déjà là
+const ROAD_WORKS = { pave: 'Empierrer', wide: 'Élargir', repair: 'Gros entretien' };
+function roadWorkDraft(L, work) {
+  const from = L.from, dest = L.to, p = { type: 'road', from: { x: from.x, y: from.y }, dest: { x: dest.x, y: dest.y }, fixed: L.path, work, lanes: work === 'wide' ? ROAD.lanes[ROAD.lanes.indexOf(L.lanes) + 1] : undefined, paved: work === 'pave', segments: [], plan: [], route: [] };
+  planRoad(p); return p;
+}
+const roadWorkBusy = L => state.projects.find(p => p.type === 'road' && p.work && p.workOf === L.id && ['planned', 'queued', 'active'].includes(p.status));
+function roadWorkWhy(L, work) { // pourquoi ces travaux n'ont pas lieu d'être ('' : on peut)
+  if (roadWorkBusy(L)) return 'déjà en travaux';
+  if (work === 'pave') return L.paved >= 1 ? 'déjà empierrée' : '';
+  if (work === 'wide') { if (L.lanes >= 4) return 'à sa plus grande largeur'; const pasture = L.on.some(c => ROAD.capacityT[c.paved ? 'paved' : 'track'][lanesOf(c)] * (ROAD.relief[c.bank] || 1) >= ROAD.pastureT[c.paved ? 'paved' : 'track']); return pasture ? 'l’herbe manque aux bœufs avant la place : empierrer d’abord' : ''; }
+  return L.cond >= ROAD.repairBelow ? 'en bon état' : '';
+}
+function startRoadWork(id, work) {
+  const L = roadLinks().find(x => x.id === id); if (!L) return 'Cette voie n’existe plus.';
+  const why = roadWorkWhy(L, work); if (why) return `${why[0].toUpperCase()}${why.slice(1)}.`;
+  const d = roadWorkDraft(L, work); if (!d.plan.length) return 'Rien à faire sur ce tracé.';
+  const p = newProjectRecord({ ...d, name: `${ROAD_WORKS[work]} : ${cityName(L.from)} – ${cityName(L.to)}`, ministry: PROJECTS.road.ministry, x: L.from.x, y: L.from.y, workOf: id });
+  state.projects.push(p); const e = launchProject(p); if (e) { state.projects = state.projects.filter(x => x !== p); return e; } return null;
+}
+
 // Tracé le plus rapide du port à la destination, coupé en segments d'environ une journée de marche
 function planRoad(p) {
+  if (p.fixed) return cutRoad(p, p.fixed); // des travaux sur une voie qui existe suivent son tracé
   const start = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot());
   // Cases relais (20 décembre 2026, décision de l'auteur) : le tracé va de case en case, du départ aux relais dans l'ordre, puis à l'arrivée
   const stops = [start, ...(p.via || []).map(v => cellAt(v.x, v.y)), cellAt(p.dest.x, p.dest.y)];
@@ -68,6 +121,9 @@ function planRoad(p) {
     if (!leg) { path = []; break; }
     path = path.concat(path.length ? leg.slice(1) : leg);
   }
+  cutRoad(p, path);
+}
+function cutRoad(p, path) {
   p.route = path;
   p.plan = [];
   if (path.length < 2) return;
@@ -79,19 +135,25 @@ function planRoad(p) {
   }
   if (cuts.length > 1 && km < ROAD.minLastKm) cuts.pop();
   cuts.push(path.length - 1);
-  for (let s = 0; s < cuts.length - 1; s++) p.plan.push(segmentSpec(path.slice(cuts[s], cuts[s + 1] + 1), p.paved));
+  for (let s = 0; s < cuts.length - 1; s++) p.plan.push(segmentSpec(path.slice(cuts[s], cuts[s + 1] + 1), p.paved, p.work, p.lanes));
+  if (p.work) p.plan = p.plan.filter(s => s.labor.N.monthMen > 1 || Object.values(s.materials).some(q => q > 0)); // un segment où il n'y a rien à refaire ne s'ouvre pas
 }
 
 // Chiffrage d'un segment d'après le terrain traversé (les cases déjà pourvues d'une piste ne coûtent rien)
-function segmentSpec(path, paved = false) {
+function segmentSpec(path, paved = false, work = null, lanes = 1) {
   let km = 0, N = 0, Q = 0, wood = 0, tools = 0, crossings = 0, lime = 0;
   for (let i = 1; i < path.length; i++) {
     const c = cellAt(path[i][0], path[i][1]);
     const k = stepKm(path[i - 1], path[i]);
     km += k;
     // Route empierrée : calcaire et travail en plus, même sur une piste existante
-    if (paved && !c.paved) { lime += k * ROAD.pavedLimestonePerKm; N += k * ROAD.laborNPerKm * (ROAD.pavedLaborFactor - 1); }
-    if (c.road) continue;
+    if (paved && !c.paved) { lime += k * ROAD.pavedLimestonePerKm * lanesOf(c); N += k * ROAD.laborNPerKm * (ROAD.pavedLaborFactor - 1) * lanesOf(c); }
+    if (work === 'wide' && lanesOf(c) < lanes) { // chaque voie de plus coûte une piste, et sa pierre si la route est empierrée
+      const w = lanes - lanesOf(c), f = (ROAD.terrainFactor[c.bank] || 1) * (c.forest ? ROAD.forestFactor : 1);
+      N += k * ROAD.laborNPerKm * f * w; Q += k * ROAD.laborQPerKm * f * w; wood += k * ROAD.sawnWoodPerKm * w; tools += k * ROAD.toolsPerKm * w; if (c.paved) lime += k * ROAD.pavedLimestonePerKm * w;
+    }
+    if (work === 'repair' && roadCond(c) < ROAD.repairBelow) { const w = (1 - roadCond(c)) * ROAD.repairShare * lanesOf(c); N += k * ROAD.laborNPerKm * w; Q += k * ROAD.laborQPerKm * w; if (c.paved) lime += k * ROAD.pavedLimestonePerKm * w; else wood += k * ROAD.sawnWoodPerKm * w; }
+    if (c.road || work) continue;
     const f = (ROAD.terrainFactor[c.bank] || 1) * (c.forest ? ROAD.forestFactor : 1);
     N += k * ROAD.laborNPerKm * f;
     Q += k * ROAD.laborQPerKm * f;
@@ -115,7 +177,7 @@ function launchRoad(p) {
   p.travelBefore = cartDays(from, cellAt(p.dest.x, p.dest.y));
   p.segments = p.plan.map((s, i) => {
     const seg = newProjectRecord({
-      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued', paved: !!p.paved, district: p.district, agency: p.agency, btp: p.btp,
+      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued', paved: !!p.paved, work: p.work, lanes: p.lanes, district: p.district, agency: p.agency, btp: p.btp,
       path: s.path, km: s.km, crossings: s.crossings, x: s.path[0][0], y: s.path[0][1],
       materials: s.materials, labor: s.labor,
     });
@@ -131,7 +193,7 @@ function launchRoad(p) {
   p.status = 'active';
   p.startDay = state.day;
   updateRoad(p);
-  const msg = `Lancement de la ${p.paved ? 'route empierrée' : 'piste'} de ${cellName(from)} à ${cellName(p.dest)} : ${fmt(p.plan.reduce((s, x) => s + x.km, 0))} km en ${n} segments.`;
+  const msg = `Lancement ${p.work ? `des travaux (${ROAD_WORKS[p.work].toLowerCase()})` : `de la ${p.paved ? 'route empierrée' : 'piste'}`} de ${cellName(from)} à ${cellName(p.dest)} : ${fmt(p.plan.reduce((s, x) => s + x.km, 0))} km en ${n} segments.`;
   p.history.unshift({ day: state.day, msg });
   addLog(`${p.name} : ${msg}`);
   return null;
@@ -148,7 +210,7 @@ function moveFront(p, d) {
 
 // Segment achevé : la piste existe, les trajets raccourcissent, la fin du segment devient une étape
 function finishSegment(p) {
-  for (const [x, y] of p.path) { const c = cellAt(x, y); c.road = true; c.trackCondition = 1; if (p.paved) { c.paved = true; c.condition = 1; } }
+  for (const [x, y] of p.path) { const c = cellAt(x, y); if (p.work && !c.road && !c.paved) continue; c.road = true; if (!p.work || p.work === 'repair') c.trackCondition = 1; if (p.work === 'repair' && c.paved) c.condition = 1; if (p.paved) { c.paved = true; c.condition = 1; } if (p.work === 'wide') c.lanes = Math.max(lanesOf(c), p.lanes); }
   const [ex, ey] = p.path[p.path.length - 1];
   p.x = ex;
   p.y = ey;
@@ -176,7 +238,7 @@ function updateRoad(r) {
     r.endDay = r.eta = state.day;
     const from = r.from ? cellAt(r.from.x, r.from.y) : cellOf(portDepot());
     const after = cartDays(from, cellAt(r.dest.x, r.dest.y));
-    const msg = `${r.paved ? 'Route empierrée' : 'Piste'} achevée. En charrette, de ${cellName(from)} à ${cellName(r.dest)} : ${formatTravel(r.travelBefore)} avant, ${formatTravel(after)} maintenant, et ${fmt(cartLoad(from, cellAt(r.dest.x, r.dest.y)))} t par charrette.`;
+    const msg = `${r.work ? `Travaux finis (${ROAD_WORKS[r.work].toLowerCase()})` : `${r.paved ? 'Route empierrée' : 'Piste'} achevée`}. En charrette, de ${cellName(from)} à ${cellName(r.dest)} : ${formatTravel(r.travelBefore)} avant, ${formatTravel(after)} maintenant, et ${fmt(cartLoad(from, cellAt(r.dest.x, r.dest.y)))} t par charrette.`;
     r.history.unshift({ day: state.day, msg });
     addLog(`${r.name} : ${msg}`);
     return;

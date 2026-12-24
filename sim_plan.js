@@ -456,17 +456,12 @@ function planSetDefenseCap(q, v) {
   pl.defenseCap = { ...defensePlanCap(pl), [q]: Math.max(0, Math.round(v)) };
   pl.defenseCapEdited = true;
 }
-// Dotation accordée à un district (lot A2) : au plus ce qu'il demande, jamais moins de 0
+// La dotation d'un district pour l'année : une somme (24 décembre 2026) ; elle couvre d'abord le manque de son fonctionnement, puis ses chantiers
 function planSetDistrictGrant(id, v) {
   const pl = state.planning, d = districtById(id);
   if (!pl || !d || !d.budget || d.budget.year !== pl.year || !isFinite(v)) return;
-  pl.dgrants[id] = clamp(Math.round(v), 0, d.budget.ask);
-}
-// V4A-0 : dotation de fonctionnement accordée à un district (au plus le manque qu'il demande)
-function planSetDistrictOpGrant(id, v) {
-  const pl = state.planning, d = districtById(id);
-  if (!pl || !d || !d.budget || d.budget.year !== pl.year || !isFinite(v)) return;
-  (pl.ogrants = pl.ogrants || {})[id] = clamp(Math.round(v), 0, d.budget.opAsk || 0);
+  const op = Math.min(Math.max(0, Math.round(v)), d.budget.opAsk || 0);
+  (pl.ogrants = pl.ogrants || {})[id] = op; pl.dgrants[id] = clamp(Math.round(v) - op, 0, d.budget.ask);
 }
 function planAddObjective(key) {
   const pl = state.planning;

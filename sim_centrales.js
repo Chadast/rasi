@@ -267,7 +267,8 @@ function siteUse(z, g, q) {
 function publicTake(w, g, need) {
   const z = capSite();
   if (!z || !(need > 1e-9)) return { got: 0, paid: 0 };
-  const k = Math.min(need, Math.max(0, freeStock(w, g)), Math.max(0, z.out[g] || 0) + (w.id === z.depotId ? Math.max(0, z.paid[g] || 0) : 0));
+  const own = w.id === z.depotId ? Math.max(0, z.paid[g] || 0) : 0; // freeStock écarte ce que la centrale possède : ici, c'est justement ce qu'elle donne (24 décembre 2026 : les dispensaires restaient sans savon)
+  const k = Math.min(need, Math.max(0, w.stock[g] || 0), Math.max(0, freeStock(w, g)) + own, Math.max(0, z.out[g] || 0) + own);
   if (!(k > 1e-9)) return { got: 0, paid: 0 };
   const r = capSell(g, k);
   w.stock[g] = Math.max(0, (w.stock[g] || 0) - r.q);
@@ -367,6 +368,12 @@ function warehousesGrowWeek() {
     addLog(`${d.name} (${WH_OWNER_NAME[whOwner(d)] || 'autorité portuaire'}) est plein à ${fmt(WAREHOUSE_EXPAND.growFill * 100)} % depuis ${fmt(WAREHOUSE_EXPAND.growWeeks)} semaines : son propriétaire le fait agrandir.`);
   }
 }
+// Les semaines entre l'ordre et l'arrivée d'un bien dans la centrale d'une ville : la route depuis ses vendeurs sous contrat, plus la semaine de chargement
+function villeLead(z, g) {
+  const to = depotById(z.depotId); if (!to) return 1; let v = 0, q = 0;
+  for (const c of activeContracts()) { if (c.siteTo !== z.id || c.good !== g || c.status === 'done') continue; const s = siteById(c.siteFrom), f = s ? null : facilityById(c.siteFrom), d = depotById((s || f || {}).depotId); if (!d) continue; v += c.flowMonthly * cartDays(cellOf(d), cellOf(to)) / 7; q += c.flowMonthly; }
+  return Math.min(CENTRALES.villeLeadMax, 1 + (q > 0 ? v / q : 1));
+}
 function villeSpecs() {
   const C = centralState();
   for (const t of state.towns || []) ensureMarket(cellOf(t));
@@ -387,7 +394,9 @@ function villeSpecs() {
       if (!(D > 0.01) || GOODS[g].well) continue;
       const flow = D * WEEKS_PER_MONTH;
       const noStock = z.noStock; // sans entrepôt dans sa case : flux tendu, pas de stock visé (elle n'achète que les ordres de la semaine)
-      const Tg = GOODS[g].perishable || noStock ? D : flow * CENTRALES.villeStockMonths, cdv = depotById(z.depotId);
+      // Sans entrepôt, elle garde au moins en route ce que ses commerçants vendent pendant le trajet : à une semaine d'avance pour deux ou trois de route, la ville
+      // mangeait une semaine sur trois, les greniers pleins (sauvegarde de 1870, 24 décembre 2026)
+      const Tg = GOODS[g].perishable ? D : noStock ? D * (1 + villeLead(z, g)) : Math.max(flow * CENTRALES.villeStockMonths, D * (1 + villeLead(z, g))), cdv = depotById(z.depotId);
       if (cdv && ownedBy(z, g) + incomingTo(cdv, g) >= Tg) continue; // son stock visé est atteint (en dépôt ou en route) : elle ne demande rien de plus
       z.specs.push({ g, flowMonthly: flow, T: Tg, kind: 'inputs' });
     }

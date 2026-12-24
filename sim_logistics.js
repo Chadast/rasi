@@ -81,8 +81,8 @@ const quayFeePerT = P => {
   const wages = reg * (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) + w * QUAY.wildStaff.N * WAGES.N;
   return wages / WEEKS_PER_MONTH / (P && portQuays(P) ? P.unloadTPerWeek : QUAY.tPerWeek) * (1 + PORT_FEES.margin);
 };
-// Quai effectif : il faut payer et pourvoir les dockers du Commerce
-const quayCapacity = P => P.unloadTPerWeek * (portQuays(P) === 0 ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
+// Ce qu'un port décharge par semaine : ses quais, un peu moins sans abri (plus de multiplicateur du ministère, 24 décembre 2026)
+const quayCapacity = P => P.unloadTPerWeek * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
 const nearestPort = (d, list = allPorts()) => list.slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
 // Ports modulaires (7 décembre 2026, décision de l'auteur) : plus de vocation import, export ou par bien. Tout port importe et exporte ;
 // ce qu'il sait faire vient de ses modules (quais, équipements par catégorie, quai des passagers, abris, entrepôt). Un quai est généraliste
@@ -202,9 +202,12 @@ function workshopInputNeed(f, g) {
 // public, qui achète, paie à l'arrivée et livre au dépôt du chantier par charrettes). Ce qu'il demande : de quoi couvrir les LOGISTICS.lotCoverWeeks
 // prochaines semaines de son calendrier (matériau par matériau), sans dépasser ce qui lui reste à recevoir. Un chantier suspendu ne demande rien.
 // Les chantiers privés passent par les marchands de matériaux, qui s'approvisionnent à la centrale d'achat de leur ville (lot V4-CV).
+// Un chantier presque fini ne s'arrête plus pour une miette : moins de 1 % d'un matériau, et moins d'une demi-unité (24 décembre 2026)
+const tailOf = q => Math.min(0.5, q * 0.01);
 const chantierWant = (p, m) => {
   const left = Math.max(0, p.materials[m] - (p.consumed[m] || 0) - commissionCover(p, m)); // ce qu'il reste à tirer des stocks
-  return Math.min(left, p.materials[m] / Math.max(1, projectPlan(p).minWeeks) * LOGISTICS.lotCoverWeeks);
+  const want = Math.min(left, p.materials[m] / Math.max(1, projectPlan(p).minWeeks) * LOGISTICS.lotCoverWeeks);
+  return left > 1e-6 && want < 1 && left >= tailOf(p.materials[m]) ? 1 : want; // le bien se vend par unités entières : le dernier morceau demande l'unité
 };
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
 function stockTargets() {
@@ -505,7 +508,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const sea = ROUTES[c.partner].mode === 'sea';
     const ports = sea ? exportPorts(g) : [entryDepot(c.partner)].filter(Boolean);
     const loads = sea ? loadPoints(ports) : ports; // lot V4E-2 : et l'entrepôt de la centrale d'export, chargé sur le quai du port
-    if (!ports.length) { c.reason = sea ? 'aucun port : il faut un quai (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
+    if (!ports.length) { c.reason = sea ? 'aucun port : il faut un quai (Transports › Ports)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
     const main = sea ? exportPort(g, c.monthly) : ports[0]; // le port où l'on achemine le volume du mois
     c.fromId = main.id;
     c.sentFrom = [];
@@ -935,6 +938,7 @@ function transportWeek() {
   const wageKeep = TRANSPORT.driverWageMonth * N.keepMonths;
   const atSea = () => state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
   let carrLeft = null; // les carrosses disponibles pour les bœufs à chercher, partagés entre les entrepôts
+  for (const w of warehouses()) (w.waitRun = w.waitRun || []).unshift(w.waitCartWeeks || 0), w.waitRun.length = Math.min(w.waitRun.length, N.buyAfterWeeks);
   for (const w of warehouses().filter(x => x.waitCartWeeks > 1e-9).sort((a, b) => b.waitCartWeeks - a.waitCartWeeks)) {
     const have = Math.floor(w.carts || 0), ordered = atSea().filter(x => x.forDepot === w.id);
     const orderedN = ordered.reduce((t, x) => t + x.qty, 0);
@@ -945,12 +949,14 @@ function transportWeek() {
     let missing = need - have - orderedN - walkN;
     if (missing < 1) continue;
     // D'abord, déplacer des charrettes oisives d'un autre entrepôt
-    for (const [x, idle] of warehouses().filter(x => x !== w && !(x.waitCartWeeks > 1e-9)).map(x => [x, Math.floor((x.carts || 0) - Math.ceil(x.cartsUsed || 0) - 1)]).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])) {
+    for (const [x, idle] of warehouses().filter(x => x !== w && !(x.waitCartWeeks > 1e-9)).map(x => [x, Math.floor((x.carts || 0) - Math.ceil(x.cartsUsed || 0) - 1)]).filter(([, n]) => n >= 1).sort((a, b) => cartDays(cellOf(a[0]), cellOf(w)) - cartDays(cellOf(b[0]), cellOf(w)))) { // la plus proche d'abord (24 décembre 2026)
       const n = Math.min(idle, missing);
       x.carts -= n; line.moved += n; missing -= n;
       cartsWalk(x, w, n, `${fmtP(n)} charrettes oisives de ${x.name} partent pour ${w.name}, où ${fmt(w.waitT)} t attendent`);
       if (missing < 1) break;
     }
+    // Une pointe d'une ou deux semaines ne fait plus acheter : seul compte ce qui attend depuis trois semaines de suite (24 décembre 2026)
+    missing = Math.min(missing, w.waitRun.length < N.buyAfterWeeks ? 0 : Math.ceil((w.cartsUsed || 0) + Math.min(...w.waitRun) / N.clearWeeks - 1e-9) - have - orderedN - walkN - line.moved);
     if (missing < 1) continue;
     // Puis assembler au parc : des carrosses (charronneries, ou importés) et 2 bœufs chacun, que la Société achète elle-même
     // à la bourse ; dressés 8 semaines. Ce qui est déjà au parc pour cet entrepôt compte.
@@ -1071,7 +1077,7 @@ function transportHtml() {
   const T = state.snt;
   if (!T) return '<h3>Société des charrettes de Rasi</h3>' + note('Pas encore créée.');
   const L = T.lastWeek || { revenue: 0, wages: 0 }, m = WEEKS_PER_MONTH;
-  let html = `<h3>${NATIONAL_TRANSPORT.name}</h3><table>`;
+  let html = '<h3>Fonctionnement</h3><table>';
   html += row('Chef', leaderText(T.leader));
   html += row('Trésorerie', `<span class="${T.cash < 0 ? 'warn' : ''}">${fmt(T.cash)}</span>${T.advance ? ` · avance du Trésor ${fmt(T.advance)}` : ''}`);
   html += row('Charroi facturé', `${fmt(L.revenue * m)} / mois`);
@@ -1111,7 +1117,6 @@ function transportHtml() {
     }
     html += '</table>';
   } else html += note('Aucun transport n’attend de charrette cette semaine.');
-  html += `<p>Capacité et saturation de chaque entrepôt : ${button('goto', 'Transports › Charrettes', 'data-id="transport" data-sec="Transport" data-sub="Charrettes" class="small"')}</p>`;
   return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${(Math.round(cartDayCost() * 10) / 10).toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète au besoin : chaque semaine, pour chaque entrepôt dont des transports attendent, elle compte les charrettes qu’il faut pour écouler en ${fmt(NATIONAL_TRANSPORT.clearWeeks)} semaines ce qui attend, déplace d’abord ses charrettes oisives, puis commande le reste d’un coup (plusieurs commandes peuvent être en mer) ; sa limite est sa caisse, qui garde toujours ${fmt(NATIONAL_TRANSPORT.keepMonths)} mois de salaires de ses charretiers. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
 }
 
@@ -1479,7 +1484,18 @@ function transportGoods() {
     const tripsPerCartWeek = 7 / (2 * Math.max(1e-6, tripDays(o))), unitsPerTrip = unitsPerCart / tripsPerCartWeek;
     const hs = haulersOf(o);
     const freeCartWeeks = hs.reduce((t, h) => t + Math.max(0, free.get(h.id) || 0), 0);
-    let sent = Math.min(want, Math.floor(freeCartWeeks * tripsPerCartWeek + 1e-9) * unitsPerTrip);
+    // Une charrette libre d'un autre entrepôt, à moins de `reachDays` de route, vient chercher ce qui attend : elle roule à vide jusque-là et rentre chez elle
+    // ensuite (24 décembre 2026) ; `eff` est la part utile de sa semaine
+    const need1 = want / unitsPerCart, far = []; let extra = 0;
+    if (freeCartWeeks < need1 - 1e-9) {
+      const A = cellOf(from), B = cellOf(toD), t2 = 2 * tripDays(o);
+      for (const w of warehouses()) { const f = hs.some(h => h.id === w.id) ? 0 : Math.max(0, free.get(w.id) || 0); if (f < 1) continue; const a = cartDays(cellOf(w), A); if (a <= NATIONAL_TRANSPORT.reachDays) far.push({ id: w.id, f, a, eff: t2 / (t2 + a + cartDays(B, cellOf(w))) }); }
+      far.sort((x, y) => x.a - y.a);
+      for (const x of far) { x.n = Math.min(x.f, (need1 - freeCartWeeks - extra) / x.eff); if (x.n <= 1e-9) { x.n = 0; break; } extra += x.n * x.eff; }
+    }
+    // Ce que la route laisse encore passer cette semaine (sim_roads.js)
+    const room = roadRoom(cellOf(from), cellOf(toD)) / tonsOf(o), full = room < want - 1e-9;
+    let sent = Math.min(want, Math.max(0, room), Math.floor((freeCartWeeks + extra) * tripsPerCartWeek + 1e-9) * unitsPerTrip);
     if (sent < want - 1e-9) sent = lotDown(o.good, sent);
     let cartWeeks = sent > 1e-9 ? Math.ceil(sent / unitsPerTrip - 1e-9) / tripsPerCartWeek : 0;
     for (const h of hs) {
@@ -1487,6 +1503,8 @@ function transportGoods() {
       const f = Math.max(0, free.get(h.id) || 0), n = Math.min(f, cartWeeks);
       if (n > 0) { free.set(h.id, f - n); cartWeeks -= n; }
     }
+    for (const x of far) { if (cartWeeks <= 1e-9) break; const n = Math.min(x.f, cartWeeks / x.eff); free.set(x.id, x.f - n); cartWeeks -= n * x.eff; }
+    if (sent > 1e-9) roadPass(cellOf(from), cellOf(toD), sent * tonsOf(o));
     // Ce qui attend des charrettes (pas du stock) : en charrettes·semaines, pour la Société de transport (R2f)
     if (want - sent > 1e-9) { const k = hs[0].id; waiting[k] = (waiting[k] || 0) + (want - sent) / unitsPerCart; waitingT[k] = (waitingT[k] || 0) + (want - sent) * tonsOf(o); }
     // Faute de charrettes, les porteurs : un bien de 25 kg au plus par contenant, si le contrat les accepte à cette distance ;
@@ -1521,7 +1539,7 @@ function transportGoods() {
     } else o.lateWeeks = 0;
     if (sent <= 1e-9) {
       const h = hs[0];
-      o.blocked = carried > 1e-9 ? null : h.carts ? `toutes les charrettes de ${hs.map(x => x.name).join(' et de ')} sont occupées` : `${h.name} n’a aucune charrette (à affecter au Commerce)`;
+      o.blocked = carried > 1e-9 ? null : full && room < unitsPerTrip ? 'la route est pleine : l’élargir ou l’empierrer (Travaux publics › Routes)' : h.carts ? `toutes les charrettes de ${hs.map(x => x.name).join(' et de ')} sont occupées` : `${h.name} n’a aucune charrette, et aucune n’est libre à portée`;
       hs.forEach(x => short.add(x.id));
       continue;
     }

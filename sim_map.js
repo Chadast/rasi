@@ -218,7 +218,7 @@ function afterMapChange() {
       ? MAP.cellKm / (WALK_KM_PER_DAY * surf.speed * speed)       // hors piste : le terrain compte (forêt, marais, montagne)
       : MAP.cellKm / (WALK_KM_PER_DAY * surf.speed * mount);
   }
-  cartLoadCache = new Map();
+  cartLoadCache = new Map(); cartRoutes = new Map();
   rebuildTravelCache();
   updateLabor();
   computeCoverage();

@@ -124,16 +124,6 @@ const stockRows = stock => {
   return goods.length ? goods.map(g => row(GOODS[g].name, qtyLabel(g, stock[g]))).join('') : row('Vide', '');
 };
 
-function transportLine(o) {
-  const inRoad = sumQty(state.inTransit, t => t.order === o.id);
-  let html = `<li><b>${cargo(o.good, o.total)}</b> → ${depotById(o.to).name}`;
-  if (o.project) html += ` <small>(${projectById(o.project).name})</small>`;
-  if (o.facility && facilityById(o.facility)) html += ` <small>(production de ${facilityName(facilityById(o.facility))})</small>`; // le site a pu disparaître (faillite) : l'ordre finit sa course
-  html += `<br>${qtyLabel(o.good, o.qty)} à expédier · ${qtyLabel(o.good, inRoad)} en route · ${formatTravel(tripDays(o))} de trajet`;
-  if (o.blocked) html += `<br><span class="warn">Bloqué : ${o.blocked}.</span>`;
-  return html + '</li>';
-}
-
 // Pourquoi un navire attend (R2g) : entrepôt du port plein, ou file devant lui
 function anchorWhy(s) {
   const P = portOf(shipPortId(s)), port = depotById(P.depotId);
@@ -141,33 +131,6 @@ function anchorWhy(s) {
   const ahead = state.ships.filter(x => x !== s && shipWaitsAt(x, P.depotId) && (x.anchorDay ?? Infinity) <= (s.anchorDay ?? 0)).reduce((t, x) => t + shipTons(x), 0);
   return ahead > 0.5 ? `file au quai : ${fmt(ahead)} t devant lui, quai de ${fmt(quayCapacity(P))} t par semaine` : 'déchargement en cours';
 }
-// Le mouillage d'un port : tonnes qui attendent, plus ancien navire, surestaries payées dans l'année (R2g)
-function anchorageCell(P) {
-  const ships = state.ships.filter(s => s.status === 'anchor' && shipPortId(s) === P.depotId);
-  const y = gameDate().getUTCFullYear(), paid = (((state.demurrage || {}).byPort || {})[P.depotId] || {})[y] || 0;
-  const oldest = Math.max(0, ...ships.map(s => Math.floor(anchorAgeDays(s) / 7)));
-  return `${fmt(ships.reduce((t, s) => t + shipTons(s), 0))} t${ships.length ? ` · ${fmt(ships.length)} navire${ships.length > 1 ? 's' : ''}, le plus ancien depuis ${fmt(oldest)} semaine${oldest > 1 ? 's' : ''}` : ''}<br><small>surestaries payées en ${y} : ${fmt(paid)}</small>`;
-}
-function shipsHtml() {
-  if (!state.ships.length) return note('Aucun navire attendu.');
-  return '<ul class="list">' + state.ships.map(s => {
-    const what = `${cargo(s.good, s.qty)}${tonsNote(s.good, s.qty)}${s.owner === 'private' ? ' <small>(commerçants)</small>' : ''}`;
-    const from = ROUTES[s.route || 'bahari'].name;
-    if (s.status === 'anchor') {
-      const weeks = Math.floor(anchorAgeDays(s) / 7), over = weeks >= ANCHORAGE.freeWeeks, c = s.owner !== 'commission' ? demurrageWeekly(s) : 0;
-      const others = s.owner === 'private' || s.owner === 'commission' ? [] : importPorts().filter(P => P.depotId !== shipPortId(s));
-      return `<li><b>${s.name}</b> · au mouillage devant ${depotById(shipPortId(s)).name}${s.anchorDay != null ? ` depuis le ${shortDate(s.anchorDay)} (${fmt(weeks)} semaine${weeks > 1 ? 's' : ''})` : ''}<br>reste ${what} à décharger · ${anchorWhy(s)}`
-        + (c > 0 ? `<br>${over ? `<span class="warn">Surestaries : ${fmt(c)} par semaine, payées à ${from}${s.demurrage ? ` (${fmt(s.demurrage)} déjà payés)` : ''}</span>` : `<small>Surestaries à partir de ${fmt(ANCHORAGE.freeWeeks)} semaines : ${fmt(c)} par semaine</small>`}` : '')
-        + (others.length ? `<br><select data-redirect="${s.id}"><option value="">Envoyer vers…</option>${others.map(P => `<option value="${P.depotId}">${depotById(P.depotId).name}</option>`).join('')}</select>` : '') + '</li>';
-    }
-    return s.status === 'order'
-      ? `<li><b>${s.name}</b> · commande en cours à ${from} (étape 1 sur 2 : voyage de commande, jusqu’au ${shortDate(s.orderUntil)})<br>${what}, puis le navire chargé traverse : arrivée le ${shortDate(s.arriveDay)}</li>`
-      : s.anchorDay != null && !s.land
-      ? `<li><b>${s.name}</b> · redirigé vers ${depotById(shipPortId(s)).name}, arrivée le ${shortDate(s.arriveDay)}<br>${what}${s.demurrage ? ` · surestaries déjà payées : ${fmt(s.demurrage)}` : ''}</li>`
-      : `<li><b>${s.name}</b> · ${s.land ? 'en route depuis' : 'en mer depuis (étape 2 sur 2 : navire chargé)'} ${from}<br>${what}, arrivée le ${shortDate(s.arriveDay)}${s.land && !borderDepot() ? ' <span class="warn">(attend un poste frontière)</span>' : ''}</li>`;
-  }).join('') + '</ul>';
-}
-
 // ---------- Journal général : petite fenêtre flottante, au-dessus de tout ----------
 // Sa place et son état (replié ou non) sont gardés dans localStorage : une simple commodité, la page marche sans.
 const JOURNAL_KEY = 'rasi-journal-fenetre', JOURNAL_ENTRIES = 40;

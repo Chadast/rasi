@@ -22,6 +22,7 @@ const BOURSE = {
   stockCoverWeeks: 4,    // un vendeur dont le stock dépasse 4 semaines de son offre baisse son prix plus vite…
   stockCoverStep: 4,     // … 1 % de plus par tranche de 4 semaines de couverture au-delà…
   dropMax: 0.05,         // … au plus 5 % par semaine (jamais sous son coût variable : la borne basse de son prix)
+  glutMonths: 2,         // un stock de plus de deux mois de pleine production est déjà payé : il part au prix du marché, sans borne basse de coût
   closedKept: 40,       // contrats clos gardés par bourse (page Bourse)
   topOnPage: 14,         // produits montrés sur la page Bourse
 };
@@ -32,6 +33,7 @@ const CENTRALES = {
   keepMonths: 0,         // une caisse de centrale rembourse tout de suite l'avance du Trésor : elle ne garde rien (un découvert se couvre la semaine suivante)
   exportMargin: 0.02,    // la centrale d'export, intermédiaire, ne garde que sa marge : 2 % du prix du contrat étranger (proposition)
   villeMargin: 0.02,     // la centrale de ville revend au coût rendu plus 2 %
+  villeLeadMax: 6,       // au plus six semaines de route comptées d'avance
   villeStockMonths: 1,   // stock obligatoire : un mois des ventes des commerçants de la case
 };
 // Lot V4E-2 : le spread de volume de la bourse = (volume demandé − volume offert) ÷ volume demandé, sur les 4 dernières semaines. La demande compte celle des annonces

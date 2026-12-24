@@ -101,7 +101,7 @@ const opexRunning = id => Math.max(0, opexConsumed(id) - (id === 'works' ? works
 const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? (o.floor + (1 - o.floor) * funded(id)) * staffed(id) : 1; };
 const totalCarts = () => state.depots.reduce((s, d) => s + (d.carts || 0), 0);
 // Charrettes en service : d'un entrepôt, ou de tout le pays ; le budget et les postes du Commerce font rouler les charretiers
-const cartsInService = w => w ? Math.floor((w.carts || 0) * (state.snt ? 1 : funded('transport') * staffed('transport')) + 1e-9) : warehouses().reduce((s, x) => s + cartsInService(x), 0);
+const cartsInService = w => w ? Math.floor((w.carts || 0) + 1e-9) : warehouses().reduce((s, x) => s + cartsInService(x), 0);
 // Ce que l'État peut engager. Une dépense courante (mission, fonctionnement) peut passer à crédit de trésorerie ;
 // une dépense en capital (chantier, matériaux, prospection, dossier d'équipement, recapitalisation) ne se finance que par
 // la trésorerie : ce que les recettes, les levées et les prêts étrangers y ont mis. Pas de court pour du long.

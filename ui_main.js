@@ -29,7 +29,6 @@ function setupUi() {
   document.getElementById('capDialog')?.addEventListener('input', e => { if (e.target.dataset.capRange) document.getElementById('capOut').textContent = fmt(Number(e.target.value)); }); // la limite se lit pendant qu'on la règle
   document.getElementById('planDialog')?.addEventListener('change', e => {
     if (e.target.dataset.pick) { sessionSet(e.target.dataset.pick, 'pick', e.target.checked ? 1 : 0); refreshPlanDialog(); return; }
-    if (e.target.dataset.planOgrant) { planSetDistrictOpGrant(Number(e.target.dataset.planOgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDgrant) { planSetDistrictGrant(Number(e.target.dataset.planDgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDefcap) { planSetDefenseCap(e.target.dataset.planDefcap, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.session) { sessionSet(e.target.dataset.session, e.target.dataset.f, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
@@ -160,6 +159,8 @@ function setupUi() {
     }
     // Réserve stratégique : cible (semaines de consommation) et déblocage automatique d'un bien
     if (e.target.dataset.reserveTarget) { reserveGood(e.target.dataset.reserveTarget).target = clamp(Math.round(Number(e.target.value) || 0), 0, RESERVE.maxTargetWeeks); e.target.blur(); render(); return; }
+    if (e.target.dataset.holdParent) { const er = setParent(e.target.dataset.holdParent, e.target.value); if (er) toast(er); e.target.blur(); render(); return; }
+    if (e.target.dataset.districtPriority) { const d = districtById(Number(e.target.dataset.districtPriority)); if (d) { d.priority = e.target.value; recordChoice('Districts', `priorité de ${d.name}`, DISTRICT_PRIORITY[d.priority]); } e.target.blur(); render(); return; }
     if (e.target.dataset.reserveAuto) { reserveGood(e.target.dataset.reserveAuto).auto = e.target.checked; e.target.blur(); render(); return; }
     if (e.target.dataset.take) { (ui.take = ui.take || {})[e.target.dataset.take] = Math.max(0, Number(e.target.value) || 0); return; }
     if (e.target.dataset.coName) { ui.coName = e.target.value; return; }
@@ -202,18 +203,6 @@ function setupUi() {
     if (e.target.dataset.redirect) {
       // Envoyer un navire au mouillage vers un autre port (R2g)
       if (e.target.value) { const err = redirectShip(Number(e.target.dataset.redirect), Number(e.target.value)); if (err) toast(err); }
-      e.target.blur();
-      render();
-      return;
-    }
-    if (e.target.dataset.carts) {
-      // Affecter des charrettes à un entrepôt : prises à la flotte du port, ou rendues au port
-      const w = depotById(Number(e.target.dataset.carts)), port = portDepot();
-      const want = Math.max(0, Math.floor(Number(e.target.value) || 0));
-      const delta = Math.min(want - (w.carts || 0), port.carts || 0);
-      w.carts = (w.carts || 0) + delta;
-      port.carts -= delta;
-      if (delta) addLog(`${fmt(Math.abs(delta))} charrettes ${delta > 0 ? `quittent le port pour ${w.name}` : `reviennent de ${w.name} au port`}.`);
       e.target.blur();
       render();
       return;

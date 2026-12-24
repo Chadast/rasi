@@ -5,56 +5,33 @@
 // ---------- Intérieur : population, chômage, logement, immigration ----------
 const unemploymentRate = () => state.hh && state.hh.actives ? state.hh.unemployed / state.hh.actives : 0;
 
-function interiorSummary() {
-  const h = state.hh || householdEstimate();
-  const hs = housingState();
-  const v = vacancies();
-  let html = kpis([
-    ['Population', fmtP(totalPopulation())],
-    ['Actifs', fmtP(h.actives)],
-    ['Chômage', fmt(unemploymentRate() * 100) + ' %', unemploymentRate() > 0.05 ? 'neg' : ''],
-    ['Postes vacants', fmtP(v.total), v.total ? 'neg' : ''],
-    ['Logements', `${fmtP(hs.pop)} / ${fmt(hs.capacity)}`, hs.total ? 'neg' : ''],
-    ['Habitat précaire', fmt(hs.total), hs.total ? 'neg' : ''],
-    ['Risque sanitaire', hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible', hs.risk > 0.03 ? 'neg' : ''],
-  ]);
-  html += `<p>Emploi : ${fmtP(h.actives || 0)} actifs, ${fmt(unemploymentRate() * 100)} % de chômage, ${fmtP(v.total)} poste${v.total >= 2 ? 's' : ''} vacant${v.total >= 2 ? 's' : ''}. Le détail (par compétence, par employeur, par secteur) est à l’Économie. ${goBtn('Emploi', 'economy', 'Emploi', 'Vue d’ensemble')}</p>`;
-  // Groupes
-  html += '<h3>Groupes de population</h3><table class="grid"><tr><th>Groupe</th><th>Effectif</th><th>Actifs (N · Q · T · D)</th><th>À charge</th><th>Salariés</th><th>Indépendants</th><th>Chômeurs</th><th>Revenu / mois</th><th>Épargne</th><th>Alimentation</th><th>Habitat précaire</th><th>Mécontentement</th></tr>';
-  for (const k in state.groups) {
-    const g = state.groups[k], x = h.groups ? h.groups[k] : null, b = state.hh && state.hh.byGroup ? state.hh.byGroup[k] : null;
-    const pop = groupPop(g);
-    html += `<tr><td><b>${GROUP_DEFS[k].name}</b><br><small>${GROUP_DEFS[k].ethnicity} · ${GROUP_DEFS[k].note}</small></td><td>${fmtP(pop)}</td><td>${QS.map(q => fmtP(g.actives[q] || 0)).join(' · ')}</td><td>${fmtP(g.dependents)}</td>`
-      + `<td>${x ? fmtP(x.salariedN) : '—'}</td><td>${x ? fmtP(x.indep) : '—'}</td><td class="${x && x.unemployed ? 'warn' : ''}">${x ? fmtP(x.unemployed) : '—'}${x && x.actives ? ` <small>(${fmt(x.unemployed / x.actives * 100)} %)</small>` : ''}</td>`
-      + `<td>${x ? fmt(x.income * WEEKS_PER_MONTH) : '—'}</td><td>${fmt(g.savings)}</td><td>${b && pop ? fmt(b.coverage * 100) + ' %' : '—'}</td><td>${fmtP(hs.precarious[k] || 0)}</td><td>${bar((state.discontent[k] || 0) / 100, fmt(state.discontent[k] || 0))}</td></tr>`;
-  }
-  html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmtP(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
-  html += demographyHtml();
-  // Attractivité
-  html += '<h3>Attractivité</h3>' + immigrationTableHtml();
-  html += housingHtml();
-  return html;
+function interiorSummaryHtml() {
+  const h = state.hh || householdEstimate(), hs = housingState(), pop = totalPopulation(), R = refugeeState(), A = IMMIGRATION.countries.reduce((t, c) => t + arrivals12(c), 0), dm = state.demo || newDemo(), D = state.districts || [], ask = D.filter(d => districtAskDossier(d)).length, sick = hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible';
+  const t = recsLineHtml('interior') + finTile([['Population', fmtP(pop)], ['Arrivés en douze mois', fmtP(A)], ['Chômage', `${fmt(Math.round(unemploymentRate() * 1000) / 10)} %`, unemploymentRate() > 0.05 ? 'neg' : ''], ['Sans logement', hs.total >= 1 ? fmtP(hs.total) : 'personne', hs.total >= 1 ? 'neg' : ''], ['Risque sanitaire', sick, hs.risk > 0.03 ? 'neg' : '']]);
+  const born = demoSum(dm.y, 'births'), dead = demoSum(dm.y, 'deaths') + demoSum(dm.y, 'famine') + demoSum(dm.y, 'fever'), H = (state.history || []).slice(-WEEKS_PER_YEAR * 10), ch = H.length > 20 && H[0].pop !== undefined ? `<div class="chart-card"><p class="chart-title"><b>Population</b></p>${seriesChart(H.filter((_, i) => i % 4 === 0), [['Habitants', r => r.pop]])}</div>` : '';
+  const a = `${ch}<h3>Qui habite le pays</h3><table class="grid even free"><tr><th>Groupe</th><th>Personnes</th><th>Au chômage</th><th>Mal logés</th></tr>${Object.keys(state.groups).map(k => { const x = h.groups ? h.groups[k] : null; return `<tr><td>${GROUP_DEFS[k].name}</td><td>${fmtP(groupPop(state.groups[k]))}</td><td>${x && x.actives && x.unemployed >= 1 ? `${fmtP(x.unemployed / x.actives * 100)} %` : '—'}</td><td>${hs.precarious[k] >= 1 ? fmtP(hs.precarious[k]) : '—'}</td></tr>`; }).join('')}</table>`;
+  const b = `<h3>À regarder</h3><table>${row(goBtn('Naissances et décès', 'interior', 'Population et statistiques', 'Démographie'), `${fmtP(born)} et ${fmtP(dead)} <small>cette année</small>`)}${row(goBtn('Réfugiés sans abri', 'interior', 'Immigration', 'Réfugiés'), R.wait >= 1 ? `<span class="neg">${fmtP(R.wait)}</span>` : 'aucun')}${row(goBtn('Territoire administré', 'interior', 'Administration territoriale', 'Bureaux'), `${fmtP(coverageShare() * 100)} %`)}${row(goBtn('Districts', 'districts'), `${fmt(D.length)}${ask ? `, <span class="warn">${fmt(ask)} demande${ask > 1 ? 's' : ''} d’argent</span>` : ''}`)}${row('Politique d’immigration', `${immigrationPolicyName()} ${goBtn('Lois', 'council', undefined, undefined, 'Lois')}`)}</table>` + ownMinistryHtml('interior');
+  return t + finSplit(a, b, 'half');
 }
-
-// Démographie (lot R6) : enfants par tranche d'âge, naissances, décès (ordinaires, famine, fièvres, départs) et jeunes devenus actifs,
-// sur le mois écoulé et sur l'année en cours ; puis les années closes
+// Population et statistiques : les groupes
+function popGroupsHtml() {
+  const h = state.hh || householdEstimate(), hs = housingState(), pop = totalPopulation(), mad = k => state.discontent[k] || 0, sum = f => Object.keys(state.groups).reduce((t, k) => t + f(state.groups[k], h.groups ? h.groups[k] : null), 0);
+  const act = sum(g => QS.reduce((t, q) => t + (g.actives[q] || 0), 0)), tile = finTile([['Population', fmtP(pop)], ['En âge de travailler', fmtP(act)], ['À leur charge', fmtP(pop - act)], ['Salariés', fmtP(sum((g, x) => x ? x.salariedN : 0))], ['À leur compte', fmtP(sum((g, x) => x ? x.indep : 0))]]);
+  const L = Object.keys(state.groups).map(k => ({ k, g: state.groups[k], x: h.groups ? h.groups[k] : null, b: state.hh && state.hh.byGroup ? state.hh.byGroup[k] : null, n: groupPop(state.groups[k]) })), T = [
+    ['Qui ils sont', r => `<small>${GROUP_DEFS[r.k].ethnicity}</small>`], ['Personnes', r => fmtP(r.n)], ['À charge', r => fmtP(r.g.dependents)],
+    ...QS.map(q => [QUALIFICATIONS[q], r => fmtP(r.g.actives[q] || 0)]), ['Salariés', r => r.x ? fmtP(r.x.salariedN) : '—'], ['À leur compte', r => r.x ? fmtP(r.x.indep) : '—'], ['Chômeurs', r => r.x && r.x.unemployed >= 1 ? `<span class="neg">${fmtP(r.x.unemployed)}</span> <small>${fmtP(r.x.unemployed / Math.max(1, r.x.actives) * 100)} %</small>` : '—'],
+    ['Revenu par mois', r => r.x ? eN(r.x.income * WEEKS_PER_MONTH) : '—'], ['Épargne', r => eN(r.g.savings)], ['Se nourrissent à', r => r.b && r.n ? `<span class="${r.b.coverage < 0.95 ? 'neg' : ''}">${fmtP(r.b.coverage * 100)} %</span>` : '—'], ['Mal logés', r => hs.precarious[r.k] >= 1 ? `<span class="neg">${fmtP(hs.precarious[r.k])}</span>` : '—'], ['Mécontentement', r => `<span class="${mad(r.k) > 50 ? 'neg' : ''}">${fmtP(mad(r.k))} <small>sur 100</small></span>`]];
+  return tile + `<h3>Les groupes, côte à côte</h3><table class="grid even free" data-limit="16"><tr><th></th>${L.map(r => `<th>${GROUP_DEFS[r.k].name}</th>`).join('')}</tr>${T.map(([l, f]) => `<tr><td>${l}</td>${L.map(r => `<td>${f(r)}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+// Démographie : l'année en cours par groupe, puis les années closes
 function demographyHtml() {
-  const dm = state.demo || newDemo(), keys = Object.keys(state.groups);
-  const sl = (S, k) => S[k] || { births: 0, deaths: 0, famine: 0, fever: 0, left: 0, young: 0 };
-  const cell = (S, k, f) => fmtP(sl(S, k)[f] || 0);
-  let html = '<h3>Démographie</h3><table class="grid"><tr><th>Groupe</th><th>Enfants 0-5 ans</th><th>6-11 ans</th><th>12-17 ans</th><th>Adultes à charge</th><th>Naissances (mois · année)</th><th>Décès ordinaires (mois · année)</th><th>Morts de faim (mois · année)</th><th>Morts de fièvre (mois · année)</th><th>Départs (mois · année)</th><th>Jeunes devenus actifs (année)</th></tr>';
-  for (const k of keys) {
-    const g = state.groups[k], kids = kidsOf(g), tr = (a, b) => kids.slice(a, b).reduce((t, v) => t + v, 0);
-    const two = f => `${cell(dm.last, k, f)} · ${cell(dm.y, k, f)}`;
-    html += `<tr><td><b>${GROUP_DEFS[k].name}</b></td><td>${fmtP(tr(0, 6))}</td><td>${fmtP(tr(6, 12))}</td><td>${fmtP(tr(12, 18))}</td><td>${fmtP(Math.max(0, g.dependents - childCount(g)))}</td>`
-      + `<td>${two('births')}</td><td>${two('deaths')}</td><td>${two('famine')}</td><td>${two('fever')}</td><td>${two('left')}</td><td>${cell(dm.y, k, 'young')}</td></tr>`;
-  }
-  html += '</table>';
-  if (dm.hist.length) {
-    html += '<table class="grid"><tr><th>Année close</th><th>Population au 1er janvier</th><th>Naissances</th><th>Décès ordinaires</th><th>Morts de faim et de fièvre</th><th>Départs</th><th>Jeunes devenus actifs</th></tr>'
-      + dm.hist.slice(-8).reverse().map(r => `<tr><td>${r.year}</td><td>${fmtP(r.pop)}</td><td>${fmtP(demoSum(r.by, 'births'))}</td><td>${fmtP(demoSum(r.by, 'deaths'))}</td><td>${fmtP(demoSum(r.by, 'famine') + demoSum(r.by, 'fever'))}</td><td>${fmtP(demoSum(r.by, 'left'))}</td><td>${fmtP(demoSum(r.by, 'young'))}</td></tr>`).join('') + '</table>';
-  }
-  return html + note(`Les fondateurs et les migrants ont ${fmt(DEMOGRAPHY.birthRate * 100)} % de naissances et ${fmt(DEMOGRAPHY.deathRate * 100)} % de décès ordinaires par an (les contractuels, de passage, aucun) ; les décès frappent tout le groupe au prorata, famine et fièvres s’y ajoutent. Les enfants sont rangés par année d’âge ; au 1er janvier chaque cohorte prend un an, et celle qui atteint ${fmt(DEMOGRAPHY.adulthoodAge)} ans devient des actifs N. Deux tiers des personnes à charge d’une famille qui arrive sont des enfants.`);
+  const dm = state.demo || newDemo(), keys = Object.keys(state.groups), v = (S, k, f) => (S[k] || {})[f] || 0, all = f => demoSum(dm.y, f), num = n => n >= 0.5 ? fmtP(n) : '—', kidsAll = keys.reduce((t, k) => t + childCount(state.groups[k]), 0), pop = totalPopulation();
+  const h = finTile([['Naissances cette année', num(all('births'))], ['Décès ordinaires', num(all('deaths'))], ['Morts de faim ou de fièvre', num(all('famine') + all('fever')), all('famine') + all('fever') >= 1 ? 'neg' : ''], ['Départs', num(all('left')), all('left') >= 1 ? 'neg' : ''], ['Enfants', pop ? `${fmtP(kidsAll / pop * 100)} %` : '—']]);
+  const age = [['0 à 5 ans', 0, 6], ['6 à 11 ans', 6, 12], ['12 à 17 ans', 12, 18]].map(([l, a, b]) => [l, k => kidsOf(state.groups[k]).slice(a, b).reduce((t, n) => t + n, 0)]);
+  const G = `<h3>Les âges</h3><table class="grid even free"><tr><th></th>${keys.map(k => `<th>${GROUP_DEFS[k].name}</th>`).join('')}</tr>${[...age, ['Adultes au travail', k => QS.reduce((t, q) => t + (state.groups[k].actives[q] || 0), 0)], ['Adultes à charge', k => Math.max(0, state.groups[k].dependents - childCount(state.groups[k]))]].map(([l, f]) => `<tr><td>${l}</td>${keys.map(k => `<td>${num(f(k))}</td>`).join('')}</tr>`).join('')}</table>`;
+  const Y = `<h3>Cette année</h3><table class="grid even free"><tr><th></th>${keys.map(k => `<th>${GROUP_DEFS[k].name}</th>`).join('')}</tr>${[['Naissances', 'births'], ['Décès ordinaires', 'deaths'], ['Morts de faim', 'famine'], ['Morts de fièvre', 'fever'], ['Départs', 'left'], ['Jeunes devenus actifs', 'young']].map(([l, f]) => `<tr><td>${l}</td>${keys.map(k => `<td>${num(v(dm.y, k, f))}</td>`).join('')}</tr>`).join('')}</table>`;
+  const P = dm.hist.length ? `<h3>Les années closes</h3><table class="grid even free"><tr><th>Année</th><th>Population au 1er janvier</th><th>Naissances</th><th>Décès ordinaires</th><th>Morts de faim ou de fièvre</th><th>Départs</th><th>Jeunes devenus actifs</th></tr>${dm.hist.slice(-8).reverse().map(r => `<tr><td>${r.year}</td><td>${fmtP(r.pop)}</td><td>${num(demoSum(r.by, 'births'))}</td><td>${num(demoSum(r.by, 'deaths'))}</td><td>${num(demoSum(r.by, 'famine') + demoSum(r.by, 'fever'))}</td><td>${num(demoSum(r.by, 'left'))}</td><td>${num(demoSum(r.by, 'young'))}</td></tr>`).join('')}</table>` : '';
+  return h + finSplit(G, Y, 'half') + P;
 }
 
 // ---------- Relations extérieures : missions, offres, relations ----------
@@ -255,18 +232,14 @@ function countryTableHtml(o, M = originModel(o)) {
   }
   return html + '</table>';
 }
-// Page Attractivité : tous les pays, une ligne par pays
+// Page Attractivité : tous les pays, une ligne par pays ; à côté, ce qui fait l'attrait de Rasi
 function immigrationTableHtml() {
   ensureChannels();
-  const parts = immigrationParts();
-  let html = `<table class="grid"><tr><th>Pays</th><th>Chemin</th><th>Effort</th><th>Salaire d’un N au pays</th><th>Espéré à Rasi (N)</th><th>Chômage N</th><th>Attrait (N)</th><th>Part captée</th><th>Candidats par an</th><th>Attendus par an</th><th>Arrivés en 12 mois</th></tr>`;
-  for (const o of IMMIGRATION.countries) {
-    const M = originModel(o, parts), r = M.rows.N.barred || !IMMIGRATION.origin[o].mix.N ? M.rows.T : M.rows.N, ref = r === M.rows.N ? 'N' : 'T';
-    html += `<tr><td><b>${IMMIGRATION.names[o]}</b>${M.war ? ' <small class="warn">(guerre)</small>' : ''}${M.famine ? ' <small class="warn">(famine)</small>' : ''}</td><td>${countryStateHtml(o)}</td><td>${fmt(effortOf(o))} %</td><td>${fmt(r.home)}${ref === 'T' ? ' <small>(T)</small>' : ''}</td><td>${fmt(r.promise)}</td><td>${fmt(r.u * 100)} %</td><td>${fmt(r.att * 100)} %</td><td>${fmt(M.share * 100)} %</td><td>${fmtP(M.pop * IMMIGRATION.origin[o].rate)}</td><td><b>${fmtP(M.year)}</b></td><td>${fmtP(arrivals12(o))}</td></tr>`;
-  }
-  html += '</table>';
-  html += note(`Logement ${fmt(parts.housing * 100)} % et sécurité ${fmt(parts.security * 100)} % pèsent pour moitié dans l’attrait ; l’autre moitié est la promesse : le salaire d’embauche de Rasi × la chance d’y trouver un emploi (1 − le chômage de la qualification), comparé au salaire du pays. Le détail par qualification est sur la carte de chaque pays (page Pays). Rasi capte au plus ${fmt(IMMIGRATION.maxShare * 100)} % des candidats de chaque pays ; le chômage peut monter tant que Rasi paraît meilleur que le pays d’origine. Politique : ${immigrationPolicyName()}.`);
-  return html;
+  const P = immigrationParts(), L = IMMIGRATION.countries.map(o => { const M = originModel(o, P), T = M.rows.N.barred || !IMMIGRATION.origin[o].mix.N; return { o, M, r: T ? M.rows.T : M.rows.N, q: T ? 'T' : 'N' }; }), pc = v => `${fmtP(v * 100)} %`, on = x => countryOpen(x.o) && !pathBlock(x.o), y = L.reduce((t, x) => t + (on(x) ? x.M.year : 0), 0), a12 = L.reduce((t, x) => t + arrivals12(x.o), 0);
+  const h = finTile([['Attendus par an', fmtP(y)], ['Arrivés en douze mois', fmtP(a12)], ['Pays ouverts', `${fmt(L.filter(x => countryOpen(x.o)).length)} <small>sur ${fmt(L.length)}</small>`], ['Logement', pc(P.housing), P.housing < 0.7 ? 'neg' : ''], ['Sécurité', pc(P.security), P.security < 0.7 ? 'neg' : '']]);
+  const t = `<table class="grid even free"><tr><th>Pays</th><th>Il gagne chez lui</th><th>Il espère à Rasi</th><th>Attrait de Rasi</th><th>Partent par an</th><th>Attendus à Rasi</th><th>Arrivés en douze mois</th></tr>${L.map(({ o, M, r, q }) => `<tr><td><b>${IMMIGRATION.names[o]}</b>${M.war ? ' <span class="warn">guerre</span>' : ''}${M.famine ? ' <span class="warn">famine</span>' : ''}${countryOpen(o) ? '' : ' <span class="warn">fermé</span>'}</td><td>${eN(r.home)}${q === 'T' ? ' <small>technicien</small>' : ''}</td><td class="${r.promise < r.home ? 'neg' : ''}">${eN(r.promise)}</td><td>${pc(r.att)}</td><td>${fmtP(M.pop * IMMIGRATION.origin[o].rate)}</td><td>${countryOpen(o) && !pathBlock(o) ? `<b>${fmtP(M.year)}</b>` : `<small>${fmtP(M.year)} s’il s’ouvrait</small>`}</td><td>${fmtP(arrivals12(o))}</td></tr>`).join('')}</table>`;
+  const b = `<h3>Ce qui attire</h3><table>${row('La paie', 'pour la moitié : le salaire d’embauche, moins la chance de rester au chômage')}${row('Le logement et la sécurité', 'pour l’autre moitié')}${row('Au plus', `${fmt(IMMIGRATION.maxShare * 100)} % de ceux qui partent`)}</table>`, c = `<h3>Ce que vous pouvez faire</h3><table>${row('Recruter plus fort', goBtn('Pays', 'interior', 'Immigration', 'Pays'))}${row('Loger', goBtn('Office du logement', 'interior', 'Office du logement'))}${row('Changer la politique', `${immigrationPolicyName()} aujourd’hui ${goBtn('Lois', 'council', undefined, undefined, 'Lois')}`)}</table>`;
+  return h + t + finSplit(b, c, 'half');
 }
 // Page Réfugiés (22 décembre 2026) : où ils vivent, l'office, les camps, les vagues ; tout tient sur un écran
 function refugeesPageHtml() {
@@ -349,15 +322,10 @@ function graduatesPageHtml() {
 }
 function immigrationReforms() {
   ensureChannels();
-  let html = `<h3>Pays d’origine</h3><p class="sub">Politique d’immigration : <b>${immigrationPolicyName()}</b> (choix fondateur de l’Intérieur). Les arrivants passent par un navire de passagers et un quai, ou à pied par le poste frontière qui fait face à leur pays. Cliquez une carte pour la régler.</p><div class="catalog">`;
-  html += IMMIGRATION.countries.map(ch => channelCardHtml(ch)).join('');
-  html += '</div>';
-  const quays = state.offices.filter(x => x.type === 'passengerQuay');
-  html += `<p>Quais des voyageurs : ${quays.length ? quays.map(x => `${cellName(x)}${allPorts().some(P => { const d = depotById(P.depotId); return d && d.x === x.x && d.y === x.y; }) ? '' : ' <span class="warn">(sans port ni quai sauvage sur sa case : il ne sert à rien)</span>'}`).join(', ') : '<span class="warn">aucun</span> : les navires de passagers débarquent lentement (' + fmt(IMMIGRATION.slowUnload) + ' personnes par semaine et par port)'}. ${goBtn('Chantiers', 'construction', null, null, 'Projets', '')}</p>`;
-  // Les contrats en cours (Visiwani) : une seule page pour les canaux et leurs contrats
-  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmtP(c.n)} travailleurs${c.t ? ` (dont ${fmtP(c.t)} techniciens T)` : ''}${c.q ? ` (dont ${fmtP(c.q)} ouvriers qualifiés Q)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
-  html += note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
-  return html;
+  const card = o => { const M = originModel(o), C = state.channels[o], pol = immigPolicy(), shut = pol === 'qualifiee' && isLandOrigin(o) && o !== 'irin', open = countryOpen(o), sea = IMMIGRATION.origin[o].way === 'sea', blk = pathBlock(o);
+    return `<div class="capcard${open && !blk ? '' : ' low'}"><h4>${IMMIGRATION.names[o]}</h4><span class="big">${fmtP(M.year)}</span><small>${open ? blk ? esc(blk) : 'attendus par an' : 'par an, si vous l’ouvrez'}</small><table>${row('Arrivés en douze mois', fmtP(arrivals12(o)))}${row('Ils viennent', sea ? 'par la mer' : 'à pied')}${row('Surtout', o === 'irin' ? 'des techniciens' : o === 'visiwani' ? 'des hommes sous contrat' : 'des familles')}${row('Effort', `<input type="number" min="${pol === 'ouverte' ? IMMIGRATION.openMinEffort : 0}" max="100" step="${IMMIGRATION.effort.step}" value="${effortOf(o)}" data-imm="${o}" data-field="effort" class="small"> %`)}</table><p><label><input type="checkbox" data-imm="${o}" data-field="open" ${open ? 'checked' : ''} ${pol === 'ouverte' || shut ? 'disabled' : ''}> Ouvert</label> &nbsp; ${button('card-open', 'Le détail', `data-card="channel:${o}"`)}</p></div>`; };
+  const Q = state.offices.filter(x => x.type === 'passengerQuay'), n = state.laborContracts.reduce((t, c) => t + c.n, 0), next = state.laborContracts.slice().sort((a, b) => a.endDay - b.endDay)[0];
+  return `<div class="capcards">${IMMIGRATION.countries.map(card).join('')}</div><table style="margin-top:14px">${row('Quai des voyageurs', Q.length ? Q.map(x => cellName(x)).join(', ') : `<span class="warn">aucun : ${fmt(IMMIGRATION.slowUnload)} personnes débarquent par semaine et par port</span>`)}${n ? row('Sous contrat', `${fmtP(n)} travailleurs, les prochains finissent le ${shortDate(next.endDay)}`) : ''}</table>`;
 }
 // Réglages d'un pays (case « ouvert » et curseur d'effort) : ils sont de l'Intérieur et passent par ce gestionnaire
 document.addEventListener('change', e => {
@@ -370,13 +338,6 @@ document.addEventListener('change', e => {
   render();
 });
 
-// Travaux publics, Résumé : la file en une ligne (elle vit aux Chantiers › Projets) et la productivité des chantiers
-function worksSummary() {
-  const order = worksOrder(), sl = worksSlots(), running = order.filter(p => p.status === 'active').length, queued = order.length - running;
-  return `<p>File des chantiers : <b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> places <small>(techniciens ${fmt(sl.techs)} · budget ${fmt(sl.budget)} · équipes du corps ${fmt(sl.crews)})</small>${queued ? `, ${fmt(queued)} en attente${sl.why && running >= sl.n ? ` (${sl.why})` : ''}` : ''}. `
-    + goBtn('Ordre et priorités : Chantiers', 'construction', null, null, 'Projets', '') + '</p>'
-    + `<p>Productivité des chantiers : ${fmt(efficiency('works') * 100)} % (budget du bureau des ingénieurs).</p>`;
-}
 const BUREAU_VIEWS = {
   council: councilHtml,
   governor: governorSummary,
@@ -384,9 +345,6 @@ const BUREAU_VIEWS = {
   finance: financeSummary,
   economy: () => '',
   commerce: commerceSummary,
-  transport: transportSummary,
-  works: worksSummary,
-  interior: interiorSummary,
   foreign: foreignSummary,
   research: researchSummary,
   health: healthSummary,

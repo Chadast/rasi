@@ -65,7 +65,7 @@ function payHolder(k, v, income = true) {
 // Entre deux sociétés qui ne sont pas tenues en entier, chaque étage paie l'impôt sur le dividende : c'est ce qui freine les pyramides
 function payShares(x, v) {
   if (!(v > 0)) return 0; const S = x.sh && x.sh.length ? x.sh : [{ k: 'o:0', s: 1 }]; let tax = 0;
-  for (const h of S) { const q = v * h.s, firm = h.k.startsWith('f:') && !x.whole, t = firm ? q * PATRONS.stageTax : 0; tax += t; payHolder(h.k, q - t); }
+  for (const h of S) { const q = v * h.s, firm = h.k.startsWith('f:') && !x.whole, t = firm ? q * PATRONS.stageTax : 0; tax += t; payHolder(h.k, q - t); if (h.k === 'etat') h.got = (h.got || 0) + q - t; }
   return tax;
 }
 const payoutOf = x => { const p = patronById(x.boss); return p ? (PATRONS.amb[p.amb] || {}).payout ?? 0.25 : 1; };
@@ -429,7 +429,7 @@ const etatPart = x => shareOfK(x, 'etat');
 function stateBuy(id, s, from) { // il achète au plus gros propriétaire, ou à celui qui vend
   const x = firmById(Number(id)); if (!x || x.closed || !siteOfFirm(x)) return 'Cette société n’est plus à vendre.'; const p = patronById(x.boss), h = from ? x.sh.find(z => z.k === from) : x.sh.filter(z => z.k !== 'etat').sort((a, b) => b.s - a.s)[0]; if (!h) return 'Personne ne vend.';
   s = Math.min(s, h.s, PATRONS.stake.max - etatPart(x)); if (s < 0.005) return `L’État ne prend pas plus de ${fmtP(PATRONS.stake.max * 100)} % d’une société privée. Au-delà, il faut la nationaliser.`; if (!from && !openTo(p)) return `${p ? p.L.name : 'Le propriétaire'} ne veut pas d’associé.`;
-  const v = Math.max(1, Math.round((from ? firmWorth(x) : sellerMin(p, x, 1)) * s)); if (v > spendableCapital()) return NO_CAPITAL; state.pendingCapital += v; payHolder(h.k, v, false); if (h.k === 'ep') { const g = v - (h.cost || 0) * Math.min(1, s / h.s); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } moveShare(x, h.k, 'etat', s); groupState().sales = groupState().sales.filter(z => z.x !== x.id); groupsRefresh(); noteDeal(p, `L’État prend ${fmtP(s * 100)} % de ${x.name} pour ${fmt(v)}.`); return null;
+  const v = Math.max(1, Math.round((from ? firmWorth(x) : sellerMin(p, x, 1)) * s)); if (v > spendableCapital()) return NO_CAPITAL; state.pendingCapital += v; payHolder(h.k, v, false); if (h.k === 'ep') { const g = v - (h.cost || 0) * Math.min(1, s / h.s); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } moveShare(x, h.k, 'etat', s); { const E = x.sh.find(z => z.k === 'etat'); if (E) { E.cost = (E.cost || 0) + v; E.since = E.since || state.day; } } groupState().sales = groupState().sales.filter(z => z.x !== x.id); groupsRefresh(); noteDeal(p, `L’État prend ${fmtP(s * 100)} % de ${x.name} pour ${fmt(v)}.`); return null;
 }
 function stateBid(x) { // qui rachèterait les parts de l'État, et à combien
   const s = etatPart(x); if (!(s > 0) || !siteOfFirm(x)) return null; const w = Math.max(0, firmWorth(x)) * s, own = patronById(x.boss), L = patrons().filter(p => !p.atelier && !p.country && !p.admin && (p === own || p.amb === 'fin')).map(p => ({ p, v: w * (p === own ? 1.1 : 1) })).filter(z => z.v >= 50 && z.p.purse >= z.v).sort((a, b) => b.v - a.v);
@@ -453,7 +453,7 @@ function fallHelp(id, how) {
   const x = firmById(Number(id)); if (!x || x.closed) return 'Trop tard : elle a fermé.'; x.fallSeen = state.day; if (how === 'non') return null; if (how === 'take') return nationalise(id);
   const v = fallNeed(x); if (v > spendableCapital()) { x.fallSeen = 0; return NO_CAPITAL; } state.pendingCapital += v; x.cash += v; x.unpaidMonths = 0;
   if (how === 'lend') { (x.notes = x.notes || []).push({ k: 'etat', v, of: v, rate: PATRONS.fall.rate, end: state.day + PATRONS.fall.years * 365 }); noteDeal(patronById(x.boss), `L’État prête ${fmt(v)} à ${x.name} pour la tenir debout.`); }
-  else { const s = clamp(v / Math.max(v * 1.2, firmWorth(x)), 0.05, PATRONS.stake.max - etatPart(x)); for (const h of x.sh) h.s *= 1 - s; const h = x.sh.find(z => z.k === 'etat'); if (h) h.s += s; else x.sh.push({ k: 'etat', s }); groupsRefresh(); noteDeal(patronById(x.boss), `L’État entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); } return null;
+  else { const s = clamp(v / Math.max(v * 1.2, firmWorth(x)), 0.05, PATRONS.stake.max - etatPart(x)); for (const h of x.sh) h.s *= 1 - s; const h = x.sh.find(z => z.k === 'etat'); if (h) { h.s += s; h.cost = (h.cost || 0) + v; } else x.sh.push({ k: 'etat', s, cost: v, since: state.day }); groupsRefresh(); noteDeal(patronById(x.boss), `L’État entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); } return null;
 }
 
 // ================= Le fonds des techniciens et des diplômés, et ceux qui cherchent une société à reprendre =================

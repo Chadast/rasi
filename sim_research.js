@@ -434,7 +434,7 @@ function machinesWeek(f, ent, d) {
     if (self + used < want - 1e-9) short = true;
   }
   for (const [k, a] of Object.entries(f.techs || {})) {
-    if (a.kind !== 'machine' || !MACHINES[k]) continue;
+    if (a.kind !== 'machine' || a.covered || !MACHINES[k]) continue;
     if (short) a.machineDay = (a.machineDay ?? a.since) - 7; // sans entretien, une semaine de plus
     const life = MACHINE_CLASSES[MACHINES[k][1]].life * 365;
     a.worn = state.day - (a.machineDay ?? a.since) > life;
@@ -448,7 +448,7 @@ const toolWear = () => ENTERPRISE.toolWearPerWorkerMonth * toolDurability();
 // L'entretien des machines d'un site, par mois (caisses d'outils, tonnes de planches) : leur classe, une machine par niveau
 function machineUpkeepMonth(f) {
   const out = { tools: 0, sawnWood: 0 };
-  for (const [k, a] of Object.entries(f.techs || {})) { const m = MACHINES[k] && MACHINE_CLASSES[MACHINES[k][1]]; if (!m || a.kind !== 'machine') continue; for (const g in m.upkeep) out[g] += m.upkeep[g] * (a.machines || f.level || 1) / 12; }
+  for (const [k, a] of Object.entries(f.techs || {})) { const m = MACHINES[k] && MACHINE_CLASSES[MACHINES[k][1]]; if (!m || a.kind !== 'machine' || a.covered) continue; for (const g in m.upkeep) out[g] += m.upkeep[g] * (a.machines || f.level || 1) / 12; }
   return out;
 }
 const siteToolWearMonth = (f, crew) => crew * toolWear() + equipWearMonth(f) + machineUpkeepMonth(f).tools;
@@ -501,7 +501,7 @@ function cellHeavyCap(c) {
 function projectMachines(p) {
   const f = p.facilityId ? facilityById(p.facilityId) : null, tpl = PROJECTS[p.type], type = f ? f.type : tpl && tpl.effect && tpl.effect.facility, out = {};
   if (p.techKey) { if (machineOf(p.techKey)) out[p.techKey] = f ? f.level || 1 : 1; }
-  else for (const k of f ? Object.keys(f.techs || {}) : type ? standardTechs(type) : []) if (machineOf(k)) out[k] = 1;
+  else for (const k of f ? Object.keys(f.techs || {}).filter(k => machineOf(k) && !f.techs[k].covered) : type ? startMachines(type) : []) out[k] = 1;
   return out;
 }
 // Ce qu'une machine peut recevoir dans une case : un bateau arrive par la mer sur une case de côte
@@ -592,6 +592,8 @@ function siteEquipNeeds(f) {
 // Standard du pays : une recherche l'est 7 ans après sa mise au point, ou dès que 70 % des sites de ce type l'ont adoptée (acquis pour toujours)
 const techStandard = k => !!techState(k).standardDay;
 const standardTechs = type => Object.keys(TECHS).filter(k => TECHS[k].type === type && techStandard(k));
+// Un site neuf ne commande que la machine du dernier palier devenu standard (24 décembre 2026, décision de l'auteur) : elle fait le travail de celles d'avant
+const startMachines = type => { const L = standardTechs(type).filter(machineOf), top = Math.max(0, ...L.map(k => TECHS[k].stage || 0)); return L.filter(k => (TECHS[k].stage || 0) === top); };
 function updateStandards() {
   let changed = false;
   for (const k in TECHS) {
@@ -614,14 +616,14 @@ function applyStandards() {
     if (!tpl.baseMaterials) tpl.baseMaterials = { ...tpl.materials };
     const m = { ...tpl.baseMaterials };
     for (const k of standardTechs(t)) {
-      if (machineOf(k)) m.machines = (m.machines || 0) + 1; else if (equipOf(k) > 0) m.tools = (m.tools || 0) + equipOf(k);
+      if (machineOf(k)) { if (startMachines(t).includes(k)) m.machines = (m.machines || 0) + 1; } else if (equipOf(k) > 0) m.tools = (m.tools || 0) + equipOf(k);
       for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) m[g] = (m[g] || 0) + n;
     }
     tpl.materials = m;
   }
 }
 // Un bâtiment neuf ouvre avec les recherches du standard, à pratique 1
-const adoptStandards = f => { for (const k of standardTechs(f.type)) adoptTech(f, k, true); };
+const adoptStandards = f => { const S = startMachines(f.type); for (const k of standardTechs(f.type)) { adoptTech(f, k, true); if (machineOf(k) && !S.includes(k)) f.techs[k].covered = true; } }; // covered : la machine du dernier palier fait aussi ce travail, rien à entretenir ni à remplacer
 // Modernisation des sites publics d'une entreprise : un petit chantier par site et par recherche, payé par l'entreprise
 function modernize(type, ids = null, only = null) { // ids : les sites d'une ligne de la fiche (lot R14b) ; sans ids, tous les sites de l'entreprise ; only : une seule amélioration
   const ent = enterpriseFor(type);

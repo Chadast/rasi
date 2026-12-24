@@ -13,7 +13,9 @@ function totalsHtml(id) {
   const active = projs.filter(p => p.status === 'active');
   const spent = projs.reduce((t, p) => t + (p.type === 'road' ? p.segments.reduce((u, x) => u + projectById(x).spent, 0) : p.spent), 0);
   const need = opexNeed(id);
-  return `<h3>Budget du ministère</h3><table>`
+  const held = heldProjects().filter(p => p.ministry === id).length, hq = hqStatus(id);
+  return `<h3>Le ministère</h3><table>`
+    + row('Confiance du ministre', `<span title="${esc(trustWhy(id))}">${trustWord(id)}</span>`) + (hq ? row('Siège', hq) : '') + (held ? row('Chantiers sans fonds', `<span class="neg">${fmt(held)}</span>`) : '')
     + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Finances', 'finance', 'Budget', 'Par ministère')}` : 'aucun service à financer')
     + (MINISTRY_OPEX[id] && MINISTRIES[id] ? crewHtml(id) : '')
     + (id === 'works' ? row('Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`) : '')
@@ -25,7 +27,7 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
   const v = viewOf(id);
   const out = [];
   for (const part of parts) {
-    if (part === '@kpis') { out.push(`<div class="sec-wide">${ministryHeader(id)}${recsLineHtml(id)}${v.head}</div>`); continue; }
+    if (part === '@kpis') { out.push(`<div class="sec-wide">${recsLineHtml(id)}${v.head}</div>`); continue; }
     if (part === '@dossiers') {
       const mine = visibleDossiers(id).filter(d => general || DOSSIER_SEC[d.type] === name);
       if (mine.length) out.push(`<div class="sec-wide">${dossiersHtml(id, mine)}</div>`);
@@ -286,7 +288,7 @@ function capexHtml(id) {
 
 // Gouverneur : vue d'ensemble, alertes, dossiers de tous les ministères
 function kpis(items) {
-  return '<div class="kpis">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
+  return '<div class="kpis even">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
 }
 
 // Le Mandat de la Commission (lot BV4-5, ex-« missions urgentes ») : les bâtiments exigés par la tutelle et les sièges des ministères,

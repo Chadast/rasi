@@ -9,9 +9,9 @@ const SECRETARIATS = MINISTRIES;
 // La page de l'indice des prix (Économie › Ménages), où le jeu renvoie
 const PRICE_INDEX_PAGE = 'Indice des prix';
 // Direction retirée par le lot R11 → direction qui l'a reprise (une partie chargée rouverte sur l'ancienne page)
-const SEC_RENAMED = { 'mines|Carrières': 'Mines et carrières', 'mines|Fer': 'Mines et carrières', 'mines|Charbon': 'Mines et carrières', 'holdings|Politique du capital': 'Capital', 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Stocks de l’État': 'Réserve stratégique' };
+const SEC_RENAMED = { 'mines|Carrières': 'Mines et carrières', 'mines|Fer': 'Mines et carrières', 'mines|Charbon': 'Mines et carrières', 'holdings|Politique du capital': 'Capital', 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Stocks de l’État': 'Réserve stratégique', 'transport|Ports et navires': 'Ports', 'transport|Entrepôts': 'Stocks', 'interior|Police': 'Administration territoriale' };
 // Le secrétariat qui traite chaque type de dossier
-const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
+const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Administration territoriale', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
 // Découpe une vue en sections : { head, sections: Map(titre → html) }
 function viewSections(html) {
@@ -34,7 +34,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['reserve', 'districtsTrade', 'specialOrder', 'countryPrices', 'researchNext', 'researchSector', 'researchBoard', 'branchHead', 'askList', 'branchSummary', 'branchPage', 'forestPage', 'farmPage', 'ranchPage', 'fishPage', 'ateliers', 'prospectPage', 'btpPage', 'pvtFirms', 'pvtLoans', 'pvtWhere', 'pvtLife', 'food', 'holdSummary', 'restr', 'groupPage', 'shares', 'exState', 'exMarket', 'exInter', 'exMoney', 'ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['trSummary', 'ports', 'shipsPage', 'stocksPage', 'worksSummary', 'roads', 'waters', 'corps', 'corpsWhere', 'corpsWeeks', 'intSummary', 'popGroups', 'demography', 'housingStats', 'housingOffice', 'camps', 'attract', 'districts', 'district', 'holdTree', 'stakes', 'reforest', 'reserve', 'districtsTrade', 'specialOrder', 'countryPrices', 'researchNext', 'researchSector', 'researchBoard', 'branchHead', 'askList', 'branchSummary', 'branchPage', 'forestPage', 'farmPage', 'ranchPage', 'fishPage', 'ateliers', 'prospectPage', 'btpPage', 'pvtFirms', 'pvtLoans', 'pvtWhere', 'pvtLife', 'food', 'holdSummary', 'restr', 'groupPage', 'shares', 'exState', 'exMarket', 'exInter', 'exMoney', 'ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   finRecs: () => recsLineHtml('finance'),
   finSummary: () => finSummaryHtml(),
@@ -96,45 +96,14 @@ const SEC_FN = {
   fishPage: () => fishPageHtml(),
   ateliers: () => ateliersHtml() || '<h3>Ateliers et Chantiers</h3>' + note('Aucun Atelier n’est encore ouvert.'),
   prospectPage: () => prospectPageHtml(),
-  // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
-  // Lot R8 : les plafonds annuels se règlent aux Finances ; les Travaux publics gardent une ligne et un lien
   annualCaps: () => annualCapsHtml(),
   reserve: () => reserveHtml(),
-  worksCapLink: () => { const W = worksCapState(), cap = W.cap || worksCapAmount();
-    return '<h3>Plafond de dépense</h3><table>' + row(`Plafond ${W.year}`, `${fmt(W.spent)} / ${fmt(cap)} ${bar(cap > 0 ? Math.min(1, W.spent / cap) : 1, `${fmt(cap > 0 ? W.spent / cap * 100 : 100)} %`)}`)
-      + row('Réglage', goBtn('Finances, plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)) + '</table>'; },
-  worksQueue: () => {
-    const list = worksOrder(), sl = worksSlots(), running = list.filter(p => p.status === 'active').length;
-    let html = `<h3>File des chantiers</h3><p><b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small></p>`;
-    let rank = 0;
-    if (!list.length) return html + note('Aucun chantier commandé.');
-    html += '<table class="grid"><tr><th>Rang</th><th>Projet</th><th>Maître d’ouvrage</th><th>État</th><th>Avancement</th><th>ETA</th><th></th></tr>';
-    list.forEach((p, i) => {
-      html += `<tr><td>${i + 1}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${bureauName(p.ministry)}</td>`
-        + `<td>${statusText(p)}${p.status === 'active' && !p.working && p.blockers[0] ? ' ' + blockStamp(p.blockers) : ''}${p.status === 'queued' ? `<br><small>démarre dès qu’une place se libère : rang n° ${fmt(++rank)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}</small>` : ''}</td>`
-        + `<td>${p.status === 'active' ? bar(p.progress) : '—'}</td><td>${p.status === 'active' ? etaText(p) : '—'}</td>`
-        + `<td>${button('prio-up', '↑', `data-id="${p.id}" title="Monter d’un rang (Maj + clic ou Ctrl + clic : en tête de file)"${i === 0 ? 'disabled' : ''}`)} ${button('prio-down', '↓', `data-id="${p.id}" title="Descendre" ${i === list.length - 1 ? 'disabled' : ''}`)}</td></tr>`;
-    });
-    return html + '</table>';
-  },
   // Travaux publics : personnel administratif (permanent) et personnel de chantier (effectif maximal, renvoi, rappel)
-  corps: () => {
-    const o = MINISTRY_OPEX.works, fill = q => state.labor ? state.labor.fill[q] ?? 1 : 1;
-    let html = '<h3>Personnel des Travaux publics</h3><table class="grid"><tr><th>Personnel</th><th>Qualif.</th><th>Effectif maximal</th><th>Inscrits</th><th>Au travail, payés</th><th>Sans chantier, sans salaire</th><th>Renvoyés rappelables</th></tr>';
-    const fT = Math.floor((state.worksTechs || 0) * fill('T'));
-    html += `<tr><td>Techniciens de chantier (permanents, un par chantier)</td><td>T</td><td><input type="number" min="0" step="1" value="${state.worksTechs || 0}" data-works-techs="1" class="small"></td><td>${fmt(fT)}</td><td>${fmt(fT)}</td><td>—</td><td>—</td></tr>`;
-    for (const q in o.staff || {}) html += `<tr><td>Administratif (permanent)</td><td>${q}</td><td>${fmt(o.staff[q])}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>—</td><td>—</td></tr>`;
-    for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" ${isFinite(corpsCap(q)) ? `max="${corpsCap(q)}"` : ''} value="${Math.min(state.corps[q], corpsCap(q))}" data-corps="${q}" class="small">${isFinite(corpsCap(q)) ? ` <small>plafond ${fmt(corpsCap(q))} tant que les Travaux publics sont un portefeuille</small>` : ''}</td>`
-      + `<td>${fmtP(corpsHired(q))}</td><td>${fmtP(corpsAtWork(q))}</td><td>${corpsIdle(q) >= 1 ? fmtP(corpsIdle(q)) : '—'}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmtP(state.corpsRecall[q]) : '—'}</td></tr>`;
-    html += '</table>' + note('Le corps est payé au chantier : seuls les ouvriers qu’appellent les chantiers en cours touchent un salaire. Les autres restent inscrits, sans salaire, au chômage : un site, un commerçant, un chantier privé ou la recherche peuvent les embaucher, et il faudra recruter de nouveau. Les techniciens de chantier sont permanents.');
-    if (state.corpsDismissed) html += `<p><span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}</p>`;
-    else html += `<p>${button('corps-dismiss', 'Renvoyer le personnel de chantier', corpsBusy() ? 'disabled title="Des chantiers sont en cours"' : '')}</p>`;
-    html += corpsDeployHtml();
-    // Le marché du travail a sa page : ici, ce qu'il reste à embaucher
-    const L = laborMarket(), vac = QS.reduce((t, q) => t + (L[q].vacant || 0), 0);
-    html += `<p>Actifs libres : ${['N', 'Q', 'T'].map(q => `${fmtP(L[q].free)} ${q}`).join(', ')} ; ${fmtP(vac)} poste${vac >= 2 ? 's' : ''} vacant${vac >= 2 ? 's' : ''} dans le pays. ${laborLink('Emploi')}</p>`;
-    return html;
-  },
+  corps: () => corpsStaffHtml(),
+  corpsWhere: () => corpsWhereHtml(),
+  corpsWeeks: () => corpsWeeksHtml(),
+  worksSummary: () => worksSummaryHtml(),
+  waters: () => watersHtml(),
   // Commerce : licences d'importation demandées par les entreprises et les commerçants
   licenses: () => {
     const L = state.licenses || [], pending = L.filter(l => l.status === 'pending');
@@ -150,32 +119,12 @@ const SEC_FN = {
         + `<td>${l.blocked ? `<span class="warn">${l.blocked}</span>` : l.toShip > 0.5 ? 'à importer' : state.ships.some(s => s.license === l.id) ? 'en mer' : l.status === 'refused' ? '—' : 'livré'}</td></tr>`).join('') + '</table>';
     return html;
   },
-  // Courbe du chômage : taux total, dont chômage technique et corps sans chantier
-  carts: () => {
-    const T = state.snt, L = T && (T.lastWeek || { revenue: 0, wages: 0 });
-    return '<h3>Charrettes par entrepôt</h3><table class="grid"><tr><th>Entrepôt</th><th>Charrettes</th><th>En service</th><th>Occupées</th><th>Capacité (t / sem.)</th><th>Saturation</th></tr>'
-      + warehouses().map(w => { const used = (w.cartsUsed || 0) / Math.max(1, cartsInService(w));
-        return `<tr><td>${w.name}</td><td>${w.id === state.port.depotId ? fmt(w.carts || 0) : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`}</td><td>${fmt(cartsInService(w))}</td><td>${fmt(w.cartsUsed || 0)}</td><td>${fmt(cartCapacityWeek(w))}</td>`
-          + `<td class="${w.blockedWeeks ? 'warn' : ''}">${fmt(used * 100)} %${w.blockedWeeks ? ` · saturé depuis ${fmt(w.blockedWeeks)} sem.` : ''}</td></tr>`; }).join('') + '</table>'
-      + (T ? `<p>${NATIONAL_TRANSPORT.name} : trésorerie ${fmt(T.cash)}, marge ${fmtSigned((L.revenue - L.wages) * WEEKS_PER_MONTH)} / mois, ${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())}. ${button('open-enterprise', 'Fiche de la Société', 'data-type="snt"')}</p>` : '')
-      + note('Surfaces : hors piste ~12 km par jour et 0,5 t par charrette ; piste ~20 km et 1 t ; route empierrée ~27 km et 1,5 t. La Société achète des charrettes quand un entrepôt est saturé et que sa caisse le permet.');
-  },
-  roads: () => {
-    const roads = topProjects().filter(p => p.type === 'road');
-    const out = roadKm(null), inside = state.cells.filter(c => (c.road || c.paved) && districtOf(c)).length * MAP.cellKm, cond = state.cells.filter(c => c.road && !c.paved && !districtOf(c)), avg = cond.length ? cond.reduce((t, c) => t + (c.trackCondition ?? 1), 0) / cond.length : 1;
-    const unpaid = 1 - funded('works') * staffed('works');
-    let html = `<h3>Routes</h3><p>Hors des districts : ${fmt(out.track)} km de piste (état moyen ${fmt(avg * 100)} %) · ${fmt(out.paved)} km de route empierrée. Entretien à la charge des Travaux publics : ${fmt(roadUpkeep(out))} par mois (${fmt(ROAD.trackUpkeepPerKmMonth)} par km de piste, ${fmt(ROAD.pavedUpkeepPerKmMonth)} par km de route empierrée, payé aux cantonniers, compté dans leur fonctionnement). `
-      + (unpaid > 0.005 ? `<span class="warn">Le fonctionnement des Travaux publics n’est pas couvert : les pistes perdent ${fmt(unpaid * ROAD.trackDecayPerWeek * 100)} % d’état par semaine et disparaissent à 0 (en un an sans aucun entretien).</span> ` : '')
-      + `Dans les districts : ${fmt(inside)} km de voies, entretenues par la caisse de chaque district.</p>`;
-    html += roads.length ? projectList(roads) : note('Aucune route. On la lance depuis « Chantiers », entre deux entrepôts, bourgs ou l’avant-poste.');
-    return html + button('prepare', 'Préparer une route', 'data-type="road"');
-  },
-  camps: () => {
-    const list = state.projects.filter(p => p.camp && p.camp.status !== 'dismantled' && !p.private);
-    return '<h3>Camps</h3>' + (list.length ? '<table class="grid"><tr><th>Chantier</th><th>Case</th><th>État</th><th>Occupants</th></tr>'
-      + list.map(p => `<tr><td>${p.name}</td><td>${cellName(p)}</td><td>${{ active: 'en service', pending: 'sort à décider', hamlet: 'laissé (hameau)' }[p.camp.status]}</td><td>${fmtP(p.camp.occupants || 0)}</td></tr>`).join('') + '</table>' : note('Aucun camp.'))
-      + note(`Un camp laissé coûte ${fmt(CAMP.upkeepPerPlaceMonth)} par place et par mois tant qu’il n’est pas un bourg.`);
-  },
+  roads: () => roadsPageHtml(),
+  camps: () => campsPageHtml(),
+  trSummary: () => transportSummaryHtml(),
+  ports: () => portsPageHtml(),
+  shipsPage: () => shipsPageHtml(),
+  stocksPage: () => stocksPageHtml(),
   empOverview: () => empOverviewHtml(),
   empEmployers: () => empEmployersHtml(),
   schools: () => schoolsPageHtml(),
@@ -197,18 +146,10 @@ const SEC_FN = {
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
     + state.offices.filter(o => !o.district).map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(officeOpex(o))}</td></tr>`).join('') + '</table>'
     + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,
-  police: () => {
-    const posts = state.offices.filter(o => o.type === 'police');
-    const dposts = posts.filter(o => o.district), spost = posts.filter(o => !o.district);
-    const unadmin = state.cells.filter(c => c.pop > 0 && c.coverage <= 0.5);
-    return '<h3>Police</h3>' + (posts.length ? '<ul class="list">' + spost.map(o => `<li>Poste de police en ${cellName(o)}</li>`).join('') + dposts.map(o => `<li>Poste de police du district ${(districtById(o.district) || { name: '' }).name} en ${cellName(o)}${o.open ? '' : ' (fermé faute de recettes)'}</li>`).join('') + '</ul>' : note('Aucun poste.'))
-      + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmtP(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
-  },
   stateContracts: () => stateContractsHtml(),
   researchNext: () => nextStepsHtml(),
   researchBoard: () => researchBoardHtml(),
   researchSector: (id, i) => researchSectorHtml(Number(i)),
-  transport: () => transportHtml(),
   // Gouverneur (sans Relations extérieures) : une mission de prospection libre à la fois, n'importe où
   govMission: () => {
     const busy = state.missions[0];
@@ -220,8 +161,17 @@ const SEC_FN = {
       + button('gov-mission', 'Envoyer la mission', `data-country="${c}"`) + '</div>';
     return html + '<p>Prospection libre : l’envoyé rapporte une à trois offres choisies par le pays.</p>';
   },
-  // Intérieur : les districts, leur chef, et la population enregistrée à l'état civil
-  districts: () => districtsPageHtml(), // lot A1 : voir ui_districts.js
+  // Les districts, une institution ; les pages de l'Intérieur
+  districts: () => districtsPageHtml(), // ui_districts.js
+  district: (id, arg) => districtPageHtml(...arg.split(':')),
+  intSummary: () => interiorSummaryHtml(),
+  popGroups: () => popGroupsHtml(),
+  demography: () => demographyHtml(),
+  housingStats: () => housingStatsHtml(),
+  attract: () => immigrationTableHtml(),
+  holdTree: () => holdTreeHtml(),
+  stakes: () => stakesHtml(),
+  reforest: () => reforestHtml(),
   loans: () => {
     const loans = state.loans || [];
     return '<h3>Prêts bilatéraux</h3>' + (loans.length ? '<table class="grid"><tr><th>Prêteur</th><th>Encours</th><th>Mensualité</th><th>État</th></tr>'
@@ -245,31 +195,67 @@ function corpsStateOf(p) {
   if (!p.working && p.limiting === 'ouvriers') return 'attend des ouvriers';
   return p.working ? 'au travail' : bl.length ? 'à l’arrêt : ' + bl[0] : 'démarre';
 }
-function corpsDeployHtml() {
-  const list = worksOrder();
-  let html = '<h3>Cette semaine : où travaille le corps</h3>';
-  if (!list.length) html += note('Aucun chantier public commandé : le corps n’a nulle part où travailler.');
-  else {
-    html += '<table class="grid"><tr><th>Rang</th><th>Chantier</th><th>Case</th><th>N au travail</th><th>Q au travail</th><th>Technicien</th><th>État</th></tr>';
-    list.forEach((p, i) => {
-      const w = q => p.labor[q] ? `${fmtP(p.status === 'active' && !p.hold ? p.workers[q] || 0 : 0)} / ${fmt(p.labor[q].max)}` : '—';
-      const st = corpsStateOf(p);
-      html += `<tr><td>${i + 1}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${cellName(cellAt(p.x, p.y))}</td><td>${w('N')}</td><td>${w('Q')}</td>`
-        + `<td>${p.status === 'active' && !p.hold ? '1' : '—'}</td><td>${/attend|arrêt|suspendu/.test(st) ? `<span class="warn">${st}</span>` : st}</td></tr>`;
-    });
-    html += '</table>';
-  }
-  const idle = q => Math.floor(corpsIdle(q) + 1e-9), rec = q => Math.floor((state.corpsRecall || {})[q] || 0);
-  html += `<p>Sans chantier (inscrits, sans salaire) : ${fmtP(idle('N'))} N, ${fmtP(idle('Q'))} Q · renvoyés rappelables : ${fmtP(rec('N'))} N, ${fmtP(rec('Q'))} Q.</p>`;
-  const hist = (state.corpsHist || []).slice().reverse();
-  html += '<h3>Les 8 dernières semaines</h3>';
-  if (!hist.length) html += note('Pas encore de relevé : il s’écrit chaque semaine.');
-  else {
-    html += '<table class="grid"><tr><th>Semaine du</th><th>N au travail</th><th>Q au travail</th><th>Sans chantier</th><th>Chantiers servis</th><th>Attendaient des N</th><th>Attendaient des Q</th></tr>';
-    for (const r of hist) html += `<tr><td>${shortDate(r.day)}</td><td>${fmtP(r.atN)}</td><td>${fmtP(r.atQ)}</td><td>${fmtP(r.idleN + r.idleQ)}</td><td>${fmt(r.served)}</td><td>${r.waitN ? `<span class="warn">${fmt(r.waitN)}</span>` : '—'}</td><td>${r.waitQ ? `<span class="warn">${fmt(r.waitQ)}</span>` : '—'}</td></tr>`;
-    html += '</table>';
-  }
-  return html;
+// ---------- Travaux publics : le résumé, l'inventaire des voies, le corps, les eaux (revue du lot 8, 24 décembre 2026) ----------
+function worksSummaryHtml() {
+  const L = worksOrder(), sl = worksSlots(), run = L.filter(p => p.status === 'active').length, wait = L.length - run, W = worksCapState(), cap = W.cap || worksCapAmount(), camps = state.projects.filter(p => p.camp && p.camp.status !== 'dismantled' && !p.private), left = camps.filter(p => p.camp.status === 'hamlet').reduce((t, p) => t + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
+  const o = MINISTRY_OPEX.works, posts = (state.labor && state.labor.posts.works) || {}, fill = Math.min(1, ...Object.keys(posts).map(q => state.labor.fill[q])), pc = v => `${fmtP(v * 100)} %`, prod = worksProd();
+  const h = recsLineHtml('works') + finTile([['Chantiers en cours', fmt(run)], ['En attente', wait ? fmt(wait) : 'aucun', wait ? 'neg' : ''], ['Ouvriers au travail', fmtP(QS.reduce((t, q) => t + (state.corps[q] !== undefined ? corpsAtWork(q) : 0), 0))], ['Productivité', pc(prod), prod < 0.9 ? 'neg' : ''], [`Dépensé en ${W.year}`, `${eN(W.spent)} <small>sur ${eN(cap)}</small>`, W.spent >= cap ? 'neg' : '']]);
+  const why = [['Budget versé', o.floor + (1 - o.floor) * funded('works'), `${pc(funded('works'))} du besoin`], ['Postes pourvus', fill, ''], ['Siège du ministère', hqFactor('works'), hqBuilt('works') ? '' : 'pas encore bâti'], ['Concours de recrutement', examFactor(), ''], ['Corruption', graftKeep('works'), ''], ['Lois et techniques', fxM('worksProd'), '']];
+  const a = `<h3>D’où vient la productivité</h3><table class="grid even free"><tr><th></th><th>Effet</th><th></th></tr>${why.map(([l, v, t]) => `<tr><td>${l}</td><td class="${v < 0.995 ? 'neg' : v > 1.005 ? 'pos' : ''}">${Math.abs(v - 1) < 0.005 ? 'aucun' : `${fmtSigned(Math.round((v - 1) * 100))} %`}</td><td><small>${t}</small></td></tr>`).join('')}<tr class="tot"><td><b>Productivité des chantiers</b></td><td><b>${pc(prod)}</b></td><td></td></tr></table><p class="sub">Les effets se multiplient. Un chantier avance d’autant plus vite.</p>`;
+  const lim = [['Techniciens', sl.techs], ['Budget', sl.budget], ['Équipes du corps', sl.crews]].filter(x => isFinite(x[1])), T = [...L].filter(p => p.status === 'active').slice(0, 6);
+  const b = `<h3>Ce qui limite les chantiers</h3><table>${lim.map(([l, n]) => row(l, `<span class="${n <= sl.n ? 'warn' : ''}">de quoi en mener ${fmt(n)}</span>`)).join('')}${row('Ordre et priorités', goBtn('Chantiers', 'construction', null, null, 'Projets', ''))}${row('Camps', camps.length ? `${fmt(camps.length)}${left >= 0.5 ? `, ${eN(left)} par mois pour ceux laissés en hameau` : ''} ${goBtn('à l’Intérieur', 'interior', 'Administration territoriale', 'Camps')}` : 'aucun')}${row('Plafond de l’année', goBtn('Finances', 'finance', 'Budget', ENT_CAP_PAGE))}</table>${T.length ? `<h3>En tête</h3><table class="grid even free"><tr><th>Chantier</th><th>Fait</th></tr>${T.map(p => `<tr><td><a href="#" class="lk" data-action="open-project" data-id="${p.id}">${esc(p.name)}</a></td><td>${p.progress < 0.005 ? 'commence' : `${fmtP(p.progress * 100)} %`}</td></tr>`).join('')}</table>` : ''}` + ownMinistryHtml('works');
+  return h + finSplit(a, b, 'half');
+}
+// Les voies du pays : une liaison par ligne ; à côté, les travaux qu'on peut y lancer
+function roadsPageHtml() {
+  const L = roadLinks().sort((a, b) => b.use - a.use), all = state.cells.filter(c => c.road || c.paved), pv = all.filter(c => c.paved).length, km = MAP.cellKm, worn = all.filter(c => roadCond(c) < ROAD.trackWornBelow).length, W = state.projects.filter(p => p.type === 'road' && ['planned', 'queued', 'active'].includes(p.status)), out = roadKm(null), unpaid = 1 - funded('works') * staffed('works');
+  let h = finTile([['Pistes', `${eN((all.length - pv) * km)} km`], ['Routes empierrées', `${eN(pv * km)} km`], ['Voies usées', worn ? `${eN(worn * km)} km` : 'aucune', worn ? 'neg' : ''], ['La plus chargée', L.length && L[0].use >= 0.005 ? `${fmtP(L[0].use * 100)} % <small>de ce qu’elle porte</small>` : '—', L.length && L[0].use > 0.8 ? 'neg' : ''], ['Entretien par mois', eN(roadUpkeep(out)), unpaid > 0.005 ? 'neg' : '']]);
+  if (unpaid > 0.005) h += `<p class="warn">L’entretien n’est payé qu’à ${fmtP((1 - unpaid) * 100)} % : hors des districts, les pistes perdent ${fmt(unpaid * ROAD.trackDecayPerWeek * 100)} % d’état par semaine.</p>`;
+  const make = `<p>${button('prepare', 'Tracer une route', 'data-type="road"')}</p>`, works = W.length ? `<h3>En travaux</h3><table class="grid even free"><tr><th>Voie</th><th>Payée par</th><th>Fait</th></tr>${W.slice(0, 6).map(p => `<tr><td><a href="#" class="lk" data-action="open-project" data-id="${p.id}">${esc(p.name)}</a></td><td>${esc(ownerName(p))}</td><td>${p.status === 'active' ? p.progress < 0.005 ? 'commence' : `${fmtP(p.progress * 100)} %` : 'en attente'}</td></tr>`).join('')}</table>` : '';
+  if (!L.length) return h + '<p>Aucune liaison achevée.</p>' + works + make;
+  const cur = L.find(x => String(x.id) === String(ui.roadSel)) || L[0], nm = x => `${esc(cityName(x.from))} – ${esc(cityName(x.to))}`, kind = x => x.paved >= 1 ? 'empierrée' : x.paved > 0 ? `empierrée à ${fmtP(x.paved * 100)} %` : 'piste';
+  const t = `<h3>Les liaisons</h3><table class="grid even free" data-limit="14"><tr><th>Liaison</th><th>Km</th><th>Sol</th><th>Largeur</th><th>État</th><th>Passage par an</th><th>Porte au plus</th></tr>${L.map(x => `<tr class="fold-head${x === cur ? ' open' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="roadSel" data-v="${x.id}">${nm(x)}</a></td><td>${eN(x.km)}</td><td>${kind(x)}</td><td>${ROAD.laneNames[x.lanes]}</td><td class="${x.cond < ROAD.trackWornBelow ? 'neg' : ''}">${fmtP(x.avg * 100)} %</td><td>${eN(x.pass)} t</td><td>${eN(x.cap)} t</td></tr>`).join('')}</table>`;
+  const what = { pave: 'des charges plus lourdes, plus vite, et bien plus de passage', wide: 'une largeur de plus', repair: 'la voie remise à neuf' }, busy = roadWorkBusy(cur);
+  const acts = busy ? `<p>En travaux : <a href="#" class="lk" data-action="open-project" data-id="${busy.id}">${esc(busy.name)}</a>${busy.status === 'active' ? `, ${fmtP(busy.progress * 100)} %` : ', en attente'}.</p>` : `<table class="grid even free lt"><tr><th>Travaux</th><th>Coût</th><th>Ce que ça donne</th></tr>${Object.entries(ROAD_WORKS).map(([k, l]) => { const no = roadWorkWhy(cur, k), D = no ? null : roadWorkDraft(cur, k), cost = D ? D.plan.reduce((s, x) => s + specCost(x), 0) : 0; return `<tr><td>${no || !D.plan.length ? l : button('road-work', l, `data-id="${cur.id}" data-work="${k}"`)}</td><td>${D && D.plan.length ? eN(cost) : '—'}</td><td>${no ? `<small>${no}</small>` : what[k]}</td></tr>`; }).join('')}</table>`;
+  const r = `<h3>${nm(cur)}</h3><table>${row('Son tronçon le plus usé', `${fmtP(cur.cond * 100)} %`)}${row('Utilisée', `${cur.use < 0.005 ? 'presque pas' : `à ${fmtP(cur.use * 100)} %`}`)}${cur.gap ? row('Manque', `<span class="warn">${fmt(cur.gap)} case${cur.gap > 1 ? 's' : ''} sans voie</span>`) : ''}</table>${acts}${works}${make}`;
+  return h + finSplit(t, r) + '<p class="sub">Une voie porte ce que permettent sa largeur, son relief et l’herbe pour les bœufs. Dans un district, sa caisse paie l’entretien ; ailleurs, les Travaux publics.</p>';
+}
+// Le corps des ouvriers, en trois pages : l'effectif, où il travaille, les semaines
+const corpsTile = () => { const n = f => Object.keys(state.corps).reduce((t, q) => t + f(q), 0), rec = n(q => (state.corpsRecall || {})[q] || 0); return finTile([['Inscrits', fmtP(n(corpsHired))], ['Au travail', fmtP(n(corpsAtWork))], ['Sans chantier', n(corpsIdle) >= 1 ? fmtP(n(corpsIdle)) : 'aucun'], ['À rappeler', rec >= 1 ? fmtP(rec) : 'aucun'], ['Paie par mois', eN(worksStaffPaid())]]); };
+function corpsStaffHtml() {
+  const o = MINISTRY_OPEX.works, fill = q => state.labor ? state.labor.fill[q] ?? 1 : 1, fT = Math.floor((state.worksTechs || 0) * fill('T')), Lb = laborMarket();
+  const line = (who, q, max, a, b, c) => `<tr><td>${who}</td><td>${q}</td><td>${max}</td><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
+  let t = '<h3>L’effectif</h3><table class="grid even free"><tr><th></th><th></th><th>Au plus</th><th>Inscrits</th><th>Au travail</th><th>Sans chantier</th></tr>' + line('Techniciens de chantier <small>un par chantier</small>', 'T', `<input type="number" min="0" step="1" value="${state.worksTechs || 0}" data-works-techs="1" class="small">`, fmt(fT), fmt(fT), '—');
+  for (const q in state.corps) { const cap = corpsCap(q); t += line('Ouvriers', q, `<input type="number" min="0" step="1" ${isFinite(cap) ? `max="${cap}" title="Au plus ${fmt(cap)} tant que les Travaux publics n’ont pas leur siège"` : ''} value="${Math.min(state.corps[q], cap)}" data-corps="${q}" class="small">`, fmtP(corpsHired(q)), fmtP(corpsAtWork(q)), corpsIdle(q) >= 1 ? fmtP(corpsIdle(q)) : '—'); }
+  for (const q in o.staff || {}) { const n = fmt(Math.floor(o.staff[q] * fill(q))); t += line('Bureau des ingénieurs', q, fmt(o.staff[q]), n, n, '—'); }
+  t += `</table><p>${state.corpsDismissed ? `<span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}` : button('corps-dismiss', 'Renvoyer le personnel de chantier', corpsBusy() ? 'disabled title="Des chantiers sont en cours"' : '')}</p>`;
+  const r = `<h3>Le marché du travail</h3><table>${['N', 'Q', 'T'].map(q => row(QUALIFICATIONS[q], `${fmtP(Lb[q].free)} libres`)).join('')}${row('Postes vacants dans le pays', fmtP(QS.reduce((s, q) => s + (Lb[q].vacant || 0), 0)))}${row('Le détail', laborLink('Emploi'))}</table><p class="sub">Le corps est payé au chantier. Sans chantier, un ouvrier reste inscrit sans salaire, et un autre employeur peut le prendre.</p>`;
+  return corpsTile() + finSplit(t, r);
+}
+function corpsWhereHtml() {
+  const L = worksOrder(), w = (p, q) => p.labor[q] ? `${fmtP(p.status === 'active' && !p.hold ? p.workers[q] || 0 : 0)} <small>sur ${fmt(p.labor[q].max)}</small>` : '—';
+  return corpsTile() + '<h3>Où il travaille cette semaine</h3>' + (L.length ? `<table class="grid even free lt" data-limit="17"><tr><th>Chantier</th><th>Case</th><th>N au travail</th><th>Q au travail</th><th>État</th></tr>${L.map((p, i) => { const st = corpsStateOf(p); return `<tr><td>${fmt(i + 1)}. <a href="#" class="lk" data-action="open-project" data-id="${p.id}">${esc(p.name)}</a></td><td>${cellName(cellAt(p.x, p.y))}</td><td>${w(p, 'N')}</td><td>${w(p, 'Q')}</td><td>${/attend|arrêt|suspendu/.test(st) ? `<span class="warn">${st}</span>` : st}</td></tr>`; }).join('')}</table>` : '<p>Aucun chantier public commandé.</p>');
+}
+function corpsWeeksHtml() {
+  const H = (state.corpsHist || []).slice().reverse();
+  return corpsTile() + '<h3>Les dernières semaines</h3>' + (H.length ? `<table class="grid even free"><tr><th>Semaine du</th><th>N au travail</th><th>Q au travail</th><th>Sans chantier</th><th>Chantiers servis</th><th>Attendaient des N</th><th>Attendaient des Q</th></tr>${H.map(r => `<tr><td>${shortDate(r.day)}</td><td>${fmtP(r.atN)}</td><td>${fmtP(r.atQ)}</td><td>${fmtP(r.idleN + r.idleQ)}</td><td>${fmt(r.served)}</td><td>${r.waitN ? `<span class="warn">${fmt(r.waitN)}</span>` : '—'}</td><td>${r.waitQ ? `<span class="warn">${fmt(r.waitQ)}</span>` : '—'}</td></tr>`).join('')}</table>` : '<p>Pas encore de relevé : il s’écrit chaque semaine.</p>');
+}
+// Les eaux : les grandes conduites et les collecteurs que l'État bâtit, et les bourgs que les districts y raccordent
+function agencyLineHtml(kinds) {
+  const A = agencies().filter(a => kinds.includes(a.kind)).sort((a, b) => agencyLive(b) - agencyLive(a) || b.born - a.born).slice(0, 5);
+  return A.length ? `<table class="grid even free"><tr><th>Programme</th><th>État</th><th>Caisse</th></tr>${A.map(a => `<tr><td><a href="#" class="lk" data-action="agency-see" data-id="${a.id}">${esc(a.name)}</a></td><td>${a.status === 'done' ? a.verdict || 'fini' : AG_STATUS[a.status]}${a.status === 'works' && a.wait ? ` <small>${AG_WAIT[a.wait]}</small>` : ''}</td><td>${eN(a.cash)}</td></tr>`).join('')}</table>` : '<p>Aucun programme lancé. Le ministère en propose un au parapheur quand le besoin est assez grand.</p>';
+}
+function watersHtml() {
+  const cells = state.cells.filter(c => c.mains), n = k => cells.filter(c => c.mains[k]).length * MAP.cellKm, big = bigCells(PROG.main.pop), T = state.cells.filter(isLandCell).flatMap(c => cellTowns(c).map(x => ({ c, x }))), on = k => T.filter(o => pipesOf(o.x.t)[k]).length, dry = big.filter(c => !c.sewer).length;
+  const h = finTile([['Collecteurs d’eau sale', n('sewer') ? `${eN(n('sewer'))} km` : 'aucun'], ['Conduites d’eau propre', n('water') ? `${eN(n('water'))} km` : 'aucune'], ['Villes sans collecteur', dry ? `${fmt(dry)} <small>sur ${fmt(big.length)}</small>` : 'aucune', dry ? 'neg' : ''], ['Bourgs à l’égout', `${fmt(on('sewer'))} <small>sur ${fmt(T.length)}</small>`], ['Bourgs à l’eau propre', `${fmt(on('water'))} <small>sur ${fmt(T.length)}</small>`]]);
+  const V = T.slice().sort((a, b) => b.c.pop - a.c.pop), say = (o, k) => pipesOf(o.x.t)[k] ? 'raccordé' : o.c[k] ? '<span class="warn">à raccorder</span>' : 'pas encore';
+  const a = `<h3>Bourg par bourg</h3>${V.length ? `<table class="grid even free one" data-limit="14"><tr><th>Bourg</th><th>Habitants</th><th>Eau sale</th><th>Eau propre</th></tr>${V.map(o => `<tr><td>${esc(o.x.t ? o.x.t.name : cityName(o.c))} <small>${cellName(o.c)}</small></td><td>${fmtP(o.c.pop)}</td><td>${say(o, 'sewer')}</td><td>${say(o, 'water')}</td></tr>`).join('')}</table>` : '<p>Aucun bourg.</p>'}`;
+  return h + finSplit(a, `<h3>Les programmes de l’État</h3>${agencyLineHtml(['eauSale', 'eauPropre'])}<p class="sub">L’État bâtit les grandes conduites, l’eau sale d’abord. Chaque district raccorde ensuite ses bourgs, sur sa caisse.</p>`, 'half');
+}
+// Les camps (Intérieur › Administration territoriale) : ceux des chantiers et ceux laissés en hameau
+function campsPageHtml() {
+  const L = state.projects.filter(p => p.camp && p.camp.status !== 'dismantled' && !p.private), st = { active: 'en service', pending: 'sort à décider', hamlet: 'laissé en hameau' }, ppl = L.reduce((t, p) => t + (p.camp.occupants || 0), 0), cost = p => p.camp.status === 'hamlet' ? maxWorkers(p) * CAMP.upkeepPerPlaceMonth : 0;
+  return finTile([['Camps', L.length ? fmt(L.length) : 'aucun'], ['Occupants', fmtP(ppl)], ['À décider', fmt(L.filter(p => p.camp.status === 'pending').length)], ['Entretien par mois', eN(L.reduce((t, p) => t + cost(p), 0))]]) + (L.length ? `<h3>Les camps</h3><table class="grid even free" data-limit="16"><tr><th>Chantier</th><th>Case</th><th>État</th><th>Occupants</th><th>Coût par mois</th></tr>${L.map(p => `<tr><td>${esc(p.name)}</td><td>${cellName(p)}</td><td>${st[p.camp.status] || '—'}</td><td>${fmtP(p.camp.occupants || 0)}</td><td>${cost(p) >= 0.5 ? eN(cost(p)) : '—'}</td></tr>`).join('')}</table>` : note('Aucun camp de chantier.'));
 }
 
 // Défense › État des forces (lot R13a, page provisoire) : effectifs et plafond, besoins par rang, détachements par lieu

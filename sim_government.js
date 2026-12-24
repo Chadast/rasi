@@ -397,7 +397,7 @@ const REC_GEN = {
     }
     { const d = portDepot(), fill = stockTons(d) / (capacityOf(d) || 1);
       if (fill > 0.6) out.push({ key: 'portfill', prio: 55 + fill * 35, title: 'Le port de débarquement se remplit',
-        text: `Les docks de ${d.name} sont pleins à ${fmt(fill * 100)} % (${fmt(stockTons(d))} t sur ${fmt(capacityOf(d))}). Plein, le port laisse les navires au mouillage. Agrandir les docks (+${fmt(WAREHOUSE.capacityT)} t, Transports › Entrepôts), un entrepôt voisin en distribution, des charrettes pour vider les docks vers l’intérieur, ou moins de réserves au port.`, go: goTo('transport', 'Entrepôts') }); }
+        text: `Les docks de ${d.name} sont pleins à ${fmt(fill * 100)} % (${fmt(stockTons(d))} t sur ${fmt(capacityOf(d))}). Plein, le port laisse les navires au mouillage. Agrandir les docks (+${fmt(WAREHOUSE.capacityT)} t, fiche de l’autorité portuaire), un entrepôt voisin en distribution, des charrettes pour vider les docks vers l’intérieur, ou moins de réserves au port.`, go: goTo('transport', 'Stocks') }); }
     { const H = state.cpiHist || [];
       if (H.length >= 4) { const now = H[H.length - 1].v, before = H[H.length - 4].v, up = before ? now / before - 1 : 0;
         if (up > 0.03) out.push({ key: 'cpi', prio: 55, title: 'Les prix montent',
@@ -423,13 +423,13 @@ const REC_GEN = {
     for (const d of warehouses()) {
       const fill = stockTons(d) / (capacityOf(d) || 1);
       if (fill > RECOMMENDATIONS.warehouseFill) out.push({ key: 'wh:' + d.id, prio: 50 + fill * 30, title: `Agrandir l’entrepôt ${d.name}`,
-        text: `L’entrepôt ${d.name} est plein à ${fmt(fill * 100)} % (${fmt(stockTons(d))} t sur ${fmt(capacityOf(d))}). Plein, il refuse la production et les déchargements : un agrandissement, ou un nouvel entrepôt près des sites, donnerait de l’air.`, go: goTo('transport', 'Entrepôts') });
+        text: `L’entrepôt ${d.name} est plein à ${fmt(fill * 100)} % (${fmt(stockTons(d))} t sur ${fmt(capacityOf(d))}). Plein, il refuse la production et les déchargements : un agrandissement, ou un nouvel entrepôt près des sites, donnerait de l’air.`, go: goTo('transport', 'Stocks') });
     }
     for (const P of allPorts()) if ((P.satWeeks || 0) >= 2) out.push({ key: 'port:' + P.depotId, prio: 60, title: `Quai saturé à ${depotById(P.depotId).name}`,
-      text: `Le quai tourne à ${fmt((P.quayUse || 0) * 100)} % depuis ${fmt(P.satWeeks)} semaines : les navires attendent au mouillage. Un port plus grand, ou un second quai, s’impose.`, go: goTo('transport', 'Ports et navires') });
+      text: `Le quai tourne à ${fmt((P.quayUse || 0) * 100)} % depuis ${fmt(P.satWeeks)} semaines : les navires attendent au mouillage. Un port plus grand, ou un second quai, s’impose.`, go: goTo('transport', 'Ports') });
     const blocked = state.transports.filter(o => o.blocked && !o.project).length;
     if (blocked) out.push({ key: 'carts', prio: 45, title: 'Charrettes : des trajets bloqués',
-      text: `${fmt(blocked)} trajet${blocked > 1 ? 's' : ''} attend${blocked > 1 ? 'ent' : ''} faute de charrettes ou de route. Plus de charrettes à l’entrepôt de départ, ou une piste, débloqueraient les flux.`, go: goTo('transport', 'Transport') });
+      text: `${fmt(blocked)} trajet${blocked > 1 ? 's' : ''} attend${blocked > 1 ? 'ent' : ''} faute de charrettes ou de route. Plus de charrettes à l’entrepôt de départ, ou une piste, débloqueraient les flux.`, go: goTo('transport', 'Secrétariat général') });
     return out;
   },
   works: () => {
@@ -522,7 +522,7 @@ const REC_GEN = {
     { const snd = state.snd || {}, slow = Object.entries(snd.stock || {}).filter(([g, q]) => GOODS[g] && !GOODS[g].well && q > 0 && weeklyUse(g) > 0 && q > weeklyUse(g) * 16)
         .map(([g, q]) => [g, q, q * (GOODS[g].importPrice || 0)]).sort((a, b) => b[2] - a[2]);
       if (slow.length && slow[0][2] > 1000) out.push({ key: 'sndstock', prio: 45, title: `${DISTRIBUTION.name} : des stocks qui dorment`,
-        text: `${DISTRIBUTION.name} garde plus de quatre mois de consommation de ${slow.slice(0, 3).map(([g, q]) => `${GOODS[g].name.toLowerCase()} (${cargo(g, q)})`).join(', ')} : de l’argent immobilisé. Baisser les réserves des entrepôts pour ces biens.`, go: goTo('transport', 'Entrepôts') }); }
+        text: `${DISTRIBUTION.name} garde plus de quatre mois de consommation de ${slow.slice(0, 3).map(([g, q]) => `${GOODS[g].name.toLowerCase()} (${cargo(g, q)})`).join(', ')} : de l’argent immobilisé. Baisser les réserves des entrepôts pour ces biens.`, go: goTo('transport', 'Stocks') }); }
     for (const t in state.enterprises) if ((state.enterprises[t].advance || 0) > 0) out.push({ key: 'adv:' + t, prio: 45, title: `${ENTERPRISES[t].name} vivent d’avances`,
       text: `${ENTERPRISES[t].name} doivent ${fmt(state.enterprises[t].advance)} au Trésor : leurs ventes ne couvrent pas leurs charges. Réduire leurs effectifs, ou vérifier qu’un site n’est pas mal placé (transport trop cher).`, go: goTo('holdings') });
     return out;
@@ -596,7 +596,7 @@ const DOSSIER_TYPES = {
         title: 'Des postes restent vacants',
         text: `Depuis ${fmt(state.vacancyWeeks)} semaines, ${fmtP(v.total)} postes ne trouvent personne (administration ${fmtP(v.admin)}, exploitations ${fmtP(v.sites)}, corps ${fmtP(v.corps)}) : il manque surtout des actifs qualifiés.`,
         cost: 0, delay: `premier navire dans ${fmt(leadWeeks('bahari'))} semaines`,
-        effect: 'Ouvrir le canal des colons de Bahari (onglet Réformes de l’Intérieur) : un navire de colons tous les trois mois, dont des Q et des D.',
+        effect: 'Ouvrir le canal des colons de Bahari (Intérieur › Immigration › Pays) : un navire de colons tous les trois mois, dont des Q et des D.',
         refusal: 'Les postes restent vacants ; chantiers et services tournent au ralenti.',
         groups: { founders: 5 },
       };

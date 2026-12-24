@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 97; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 98; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -632,6 +632,8 @@ function applyState(s) {
   if (fromVersion < 80) migrateJustice(); // justice : le préfet juge, un tribunal peut se bâtir
   if (fromVersion < 82) migrateTwoCourts(); // justices de paix, inspection du travail par district (après la justice et l'inspection)
   if (fromVersion < 93) migrateFilieres(); // la prospection par région, le personnel des ministères
+  if (fromVersion < 98) migrateDistrictsE(); // chaque chef fixe son taux, une priorité par district, les bureaux commandés en double annulés
+  if (fromVersion < 98 && state.wageIndex) migrateWages98();
   if (fromVersion < 95) migrateGroups(); // les patrons et leurs groupes
   if (fromVersion < 97) migrateLaborMarket(); // les salaires se fixent sur le marché du travail
   if (fromVersion < 96) migrateBooks(); // les livres de caisse, et les équipes des programmes de recherche

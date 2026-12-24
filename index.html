@@ -424,6 +424,8 @@
   #bureau table.meas td:first-child { width: 30px; text-align: left; } #bureau table.meas td:nth-child(2), #bureau table.co td:nth-child(2) { text-align: left; } #bureau table.meas td { vertical-align: top; } #bureau table.meas tr > td:only-child { width: auto; }
   #bureau table.co td:first-child, #bureau table.co th:first-child { width: 30px; } #bureau table.hold tr > :first-child, #bureau table.cap tr > :first-child { width: 21%; } input.small.wide { width: 74px; } button.go { background: var(--ink); color: var(--paper, #f4eeda); }
   #bureau table.grid.even.free { table-layout: auto; } #bureau table.grid.even.free tr > :first-child { width: auto; } #bureau table.grid.even.free tr > * { padding-left: 10px; } #bureau table.grid.even.free tr > :first-child { padding-left: 0; } #bureau table.free.lt tr > :last-child { text-align: left; padding-left: 22px; }
+  #planDialog table.plan.even { width: 100%; } #planDialog table.plan.even th { font: 500 14px var(--sans); color: var(--muted); text-align: right; } #planDialog table.plan.even td { text-align: right; padding: 3px 0 3px 10px; } #planDialog table.plan.even tr > :first-child { text-align: left; padding-left: 0; }
+  #bureau table.one td, #bureau table.one th { white-space: nowrap; } #bureau table.one select { max-width: 118px; }
   .fin3.sheet { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 0.95fr); gap: 0 30px; } #bureau .fin3 table.free td:first-child { text-align: left; } #bureau table.pl td, #bureau table.pl th { padding-top: 3px; padding-bottom: 3px; }
   #bureau table.free.lt td:not(:first-child):not(:last-child) { white-space: nowrap; }
   #bureau table.cap tr > :last-child { white-space: nowrap; } #bureau table.meas td:last-child { text-align: right; white-space: nowrap; }
@@ -842,7 +844,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261417';
+    const VERSION = '20261418';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

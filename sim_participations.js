@@ -127,7 +127,7 @@ function moveDue(ids, to) {
 const roomNow = () => Math.max(0, spendableCapital() - (state.pendingCapital || 0));
 const moveRefusal = (ids, to) => { const d = moveDue(ids, to); return d > roomNow() ? `Il faut payer ${fmt(Math.round(d))} aux actionnaires de ces sites, et le Trésor ne le peut pas.` : null; };
 // Le Trésor paie les actionnaires d'une société, chacun selon ses actions
-function payHolders(e, v) { if (!(v > 0.5)) return; shareOut(e, v / outShare(e)); state.pendingCapital += v; }
+function payHolders(e, v) { if (!(v > 0.5)) return; shareOut(e, v / outShare(e), false); state.pendingCapital += v; }
 // Les actionnaires s'opposent : l'ordre attend, leur lettre arrive au parapheur
 const hasVoice = e => outShare(e) >= SHARES.voice - 1e-9;
 function voiceBlocks(t, o) {
@@ -135,15 +135,30 @@ function voiceBlocks(t, o) {
   e.oppose = { day: state.day, ...o }; addLog(`${ENTERPRISES[t].name} : les actionnaires s’opposent à ${o.kind === 'take' ? `un retrait de ${fmt(Math.round(o.v))}` : `la fermeture de ${facilityName(facilityById(o.id))}`}.`);
   return `Les actionnaires (${fmtP(outShare(e) * 100)} %) s’y opposent. Leur lettre arrive au parapheur.`;
 }
-function shareOut(e, v) {
-  const S = e.shares; if (!S || !(v > 0)) return v;
+// La part de l'État va au Trésor, ou à l'entreprise publique qui détient celle-ci (sa holding, 24 décembre 2026)
+function shareOut(e, v, up = true) {
+  const S = e.shares; if (!(v > 0)) return v;
   let state_ = v;
-  for (const [k, x] of Object.entries(S.h)) {
+  for (const [k, x] of Object.entries(S ? S.h : {})) {
     const q = v * x.n / S.total, [w, id] = k.split(':'), H = w === 'm' ? (state.merchants || []).find(m => String(m.id) === id) : w === 'f' ? firmById(Number(id)) : null;
     if (w === 'p') payHolder(k, q); else if (H && !H.closed) H.cash += q; else state.ownersCash = (state.ownersCash || 0) + q; // un actionnaire parti : sa famille hérite
     x.got = (x.got || 0) + q; state_ -= q;
   }
+  const P = up && parentOf(e);
+  if (P && state_ > 0) { P.cash += state_; txn(P, 'subs', state_, '', 0, e.name || 'filiale'); plAdd(P, 'subs', state_); return 0; }
   return state_;
+}
+// ---------- La holding : une grande entreprise publique détient les petites (24 décembre 2026, décision de l'auteur) ----------
+// Une petite paraît deux fois, dans la liste des entreprises et dans les actifs de la grande, mais sa valeur ne compte qu'une fois dans le patrimoine de l'État
+const parentOf = e => e && e.parent && state.enterprises[e.parent] || null;
+const subsOf = t => groupKeys().filter(k => state.enterprises[k].parent === t && publicSites(k).length);
+const subsValue = t => subsOf(t).reduce((s, k) => s + Math.max(0, entValue(k).v) * stateShare(state.enterprises[k]), 0);
+const canHold = () => liveEnts().filter(t => !state.enterprises[t].parent);
+function setParent(t, to) {
+  const e = state.enterprises[t]; if (!e || !isGroup(t)) return 'Seule une société de district peut entrer dans une autre.';
+  if (!to) { delete e.parent; addLog(`${e.name} est de nouveau détenue directement par l’État.`); return null; }
+  if (to === t || !state.enterprises[to] || state.enterprises[to].parent || subsOf(t).length) return 'Cette entreprise ne peut pas la détenir.';
+  e.parent = to; addLog(`${ENTERPRISES[to].name} détient désormais ${e.name} : ses dividendes lui reviennent.`); return null;
 }
 // Retirer de l'argent d'une caisse : toute l'année, sans descendre sous un mois de charges. Une entreprise endettée rembourse d'abord.
 const entFloor = t => (entChargesMonth(t) || 0) * RESTR.keepMonths;
@@ -256,7 +271,8 @@ const bookValueOf = t => { if (!state.books) state.books = { base: {}, carts: []
 // La valeur : le bénéfice d'un an fois le multiple du secteur ; en perte ou avant un an, ce que valent les murs, les stocks et la caisse, moins la dette
 function entValue(t) {
   const e = state.enterprises[t], H = e.marginHist || [], year = H.length >= 12 ? H.slice(0, 12).reduce((s, v) => s + v, 0) : null, per = SHARES.per[mainType(t)] || SHARES.per.other;
-  return year > 0 ? { v: year * (1 - state.corporateTaxRate) * per, year: year * (1 - state.corporateTaxRate), per } : { v: Math.max(0, bookValueOf(t)), year, per: null }; // en perte, aucun impôt
+  const kids = subsValue(t); // les filiales qu'elle détient
+  return year > 0 ? { v: kids + year * (1 - state.corporateTaxRate) * per, year: year * (1 - state.corporateTaxRate), per } : { v: kids + Math.max(0, bookValueOf(t)), year, per: null }; // en perte, aucun impôt
 }
 const sharesOf = e => e.shares || (e.shares = { total: SHARES.count, h: {} });
 const shareOps = () => state.shareOps || (state.shareOps = []);

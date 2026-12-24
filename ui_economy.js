@@ -167,30 +167,17 @@ function priceChainRow(g) {
 }
 const hintsText = c => Object.entries(c.hints || {}).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}`).join(', ');
 
-// Logement (Intérieur)
-function housingHtml() {
-  const hs = housingState(), W = state.housingWk || {}, M = state.lastHousingMonth || state.housingMonth || {};
-  const placesT = Object.values(state.places || {}).reduce((t, n) => t + n, 0);
-  let html = '<h3>Logement</h3><table>';
-  const durableT = Object.values(state.placesDurable || {}).reduce((t, n) => t + n, 0);
-  html += row('Places bâties', `${fmt(placesT)} (dont ${fmt(durableT)} en briques, ${fmt(placesT - durableT)} en bois)`);
-  html += row('Logés en camp', fmt(hs.capacity - placesT));
-  html += row('Population', fmtP(hs.pop));
-  html += row('Habitat précaire', `<span class="${hs.total > 0 ? 'warn' : ''}">${fmt(hs.total)}</span>`);
-  html += row('Bâties la semaine dernière', `${fmt(W.built || 0)} places (${fmt(W.cost || 0)})${W.builtDurable ? `, dont ${fmt(W.builtDurable)} en briques` : ''}`);
-  html += row(`Mois ${state.lastHousingMonth ? 'écoulé' : 'en cours'}`, `${fmt(M.built || 0)} places bâties, ${fmt(M.cost || 0)} de matériaux achetés${M.builtDurable ? ` (${fmt(M.builtDurable)} places en briques)` : ''}${M.decayed >= 0.5 ? `, ${fmt(M.decayed)} places dégradées` : ''}`);
-  html += row('Entretien (par mois)', `${fmt((W.upkeep || 0) * WEEKS_PER_MONTH)} places refaites (${fmt((W.upkeepCost || 0) * WEEKS_PER_MONTH)})`);
-  html += row('Coût d’une place en bois', `${fmt(placeCost())} (${Object.entries(HOUSING.perPlace).map(([g, q]) => `${fmt(q * 1000)} kg ${ofGood(g)}`).join(' et ')}) ; entretien ${fmt(HOUSING.upkeepYear * 100)} % par an`);
-  html += row('Coût d’une place en briques (villes)', `${fmt(Object.entries(HOUSING.durable.perPlace).reduce((t, [g, q]) => t + q * sndPrice(g), 0))} (${Object.entries(HOUSING.durable.perPlace).map(([g, q]) => cargo(g, q)).join(', ')}) ; entretien ${fmt(HOUSING.durable.upkeepYear * 100)} % par an`);
-  if (W.durableShort) html += row('Briques', `<span class="warn">${W.durableShort}</span>`);
-  if (W.why) html += row('Blocage', `<span class="warn">${W.why}</span>`);
-  html += '</table>';
-  const cells = state.cells.filter(c => c.pop > 0 || placesAt(c) > 0);
-  if (cells.length) html += '<table class="grid"><tr><th>Case</th><th>Habitants</th><th>Places</th><th>Lots</th><th>État présent</th></tr>'
-    + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmtP(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
-  const ports = allPorts().filter(P => quayShed(P) > 0);
-  if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(quayShed(P))} t de planches par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
-  return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent sur leur épargne, en briques dans les villes (capitale, bourgs) quand les briques, les planches et le calcaire sont à portée, en bois sinon, (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
+// Logement (Intérieur) : une vue de statistiques, du pays aux districts, puis aux cases. On agit à l'Office du logement.
+function housingStatsHtml() {
+  const hs = housingState(), W = state.housingWk || {}, M = state.lastHousingMonth || state.housingMonth || {}, all = state.cells.filter(c => isLandCell(c) && (c.pop >= 1 || placesAt(c) >= 1)), dk = c => { const d = districtOf(c); return d ? String(d.id) : '0'; }, by = {}; for (const c of all) (by[dk(c)] = by[dk(c)] || []).push(c);
+  const sum = (L, f) => L.reduce((t, c) => t + f(c), 0), dur = c => (state.placesDurable || {})[idx(c.x, c.y)] || 0, keys = Object.keys(by).sort((a, b) => sum(by[b], c => c.pop) - sum(by[a], c => c.pop)), cur = keys.includes(String(ui.hsDist)) ? String(ui.hsDist) : keys[0], nm = k => k === '0' ? 'Hors district' : dTitle(districtById(Number(k)));
+  const bt = Object.values(state.places || {}).reduce((t, n) => t + n, 0), bd = Object.values(state.placesDurable || {}).reduce((t, n) => t + n, 0);
+  const h = finTile([['Sans logement', hs.total >= 1 ? fmtP(hs.total) : 'personne', hs.total >= 1 ? 'neg' : ''], ['Places bâties', eN(bt)], ['Dont en briques', bt > 0 ? `${fmtP(bd / bt * 100)} %` : '—'], ['Bâties le mois dernier', eN(M.built)], ['Une place en bois coûte', eN(placeCost())]]);
+  if (!keys.length) return h + note('Personne n’habite encore le pays.');
+  const free = c => Math.max(0, lotsAt(c) - placesAt(c)), t = `<h3>Par district</h3><table class="grid even free"><tr><th>District</th><th>Habitants</th><th>Places</th><th>En briques</th><th>Sans logement</th><th>Lots libres</th></tr>${keys.map(k => { const L = by[k], p = sum(L, placesAt), no = sum(L, dNoRoof); return `<tr class="fold-head${k === cur ? ' open' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="hsDist" data-v="${k}">${esc(nm(k))}</a></td><td>${fmtP(sum(L, c => c.pop))}</td><td>${eN(p)}</td><td>${p > 0 ? `${fmtP(sum(L, dur) / p * 100)} %` : '—'}</td><td class="${no >= 1 ? 'neg' : ''}">${no >= 1 ? fmtP(no) : '—'}</td><td>${eN(sum(L, free))}</td></tr>`; }).join('')}</table>`;
+  const why = [W.why && W.why.split(' : ')[0], W.durableShort && 'les briques, les planches ou le calcaire manquent'].filter(Boolean), more = `<h3>Ce qui se bâtit</h3><table>${row('Le mois dernier', `${eN(M.built)} places par les familles, pour ${eN(M.cost)}`)}${row('Refaites par mois', `${eN((W.upkeep || 0) * WEEKS_PER_MONTH)} places`)}${why.length ? row('Ce qui les freine', `<span class="warn">${why.join(' ; ')}</span>`) : ''}${row('L’État', goBtn('Office du logement', 'interior', 'Office du logement'))}</table>`;
+  const C = by[cur].slice().sort((a, b) => dNoRoof(b) - dNoRoof(a) || b.pop - a.pop), r = `<h3>${esc(nm(cur))}, case par case</h3><table class="grid even free" data-limit="14"><tr><th>Case</th><th>Lieu</th><th>Habitants</th><th>Places</th><th>Sans logement</th><th>Lots libres</th></tr>${C.map(c => `<tr><td>${cellName(c)}</td><td>${isCapital(c) ? 'capitale' : townsAt(c).length ? townsAt(c).map(x => esc(x.name)).join(', ') : c.hamlet ? 'hameau' : 'campement'}</td><td>${fmtP(c.pop)}</td><td>${eN(placesAt(c))}</td><td class="${dNoRoof(c) >= 1 ? 'neg' : ''}">${dNoRoof(c) >= 1 ? fmtP(dNoRoof(c)) : '—'}</td><td>${free(c) >= 1 ? eN(free(c)) : '—'}</td></tr>`).join('')}</table>`;
+  return h + finSplit(t + more, r, 'half');
 }
 
 // Commission de tutelle : les cinq axes d'aujourd'hui, les cinq membres et leur dernier vote, les demandes en cours, les faits de l'année
@@ -244,8 +231,12 @@ function programmesHtml() {
     <table class="grid"><tr><th>Ouvrage</th><th>Lieu</th><th>Avancement</th></tr>${R.items.filter(it => it.t !== 'pay').slice(0, 12).map(it => { const p = it.p > 0 ? projectById(it.p) : null; return `<tr><td>${p ? `<a href="#" data-action="open-project" data-id="${p.id}">${itemName(it)}</a>` : itemName(it)}</td><td>${it.x !== undefined ? cityName(cellAt(it.x, it.y)) : it.dest ? cityName(cellAt(it.dest.x, it.dest.y)) : ''}</td><td>${it.fail ? 'abandonné' : it.done ? 'fini' : p ? `${fmt(p.progress * 100)} %` : 'à venir'}</td></tr>`; }).join('')}</table>${R.items.length > 12 ? `<small>et ${fmt(R.items.length - 12)} autres</small>` : ''}`;
   return `<div class="cols2" style="display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start"><div>${left}${later}</div><div>${right}</div></div>`;
 }
+// L'Office du logement (Intérieur) : ses maisons, ses comptes, et où il bâtit
 function housingOfficeHtml() {
-  const o = housingOffice(), n = v => fmt(Math.round(v)); if (!o) return note('L’office du logement naît avec les premières maisons bâties par un programme.');
-  const live = o.leases.filter(l => l.left > 0);
-  return `<h4>Office du logement</h4><table>${row('Maisons bâties', fmt(o.homes))}${row('Encore en crédit-bail', fmt(live.length * PROG.house.homes))}${row('Devenues la propriété des familles', fmt(o.sold))}${row('Paiements du mois', n(live.reduce((t, l) => t + l.week, 0) * WEEKS_PER_MONTH))}${row('En caisse', n(o.cash))}${row('En chantier', fmt(agencyProjects(o).length * PROG.house.homes) + ' maisons')}</table>` + note(`Les familles paient ${fmt(PROG.house.years)} ans, à ${fmt(PROG.house.rate * 100)} %. Avec cet argent, l’office bâtit d’autres maisons.`);
+  const o = housingOffice(), live = o ? o.leases.filter(l => l.left > 0) : [], cost = typeCost('houseBlock'), H = PROG.house, P = o ? agencyProjects(o) : [], due = live.reduce((t, l) => t + l.week * l.left, 0), cash = o ? o.cash : 0;
+  const h = finTile([['Maisons bâties', o ? fmt(o.homes) : 'aucune'], ['Encore à crédit', fmt(live.length * H.homes)], ['Déjà aux familles', fmt(o ? o.sold : 0)], ['Rentre par mois', eN(live.reduce((t, l) => t + l.week, 0) * WEEKS_PER_MONTH)], ['En caisse', eN(cash)]]);
+  const S = officeSpots(), can = cash >= cost, a = `<h3>Où bâtir dix maisons</h3>${S.length ? `<table class="grid even free" data-limit="12"><tr><th>Bourg</th><th>Sans logement</th><th>Lots libres</th><th></th></tr>${S.map(c => { const w = P.find(p => p.x === c.x && p.y === c.y); return `<tr><td>${esc(cityName(c))} <small>${cellName(c)}</small></td><td class="${dNoRoof(c) >= 1 ? 'neg' : ''}">${dNoRoof(c) >= 1 ? fmtP(dNoRoof(c)) : '—'}</td><td>${eN(lotsAt(c) - placesAt(c))}</td><td>${w ? w.status === 'active' ? `en chantier, ${fmtP(w.progress * 100)} %` : 'commandées' : button('office-build', 'Bâtir', `data-x="${c.x}" data-y="${c.y}" ${can ? '' : `disabled title="Il faut ${eN(cost)} en caisse"`}`)}</td></tr>`; }).join('')}</table>` : '<p>Aucun bourg n’a la place pour dix maisons. Il faut tracer un nouveau bourg.</p>'}<p class="sub">Dix maisons coûtent ${eN(cost)} et logent ${fmt(H.places)} personnes.</p>`;
+  const inn = o ? [['Versé par le Trésor', o.in.budget], ['Payé par les familles', o.in.leases], ['Dépensé en chantiers', o.spent]].filter(x => x[1] >= 1) : [];
+  const b = `<h3>Garnir sa caisse</h3><p>${[1, 2, 5].map(k => Math.ceil(cost * k * 1.05 / 100) * 100).map((v, i) => button('office-fund', `Verser ${eN(v)}`, `data-v="${v}" title="de quoi bâtir ${fmt([10, 20, 50][i])} maisons"`)).join(' ')}</p><p class="sub">Payé par le Trésor, en capital.</p><h3>Ses comptes</h3><table>${inn.map(([l, v]) => row(l, eN(v))).join('')}${row('Les familles lui doivent encore', due >= 1 ? eN(due) : '—')}${row('Conditions', `${fmt(H.years)} ans, à ${fmt(H.rate * 100)} %`)}</table><p class="sub">Une famille paie sa maison chaque mois. Au dernier paiement, elle est à elle. Avec cet argent, l’office bâtit aussi de lui-même, là où l’on manque le plus de places.</p>`;
+  return h + finSplit(a, b, 'half');
 }

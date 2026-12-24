@@ -280,7 +280,7 @@ function postCell(o) {
 }
 // Quais des voyageurs : personnes par semaine à un port (un quai sur la case du port)
 const passengerQuaysAt = P => { const d = depotById(P.depotId); return d ? state.offices.filter(x => x.type === 'passengerQuay' && x.x === d.x && x.y === d.y).length : 0; };
-const passengerQuayCap = P => passengerQuaysAt(P) * IMMIGRATION.passengerQuay * Math.max(0.3, funded('transport') * staffed('transport'));
+const passengerQuayCap = P => passengerQuaysAt(P) * IMMIGRATION.passengerQuay;
 // Le port où les navires de passagers vont : celui qui a un quai des voyageurs (le plus grand), sinon le port d'arrivée
 const passengerPortId = () => { const q = importPorts().filter(P => passengerQuaysAt(P) > 0).sort((a, b) => passengerQuayCap(b) - passengerQuayCap(a))[0]; return q ? q.depotId : undefined; };
 // Le logement et la sécurité de Rasi, communs à tous les pays (0 à 1)

@@ -316,17 +316,14 @@ function accountDetailHtml(x, y) {
   const moves = [x.capitalIn >= 0.5 ? `capital reçu du Trésor ${accMoney(x.capitalIn)}` : '', x.dotIn >= 0.5 ? `apports en nature ${accMoney(x.dotIn)}` : '', x.capex >= 0.5 ? `investissements payés par la société ${accMoney(x.capex)}` : ''].filter(Boolean);
   return `<div class="cols"><div>${pl}</div><div>${bs}</div></div>` + (moves.length ? `<p><small>Dans l’année : ${moves.join(' ; ')}.</small></p>` : '');
 }
-// Où vivent les gens (Intérieur › Administration territoriale) : chaque case habitée, ses habitants, ceux qui devraient y
+// Où vivent les gens (Intérieur › Population et statistiques) : chaque case habitée, ses habitants, ceux qui devraient y
 // vivre (ouvriers des sites voisins et indépendants, avec leur famille), ses places et les déménagements du mois
 function residenceHtml() {
-  const { target, why, hh } = residenceTargets(), M = state.movesMonth || {}, Lm = state.movesLast || {};
-  const kind = c => isCapital(c) ? 'capitale' : townsAt(c).length ? townsAt(c).map(t => t.name).join(', ') : c.hamlet ? 'hameau' : canDwell(c) ? 'camp' : '—';
-  const rows = state.cells.map((c, i) => ({ c, i, pop: c.pop || 0, t: target[i] || 0, w: why[i] || { sites: 0, indep: 0 } })).filter(r => r.pop >= 1 || r.t >= 1).sort((a, b) => b.pop - a.pop || b.t - a.t);
-  let html = `<h3>Où vivent les gens</h3><p>${fmtP(totalPopulation())} habitants sur ${fmt(rows.filter(r => r.pop >= 1).length)} case${rows.filter(r => r.pop >= 1).length > 1 ? 's' : ''} ; ${fmt(hh)} personnes par actif.</p>`;
-  html += '<table class="grid"><tr><th>Case</th><th>Lieu</th><th>Habitants</th><th>Devraient y vivre</th><th>Ouvriers des sites</th><th>Indépendants</th><th>Places</th><th>Sans place</th><th>Ce mois</th><th>Mois dernier</th></tr>'
-    + rows.map(r => `<tr><td>${cellName(r.c)}</td><td>${kind(r.c)}</td><td>${fmtP(r.pop)}</td><td class="${r.t > r.pop + 0.5 ? 'kw' : ''}">${fmtP(r.t)}</td><td>${fmtP(r.w.sites)}</td><td>${fmtP(r.w.indep)}</td>`
-      + `<td>${fmt(Math.floor(placesAt(r.c)))}</td><td class="${r.pop - placesAt(r.c) >= 1 ? 'neg' : ''}">${fmtP(Math.max(0, r.pop - placesAt(r.c)))}</td><td>${M[r.i] ? fmtSigned(M[r.i]) : '—'}</td><td>${Lm[r.i] ? fmtSigned(Lm[r.i]) : '—'}</td></tr>`).join('') + '</table>';
-  return html + note(`Les postes se pourvoient dans tout le pays, mais chacun va vivre près de son travail : les ouvriers d’un site, avec leur famille, sur la case habitable la plus proche du site (la case même ou une des 8 voisines : capitale, bourg, hameau, camp), les indépendants sur les terres libres des cases habitées (les plus peuplées d’abord) ; les autres (administration, commerce, chantiers, chômeurs) restent où ils sont. Chaque semaine, ${fmt(RESIDENCE.moveShare * 100)} % de l’écart se comble. Là où ils arrivent, les ménages bâtissent leurs places si l’État y est présent et s’il reste des lots (un bourg en trace) ; sinon, habitat précaire.`);
+  const { target, why } = residenceTargets(), M = state.movesMonth || {}, Lm = state.movesLast || {};
+  const rows = state.cells.map((c, i) => ({ c, i, pop: c.pop || 0, t: target[i] || 0, w: why[i] || { sites: 0, indep: 0 } })).filter(r => r.pop >= 1 || r.t >= 1).sort((a, b) => b.pop - a.pop || b.t - a.t), top = rows.filter(r => r.pop >= 1), big = top.slice(0, 1).reduce((t, r) => t + r.pop, 0), T = totalPopulation(), town = top.filter(r => isCapital(r.c) || townsAt(r.c).length).reduce((t, r) => t + r.pop, 0), mv = Object.values(Lm).reduce((t, v) => t + Math.max(0, v), 0);
+  const kind = c => isCapital(c) ? 'capitale' : townsAt(c).length ? townsAt(c).map(t => esc(t.name)).join(', ') : c.hamlet ? 'hameau' : canDwell(c) ? 'campement' : '—';
+  return finTile([['Cases habitées', fmt(top.length)], ['Vivent en ville', T ? `${fmtP(town / T * 100)} %` : '—'], ['Dans la plus grande', T ? `${fmtP(big / T * 100)} %` : '—'], ['Ont déménagé le mois dernier', fmtP(mv)]])
+    + `<table class="grid even free" data-limit="17"><tr><th>Case</th><th>Lieu</th><th>Habitants</th><th>Vivent des sites voisins</th><th>Vivent de la terre</th><th>Vont y venir ou en partir</th><th>Ce mois</th><th>Mois dernier</th></tr>${rows.map(r => `<tr><td>${cellName(r.c)}</td><td>${kind(r.c)}</td><td>${fmtP(r.pop)}</td><td>${r.w.sites >= 1 ? fmtP(r.w.sites) : '—'}</td><td>${r.w.indep >= 1 ? fmtP(r.w.indep) : '—'}</td><td>${Math.abs(r.t - r.pop) >= 1 ? fmtSigned(Math.round(r.t - r.pop)) : '—'}</td><td>${M[r.i] ? fmtSigned(M[r.i]) : '—'}</td><td>${Lm[r.i] ? fmtSigned(Lm[r.i]) : '—'}</td></tr>`).join('')}</table><p class="sub">Un ouvrier s’installe avec sa famille près de son site, un cultivateur près de sa terre. Les autres restent où ils sont.</p>`;
 }
 function render() {
   renderDistrictDialog();
