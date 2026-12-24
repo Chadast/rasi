@@ -46,8 +46,8 @@ S'y ajoute la note du projet claude.ai `claude/capital-comptes-dette-ppp-rasi.md
 | B4 | PPP, centre industriel intégré | ❌ | note capital §5 |
 | B5 | Négociants | ❌ (en pause) | `docs/V4_CAPITAL.md`, note capital §8 |
 | B6 | Licences mises en vente | ❌ | `docs/V4_CAPITAL.md` |
-| B7 | Services urbains | ❌ | `docs/V4_CAPITAL.md` ; chaînes |
-| B8 | Journal édité | ❌ | `docs/V4_CAPITAL.md` |
+| B7 | Services urbains (en pause, Charles, 24 décembre) | ⏸ | `docs/V4_CAPITAL.md` ; chaînes |
+| B8 | Journal exhaustif | ❌ | `docs/V4_CAPITAL.md` |
 | B9 | Patrons, groupes, Épargne populaire, fonds | 🟡 (presque tout fait le 24 décembre) | note capital §4 et §8 |
 | B10 | Biens de consommation (volet 4) | ❌ | voir A2 |
 | — | Moteur des choix (placement, déplacements), carte réelle | hors périmètre | géographie (`docs/V4B_GEOGRAPHIE.md`) |
@@ -667,9 +667,13 @@ B3 (compte Équipement et grands projets avec montage propre), B9 (Épargne popu
 
 ## B7. Services urbains
 
+**En pause** (Charles, 24 décembre, 21 h 41). Ce qui suit est gardé pour plus tard.
+
 **Décidé** (24 novembre et 16 décembre) : un seul bien, « services urbains », qui ne se stocke ni ne s'importe ; offert par des **indépendants de service** installés en bourg et à la capitale quand la demande n'est pas servie ; au plus environ 30 % du tissu productif selon la période ; la demande monte avec le revenu (3 % du revenu en tranche I, 12 % en IV ; 4 à 17 % du budget selon la note des chaînes) ; calcul par le transport et la marge (A1). **Dans le code** : absent. **[Intégration]** Un statut d'indépendant de service à côté du cultivateur, alimenté par la demande non servie de A1.
 
-## B8. Journal édité
+## B8. Journal exhaustif
+
+**Corrigé par Charles** (24 décembre, 21 h 41) : « il faut un journal exhaustif ». Le journal ne se limite plus à un article par grande décision ni à environ 6 articles par semaine. Ce qu'il doit couvrir reste à concevoir.
 
 **Décidé** (24 novembre) : un journal qui paraît chaque semaine, un article par grande décision (cession, acquisition, augmentation de capital, records, plaintes), tenu par un ministère de la Communication. Revue de l'interface (21 décembre) : environ 6 articles par semaine ; textes par assemblage de blocs à variantes (document `claude/moteur-textes-rasi.md`). **Dans le code** : le moteur de textes du parapheur existe (`sim_affaires.js`), pas le journal ; l'ancien Journal officiel est devenu le Registre.
 
