@@ -290,7 +290,7 @@ const FEEDS = ['vivrier', 'refugies', 'ranchs'];
 function agencyStart(a, it) { // lancer un ouvrage ; rend null, ou pourquoi il ne part pas
   const mk = (type, o) => newProjectRecord({ type, name: PROJECTS[type].laterName && state.projects.some(x => x.type === type) ? PROJECTS[type].laterName : PROJECTS[type].name, ministry: a.ministry, agency: a.id, x: it.x, y: it.y, materials: { ...(PROJECTS[type].materials || {}) }, labor: JSON.parse(JSON.stringify(PROJECTS[type].labor || {})), ...o });
   const go = p => { if (PROJECTS[p.type].stoneSwap) { p.stoneT = PROJECTS[p.type].materials[BUILDING.stone.infrastructure] || 0; placeStone(p); } state.projects.push(p); const e = launchProject(p); if (e) { state.projects = state.projects.filter(x => x !== p && x.parent !== p.id); return e; } it.p = p.id; return null; };
-  if (it.t === 'p') { const c = cellAt(it.x, it.y), e = siteError(PROJECTS[it.type], c, AG); if (e) { const s = progSites(it.type, 1, [c])[0]; if (!s) return e; it.x = s.x; it.y = s.y; } return go(mk(it.type, {})); }
+  if (it.t === 'p') { const c = cellAt(it.x, it.y), e = siteError(PROJECTS[it.type], c, AG); if (e) { const s = progSites(it.type, 1, [c])[0]; if (!s) return e; it.x = s.x; it.y = s.y; } return go(mk(it.type, it.more || {})); }
   if (it.t === 'road') { const p = mk('road', { name: it.paved ? 'Route empierrée' : 'Piste', x: it.from.x, y: it.from.y, from: it.from, dest: it.dest, via: it.via, paved: !!it.paved, segments: [], plan: [], route: [], materials: {}, labor: {} }); planRoad(p); if (!p.plan.length) { it.done = true; return null; } return go(p); }
   if (it.t === 'rail') { const S = railSpec(it.a, it.b); return go(mk('railLine', { name: `Chemin de fer ${placeName(cellAt(it.a.x, it.a.y))} – ${placeName(cellAt(it.b.x, it.b.y))}`, x: it.a.x, y: it.a.y, path: S.path, km: S.km, pass: S.pass, materials: S.materials, labor: S.labor })); }
   if (it.t === 'tech') { const f = facilityById(it.f), o = f && !f.ruin && entOf(f); if (!o || (f.techs || {})[it.k]) { it.done = true; return null; } const v = modernCost(f, it.k); if (a.cash < v) return 'caisse'; const e = startModernization(f, it.k); if (e) { it.done = true; it.fail = e; return null; } a.cash -= v; agencySpent(a, v); o.cash += v; a.credits.push({ w: f.firm ? 'firm:' + f.firm : 'ent:' + f.type, bal: v * (1 - PROG.grant), of: v * (1 - PROG.grant), day: state.day }); it.done = true; return null; }
@@ -350,28 +350,37 @@ const agencyBudgetYear = () => Math.min(gdpYear() * 0.05, agencies().filter(a =>
 
 // ---------- L'office du logement : il reçoit les maisons, les familles les paient, et l'argent en bâtit d'autres ----------
 function housingOffice(make) { let a = agencies().find(x => x.kind === 'office'); if (!a && make) { a = { id: state.nextId++, kind: 'office', name: 'Office du logement', ministry: 'interior', status: 'office', cash: 0, due: 0, spent: 0, in: {}, rounds: [], round: 0, credits: [], leases: [], homes: 0, sold: 0 }; (state.agencies = state.agencies || []).push(a); addLog('L’office du logement est créé. Il reçoit les maisons bâties, les familles les paient chaque mois, et la maison est à elles au dernier paiement.'); } return a; }
-function housesDone(p) { const o = housingOffice(true), H = PROG.house, k = idx(p.x, p.y), v = p.spent || typeCost('houseBlock'), r = H.rate / 52, n = H.years * 52; state.places[k] = (state.places[k] || 0) + H.places; (state.placesDurable = state.placesDurable || {})[k] = (state.placesDurable[k] || 0) + H.places; o.leases.push({ week: v * r / (1 - Math.pow(1 + r, -n)), left: n, x: p.x, y: p.y }); o.homes += H.homes; }
+// Un projet de l'office : autant de lots de dix maisons qu'il en faut pour valoir PROG.minProject
+const houseLots = () => Math.max(1, Math.ceil(PROG.minProject / Math.max(1, typeCost('houseBlock')) - 1e-9));
+const houseCost = () => houseLots() * typeCost('houseBlock');
+const housePlaces = () => houseLots() * PROG.house.places;
+const housePending = (o, c) => agencyProjects(o).filter(p => p.x === c.x && p.y === c.y).reduce((t, p) => t + (p.lots || 1) * PROG.house.places, 0);
+function officeStart(o, c) {
+  const n = houseLots(), T = PROJECTS.houseBlock, labor = JSON.parse(JSON.stringify(T.labor || {})); for (const q in labor) { labor[q].monthMen *= n; labor[q].max *= n; }
+  return agencyStart(o, { t: 'p', type: 'houseBlock', x: c.x, y: c.y, more: { lots: n, name: `${fmt(n * PROG.house.homes)} maisons`, materials: Object.fromEntries(Object.entries(T.materials).map(([g, q]) => [g, q * n])), labor } });
+}
+function housesDone(p) { const o = housingOffice(true), H = PROG.house, m = p.lots || 1, k = idx(p.x, p.y), v = p.spent || typeCost('houseBlock') * m, r = H.rate / 52, n = H.years * 52; state.places[k] = (state.places[k] || 0) + H.places * m; (state.placesDurable = state.placesDurable || {})[k] = (state.placesDurable[k] || 0) + H.places * m; o.leases.push({ week: v * r / (1 - Math.pow(1 + r, -n)), left: n, x: p.x, y: p.y, homes: H.homes * m }); o.homes += H.homes * m; }
 const leaseDue = () => { const o = housingOffice(); return o ? o.leases.reduce((t, l) => t + (l.left > 0 ? l.week : 0), 0) + (o.late || 0) : 0; };
 // Payé sur le poste logement des familles (housingWeek) ; ce qui manque une semaine est reporté à la suivante
-function leasePay(budget) { const o = housingOffice(); if (!o) return 0; const due = leaseDue(), v = Math.min(budget, due); o.late = due - v; o.cash += v; o.in.leases = (o.in.leases || 0) + v; for (const l of o.leases) if (l.left > 0 && --l.left <= 0) { o.sold += PROG.house.homes; } return v; }
+function leasePay(budget) { const o = housingOffice(); if (!o) return 0; const due = leaseDue(), v = Math.min(budget, due); o.late = due - v; o.cash += v; o.in.leases = (o.in.leases || 0) + v; for (const l of o.leases) if (l.left > 0 && --l.left <= 0) { o.sold += l.homes || PROG.house.homes; } return v; }
 function officeWeek(o) {
-  const lent = (o.loans || []).length > 0, K = PATRONS.ep.office, cost = typeCost('houseBlock'); let going = agencyProjects(o).length; // avec un crédit de l'Épargne, plusieurs lots à la fois
+  const lent = (o.loans || []).length > 0, K = PATRONS.ep.office, cost = houseCost(); let going = agencyProjects(o).length; // avec un crédit de l'Épargne, plusieurs lots à la fois
   for (let i = 0; i < (lent ? K.perWeek : 1); i++) {
     if (going >= (lent ? K.houses : 2) || quayRoom() < 40 || o.cash - agencyLeft(o) < cost * 1.3) return;
-    const c = settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places * (1 + agencyProjects(o).filter(p => p.x === c.x && p.y === c.y).length) && c.pop > placesAt(c)).sort((a, b) => b.pop - placesAt(b) - a.pop + placesAt(a))[0];
-    if (!c || agencyStart(o, { t: 'p', type: 'houseBlock', x: c.x, y: c.y })) return; going++;
+    const c = settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) - housePending(o, c) >= housePlaces() && c.pop > placesAt(c) + housePending(o, c)).sort((a, b) => b.pop - placesAt(b) - a.pop + placesAt(a))[0];
+    if (!c || officeStart(o, c)) return; going++;
   }
 }
 
 // L'office bâtit où l'on veut (24 décembre 2026) : sur sa caisse, et le Trésor peut la garnir ; ses maisons se rendent chaque mois, l'argent resservira
-const officeSpots = () => settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places).sort((a, b) => (b.pop - placesAt(b)) - (a.pop - placesAt(a)));
+const officeSpots = () => settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= housePlaces()).sort((a, b) => (b.pop - placesAt(b)) - (a.pop - placesAt(a)));
 function officeFund(v) {
   if (!(v > 0)) return 'Une somme, d’abord.'; if (v > spendableCapital()) return NO_CAPITAL;
   const o = housingOffice(true); o.cash += v; o.in.budget = (o.in.budget || 0) + v; state.pendingCapital += v; addLog(`Le Trésor verse ${fmt(v)} à l’office du logement.`); return null;
 }
 function officeBuild(x, y) {
   const o = housingOffice(), c = cellAt(x, y); if (!o) return 'L’office n’existe pas encore : garnissez d’abord sa caisse.'; if (!officeSpots().includes(c)) return 'Plus assez de lots sur cette case.';
-  if (o.cash < typeCost('houseBlock')) return 'Sa caisse ne suffit pas.'; return agencyStart(o, { t: 'p', type: 'houseBlock', x, y });
+  if (o.cash < houseCost()) return 'Sa caisse ne suffit pas.'; return officeStart(o, c);
 }
 
 // ---------- Un ouvrage d'agence achevé ----------

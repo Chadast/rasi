@@ -1480,7 +1480,7 @@ Code : `sim_programmes.js` ; valeurs : `PROG` et chantiers d'agence (`data_progr
 - **Raccorder un bourg** (`PROG.link`, `districtPipeMonth`, `districtPipeNeeds`, `pipeDone`, `sim_districts.js` ; auteur, 23 décembre 2026) : l'État bâtit la grande conduite, le district raccorde ses bourgs et paie sur sa caisse, un à la fois, l'eau sale d'abord, après le bourg et le service qu'il attend. 1 km si la conduite traverse la case, 5 km depuis une case voisine ; par km, 18 t de fonte ou 65 000 briques. Il l'inscrit à son budget de septembre (`districtPipesProgram`). Un bourg raccordé porte `pipes` ; la capitale, `state.capitalPipes`. Un bourg hors de tout district attend.
 - **Bourgs** : l'eau, les branchements et l'évacuation des rues sont dans le chantier (9 t de fonte, 40 000 briques) ; près d'une grande conduite, le raccordement aussi (`townPipes`). Les bourgs déjà bâtis ont leurs rues équipées, mais restent à raccorder.
 - **Fièvres des bourgs** (`HEALTH.town`, `feverPlaces`, `feverRisk`) : dès 1 000 habitants sur la case, 2 % de risque par mois plus 1 % par millier d'habitants, 8 % au plus ; 1 % de morts et le travail ralenti six semaines. Dispensaire − 70 %, savon − 50 %, eau sale raccordée − 40 %, eau propre − 30 % (à la part des lots raccordés, `pipeShare`).
-- **Office du logement** (`housingOffice`) : il reçoit les lots de dix maisons ; les familles les paient vingt ans à 6 % sur leur poste logement (`leasePay`), et il en bâtit d'autres.
+- **Office du logement** (`housingOffice`) : il bâtit des maisons de briques par projets de 10 000 au moins ; les familles les paient vingt ans à 6 % sur leur poste logement (`leasePay`), et il en bâtit d'autres.
 - **Reboisement** : 400 ha par case, forêt à couper après 25 ans.
 - **Port** : un port neuf ne se bâtit que sur la plage du sud.
 - **Notes de prospection** (`note…`) : huit nouvelles (ranchs, axe, fleuve, marché, fournisseur, bureau, fièvres, impôt) ; les autres étaient déjà au parapheur.
@@ -1684,7 +1684,7 @@ Code : `sim_groupes.js` ; valeurs `PATRONS` (`data_groupes.js`) ; écrans dans `
 
 ### L'Intérieur et l'Office du logement (`ui_summaries.js`, `ui_economy.js`, `sim_programmes.js`)
 
-- Population et statistiques (groupes, démographie, où vivent les gens) ; Logement, une vue de statistiques, du district à la case ; Office du logement, la page où l'on agit : garnir sa caisse (`officeFund`, en capital du Trésor) et choisir où bâtir dix maisons (`officeBuild`). Les camps sont à l'Administration territoriale ; le reboisement a sa direction à l'Agriculture, les eaux la leur aux Travaux publics.
+- Population et statistiques (groupes, démographie, où vivent les gens) ; Logement, une vue de statistiques, du district à la case ; Office du logement, la page où l'on agit : garnir sa caisse (`officeFund`, en capital du Trésor) et choisir où bâtir (`officeBuild`). Les camps sont à l'Administration territoriale ; le reboisement a sa direction à l'Agriculture, les eaux la leur aux Travaux publics.
 
 ### Holdings et participations (`sim_participations.js`, `ui_participations.js`)
 
@@ -1696,7 +1696,7 @@ Code : `sim_groupes.js` ; valeurs `PATRONS` (`data_groupes.js`) ; écrans dans `
 - Un producteur dont l'invendu dépasse deux mois de sa pleine production n'a plus de borne basse de coût : il demande au plus le prix du marché, jusqu'à ce que le stock redescende. Les biens périssables n'y sont pas. Avant, une ferme qui ne vendait plus s'arrêtait, son coût par sac montait, et elle demandait encore plus cher.
 - Parties antérieures (`migrateWages98`) : les salaires montés par l'erreur reviennent à ce qu'un ouvrier rapporte, ou au plancher.
 
-## Réfugiés, Justice, Instruction, Défense, fonction publique et Épargne (24 décembre 2026, revue des écrans 101 à 143, versions 20261420 et 20261421)
+## Réfugiés, Justice, Instruction, Défense, fonction publique et Épargne (24 décembre 2026, revue des écrans 101 à 143, versions 20261420 à 20261422)
 
 Règle des pages : une page, un concept, une action ; de vraies tables ; un dossier en attente est un nombre qui mène au parapheur ; une archive au fond.
 
@@ -1704,8 +1704,9 @@ Règle des pages : une page, un concept, une action ; de vraies tables ; un doss
 
 - **Chaque année en mars** (`callMonth`), l'Épargne annonce 40 % de ce qu'elle peut placer (`share`), si cela fait au moins 10 000 (`callMin`), pour six mois. Les thèmes viennent de ce qui manque : maisons (gens sans logement), halles (boutiques sous la cible), biens demandés à la bourse sans vendeur (`goodsWanted`).
 - **Qui répond** : l'Office du logement (crédit), un district qui attend sa caisse pour une halle et peut rendre (crédit), un groupe qui bâtit ou agrandit (crédit, le dossier passe par `processPrivateFinanceQueue`, trois fois plus ouvert), une société qui gagne (20 % de parts). Un projet sur un thème passe devant (`themeBoost`). Ce qui n'est pas pris reste en caisse.
-- **Les entreprises publiques y répondent** (`epCallEnts`, `entBorrow`, `entCallOffers`, `entsRepay`, `PATRONS.ep.ent`), pour soulager leur caisse et le Trésor. Doctrine mixte : elles empruntent seules le prix de leur chantier, un à la fois. État entrepreneur : chacune propose son meilleur agrandissement à la page de l'appel, et le Gouverneur accepte ; pour un agrandissement déjà commandé, l'Épargne prête ce qui manque avant que le Trésor n'apporte du capital. Toujours aux mêmes conditions : le chantier doit se rembourser, et l'entreprise ne doit rien au Trésor. Rendu en cinq ans à 5 %.
-- **Le crédit à l'Office** (`o.loans`, `officeRepay`) : 5 % sur 20 ans, un an d'intérêts seuls, puis des annuités payées sur ce que versent les familles. Avec ce crédit, l'Office bâtit jusqu'à 24 lots de dix maisons à la fois, quatre nouveaux par semaine, sans frein sur les vivres (décision de l'auteur, 24 décembre 2026).
+- **Les entreprises publiques y répondent** (`epCallEnts`, `entCallOffers`, `entCallAccept`, `entsRepay`, `PATRONS.ep.ent`), pour soulager leur caisse et le Trésor. Un dossier réunit assez de sites à agrandir pour valoir 10 000 ; sinon l'entreprise ne propose rien. Doctrine mixte : elles empruntent seules, un dossier à la fois. État entrepreneur : le Gouverneur accepte à la page de l'appel. Toujours aux mêmes conditions : chaque agrandissement doit se rembourser, et l'entreprise ne doit rien au Trésor. Rendu en cinq ans à 5 %.
+- **Le crédit à l'Office** (`o.loans`, `officeRepay`) : 5 % sur 20 ans, un an d'intérêts seuls, puis des annuités payées sur ce que versent les familles. Avec ce crédit, l'Office mène jusqu'à 12 projets à la fois, trois nouveaux par semaine, sans frein sur les vivres (décision de l'auteur, 24 décembre 2026).
+- **Jamais un projet de moins de 10 000** (`PROG.minProject` ; auteur, 24 décembre 2026). L'Office réunit autant de lots de dix maisons qu'il en faut (`houseLots`, `houseCost`, `officeStart`) : 20 maisons, environ 15 900, aux prix de 1870. Un district emprunte pour plusieurs halles, une prise de parts vaut 10 000 au moins. Un prêt plus petit reste un crédit ordinaire, hors de l'appel.
 - **Le résultat du mois** (`poolMonthClose`) : ce que l'exercice a gagné depuis le mois d'avant ; quinze mois gardés (`pool.months`).
 
 ### La fonction publique (Finances, `civilServiceHtml`)
@@ -1740,3 +1741,11 @@ Règle des pages : une page, un concept, une action ; de vraies tables ; un doss
 - Un seul écran. La carte **indique** : la mer du bon côté, le relief, le fleuve, la forêt qui reste, un toit pour 90 habitants (70 au plus), la piste et le rail vers les voisins, un dessin par métier (`CS_DRAW`), un échafaudage s'il y a des travaux.
 - Seize tuiles au plus, une par sorte de bâtiment, puis les chantiers ; un clic ouvre la fiche ou la page. Le détail des terres se lit au survol.
 - **Les grands moments** (`momentsMonth`, `state.moments`, `sim_space.js`) : débarquement, bourg, siège de district, institutions, premiers métiers, rachats, piste, chemin de fer, seuils d'habitants. Ils remplacent l'historique des chantiers. Une partie antérieure (version 100) retrouve ce qui a une date ; les seuils d'habitants se notent à partir d'aujourd'hui.
+
+### Le garde-manger des familles (`PANTRY`, `grp.pantry`, `sim_households.js`)
+
+- Une fois la semaine servie, chaque groupe achète des vivres d'avance : quatre semaines visées, au plus un quart de ce qui manque par semaine. Il paie sur l'épargne de la semaine, puis sur son épargne ; un groupe qui ne paie pas sa semaine n'achète rien d'avance.
+- La semaine où l'étal est vide, il mange dessus. La couverture compte ce qui est mangé, étal et garde-manger ensemble. Le stock se lit à Économie › Ménages › Alimentation.
+- La part de chaque groupe dans les vivres de la semaine suit ce qu'il y met, sur ce qui s'est vraiment acheté. Partie de 1870, 104 semaines : couverture de 73,8 % puis 85 % avant, 95 % puis 100 % après ; aucun mort de faim en 1870, prix des vivres un peu plus haut.
+
+- **Prix d'un niveau** (`nextLevelSpec`, `sim_production.js`) : le même calcul sert à l'estimer et à le bâtir, équipement des recherches compris (machines, outils). Avant, l'estimation les oubliait : une ferme de 1873 annonçait 1 456 et payait plus de 7 000.

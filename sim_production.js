@@ -156,8 +156,10 @@ function nextGrowth(f) {
   { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return { why: `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.` }; }
   if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, stoneOfFacility(f)), name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
   const lvSpec = levelSpecAt(f, lvl + 1);
-  return { kind: 'level', base: lvSpec, spec: withEquip(f, stoneSpec(lvSpec, stoneOfFacility(f))), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
+  return { kind: 'level', base: lvSpec, spec: nextLevelSpec(f), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
 }
+// Le niveau suivant tel qu'il sera bâti, équipement des recherches compris : un seul prix pour l'estimer et pour le payer
+const nextLevelSpec = f => withEquip(f, stoneSpec(levelSpecAt(f), stoneOfFacility(f)));
 // Lot V4I-1 : un niveau de plus porte l'équipement de ses recherches adoptées (les outils, et les bœufs de la charrue)
 function withEquip(f, spec) {
   const s = cloneSpec(spec);

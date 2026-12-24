@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 24/12/2026 · Les familles achètent leurs vivres d’avance et mangent dessus la semaine où l’étal est vide ; un projet de l’Office du logement ou de l’appel à projets ne vaut jamais moins de 10 000 (20 maisons à la fois, plusieurs sites par dossier d’entreprise) ; le prix annoncé d’un agrandissement compte enfin ses machines et ses bœufs.
 - 24/12/2026 · La page d’une case est refaite : une carte qui indique, un résumé, seize tuiles au plus et les grands moments du lieu ; la Justice a deux bâtiments, la maison d’arrêt (une par district) et la prison ; les entreprises publiques répondent à l’appel à projets de l’Épargne.
 - 24/12/2026 · L’Épargne populaire lance chaque année un appel à projets et prête à l’Office du logement ; les réfugiés, la prison, les deux inspections et la fonction publique ont chacun leur direction, on y bâtit et on y embauche ; la Défense n’a plus de parapheur à elle, et le Conseil garde l’archive de ses votes.
 - 24/12/2026 · Les employeurs se disputent les ouvriers : une entreprise neuve commence au prix habituel de son district, offre 1 % de plus par semaine tant qu’il lui manque du monde et le prend aux autres, qui montent à leur tour ou s’arrêtent ; les charretiers, payés 100 depuis toujours, suivent enfin le marché, et le tarif du transport avec eux.

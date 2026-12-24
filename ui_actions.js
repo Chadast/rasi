@@ -84,7 +84,7 @@ function onAction(btn, ev) {
     case 'plan-obj': { const err = planToggleObjective(id); if (err) toast(err); refreshPlanDialog(); return; }
     case 'plan-step': planToggleStep(id, btn.dataset.key); refreshPlanDialog(); return;
     case 'plan-add': { const v = document.getElementById('planAdd')?.value, err = v ? planAddObjective(v) : null; if (err) toast(err); refreshPlanDialog(); return; }
-    case 'call-accept': { const err = entCallAccept(btn.dataset.t, id); toast(err || 'Crédit accordé, le chantier part'); break; }
+    case 'call-accept': { const err = entCallAccept(btn.dataset.t); toast(err || 'Crédit accordé, les chantiers partent'); break; }
     case 'defense-name': { const err = defenseName(btn.dataset.corps, Number(btn.dataset.i)); toast(err || 'Commandant nommé'); break; }
     case 'page-build': { const c = cellAt(Number(btn.dataset.x), Number(btn.dataset.y)), d = affBuild(btn.dataset.type, 1, { near: [c], on: true, text: '' }), err = d ? d.run() : 'Ce lieu n’est plus libre.'; toast(typeof err === 'string' ? err : `${PROJECTS[btn.dataset.type].name} : chantier lancé`); break; } // bâtir depuis une page (école, prison)
     case 'defense-unit': ui.defUnit = ui.defUnit === btn.dataset.key ? null : btn.dataset.key; break;

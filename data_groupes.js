@@ -30,7 +30,7 @@ const PATRONS = {
   startPurse: 800,        // une société d'une partie antérieure : ce que son patron a de côté, sorti de l'épargne
   ep: { callDays: 180, callRelease: 3, shares: 0.15, sharesMax: 0.25, stake: 0.2, minWorth: 8000,
     // L'appel à projets (24 décembre 2026, décision de l'auteur) : chaque année en mars (callMonth), share de ce qu'elle peut placer, callMin au moins ; themeBoost : un projet sur un thème passe devant
-    callMonth: 2, share: 0.4, callMin: 10000, themes: 4, themeBoost: 1.2, office: { rate: 0.05, years: 20, grace: 12, houses: 24, perWeek: 4 }, // un crédit à l'Office du logement : un an d'intérêts seuls, puis 19 ans d'annuités ; de quoi bâtir 24 lots de dix maisons à la fois, 4 nouveaux par semaine au plus
+    callMonth: 2, share: 0.4, callMin: 10000, themes: 4, themeBoost: 1.2, office: { rate: 0.05, years: 20, grace: 12, houses: 12, perWeek: 3 }, // un crédit à l'Office du logement : un an d'intérêts seuls, puis 19 ans d'annuités ; de quoi mener 12 projets de maisons à la fois (PROG.minProject au moins chacun), 3 nouveaux par semaine au plus
     ent: { rate: 0.05, years: 5, margin: 1.1 } }, // un crédit à une entreprise publique : tout son chantier, avec 10 % de marge, rendu en cinq ans
   notes: { rate: 0.07, years: 6 },
   foreign: { countries: ['bahari', 'irin', 'miji'], from: 1868, rel: 50, purse: 12000 },

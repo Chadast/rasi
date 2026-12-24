@@ -2,6 +2,7 @@
 // Rasi – les grands programmes (22 décembre 2026) : seuils, tailles et montage. Conception : « le catalogue des programmes » (projet Rasi).
 // Un programme naît d'un ratio qui passe son seuil, jamais d'une date. À partir de 2 % du PIB, une agence naît, avec sa propre caisse.
 const PROG = {
+  minProject: 10000, // un projet de l'Office du logement ou de l'appel à projets ne vaut jamais moins (décision de l'auteur, 24 décembre 2026)
   small: ['vivrier', 'elevage', 'refugies', 'logement', 'port', 'etat', 'sante', 'ecole', 'defense'], // sous la barre, ceux que le ministère ouvre comme de simples chantiers
   bar: 0.02,              // part du PIB à partir de laquelle un chantier devient un programme
   minPop: 2000,           // un pays plus petit n'a pas les bras d'une agence : ses ministères ouvrent de simples chantiers

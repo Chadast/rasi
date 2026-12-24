@@ -218,8 +218,8 @@ function goalState(t) {
 function goalNeed(t, k, n) {
   const S = publicSites(t).filter(f => !f.ruin), f = S[0]; if (!f || !(n > 0)) return null;
   const U = staffUnit(f), one = siteOutputMonth(FACILITIES[t], U) * (techEffects(f).output || 1), heads = k === 'jobs' ? n : Math.ceil(n / Math.max(1e-9, one)) * unitSize(f), cap = S.reduce((s, x) => s + maxOf(x, 'N'), 0);
-  const per = maxOf({ ...f, level: (f.level || 1) + 1 }, 'N') - maxOf(f, 'N'), levels = Math.max(0, Math.ceil((heads - cap) / Math.max(1, per))), pb = levels ? growthPaysBack(state.enterprises[t], f, specCost(levelSpecAt(f))) : null;
-  return { hire: Math.max(0, Math.round(heads - entHeads(t))), levels, cost: levels * specCost(levelSpecAt(f)), pays: workerPays(f, FACILITIES[t].output) && (!pb || pb.ok) };
+  const per = maxOf({ ...f, level: (f.level || 1) + 1 }, 'N') - maxOf(f, 'N'), levels = Math.max(0, Math.ceil((heads - cap) / Math.max(1, per))), pb = levels ? growthPaysBack(state.enterprises[t], f, specCost(nextLevelSpec(f))) : null;
+  return { hire: Math.max(0, Math.round(heads - entHeads(t))), levels, cost: levels * specCost(nextLevelSpec(f)), pays: workerPays(f, FACILITIES[t].output) && (!pb || pb.ok) };
 }
 function entInvestStatus(t) {
   const ent = state.enterprises[t], def = FACILITIES[t], g = def.output;
@@ -241,7 +241,7 @@ function entInvestStatus(t) {
     const opts = publicSites(t).filter(f => { const l = f.level || 1;
       return !f.ruin && l < siteMaxLevel(f) && !landLevelBlock(f, l) && siteHa(f.type, l + 1) - siteHa(f.type, l) <= freeHa(cellOf(f)) + 1e-9
         && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)); })
-      .map(f => ({ site: f, spec: stoneSpec(levelSpecAt(f), stoneOfFacility(f)), cost: specCost(stoneSpec(levelSpecAt(f), stoneOfFacility(f))),
+      .map(f => ({ site: f, spec: nextLevelSpec(f), cost: specCost(nextLevelSpec(f)),
         label: `monter ${facilityName(f)} au niveau ${fmt((f.level || 1) + 1)}`, posts: q => maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q) }));
     opts.sort((a, b) => a.cost - b.cost); // le niveau le moins cher d'abord
     // tous ses sites sont plafonnés (niveau maximal, gisement, terre, forêt) : elle bâtit un site neuf, là où elle le choisit
@@ -253,7 +253,7 @@ function entInvestStatus(t) {
       const m = Object.keys(o.spec.materials).find(g => physicalStock(g) < o.spec.materials[g]);
       if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
       { const pb = growthPaysBack(ent, o.newSite ? { type: t } : o.site, o.cost, !!o.newSite); if (!pb.ok) { why = why || `la marge ne rembourse pas ${o.label} (${fmt(o.cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`; continue; } }
-      if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost, poor: true };
+      if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
       return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
     }
     return { ok: false, why: why || 'aucun chantier possible' };
@@ -266,7 +266,7 @@ function entInvestStatus(t) {
     const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q));
     if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmtP(freeQ)} pour ${fmtP(added)} postes)` };
   }
-  const spec = stoneSpec(levelSpecAt(f), stoneOfFacility(f)); // le prochain niveau, dans la pierre de sa nature
+  const spec = nextLevelSpec(f); // le prochain niveau, dans la pierre de sa nature
   for (const [m, q] of Object.entries(spec.materials)) {
     const have = physicalStock(m);
     if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
@@ -274,14 +274,11 @@ function entInvestStatus(t) {
   const cost = specCost(spec);
   { const pb = growthPaysBack(ent, f, cost); if (!pb.ok) return { ok: false, why: `la marge ne rembourse pas l’agrandissement (${fmt(cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`, cost }; }
   const free = ent.cash - entSafetyReserve(t) - locked;
-  if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost, poor: true };
+  if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
   return { ok: true, site: f, cost };
 }
-// onLoan : le chantier est payé par un crédit de l'Épargne populaire (appel à projets, sim_epargne.js), pas par les bénéfices ; rend vrai si le chantier part
-function enterpriseInvest(only = null, onLoan = false) {
-  let gone = false;
+function enterpriseInvest() {
   for (const t in state.enterprises) {
-    if (only && t !== only) continue;
     const st = entInvestStatus(t);
     state.enterprises[t].investWhy = st.ok ? null : st.why;
     state.enterprises[t].investFail = null; // dernier échec du lancement (case indisponible), affiché jusqu'au mois suivant
@@ -293,13 +290,11 @@ function enterpriseInvest(only = null, onLoan = false) {
     } else if (createExpansion(st.site, true)) continue;
     const p = state.projects[before];
     if (!p) continue;
-    gone = true; p.entType = t;
-    p.name += onLoan ? ' (à crédit)' : ' (sur ses bénéfices)';
-    if (onLoan) { addLog(`${ENTERPRISES[t].name} : ${st.newSite ? `nouveau site en ${cellName(p)}` : `agrandissement de ${facilityName(st.site)}`}, sur un crédit de l’Épargne populaire (${fmt(st.cost)} environ).`); continue; }
+    p.entType = t;
+    p.name += ' (sur ses bénéfices)';
     addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site en ${cellName(p)}, emplacement choisi par l’entreprise (près d’un entrepôt, avec des habitants à côté), financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
       : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ)${fxS('entDoctrine') === 'mixte' ? ', choisi par l’entreprise (doctrine mixte)' : ''}.`);
   }
-  return gone;
 }
 
 // Charges mensuelles d'une société : moyenne des coûts hebdomadaires (salaires, intrants, transport, usure) déjà suivis pour
@@ -313,7 +308,7 @@ function entChargesMonth(t) {
 // site neuf ailleurs ; coût, durée, terre, places de chantier, et laquelle revient le moins cher par poste gagné
 function growthCompareText(t, f, gr) {
   const tpl = PROJECTS[facilityTemplate(t)], base = Object.values(FACILITIES[t].max).reduce((s, n) => s + n, 0), lvl = f.level || 1;
-  const lvS = stoneSpec(levelSpecAt(f), stoneOfFacility(f)), extS = stoneSpec(tpl.extensionSpec, stoneOfFacility(f));
+  const lvS = nextLevelSpec(f), extS = stoneSpec(tpl.extensionSpec, stoneOfFacility(f));
   const wk = s => Math.max(1, Math.ceil(specMonths(s) * WEEKS_PER_MONTH - 1e-9)), lv = specCost(lvS), ext = specCost(extS);
   const ha = siteHa(t, lvl + 1) - siteHa(t, lvl), nw = siteBuildCost(t), haNew = siteHa(t, 1);
   const up = gr.kind === 'level'
@@ -573,9 +568,7 @@ function entOwnStep(t, f) {
   if (!g.kind) { f.targetWhy = g.why; return; }
   const ent = enterpriseFor(t), cost = specCost(g.spec);
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
-  const freeNow = () => Math.max(0, ent.cash - entSafetyReserve(t) - locked);
-  if (cost > freeNow() && growthPaysBack(ent, f, cost).ok) entBorrow(t, (cost - freeNow()) * PATRONS.ep.ent.margin); // l'appel à projets passe avant le capital du Trésor
-  const free = freeNow();
+  const free = Math.max(0, ent.cash - entSafetyReserve(t) - locked);
   const room = () => entLinked(t, 'capex') ? Math.min(spendableCapital() - state.pendingCapital, entCapexLeft()) : 0;
   const need = Math.max(0, cost - free);
   if (need > room() + 1e-9) {

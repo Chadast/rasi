@@ -138,6 +138,8 @@ const IMMIGRATION = {
 // Chaque habitant a besoin d'une place ; une place se bâtit avec du bois brut et un peu de planches, achetées aux producteurs ;
 // l'entretien consomme environ 5 % du stock par an. On ne bâtit que là où l'État est présent (bâtiment public ou couverture),
 // dans la limite des lots : ceux de la capitale, ceux d'un bourg (urbanisme), quelques-uns ailleurs.
+// Le garde-manger des familles (24 décembre 2026, décision de l'auteur) : elles achètent leurs vivres d'avance, et mangent dessus la semaine où rien n'arrive
+const PANTRY = { weeks: 4, fill: 0.25 }; // quatre semaines de vivres visées ; au plus un quart de ce qui manque acheté par semaine
 const HOUSING = {
   capitalStart: 450,             // places déjà bâties au débarquement (1860)
   capitalLots: 1500,             // lots de la capitale
