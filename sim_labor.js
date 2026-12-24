@@ -34,6 +34,7 @@ function adminPosts() {
   if (state.stf) { add('transport', 'N', state.stf.barges * RIVER.crew.N); add('transport', 'Q', state.stf.barges * RIVER.crew.Q); } // bateliers et patrons des chalands
   for (const P of allPorts()) { for (const [q, n] of Object.entries(QUAY.staff)) add('transport', q, n * (portQuays(P) - portWild(P))); add('transport', 'N', QUAY.wildStaff.N * portWild(P)); for (const c of quayCats(P)) add('transport', 'N', QUAY_CATS[c].N); } // lot V4-L1 : un chef de quai et douze dockers par quai
   if (hqBuilt('foreign')) add('foreign', 'D', state.diplomats); // le corps diplomatique attend le bâtiment des Relations extérieures
+  { const s = cellStaff(); for (const q in s) if (s[q]) add('works', q, s[q]); } // les cellules de marchés publics
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   { const n = teamsOut(); if (n) for (const q in SURVEY.team) add('mines', q, SURVEY.team[q] * n); } // les équipes de prospection
   if (state.defense) for (const c in state.defense.staff) for (const q in state.defense.staff[c]) if (state.defense.staff[c][q]) add('defense', q, state.defense.staff[c][q]); // lot R13a : les corps de la Défense (douane, gardes-pêche, gardes forestiers, troupes)

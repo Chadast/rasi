@@ -24,13 +24,14 @@ function startQueued() {
   const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
+    if (worksLaw() === 'entreprises' && !(p.noBid > state.day)) { if (!p.tender) p.blockers = ['attend une cellule de marchés publics dans sa région']; continue; } // la loi : tout en appel d'offres ; la régie reprend ce que personne ne veut
     if (noFunds) { p.blockers = ['en file d’attente : fonds (Trésor vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
     if (ministryPaused(p.ministry)) { p.blockers = [`en file d’attente : ministère en pause jusqu’au ${shortDate(state.pauses[p.ministry])}`]; continue; }
     if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
-    running++;
+    delete p.tender; running++;
   }
 }
 // Changer l'ordre de la file : monter ou descendre d'un rang
@@ -56,6 +57,7 @@ function opexNeed(id) {
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * (portQuays(P) - portWild(P)) + QUAY.wildOpex * portWild(P), 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
+  if (id === 'works' && live) m += cellsMonth(); // les cellules de marchés publics
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.defense) m += defenseOpexMonth(); // lot R13a : salaires des quatre corps, entretien des postes et des chaloupes
   if (o.training) m += trainingMonthCost(); // bourses des lycéens et des futurs techniciens, payées aux ménages
@@ -104,7 +106,7 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 // ================= Chantiers =================
 const projectById = id => byId(state.projects, id);
 const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
-const ownerName = p => p.agency ? (agencyById(p.agency) || { name: 'Agence' }).name : p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
+const ownerName = p => p.btp ? `${bureauName(btpTop(p).ministry)} (bâti par ${(btpBySite(p) || { name: 'une entreprise' }).name})` : p.agency ? (agencyById(p.agency) || { name: 'Agence' }).name : p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
 const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
@@ -462,9 +464,9 @@ function chantierDemand(p, m) {
   const flow = cs.reduce((t, c) => t + c.flowMonthly, 0);
   const need = (state.bourseNeeds || []).find(n => z && n.site === z.id && n.good === m);
   let text, short = null; // short : le même motif en deux mots, pour le tableau des matériaux
-  const cash = p.agency ? (agencyById(p.agency) || { cash: 0 }).cash : p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity;
+  const cash = p.btp ? btpShare(p) : p.agency ? (agencyById(p.agency) || { cash: 0 }).cash : p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity;
   if (p.hold) { text = 'chantier suspendu faute de fonds : il ne demande rien'; short = 'suspendu'; }
-  else if (want >= 0.5 && cash <= 0) { text = p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien'; short = 'caisse vide'; }
+  else if (want >= 0.5 && cash <= 0) { text = p.btp ? 'l’entreprise n’a plus d’argent : le chantier ne signe rien' : p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien'; short = 'caisse vide'; }
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
   else if (missing < 0.5) text = 'couvert';
   else if (flow > 0.01) text = 'acheté à la bourse, en route vers le chantier';
@@ -557,6 +559,7 @@ function workSites() {
       p.eta = null; p.etaReason = p.blockers[0];
       continue;
     }
+    if (p.btp && !(btpShare(p) > 0)) { for (const q in p.workers) p.workers[q] = 0; p.working = false; p.blockers = ['l’entreprise n’a plus d’argent pour ce chantier']; p.eta = null; p.etaReason = p.blockers[0]; continue; }
     const spent0 = p.spent || 0; // dépense de la semaine, comptée au plafond des Travaux publics (chantiers publics)
 
     const present = {};
@@ -639,7 +642,7 @@ function workSites() {
     const used = possible > 1e-9 ? clamp((next - before) / possible, 0, 1) : 0;
     let wages = 0;
     for (const q in present) wages += present[q] * (selfBuilt(p) ? WAGES[q] : corpsWage(q)) / WEEKS_PER_MONTH * used;
-    p.spent += wages;
+    siteSpent(p, wages);
     if (selfBuilt(p)) { payProject(p, wages); toHH('wages', wages); flow('privateBuildWages', wages); } // payés par la société ou l'entreprise, pas par le Trésor
     else state.weekWages += wages;
 
@@ -647,7 +650,7 @@ function workSites() {
       p.history.unshift({ day: state.day, msg: advanced ? 'Le chantier avance.' : 'Arrêt : ' + (blockers.join(' ; ') || 'cause inconnue') + '.' });
       if (p.history.length > 30) p.history.length = 30;
     }
-    p.working = advanced;
+    p.working = advanced; p.matWeeks = !advanced && blockMat.length ? (p.matWeeks || 0) + 1 : 0;
     p.blockers = blockers;
     p.blockMat = blockMat; // les biens qui manquent, avec leur étape dans la chaîne (alertes par cause)
     p.qBlockedWeeks = blockers.some(b => b.includes('ouvrier Q')) ? (p.qBlockedWeeks || 0) + 1 : 0;

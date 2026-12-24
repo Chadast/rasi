@@ -210,7 +210,7 @@ function projectSheetHtml(p) {
   let html = `
     <div class="bureau-head">
       ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← Chantiers')}
-      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.district ? 'chantier du district : ouvriers embauchés parmi les actifs libres, salaires et matériaux payés sur la caisse du district' : p.private ? 'montage privé' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${cellName(p)} · ${statusText(p)}</span>
+      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.btp ? 'marché public à prix ferme' : p.district ? 'chantier du district : ouvriers embauchés parmi les actifs libres, salaires et matériaux payés sur la caisse du district' : p.private ? 'montage privé' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${cellName(p)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body order-cols suivi">${card}<div class="order-side">`;
@@ -219,7 +219,7 @@ function projectSheetHtml(p) {
   if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
   if (p.status === 'queued') html += queuedLine(p);
   if (p.status === 'planned') html += plannedLine(p);
-  html += '</div>';
+  html += '</div>' + contractBoxHtml(p);
   html += '<div class="order-box"><h4>Matériaux</h4>' + materialsTable(p);
   html += machinesLine(p) + '</div>';
   // Ouvriers et logement

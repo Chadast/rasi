@@ -630,7 +630,7 @@ function affReportsDay() {
 }
 function affReport(desk, P) {
   const ms = portfoliosOf(desk), X = P.exec, end = yearDay(P.year, 11, 31), el = state.day - yearDay(P.year), left = end - state.day, B = (P.budget || {}).by || {}, sum = f => ms.reduce((t, m) => t + (f(m) || 0), 0);
-  const opx = sum(m => X.opex[m]), cap = state.projects.filter(p => !selfBuilt(p) && ms.includes(p.ministry)).reduce((t, p) => t + (p.id in X.base ? (p.spent || 0) - X.base[p.id] : p.id >= X.maxId ? p.spent || 0 : 0), 0);
+  const opx = sum(m => X.opex[m]), cap = state.projects.filter(p => statePaid(p) && ms.includes(p.ministry)).reduce((t, p) => t + (p.id in X.base ? (p.spent || 0) - X.base[p.id] : p.id >= X.maxId ? p.spent || 0 : 0), 0);
   const money = [['Fonctionnement', sum(m => (B[m] || {}).opex), opx, opx + sum(m => opexRunning(m)) * left / 30.44], ['Chantiers', sum(m => (B[m] || {}).capex), cap, el > 0 ? cap * (el + left) / el : cap]].filter(r => r[1] >= 1 || r[2] >= 1).map(r => ({ l: r[0], a: r[1] >= 1 ? fmt(Math.round(r[1])) : 'rien', b: fmt(Math.round(r[2])), c: fmt(Math.round(r[3])) }));
   const goals = P.objectives.map((o, i) => ({ o, i })).filter(x => ms.includes(x.o.ministry)).map(({ o, i }) => {
     const v = objValue(o), S = objDef(o), now = !!objMet(o, v);

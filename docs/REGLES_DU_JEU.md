@@ -1555,3 +1555,16 @@ Code : `sim_programmes.js` ; valeurs : `PROG` et chantiers d'agence (`data_progr
   - *Le salaire normal* : relation de 40, l'effectif demandé, arrivée deux mois après.
   - *Une fois et demie* : relation de 30, arrivée avec l'envoyé ; nos diplômés demandent la même paie (une prime, ou la confiance de tous les ministres baisse).
   - Ils partent si la relation tombe (45, 30 ou 20 selon la paie) ou après huit semaines sans paie. Six mois avant la fin, une pièce propose de renouveler.
+
+## Les entreprises de travaux (24 décembre 2026)
+
+Code : `sim_btp.js` ; valeurs `BTP` (`data_construction.js`) ; page `btpPageHtml` et bloc « Marché » d'un chantier `contractBoxHtml` (`ui_groupes.js`).
+
+- **Loi sur la construction** (`worksLaw`, `works.construction`, `quiet`) : l'État seul (départ), l'État et les entreprises, les entreprises seules. En mixte, la régie garde la tête de la file ; avec les entreprises seules, elle ne reprend que ce qui n'a reçu aucune réponse (`p.noBid`, 8 semaines).
+- **Cellule de marchés publics** (`state.worksCells`, par région) : 1 T, 1 Q, 2 N, trois projets. Une première cellule s'ouvre seule dans chaque région qui a une file ; ensuite, boutons + et − de la page. Elles sont payées au fonctionnement des Travaux publics (`cellsMonth`). Sans T, une cellule ne suit rien (`cellsLiveIn`).
+- **Techniciens prêtés** (`aidHire`, `state.techAid`) : un pays en prête pour trois ans, payés au dehors (`abroadPay`) ; ils tiennent les postes T des cellules.
+- **Entreprise** (`a.btp`) : une filiale par Atelier, même caisse. Un technicien par région, 5 chantiers à la fois ; il vient de son pays et y est payé (1,5 fois le salaire). À l'ouverture, les fondateurs remettent leur groupe à 40 000 avec de l'argent venu du dehors, une seule fois.
+- **Appel d'offres** (`tendersWeek`) : 4 semaines, puis le moins cher. Prix ferme = devis × ce que les chantiers coûtent vraiment (`worksRatio`, les douze derniers achevés) + charrettes d'un lieu éloigné, plus la marge (`btpMargin`). Une entreprise ne répond que si sa caisse libre couvre ce qu'elle avance, et si l'ouvrage n'est pas trop gros (20 000 au départ ; trois livraisons à l'heure de suite pour passer à 80 000, puis sans limite).
+- **Paiement** (`contractPay`) : 30 % à la signature, 30 % à la moitié (ou quand la moitié du devis est dépensée), 40 % à la livraison, moins 0,1 % par jour de retard (10 % au plus). `p.spent` : ce que l'État a versé ; `p.btpSpent` : ce que l'entreprise a dépensé. L'argent versé pour un chantier ne paie que lui (`btpFund`, `btpHeld`).
+- Après 13 semaines d'arrêt sans argent, le chantier revient aux Travaux publics.
+- **Prix des matériaux** (`siteHurry`) : tout chantier arrêté faute de matériaux monte son prix de 5 % par semaine, jusqu'à 1,6 fois.

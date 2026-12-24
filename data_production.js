@@ -112,7 +112,7 @@ const PRICE_RULES = [{ g: 'palmOil', of: 'food', x: 1.8 }, { g: 'iron', of: 'cha
 const SUPPLY_RULES = {
   firstSupplierShare: 0.6,   // un producteur à flux tendu signe avec plusieurs fournisseurs : un contrat ne couvre que 60 % de son besoin
   stopBidStep: 0.05,         // un site arrêté faute d'intrant monte son prix maximal de 5 % par semaine d'arrêt…
-  stopBidMax: 2,             // … jusqu'à deux fois
+  buildBidMax: 1.6, stopBidMax: 2,             // … jusqu'à deux fois
   mpMonths: 6, tenseMonths: 3, // contrats longs : 6 mois pour un gros utilisateur de matières premières, 3 pour un producteur à flux tendu
   lateMargin: 1,             // marge de sécurité : le stock visé grossit de la part des livraisons en retard de ses fournisseurs (jusqu'au double)
   offtakeRate: 0.06,         // contrat d'enlèvement palmeraie → huilerie : rabais = 6 % l'an sur le capital immobilisé (semaines de stock d'huile)…

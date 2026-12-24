@@ -179,13 +179,15 @@ const sellerOnHand = (ent, g) => Math.min(Math.max(0, ent.unsold[g] || 0), selle
 // 2 fois le prix du bien ; la centrale d'achat public : la parité import (le Trésor paie) ; la centrale d'export a un prix fixe (le prix du contrat moins sa marge).
 // Le transport terrestre du stock de la Société (son dépôt) jusqu'au dépôt de l'acheteur public : sans lui, la parité import +5 % ne couvre jamais l'offre rendue
 const publicHaul = (f, g) => { const d = depotById(f.depotId); return d ? landCost(g, sndStockDepot(), d) : 0; };
+// Un chantier arrêté faute de matériaux monte son prix de 5 % par semaine d'arrêt, comme un site (24 décembre 2026) : sinon des planches en vente à côté lui restent « trop chères »
+const siteHurry = f => { const p = projectById(f.project); return p && p.matWeeks > 0 ? Math.min(SUPPLY_RULES.buildBidMax, Math.pow(1 + SUPPLY_RULES.stopBidStep, p.matWeeks)) : 1; };
 function bidBound(f, g) {
   // La Société des charrettes (13 décembre 2026) : au plus le prix que la Société de distribution demande pour ce qu'elle a importé, rendu chez elle
   // (ses bœufs importés par la terre lui coûtent plus que la parité import) ; sinon comme un acheteur public
   if ((f.acct && f.kind === 'snt' || f.atelier) && (g === 'cattle' || g === 'carriage')) { const base = importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g), d = depotById(f.depotId);
     const asks = sndOfferSpecs().filter(s => s.g === g && s.free > 0.01).map(s => askPrice(s.z, g) + (d ? landCost(g, depotById(s.z.depotId), d) : 0));
     return Math.max(base, ...asks); }
-  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
+  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor * siteHurry(f) : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   if (f.atelier) return importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g); // un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
   const p = marketPrice(g);
   const def = FACILITIES[f.type], S = siteCostSummary(f);

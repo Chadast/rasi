@@ -153,6 +153,7 @@ function tick() {
     ['annualCapsWeek', annualCapsWeek],   //    lot R8 : plafonds annuels de la recherche et de la réserve stratégique : exercice
     ['annualPlanWeek', annualPlanWeek],   //    objectifs annuels : écran du 1er octobre, préparation, démarrage du programme au 1er janvier
     ['startQueued', startQueued],         //    file des Travaux publics : les chantiers en attente démarrent s'il y a de la place
+    ['btpWeek', btpWeek],                 //    entreprises de travaux : appels d'offres, versements, techniciens prêtés
     ['advanceShips', advanceShips],       // 2. navires et caravanes d'importation
     ['immigrate', immigrate],             //    canaux d'immigration, fins de contrat
     ['progressMissions', progressMissions], //  missions commerciales : coût, retour avec des offres

@@ -9,7 +9,7 @@ const goBtn = (label, id, sec, sub, page, filter) => { const l = String(label).r
 const laborLink = label => goBtn(label, 'economy', 'Emploi', 'Vue d’ensemble');
 // Budget d'un ministère, dans son Résumé : le fonctionnement se règle aux Finances, les chantiers se suivent aux Chantiers
 function totalsHtml(id) {
-  const projs = topProjects().filter(p => p.ministry === id && !selfBuilt(p));
+  const projs = topProjects().filter(p => p.ministry === id && statePaid(p));
   const active = projs.filter(p => p.status === 'active');
   const spent = projs.reduce((t, p) => t + (p.type === 'road' ? p.segments.reduce((u, x) => u + projectById(x).spent, 0) : p.spent), 0);
   const need = opexNeed(id);
@@ -274,7 +274,7 @@ function opexHtml(id) {
 
 // CAPEX : projets du bureau, coûts prévus face aux engagés (Finances : tous les projets)
 function capexHtml(id) {
-  const list = topProjects().filter(p => !selfBuilt(p) && (id === 'finance' || p.ministry === id));
+  const list = topProjects().filter(p => statePaid(p) && (id === 'finance' || p.ministry === id));
   if (!list.length) return note('Aucun projet porté par ce bureau pour l’instant.') + button('open-bureau', 'Lancer un projet : Chantiers', 'data-id="construction"');
   let html = '<table class="grid"><tr><th>Projet</th><th>Ministère</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th></tr>';
   for (const p of list) {

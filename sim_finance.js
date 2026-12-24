@@ -536,7 +536,7 @@ function budgetProjection(years = 5) {
   const queue = worksOrder(), slots = Math.max(1, worksSlots().n);
   const openings = state.projects.filter(p => !p.private && !p.district && ['active', 'queued', 'planned'].includes(p.status) && ((PROJECTS[p.type] || {}).effect || {}).office && OFFICE_TYPES[PROJECTS[p.type].effect.office]).map(p => ({ day: p.eta || state.day + 120 * Math.ceil((queue.indexOf(p) + 1 || queue.length + 1) / slots), v: (OFFICE_TYPES[PROJECTS[p.type].effect.office].opexMonth || 0) * 12 }));
   // Ce qui reste à payer des chantiers publics ouverts ou en file
-  const committed = state.projects.filter(p => !p.private && !p.entType && !p.district && !p.agency && ['active', 'queued'].includes(p.status) && p.type !== 'segment').reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.type === 'road' ? p.segments.map(projectById).filter(Boolean).reduce((s, x) => s + (x.spent || 0), 0) : p.spent || 0)), 0);
+  const committed = state.projects.filter(p => !p.private && !p.entType && !p.district && !p.agency && ['active', 'queued'].includes(p.status) && p.type !== 'segment').reduce((t, p) => t + Math.max(0, p.btp ? p.btpPrice - (p.spent || 0) : projectPlan(p).total - (p.type === 'road' ? p.segments.map(projectById).filter(Boolean).reduce((s, x) => s + (x.spent || 0), 0) : p.spent || 0)), 0);
   const rows = []; let k = { gdp: 1, imports: 1, exports: 1, pop: 1, wage: 1 }, gdpBefore = gdp0, open = committed;
   for (let i = 0; i < years; i++) {
     const y = y0 + i, from = i ? yearEnd(y - 1) : state.day, to = yearEnd(y), share = (to - from) / 365.25, d = Math.pow(PROJ.damp, i);

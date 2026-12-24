@@ -383,8 +383,8 @@ function nextCapEstimate() {
 }
 // Ce qui reste à dépenser sur un chantier public
 function projectLeft(p) {
-  const total = projectPlan(p).total;
-  if (p.type === 'road') return Math.max(0, total - p.segments.map(projectById).filter(Boolean).reduce((t, x) => t + (x.spent || 0), 0));
+  const total = p.btp ? p.btpPrice : projectPlan(p).total;
+  if (p.type === 'road' && !p.btp) return Math.max(0, total - p.segments.map(projectById).filter(Boolean).reduce((t, x) => t + (x.spent || 0), 0));
   return Math.max(0, total - (p.spent || 0));
 }
 // Les chantiers de l'année en cours probablement reportés : en suivant la file, chacun dépense au plus à son rythme
@@ -696,7 +696,7 @@ function planBudget(est, year) {
 function planYearWeek(P) {
   if (!P.exec) {
     P.exec = { opex: {}, base: {}, maxId: state.nextId };
-    for (const p of state.projects) if (!selfBuilt(p) && p.status !== 'done') P.exec.base[p.id] = p.spent || 0;
+    for (const p of state.projects) if (statePaid(p) && p.status !== 'done') P.exec.base[p.id] = p.spent || 0;
   }
   for (const m in MINISTRY_OPEX) { const v = opexRunning(m) / WEEKS_PER_MONTH; if (v > 0) P.exec.opex[m] = (P.exec.opex[m] || 0) + v; }
 }
@@ -739,7 +739,7 @@ function reviewAnnualPlan(Q) {
   const X = Q.exec || { opex: {}, base: {}, maxId: Infinity }, by = {};
   const add = (m, f, v) => { if (!m || !(v > 0.5)) return; const x = by[m] = by[m] || { opex: 0, capex: 0 }; x[f] += v; };
   for (const m in X.opex) add(m, 'opex', X.opex[m]);
-  for (const p of state.projects) if (!selfBuilt(p)) add(p.ministry, 'capex', p.id in X.base ? (p.spent || 0) - X.base[p.id] : p.id >= X.maxId ? p.spent || 0 : 0);
+  for (const p of state.projects) if (statePaid(p)) add(p.ministry, 'capex', p.id in X.base ? (p.spent || 0) - X.base[p.id] : p.id >= X.maxId ? p.spent || 0 : 0);
   const done = { own: eco ? eco.own : null, endowment: eco ? eco.endowment : null, current: eco ? eco.current : null, works: W ? W.spent : null, cap: W ? W.cap : null, by, districtGrants: districtGrantsYear(Q.year) };
   const projects = Q.order.map(id => { const p = projectById(id); return { name: p ? p.name : 'chantier retiré', ministry: p ? p.ministry : null, state: !p ? 'retiré' : p.status === 'done' ? 'achevé' : 'reporté' }; });
   const met = objectives.filter(x => x.met).length;
@@ -822,7 +822,7 @@ function planExceptionStill(d) {
 function planExceptionsWeek(y) {
   state.dossiers = state.dossiers.filter(d => !PLAN_EXCEPTIONS.includes(d.type) || planExceptionStill(d));
   for (const p of state.projects) {
-    if (selfBuilt(p) || !(p.planYear === y || p.carriedTo === y) || !['active', 'queued'].includes(p.status)) continue;
+    if (!statePaid(p) || !(p.planYear === y || p.carriedTo === y) || !['active', 'queued'].includes(p.status)) continue;
     if (p.status === 'active' && !p.hold) { p.stuckWeeks = p.progress > (p.lastProg ?? -1) + 1e-9 ? 0 : (p.stuckWeeks || 0) + 1; p.lastProg = p.progress; }
     else p.stuckWeeks = 0;
     for (const type of PLAN_EXCEPTIONS) {

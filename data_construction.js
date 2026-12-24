@@ -68,3 +68,16 @@ const BUILDING = {
     P.materials = build.materials; P.labor = build.labor;
   }
 }
+
+// Les entreprises de travaux (24 décembre 2026, sim_btp.js) : règles de l'auteur (cellule de 1 T, 1 Q et 2 N pour trois projets d'une région ;
+// une entreprise a 1 T par région pour 5 chantiers) ; versements, marges et tailles : valeurs de départ, à caler en jouant
+const BTP = {
+  cell: { Q: 1, N: 2, projects: 3 }, maxCells: 6, sitesPerT: 5,
+  tenderWeeks: 4, again: 8, askQueue: 6,        // réponses après 4 semaines ; sans réponse, on repasse 8 semaines plus tard ; la pièce au parapheur dès 6 chantiers en file
+  pay: [0.3, 0.3, 0.4], latePerDay: 0.001, lateMax: 0.1, // à la signature, à la moitié, à la livraison ; 0,1 % du prix par jour de retard, 10 % au plus
+  margin: { workers: 0.15, margin: 0.22, productivity: 0.18 }, marginMin: 0.05, rivalCut: 0.02, loadUp: 0.08, // la marge baisse avec les concurrents et monte avec le carnet
+  margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
+  sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus
+  techPay: 1.5, stallWeeks: 13,                 // son technicien vient de son pays, payé une fois et demie ; 13 semaines sans un sou : l'État reprend
+  aid: { years: 3, max: 6, fee: 500, lateWeeks: 8, pay: { normal: { name: 'Le salaire normal', k: 1, relMin: 40, weeks: 8 }, over: { name: 'Une fois et demie le salaire', k: 1.5, relMin: 30, weeks: 0 } } },
+};

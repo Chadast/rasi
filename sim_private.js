@@ -5,7 +5,10 @@
 // ================= Secteur privé =================
 const privateProjects = () => state.projects.filter(p => p.private && p.status === 'active');
 // Un chantier qui embauche et paie lui-même : celui d'une société privée, ou l'agrandissement financé par une entreprise publique
-const selfBuilt = p => p.private || !!p.entType || !!p.district || !!p.agency || !!p.ownerPay; // lot A1 : le district bâtit lui-même, sur sa caisse
+const selfBuilt = p => p.private || !!p.entType || !!p.district || !!p.agency || !!p.ownerPay || !!p.btp; // lot A1 : le district bâtit lui-même, sur sa caisse
+// Ce que l'État paie lui-même : ses chantiers en régie, et ceux qu'il confie à une entreprise (p.spent : ses versements ; p.btpSpent : ce que l'entreprise a dépensé)
+const statePaid = p => !selfBuilt(p) || !!p.btp && p.type !== 'segment';
+const siteSpent = (p, v) => { if (!p.btp || p.type === 'segment') p.spent = (p.spent || 0) + v; };
 // Chantiers privés (correctifs avant la v3, lot 4) : autoconstruction, hors régie ; compteurs depuis le début de la partie
 // Chantiers privés lancés et achevés depuis le début de la partie (les projets achevés restent dans la liste)
 const privateStats = () => ({ started: state.projects.filter(p => p.private).length, done: state.projects.filter(p => p.private && p.status === 'done').length });
@@ -15,6 +18,7 @@ const privateStats = () => ({ started: state.projects.filter(p => p.private).len
 // L'inverse de payProject : un reliquat de chantier racheté rend l'argent à celui qui a payé le chantier
 function refundProject(p, amount) {
   if (!(amount > 0)) return;
+  if (p.btp) return btpPay(p, -amount); // une entreprise de travaux : la caisse de son groupe
   if (p.agency) return agencyRefund(p, amount);
   if (p.district) { const d = districtById(p.district); if (d) { d.cash += amount; districtBook(d, 'works', -amount); } return; }
   if (p.private) { const firm = firmById(p.firmId); if (firm) firm.cash += amount; else state.snd.cash += amount; return; }
@@ -25,6 +29,7 @@ function refundProject(p, amount) {
 }
 function payProject(p, cost) {
   if (p.district) return districtPay(p, cost); // lot A1 : la caisse du district
+  if (p.btp) return btpPay(p, cost);
   if (p.agency) return agencyPay(p, cost); // un grand programme : la caisse de son agence
   if (p.private) {
     const firm = firmById(p.firmId);
@@ -780,7 +785,7 @@ const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && 
 const orderClient = c => c === 'stf' ? state.stf : c === 'snt' ? state.snt : c === 'snd' ? state.snd : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
 // Un chantier est client par son propriétaire (État, district, société, entreprise publique) : il paie comme ses matériaux (payProject)
 const orderProject = c => c && c.startsWith && c.startsWith('proj:') ? projectById(+c.slice(5)) : null;
-function clientPay(c, v) { const p = orderProject(c); if (p) { payProject(p, v); p.spent = (p.spent || 0) + v; return; } const C = orderClient(c); if (C) { C.cash -= v; plAdd(C, 'capex', v); } }
+function clientPay(c, v) { const p = orderProject(c); if (p) { payProject(p, v); siteSpent(p, v); return; } const C = orderClient(c); if (C) { C.cash -= v; plAdd(C, 'capex', v); } }
 function clientReceive(c, v) { const p = orderProject(c); if (p) { refundProject(p, v); return; } const C = orderClient(c); if (C) { C.cash += v; plAdd(C, 'penaltiesIn', v); } }
 const orderClientName = c => orderProject(c) ? 'Chantier ' + orderProject(c).name : c === 'stf' ? RIVER.name : c === 'snt' ? NATIONAL_TRANSPORT.name : c === 'snd' ? DISTRIBUTION.name : (orderClient(c) || {}).name || c;
 // Une commande publique : l'appel d'offres, le choix, le premier acompte
@@ -890,7 +895,7 @@ function ateliersWeek() {
     }
     // Ses demandes à la bourse pour la semaine suivante : ce qui manque, dans la limite de sa caisse
     z.specs = [];
-    let cash = Math.max(0, a.cash);
+    let cash = Math.max(0, a.cash - btpHeld(a)); // l'argent versé pour ses chantiers ne paie pas ses machines
     for (const [g, q] of Object.entries(need)) {
       const miss = q - (z.paid[g] || 0) - onWay(g) - contractIncoming(z, g);
       if (!(miss > 1e-6) || GOODS[g].well) continue;
@@ -937,7 +942,7 @@ function ateliersWeek() {
     // en chômage partiel (payé à moitié) pendant 3 mois sans travail, puis ne garde que son noyau de Q ; il paie 10 % de plus.
     const fullQ = a.level * ATELIERS.levelQ, fullN = a.level * ATELIERS.levelN, needQ = Math.ceil(usedQ / a.productivity), needN = Math.ceil(usedN / a.productivity);
     a.idleWeeks = usedQ > 1e-9 ? 0 : (a.idleWeeks || 0) + 1;
-    if (a.profile === 'margin') { a.keptQ = needQ; a.keptN = needN; }
+    if (a.profile === 'margin' || a.cash - btpHeld(a) < 0) { a.keptQ = needQ; a.keptN = needN; }
     else if (a.profile === 'productivity') { a.keptQ = Math.min(fullQ, Math.max(needQ, Math.min(a.keptQ || 0, Math.ceil(fullQ / 2)), ATELIERS.coreQ)); a.keptN = needN; }
     else if (a.idleWeeks > ATELIERS.shortTimeWeeks || a.cash < 0) { a.keptQ = Math.max(needQ, ATELIERS.coreQ); a.keptN = needN; }
     else { a.keptQ = Math.min(fullQ, Math.max(a.keptQ || 0, needQ)); a.keptN = Math.min(fullN, Math.max(a.keptN || 0, needN)); }
@@ -960,7 +965,7 @@ function ateliersWeek() {
       a.ovPaid = 0; a.ovWork = 0;
       atelierDirection(a, wages);
       // Capacité : l'Atelier bâtit son hall comme tout le monde : un chantier à sa charge (matériaux à la bourse, ouvriers du corps)
-      if (!a.building && atelierBacklogWeeks(a) > (ATELIERS.growWeeks[a.profile] ?? ATELIERS.backlogWeeksToGrow) && a.level < ATELIERS.maxLevel && a.cash > ATELIERS.levelCost + wages * WEEKS_PER_MONTH * 3) {
+      if (!a.building && atelierBacklogWeeks(a) > (ATELIERS.growWeeks[a.profile] ?? ATELIERS.backlogWeeksToGrow) && a.level < ATELIERS.maxLevel && a.cash - btpHeld(a) > ATELIERS.levelCost + wages * WEEKS_PER_MONTH * 3) {
         const d = depotById(a.depotId) || portDepot();
         const p = newProjectRecord({ type: 'atelierLevel', name: `${a.name} : hall ${a.level + 1}`, ministry: 'industry', x: d.x, y: d.y, materials: { ...ATELIERS.build.materials }, labor: JSON.parse(JSON.stringify(ATELIERS.build.labor)) });
         p.private = true; p.firmId = a.firmId;
@@ -995,7 +1000,7 @@ function atelierDirection(a, wages) {
   // Livrabilité et capacité : un nouvel Atelier
   if (!live(a.buildingSite)) {
     const wantRiver = (a.lostLoc.barge || 0) > 0 && !atelierRiver(a), full = a.level >= ATELIERS.maxLevel && atelierBacklogWeeks(a) > ATELIERS.backlogWeeksToGrow;
-    if ((wantRiver || full) && a.cash > ATELIERS.levelCost + reserve) {
+    if ((wantRiver || full) && a.cash - btpHeld(a) > ATELIERS.levelCost + reserve) {
       const cap = capitalDepot(), rp = wantRiver ? state.depots.filter(d => d.riverPort).sort((x, y) => Math.hypot(x.x - cap.x, x.y - cap.y) - Math.hypot(y.x - cap.x, y.y - cap.y))[0] : depotById(a.depotId);
       const pay = a.profile === 'margin' ? 2 * ATELIERS.levelCost < atelierBacklogWeeks(a) * atelierCapQ(a) * 50 : true; // Bahari : seulement s'il se rembourse vite
       if (rp && pay) { const p = atelierChantier(a, 'atelierSite', cellAt(rp.x, rp.y), true); if (p) { a.buildingSite = p.id; a.lostLoc.barge = 0; addLog(`${a.name} lance un nouvel Atelier en ${cellName(rp)}${wantRiver ? ' : il perdait les chalands faute de cale au bord du fleuve' : ' : son carnet déborde'}.`); } }
@@ -1018,7 +1023,7 @@ function atelierDirection(a, wages) {
     const c = chain.length === 1 ? cellAt(d.x, d.y) : state.cells.filter(x => isLandCell(x) && !siteError(first, x)).sort((x, y) => Math.hypot(x.x - d.x, x.y - d.y) - Math.hypot(y.x - d.x, y.y - d.y))[0];
     if (!c) continue;
     const cost = chain.reduce((t, ty) => { const tp = PROJECTS[facilityTemplate(ty)]; return t + Object.entries(tp.materials).reduce((s, [m, q]) => s + q * marketPrice(m), 0) + Object.entries(tp.labor).reduce((s, [q, l]) => s + l.monthMen * WAGES[q], 0); }, 0);
-    if (a.cash < cost + reserve) continue;
+    if (a.cash - btpHeld(a) < cost + reserve) continue;
     const made = chain.map(ty => atelierChantier(a, ty, c, false)).filter(Boolean);
     if (made.length) addLog(`${a.name} bâtit ${chain.map(ty => FACILITIES[ty].name.toLowerCase()).join(' et ')} en ${cellName(c)} (${why === 'ruptures' ? 'pour ne plus manquer de' : 'pour payer moins cher'} ${GOODS[g].name.toLowerCase()}).`);
   }
