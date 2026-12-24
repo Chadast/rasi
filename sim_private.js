@@ -406,11 +406,17 @@ function laborRoom(c) { const d = districtOf(c) || null; if (laborMemo.day !== s
 const idleNear = c => { let n = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = cellAt(c.x + x, c.y + y); if (k) n += k.unemployed || 0; } return n; };
 const GROUND_TYPES = [...['quarry', 'clayPit', 'ironMine', 'coalMine'], 'logging']; // liés au sol : ils ouvrent là où est la ressource, et logent leurs ouvriers (le camp du chantier reste, à leurs frais)
 // Pourquoi un nouveau venu n'a pas sa place ici (null : il l'a)
+// Un métier qui rapporte par ouvrier nettement plus que le prix habituel n'a pas besoin de chômeurs pour s'installer : il surenchérit (24 décembre 2026)
+function outbids(type, c) {
+  const def = FACILITIES[type], U = def.crew || { N: 1 }, unit = marketPrice(def.output) - Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * marketPrice(i), 0), men = Object.entries(U).reduce((t, [q, n]) => t + n * usualWage(q, c), 0);
+  return siteOutputMonth(def, U) * unit * LABOR_MARKET.keepShare >= men * PRIVATE.outbid;
+}
 function newcomerBlock(type, c) {
   const crew = Object.values(FACILITIES[type].start || {}).reduce((t, n) => t + n, 0), L = laborRoom(c);
   if (type === 'fishery') { if (!fishLeft(c)) return 'bank'; }
   else if (!tradeSites(type, c).every(f => { const x = f.firm ? entOf(f) : null; return siteFill(f) >= PRIVATE.openFull && !(x && firmCanGrow(x, f)); })) return 'empty';
   if (GROUND_TYPES.includes(type)) return null;
+  if (outbids(type, c)) return null; // elle paie assez pour prendre ses ouvriers aux autres
   if (L.jobs + crew > PRIVATE.laborFull * L.actives) return 'labor';
   return idleNear(c) >= crew ? null : 'crew';
 }
@@ -419,7 +425,7 @@ function newSiteViability(type, site, buildCost = null) {
   if (tradeFull(type)) return { ok: false, full: true };
   { const why = newcomerBlock(type, site); if (why) return { ok: false, [why]: true }; }
   if (!(out > 0)) return { ok: true };
-  const wagesM = Object.entries(def.start || {}).reduce((t, [q, n]) => t + n * (WAGES[q] || 0), 0);
+  const wagesM = Object.entries(def.start || {}).reduce((t, [q, n]) => t + n * usualWage(q, site), 0);
   const inputsU = Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * marketPrice(i), 0);
   const buyers = [...warehouses(), portDepot()].filter(Boolean);
   const haulU = buyers.length ? Math.min(...buyers.map(w => landCost(g, site, w))) : 0;

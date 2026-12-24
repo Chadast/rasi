@@ -6,17 +6,18 @@
 // Salaires mensuels par qualification (N = étalon)
 // Le marché du travail (24 décembre 2026, décision de l'auteur) : plus d'indexation sur les prix. Chaque entreprise fixe ce qu'elle propose, par qualification.
 const LABOR_MARKET = {
-  step: 0.01,        // une proposition bouge d'au plus 1 % par mois
-  vacant: 0.05,      // plus de 5 % des postes restés vides dans le mois : elle propose plus
+  step: 0.01,        // la surenchère : 1 % de plus par semaine tant qu'un poste est vide
+  ease: 0.0025,      // et la baisse pour les nouveaux, quand les chômeurs sont là : un quart de point par semaine
+  usualMin: 4,       // le prix habituel d'un district se lit sur quatre entreprises au moins, sinon avec les plus proches
   idle: 0.10,        // aucun poste vide et plus de 10 % de chômeurs dans la qualification : elle propose moins aux nouveaux
   keepShare: 0.9,    // jamais plus que 90 % de ce qu'un ouvrier lui rapporte, au prix moyen des douze derniers mois
   priceMonths: 12,
   above: 1.2,        // un Q ne descend pas sous 1,2 fois le salaire d'un N, un T sous 1,2 fois celui d'un Q, un D de même
   family: { active: 1, dependents: 3 }, // un N ne travaille pas pour moins que les vivres de sa famille, au prix moyen de l'année
   far: 0.05,         // personne sans travail à une case du site : sa proposition vaut 5 % de moins (il faut déménager)
-  gap: 0.05,         // on ne quitte son poste que pour au moins 5 % de mieux…
+  gap: 0.03,         // on ne quitte son poste que pour au moins 3 % de mieux…
   move: 0.025,       // … et au plus 2,5 % des salariés changent d'employeur dans la semaine
-  stateMax: 0.05,    // l'État (bureaux, chantiers, ports, chars) revoit son barème en janvier : il rejoint le marché, au plus +5 % par an, jamais à la baisse
+  stateMax: 0.05,    // l'État (bureaux, chantiers, ports) revoit son barème en janvier : il rejoint le marché, au plus +5 % par an, jamais à la baisse
   stateHeads: 10,    // … pour une qualification dont les entreprises emploient au moins 10 personnes
 };
 const WAGES = { N: 100, Q: 160, T: 250, D: 400 };

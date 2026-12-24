@@ -875,6 +875,8 @@ function noteFlow(a, b, t) {
   F.cur[k] = (F.cur[k] || 0) + t;
 }
 // ---------- Société nationale de transport (phase 6) ----------
+// Ce que gagne un charretier : la Société suit le prix habituel d'un N (wagesWeek), jamais moins que le barème de l'État
+const driverPay = () => typeof state === 'undefined' || !state ? WAGES.N : Math.max(WAGES.N, (state.snt && state.snt.pay) || 0);
 function createTransportCompany() {
   const T = NATIONAL_TRANSPORT;
   const capital = totalCarts() * TRANSPORT.driverWageMonth * T.capitalMonths;
@@ -885,7 +887,7 @@ function createTransportCompany() {
 let cartCostMemo = { day: -1, v: null };
 function cartCosts() {
   if (cartCostMemo.day === state.day && cartCostMemo.v) return cartCostMemo.v;
-  const R = CART_REAL, W = WAGES, mp = g => (state.prices && state.prices[g]) || GOODS[g].importPrice; // le prix intérieur du bien (jamais marketPrice : il passe par le coût du charroi)
+  const R = CART_REAL, W = { ...WAGES, N: driverPay() }, mp = g => (state.prices && state.prices[g]) || GOODS[g].importPrice; // le prix intérieur du bien (jamais marketPrice : il passe par le coût du charroi)
   const ration = R.rationSacsMonth * mp('food'); // un bœuf, un mois
   const herder = W.N / R.oxPerHerder; // le bouvier d'un bœuf, un mois
   const carriage = Object.entries(R.carriage).reduce((t, [g, q]) => t + q * mp(g), 0) + (W.Q + W.N) / WEEKS_PER_MONTH; // un charron et son apprenti, une semaine
@@ -1081,7 +1083,7 @@ function transportHtml() {
   html += row('Chef', leaderText(T.leader));
   html += row('Trésorerie', `<span class="${T.cash < 0 ? 'warn' : ''}">${fmt(T.cash)}</span>${T.advance ? ` · avance du Trésor ${fmt(T.advance)}` : ''}`);
   html += row('Charroi facturé', `${fmt(L.revenue * m)} / mois`);
-  html += row('Salaires des charretiers', `${fmt(L.wages * m)} / mois (embauchés à la semaine : ${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())})`);
+  html += row('Salaires des charretiers', `${fmt(L.wages * m)} / mois (${fmtP(driverPay())} chacun, embauchés à la semaine : ${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())})`);
   html += row('Marge', `${fmtSigned((L.revenue - L.wages) * m)} / mois`);
   // Marché du transport (12 décembre 2026) : l'ordre public de priorité, les porteurs et les pénalités de la semaine
   const dec = state.transportDecree || 0;

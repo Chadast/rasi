@@ -139,6 +139,7 @@ const PRIVATE = {
   stockHorizonMonths: 3,     // le stock commercial couvre 3 mois de demande (signal des vivres)
   openFull: 0.75,            // un site neuf (ou une friche reprise) seulement si chaque site du métier, dans le district, a au moins 75 % de ses ouvriers (24 décembre 2026)
   fillWeeks: 13,             // … mesurés en moyenne sur trois mois : un site dont les contrats vont et viennent paraît plein une semaine et vide la suivante
+  outbid: 1.3,               // un métier dont l'ouvrier rapporte 30 % de plus que le prix habituel, frais déduits, s'ouvre même sans chômeurs : il prend ses ouvriers aux autres
   laborFull: 0.90,           // tous métiers confondus : plus de site neuf quand les emplois du district (le nouveau compris) dépassent 90 % de ses actifs
   growFull: 0.80,            // … et un site s'agrandit dès 80 % de ses ouvriers, avant d'être plein
   minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur

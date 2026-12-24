@@ -172,6 +172,7 @@ function tick() {
     ['railWeek', railWeek],
     ['ateliersWeek', ateliersWeek],       //    12 décembre 2026 : les Ateliers et Chantiers (commandes publiques)               //    12 décembre 2026 : les compagnies de chemin de fer             //    12 décembre 2026 : la compagnie du fleuve (bateliers, chalands, prix)
     ['produce', produce],                 // 5. production locale et prospections
+    ['wagesWeek', wagesWeek],             //    24 décembre 2026 : la surenchère entre employeurs, sur les postes restés vides cette semaine
     ['domesticPricesWeek', domesticPricesWeek], // prix intérieurs : l'offre locale face à la demande intérieure
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
     ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
