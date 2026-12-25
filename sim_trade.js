@@ -6,14 +6,13 @@
 // ---------- Routes, fret et prix ----------
 const customsRate = () => state.customsRate ?? TRADE_TAX.customs;
 // Facteur de prix d'un pays vendeur pour un bien (0 s'il ne le vend pas), en part du prix de référence. Bahari, la tutelle, vend de tout ;
-// un autre pays, dès qu'on le connaît, ce qu'il fait à bon prix (landSells, sim_pays.js) ; un contrat ou un accord fixe le sien. Un fournisseur exclusif ferme les autres routes de ce bien.
-function sellsAt(r, g, standing = false) {
+// un autre pays, seulement sous contrat ou accord, au prix signé (sa maison de commerce, elle, importe pour son compte : sim_maisons.js). Un fournisseur exclusif ferme les autres routes de ce bien.
+function sellsAt(r, g) {
   if (GOODS[g].well || GOODS[g].exportOnly || GOODS[g].migrants || (GOODS[g].localOnly && !GOODS[g].liveTrade)) return 0;
   for (const c in state.suppliers) if (c !== r && state.suppliers[c][g] && state.suppliers[c][g].exclusive && routeOpen(c)) return 0; // une exclusivité ne tient pas tant que la route de ce pays est fermée : les autres vendent (24 décembre 2026)
   const s = (state.suppliers[r] || {})[g], line = s ? null : agreementLine(r, g, 'sell'), signed = s ? s.factor : line ? line.factor : 0;
-  if (standing && signed) return signed; // une commande sous contrat se paie au prix du contrat
-  const open = !WORLD.goods[g] ? (ROUTES[r].sells === 'all' ? 1 : 0) : landOpen(r, g); // 25 décembre 2026 : tout pays connu vend ce qu'il fait, au prix du jour chez lui
-  return signed && open ? Math.min(signed, open) : signed || open; // 13 décembre 2026 : les bœufs s'importent comme les autres biens (Bahari vend de tout), avec leurs vivres de voyage
+  if (signed) return signed; // au prix du contrat ou de l'accord
+  return ROUTES[r].sells === 'all' ? WORLD.goods[g] ? landFactor(r, g) : 1 : 0; // sans contrat, seule Bahari vend, à son prix du jour ; les autres passent par un contrat, un accord ou leur maison de commerce (l'auteur, 25 décembre 2026) // 13 décembre 2026 : les bœufs s'importent comme les autres biens (Bahari vend de tout), avec leurs vivres de voyage
 }
 // Lot R5b : les bœufs voyagent avec leurs vivres. Vivres de voyage d'une tête (en sacs de vivres) vers ou depuis un pays : la ration par jour × les jours de
 // la route (semaines × 7). Rien pour un autre bien.
@@ -190,7 +189,7 @@ function importQuote(good, qty, route = null, portId = null, standing = false) {
   // Lot R5b : le vendeur embarque les vivres du voyage des bêtes ; leur valeur au prix mondial s'ajoute à la marchandise, leur poids au fret
   const foodUnits = qty * tripFoodPerHead(good, r), foodValue = foodUnits * GOODS.food.importPrice;
   const tons = qty * g.tons + foodUnits * GOODS.food.tons;
-  const value = qty * g.importPrice * (sellsAt(r, good, standing) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1) + foodValue; // droit de transit compris
+  const value = qty * g.importPrice * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1) + foodValue; // droit de transit compris
   const freight = tons * routeFreight(r, P);
   // Lot R13a : une douane incomplète perd ses droits à proportion des agents qui manquent (contrebande) : l'importateur ne les paie pas non plus
   const customsFull = (value + freight) * customsFor(r, good), customs = customsFull * customsKept(ROUTES[r].mode === 'land' ? 'border' : P.depotId, r);

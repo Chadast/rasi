@@ -280,7 +280,7 @@ function foreignSummary() {
   html += '<div><h3>Missions en cours</h3>' + (state.missions.length ? '<ul class="list">' + state.missions.map(m => `<li><b>${MARKETS[m.country].name}</b>${m.canal ? ' (par sa maison de commerce)' : m.post ? ' (par notre poste)' : ''} · partie le ${shortDate(m.startDay)}, retour le ${shortDate(m.endDay)} · ${fmt(m.spent)} dépensés</li>`).join('') + '</ul>' : note('Aucune.'));
   html += '<h3>Fournisseurs trouvés</h3>';
   const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${cargo(g, s.monthly || 0)} par mois de ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * GOODS[g].importPrice)}${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
-  html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : aucun contrat d’achat. Les commandes ordinaires vont au pays le moins cher : voir Les prix du dehors.')) + '</div></div>';
+  html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : sans contrat, on n’achète qu’à Bahari, la tutelle, à son prix du jour. Les prix du dehors disent où ce serait moins cher.')) + '</div></div>';
   return html;
 }
 

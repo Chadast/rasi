@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Sans contrat, seule Bahari nous vend ; les autres pays passent de nouveau par un contrat, un accord ou leur maison de commerce, et la page Les prix du dehors montre en ocre ce qui serait moins cher en signant.
 - 25/12/2026 · Les six pays voisins ont leur propre vie (familles, champs, ateliers, salaires, chômage), et nos échanges la changent ; les prix du dehors viennent de ce que chaque bien leur coûte et bougent chaque année ; trois pages nouvelles : Sa vie, Côte à côte, Les prix du dehors.
 - 25/12/2026 · Les « biens de consommation » disparaissent : le pays achète et fabrique du coton, du tissu, des habits, des habits de fête, du cuir, de la poterie, des meubles et des appareils, avec huit bâtiments et huit arbres de recherche ; un marché s’ouvre d’un seul chantier de 30 places en trois zones (vivres, maison, dépôts), puis chaque zone s’allonge de 10 places quand elle se remplit.
 - 25/12/2026 · La police a de vraies affaires, avec un lieu et une victime, et vous donnez une priorité à chaque district ; la gendarmerie garde les campagnes ; l’armée de terre a un noyau de 180 hommes, une loi (métier, conscription ou mixte, et combien d’hommes), des camps de garnison et une réserve militaire (vivres, fusils, cartouches) ; une frontière mal tenue est pillée.

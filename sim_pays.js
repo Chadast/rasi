@@ -141,15 +141,13 @@ function landPrice(c, g, P = worldNow().P) {
   return wCan(c, g) ? P[c][g] * WORLD.margin : c === 'bahari' ? Math.min(...LANDS.filter(j => wCan(j, g)).map(j => wLanded(P, j, c, g))) * WORLD.margin : 0;
 }
 const bestPrice = g => { const M = worldNow(); M.best = M.best || {}; return M.best[g] ?? (M.best[g] = Math.min(...LANDS.filter(j => wCan(j, g)).map(j => M.P[j][g])) * WORLD.margin); };
-// Ce pays nous en vend-il, en dehors de tout contrat ? Bahari vend de tout ; un autre, seulement ce qu'il fait à bon prix et ce qui lui reste
+// Ce pays a-t-il de quoi nous en vendre ? Bahari vend de tout ; un autre, seulement ce qu'il fait à bon prix et ce qui lui reste : c'est ce que proposent ses offres, ses contrats et sa maison
 function landSells(c, g) {
   if (!WORLD.goods[g] || WORLD.stays.includes(g) || GOODS[g].noTrade) return false; if (c === 'bahari') return true;
   const p = landPrice(c, g), O = worldNow().a[c]; return p > 0 && p <= bestPrice(g) * WORLD.sells && (g !== 'food' || (O.poor || 0) < 0.03);
 }
 // En part du prix de référence du jeu : c'est ce que lisent les routes, les offres et les maisons de commerce
 const landFactor = (c, g) => landPrice(c, g) / GOODS[g].importPrice;
-// Le facteur auquel il vend à qui veut, 0 s'il ne vend pas ou si nous ne le connaissons pas : lu une fois par semaine
-function landOpen(c, g) { const M = worldNow(), k = c + g; M.open = M.open || {}; return M.open[k] ?? (M.open[k] = (c === 'bahari' || countryKnown(c)) && landSells(c, g) ? landFactor(c, g) : 0); }
 // Ce qu'une mission vise par défaut : un peu sous son prix du jour, si on le connaît
 const missionFactor = md => (WORLD.goods[md.good] && WORLD.land[md.country] ? landFactor(md.country, md.good) || 1 : 1) * WORLD.terms.sell[0];
 const landVoyage = (c, g) => (ROUTES[c] ? ROUTES[c].freightPerTon : 0) * GOODS[g].tons;
