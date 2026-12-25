@@ -81,6 +81,7 @@ function employment() {
   if (QS.some(q => pb[q])) add('sme', 'Chantiers privés (auto-construction)', { ...pb }, 0, 'secondary', 'construction');
   const mj = Object.fromEntries(QS.map(q => [q, merchantJobs(q)]));
   if (QS.some(q => mj[q])) add('sme', 'Commerçants et vendeurs', mj, 0, 'tertiary', 'trade');
+  for (const r of URBAN_KEYS) { const X = urbanState()[r], C = URBAN.ranges[r]; if (X.units >= 0.5) add('sme', `${C.name} (${C.who})`, Object.fromEntries(QS.map(q => [q, X.units * (C.crew[q] || 0)])), 0, 'tertiary', 'trade', X.net); }
   // Indépendants (la compétence n'est pas suivie) et chômeurs
   const h = state.hh || householdEstimate();
   add('indep', 'Indépendants (cultures vivrières)', { total: h.independents ?? 0 }, 0, 'primary', 'food', (h.independent || 0) * m);

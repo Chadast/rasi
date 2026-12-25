@@ -19,7 +19,7 @@ const groupActives = g => QS.reduce((s, q) => s + (g.actives[q] || 0), 0);
 const groupPop = g => groupActives(g) + g.dependents + (g.trainees || 0); // lot R6 : les élèves de l'établissement spécialisé et ceux de l'étranger sont des habitants du groupe, ni actifs ni à charge
 // Les équipes des programmes de recherche sont réservées (24 décembre 2026, demande de l'auteur) : personne d'autre ne peut les prendre
 const researchHeld = q => (state.researchStaff || {})[q] || 0;
-const postPool = q => Math.max(0, laborPool(q) - researchHeld(q));
+const postPool = q => Math.max(0, laborPool(q) - researchHeld(q) - urbanHeld(q)); // les gens des services de la ville tiennent leur place (sim_services.js)
 const laborPool = q => Object.values(state.groups).reduce((s, g) => s + (g.actives[q] || 0), 0);
 const immigrationOpen = () => Object.values(state.channels).some(c => c.open);
 // Postes de l'administration, par ministère : personnel des ministères, des bureaux, de l'immigration, charretiers

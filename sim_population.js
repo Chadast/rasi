@@ -246,7 +246,7 @@ function unemploymentOf(q) {
   const h = state.hh;
   if (!h || !h.groups) return 0;
   let act = 0, emp = 0;
-  for (const k in state.groups) { act += state.groups[k].actives[q] || 0; const x = h.groups[k]; if (x) emp += ((x.salaried || {})[q] || 0) + (q === 'N' ? x.indep || 0 : 0); }
+  for (const k in state.groups) { act += state.groups[k].actives[q] || 0; const x = h.groups[k]; if (x) emp += ((x.salaried || {})[q] || 0) + ((x.svc || {})[q] || 0) + (q === 'N' ? x.indep || 0 : 0); }
   return act > 0 ? clamp(1 - emp / act, 0, 1) : 0;
 }
 const countryOpen = o => immigPolicy() === 'ouverte' ? true : immigPolicy() === 'qualifiee' && isLandOrigin(o) && o !== 'irin' ? false : !!state.channels[o].open;
@@ -589,8 +589,9 @@ function homeOfJob(c) {
 function residenceTargets() {
   const pop = totalPopulation(), actives = Object.values(state.groups).reduce((t, g) => t + groupActives(g), 0);
   const hh = actives > 0 ? pop / actives : 1, assigned = {}, why = {};
-  const add = (c, n, k) => { if (!c || !(n > 0)) return; const i = idx(c.x, c.y); assigned[i] = (assigned[i] || 0) + n * hh; const w = why[i] = why[i] || { sites: 0, indep: 0 }; w[k] += n; };
+  const add = (c, n, k) => { if (!c || !(n > 0)) return; const i = idx(c.x, c.y); assigned[i] = (assigned[i] || 0) + n * hh; const w = why[i] = why[i] || { sites: 0, indep: 0, town: 0 }; w[k] += n; };
   for (const f of state.facilities) { if (f.ruin) continue; const n = Object.values(f.workers || {}).reduce((t, v) => t + v, 0); if (n > 0) add(homeOfJob(cellOf(f)), n, 'sites'); }
+  { const n = urbanJobs(); if (n >= 1) for (const t of urbanTowns()) add(t.c, n * t.share, 'town'); } // les services vivent en ville
   let indep = state.indepLast || 0;
   for (const c of settlementCells().sort((a, b) => b.pop - a.pop)) { if (indep < 1) break; const k = Math.min(indep, Math.floor(freeHa(c) / indepHa())); add(c, k, 'indep'); indep -= k; }
   const A = Object.values(assigned).reduce((t, v) => t + v, 0), rest = Math.max(0, pop - A);

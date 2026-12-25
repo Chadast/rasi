@@ -452,7 +452,7 @@ function gdpWeek() {
   const prod = [...Object.values(state.enterprises), ...(state.firms || [])];
   const a = state.lastWeek || {}, hh = state.hh || {}, F = state.lastWk || {};
   const va = e => (e.week.valued || 0) - (e.week.inputs || 0) - (e.week.transport || 0) - (e.week.wear || 0);
-  const indep = (hh.independent || 0) + (hh.kindValue || 0);
+  const indep = (hh.independent || 0) + (hh.kindValue || 0) + (hh.urban || 0); // les cultivateurs, et les services de la ville
   const sndMargin = Math.max(0, state.snd.week.sales - state.snd.week.cogs);
   const taxes = (a.customs || 0) + (a.exportDuty || 0) + (a.quay || 0);
   const services = (F.hh_services || 0) + (F.hh_rent || 0); // loyers, charroi des ménages, cabotage
@@ -608,6 +608,7 @@ function gdpViews(gdp) {
   }
   add(DISTRIBUTION.name, Math.max(0, state.snd.week.sales - state.snd.week.cogs), 'tertiary', 'public', 'commerce', 'trade');
   const services = (F.hh_services || 0) + (F.hh_rent || 0), rent = F.hh_rent || 0;
+  add('Services de la ville', hh.urban || 0, 'tertiary', 'private', 'economy', 'trade');
   add('Charroi et cabotage privés', Math.max(0, services - rent), 'tertiary', 'private', 'transport', 'trade');
   if (state.snt && state.snt.lastWeek) add(NATIONAL_TRANSPORT.name, state.snt.lastWeek.revenue || 0, 'tertiary', 'public', 'transport', 'trade');
   add('Logement (loyers)', rent, 'tertiary', 'private', 'interior', 'housing', 'Loyers');
@@ -852,7 +853,7 @@ const AUDIT_STEPS = {
 };
 function ensureMoneyState() {
   if (!state.traders) state.traders = { cash: 0, loan: 0 };
-  if (!state.purse) state.purse = { wages: 0, profits: 0, indep: 0 };
+  if (!state.purse) state.purse = { wages: 0, profits: 0, indep: 0, svcN: 0, svcQ: 0, svcT: 0, svcD: 0 };
   if (state.hoard === undefined) state.hoard = 0;
   if (state.ownersCash === undefined) state.ownersCash = 0;
   if (state.arrears === undefined) state.arrears = 0;
@@ -983,7 +984,7 @@ function moneyAccounts() {
     firms: (state.firms || []).reduce((t, x) => t + x.cash, 0),
     traders: ((state.traders || {}).cash || 0) + (state.merchants || []).reduce((t, x) => t + x.cash, 0)
       + Object.values(state.markets || {}).reduce((t, m) => t + merchantQueue(m).reduce((s, c) => s + c.cash, 0), 0),
-    households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + (state.housingPurse || 0),
+    households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + QS.reduce((t, q) => t + (P['svc' + q] || 0), 0) + urbanCash() + (state.housingPurse || 0),
     owners: (state.ownersCash || 0) + patrons().reduce((t, p) => t + p.purse, 0), // et la poche de chaque patron
     vc: state.vc ? state.vc.cash : 0, // le fonds des techniciens et des diplômés
     districts: (state.districts || []).reduce((t, d) => t + (d.cash || 0), 0), // lot A1 : la caisse de chaque district

@@ -67,10 +67,10 @@ function familyTypes(k, x) {
 // ---------- La semaine ----------
 // Pour chaque sorte de famille : ce qu'elle gagne, le niveau qu'elle peut payer, le niveau où elle vit, et son panier. Rend, par groupe et en tout, l'argent et les quantités voulues
 function livingWeek(h, atHome, harvest) {
-  const S = livingState(), W = livingPrices(), C = levelCosts(W), G = {}, T = { disposable: 0, needT: 0, kindT: 0, surplusT: 0, drawn: 0, remitted: 0, home: 0, services: 0, own: {}, planned: 0, qty: {} }, wk = 1 / WEEKS_PER_MONTH, foodKg = W.P.food;
+  const S = livingState(), W = livingPrices(), C = levelCosts(W), G = {}, T = { disposable: 0, needT: 0, kindT: 0, surplusT: 0, drawn: 0, remitted: 0, home: 0, services: 0, svc: { N: 0, Q: 0, T: 0 }, own: {}, planned: 0, qty: {} }, wk = 1 / WEEKS_PER_MONTH, foodKg = W.P.food;
   for (const k in BASKET) T.qty[k] = 0; S.cost = C.map(v => v * LIVING.familyUC); S.seen = {};
   for (const k in h.groups) {
-    const x = h.groups[k], grp = state.groups[k], remit = k === 'contract' ? Math.max(0, x.income - x.tax - x.dtax) * IMMIGRATION.visiwani.remitShare : 0, disposable = Math.max(0, x.income - x.tax - x.dtax - remit), L = familyTypes(k, x), g = G[k] = { disposable, needT: 0, kindT: 0, food: 0, drawn: 0, planned: 0, uc: 0, needCost: 0 };
+    const x0 = h.groups[k], x = x0.svcN > 0 ? { ...x0, salaried: Object.fromEntries(QS.map(q => [q, ((x0.salaried || {})[q] || 0) + (x0.svc[q] || 0)])), salariedN: x0.salariedN + x0.svcN, wages: x0.wages + (x0.urban || 0) } : x0, grp = state.groups[k], remit = k === 'contract' ? Math.max(0, x.income - x.tax - x.dtax) * IMMIGRATION.visiwani.remitShare : 0, disposable = Math.max(0, x.income - x.tax - x.dtax - remit), L = familyTypes(k, x), g = G[k] = { disposable, needT: 0, kindT: 0, food: 0, drawn: 0, planned: 0, uc: 0, needCost: 0 };
     T.remitted += remit; T.disposable += disposable; if (!L.length) { if (x.pop > 0) g.planned = 0; continue; }
     // Les salaires du groupe, partagés selon la qualification ; l'argent des champs, selon les champs ; les bénéfices, aux propriétaires
     const pay = {}, W0 = QS.reduce((t, q) => t + ((x.salaried || {})[q] || 0) * usualWage(q), 0), f0 = W0 > 0 ? x.wages / W0 : 0, keep = x.taxable > 0 ? 1 - Math.min(1, (x.tax + x.dtax) / x.taxable) : 1; for (const q of QS) pay[q] = usualWage(q) * f0 * keep;
@@ -91,10 +91,10 @@ function livingWeek(h, atHome, harvest) {
       const own = crop / Math.max(1e-9, f.uc * atHome * basketQty('food', Math.max(1, buy), W) / 1000 / WEEKS_PER_YEAR), short = Math.min(1, Math.max(LIVING.least, own, buy)), money = Math.min(1, buy); // sous le niveau 1, on rogne sur tout ; jamais sur sa propre récolte
       let foodT = 0, plan = 0;
       for (const b in BASKET) { const eat = BASKET[b].eat ? atHome : 1, q = basketQty(b, buy, W) * uc / WEEKS_PER_YEAR * eat * (b === 'food' ? short : money); T.qty[b] += q; if (b === 'food') foodT = q / 1000; else plan += q * W.P[b]; }
-      const F = familyLines(buy, W); T.home += F.home * f.n * wk * money; T.services += F.services * f.n * wk * money; plan += (F.home + F.services) * f.n * wk * money; for (const b in HOME_GOODS) T.own[b] = (T.own[b] || 0) + homeOwn(b, buy) * uc / LIVING.familyUC;
+      const F = familyLines(buy, W); T.home += F.home * f.n * wk * money; T.services += F.services * f.n * wk * money; for (const r in T.svc) T.svc[r] += F.services * f.n * wk * money * atLevel(URBAN.split[r], buy); plan += (F.home + F.services) * f.n * wk * money; for (const b in HOME_GOODS) T.own[b] = (T.own[b] || 0) + homeOwn(b, buy) * uc / LIVING.familyUC;
       const kind = Math.min(crop * f.n, foodT), over = Math.max(0, crop * f.n - kind); let foodM = (foodT - kind) * 1000 * foodKg; foodM = Math.min(foodM, Math.max(0, (inc + draw) * f.n)); // les vivres d'abord
       let left = Math.max(0, (inc + draw) * f.n - foodM - plan);
-      if (st.L >= 9.99 && left > 0) { const more = Math.max(0, left - inc * f.n * LIVING.prudence); T.services += more; left -= more; plan += more; } // au plafond, le reste part en services
+      if (st.L >= 9.99 && left > 0) { const more = Math.max(0, left - inc * f.n * LIVING.prudence); T.services += more; T.svc.Q += more / 2; T.svc.T += more / 2; left -= more; plan += more; } // au plafond, le reste part en services
       g.needT += foodT / short; g.kindT += kind; g.food += foodM; g.needCost += Math.max(0, foodT / short - kind) * 1000 * foodKg; g.drawn += draw * f.n; g.uc += uc; g.planned += left; T.surplusT += over;
     }
     grp.savings -= g.drawn; T.needT += g.needT; T.kindT += g.kindT; T.drawn += g.drawn; T.planned += g.planned; T.food = (T.food || 0) + g.food; T.needCost = (T.needCost || 0) + g.needCost;

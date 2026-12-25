@@ -22,6 +22,7 @@ function allocateLabor() {
   for (const k in state.groups) out[k] = { salaried: {}, salariedN: 0, indep: 0, unemployed: 0, actives: groupActives(state.groups[k]), pop: groupPop(state.groups[k]), wages: 0 };
   const left = {};
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
+  urbanSeats(left, out); // les services de la ville : ils ont leurs clients, ils ne reviennent aux champs ou à un poste que s'ils y gagnent plus
   for (const q of QS) {
     let jobs = Math.min(postPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsAtWork(q) : 0) + ((state.privateBuilders || {})[q] || 0) + researchHeld(q) + districtJobs(q);
     const own = left.contract[q] || 0, want = GROUP_ORDER_JOBS.reduce((t, k) => t + (left[k][q] || 0), 0) - own, free = Math.max(0, jobs - own);
@@ -44,7 +45,7 @@ function allocateLabor() {
     slots -= out[k].indep;
   }
   state.indepLast = Object.values(out).reduce((t, x) => t + x.indep, 0);
-  for (const k in out) out[k].unemployed = out[k].actives - out[k].salariedN - out[k].indep;
+  for (const k in out) { const u = out[k].actives - out[k].salariedN - out[k].indep - (out[k].svcN || 0); out[k].unemployed = u > 1e-6 ? u : 0; }
   return out;
 }
 // Revenus de la semaine par groupe : salaires, revenu des indépendants, et pour les fondateurs (propriétaires et commerçants)
@@ -61,17 +62,19 @@ function groupIncomes(P = null) {
   // Capitation (par actif) et impôt foncier (hectares des indépendants, places de logement) : base fiscale choisie à la fondation des Finances
   const placesAll = Object.values(state.places || {}).reduce((t, v) => t + v, 0), popAll = Object.values(A).reduce((t, a) => t + a.pop, 0) || 1;
   const totW = Object.values(A).reduce((t, a) => t + a.wages, 0), totI = Object.values(A).reduce((t, a) => t + a.indep, 0);
+  const seats = Object.fromEntries(QS.map(q => [q, Object.values(A).reduce((t, a) => t + ((a.svc || {})[q] || 0), 0)]));
   const out = {}, black = blackShare(), held = totW > 0 ? P.wages * A.migrants.wages / totW * black * REFUGEES.black : 0; // travail au noir : ce que l'employeur garde
   for (const k in A) {
     const a = A[k];
     const wages = (totW > 0 ? P.wages * a.wages / totW : k === 'founders' ? P.wages : 0) - (k === 'migrants' ? held : 0);
     const independent = totI > 0 ? P.indep * a.indep / totI : k === 'founders' ? P.indep : 0;
+    const urban = QS.reduce((t, q) => t + (P['svc' + q] || 0) * (seats[q] > 0 ? ((a.svc || {})[q] || 0) / seats[q] : k === 'founders' ? 1 : 0), 0); // les services de la ville
     const profits = k === 'founders' ? P.profits + held : 0;
-    const taxable = wages * (k === 'migrants' ? 1 - black : 1) + profits, income = wages + independent + profits;
+    const taxable = wages * (k === 'migrants' ? 1 - black : 1) + profits, income = wages + independent + urban + profits;
     const direct = (fxA('capitation') * a.actives + fxA('landTax') * a.indep * indepHa() + fxA('landTaxPlace') * placesAll * a.pop / popAll) / WEEKS_PER_MONTH * share + (justiceFinesWeek() + schoolFeesWeek() + careFeesWeek()) * a.pop / popAll; // et les amendes des tribunaux, l'école payée par les familles
     const tax = Math.min(income, taxable * rate + direct); // jamais plus que le revenu
     const dtax = Math.min(Math.max(0, income - tax), taxable * dRate * cover); // lot A1 : l'impôt du district, sur la part de la population qui vit dans un district
-    out[k] = { ...a, wages, profits, independent, income, taxable, direct, tax, dtax };
+    out[k] = { ...a, wages, profits, independent, urban, income, taxable, direct, tax, dtax };
   }
   return out;
 }
@@ -254,11 +257,11 @@ function households() {
   toHH('profits', owners, 'dividends');
   // Ce que les ménages ont reçu depuis la semaine dernière : ils le dépensent (ou l'épargnent) cette semaine
   const P = state.purse;
-  state.purse = { wages: 0, profits: 0, indep: 0 };
+  state.purse = { wages: 0, profits: 0, indep: 0, svcN: 0, svcQ: 0, svcT: 0, svcD: 0 };
   const G0 = groupIncomes(P);
   const sum = f => Object.values(G0).reduce((s, x) => s + f(x), 0);
   const h = { groups: G0, pop: sum(x => x.pop), actives: sum(x => x.actives), employed: sum(x => x.salariedN), independents: sum(x => x.indep),
-    unemployed: sum(x => x.unemployed), wages: sum(x => x.wages), independent: sum(x => x.independent), profits: sum(x => x.profits),
+    unemployed: sum(x => x.unemployed), wages: sum(x => x.wages), independent: sum(x => x.independent), urban: sum(x => x.urban || 0), seats: sum(x => x.svcN || 0), profits: sum(x => x.profits),
     income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), dtax: sum(x => x.dtax || 0), dShares: districtTaxShares(), direct: sum(x => x.direct || 0) };
   const hs = housingState();
   // Besoin alimentaire : les ouvriers des camps mangent au camp
@@ -323,8 +326,8 @@ function households() {
   { const own = livingState().own = livingState().own || Object.fromEntries(Object.keys(HOME_GOODS).map(k => [k, (total.own[k] || 0) * (state.week > 60 ? 1 : 0.5)])); let more = purse * 0.2;
     for (const k in HOME_GOODS) { const H = HOME_GOODS[k], raw = homeRawShare(k), base = qty[k], extra = Math.max(0, (total.own[k] || 0) - own[k]) * (1 - raw) / (LIVING.equipYears * WEEKS_PER_YEAR), money = Math.min(purse, planned(k) * 1.2 + more), r = money > 0.01 ? shop([k], money, { [k]: base + extra }, false, k === 'furniture' ? 'materials' : 'goods') : { got: {}, spent: 0 }; pay(r.spent); homeSpent += r.spent; more = Math.max(0, more - Math.max(0, r.spent - planned(k))); traderSales += r.spent; HG[k] = r.got[k] || 0; gflow(k, 'households', HG[k]);
       own[k] = Math.max(0, own[k] * (1 - 1 / (H.life * WEEKS_PER_YEAR)) + HG[k] + Math.max(0, (total.own[k] || 0) - own[k] + own[k] / H.life / WEEKS_PER_YEAR) * raw / WEEKS_PER_YEAR); } }
-  // Biens introuvables : pour les habits et la poterie, les ménages se rabattent sur les tisserands et les potières du village (revenu des indépendants) ; les services leur vont aussi
-  indepPaid.crafts = pay(Math.max(0, wants - goodsSpent)); indepPaid.services = services;
+  // Biens introuvables : pour les habits et la poterie, les ménages se rabattent sur les tisserands et les potières du village (revenu des indépendants) ; les services vont aux gens de la ville (sim_services.js), et au village pour ce qu'elle ne prend pas
+  indepPaid.crafts = pay(Math.max(0, wants - goodsSpent)); indepPaid.services = urbanWeek(services, total.svc);
   let savings = purse; // ce qui reste : la prudence, et ce que le marché n'avait pas
   { const all = Object.values(G).reduce((t, g) => t + g.planned, 0), dis = Object.values(G).reduce((t, g) => t + g.disposable + g.drawn, 0); for (const k in G) G[k].savings = savings * (all > 0 ? G[k].planned / all * 0.5 + (dis > 0 ? (G[k].disposable + G[k].drawn) / dis : 0) * 0.5 : dis > 0 ? (G[k].disposable + G[k].drawn) / dis : 0); }
   // Le garde-manger : une fois la semaine servie, chaque groupe achète des vivres d'avance, sur l'épargne de la semaine puis sur son épargne ; un groupe qui ne paie pas sa semaine n'achète rien d'avance

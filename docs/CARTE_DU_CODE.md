@@ -117,6 +117,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_ordre.js` | 125 | pages Police (pays et district), Armée de terre, Camps et réserves, Frontière, État des forces, et une page par corps de la Défense. |
 | `sim_postes.js` | 210 | nos postes à l'étranger (comptoir, ambassade, services, délégué, lettre), les principautés miji, l'intérêt et le rapport de force, les comptoirs étrangers chez nous. |
 | `sim_pays.js` | 162 | la vie des six pays voisins : un pas par an, familles, production, prix, travail, nos échanges, le monde témoin sans nous ; ce que le jeu en lit (prix d'import et d'achat) |
+| `sim_services.js` | 81 | les services de la ville : trois gammes, clients, fournitures, qui s'installe et qui part, sous-emploi |
 | `sim_ecole.js` | 239 | école : classes par âge, lycée (Q), établissement spécialisé (T), études à l'étranger (D), liste des T et des D, pièces du parapheur. |
 | `sim_commission.js` | 238 | Commission de tutelle : cinq axes, demandes, rapport de novembre, avis de décembre et dotation, loi exigée, pièces du parapheur. |
 | `sim_council.js` | 498 | conseil local : sièges, opinions, lois, ordonnances et décrets, sessions, démarches, promesses, pièces du conseil au parapheur |

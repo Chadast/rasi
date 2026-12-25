@@ -1148,7 +1148,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', ['@fn:ecoSummary', '@dossiers']]]],
     ['Programmes', [['Programmes', ['@fn:programmes']]]],
     ['PIB', [['Croissance', ['@fn:gdp']], ['Qui le produit', ['@fn:gdpDetail']]]],
-    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']]]],
+    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']], ['Services de la ville', ['@fn:urbanPage']]]],
     ['Production et prix', [['Bilan par bien', ['@fn:goodsBalance']], ['Prévision de la demande', ['@fn:forecast']], ['Chaîne de prix', ['@fn:priceChain']], ['Structure des coûts', ['@fn:costStructure']]]],
     ['Ménages', [['Niveau de vie', ['@fn:living']], ['Panier d’une famille', ['@fn:basket']], ['Ce que dépensent les ménages', ['@fn:homes']], ['Salaires et prix', ['@fn:wagesPrices']], ['Alimentation', ['@fn:food']], ['Indice des prix', ['finance:Indice des prix']]]],
     ['Secteur privé', [['Sociétés', ['@fn:pvtFirms']], ['Demandes de prêt', ['@fn:pvtLoans']], ['Où il veut bâtir', ['@fn:pvtWhere']], ['Créations et faillites', ['@fn:pvtLife']]]],

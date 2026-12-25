@@ -31,7 +31,7 @@ function surveyNext() {
 const r3 = v => Math.round((v || 0) * 1000) / 1000;
 function surveyJobs() {
   const h = state.hh || householdEstimate(), L = laborMarket(), rows = employment().filter(r => r.total >= 0.5 || r.vacant >= 1);
-  return { actives: h.actives, employed: h.employed, indep: h.independents, unemployed: h.unemployed, away: schoolAway(), rate: unemploymentRate(), parts: unemploymentParts(),
+  return { actives: h.actives, employed: h.employed, indep: h.independents, svc: Math.round(urbanJobs()), under: Math.round(urbanIdle()), unemployed: h.unemployed, away: schoolAway(), rate: unemploymentRate(), parts: unemploymentParts(),
     vacant: QS.reduce((t, q) => t + L[q].vacant, 0), skills: Object.fromEntries(QS.map(q => [q, { pool: r3(L[q].pool), filled: r3(L[q].filled), vacant: r3(L[q].vacant), vac: L[q].vac }])),
     rows: rows.map(r => ({ group: r.group, name: r.name, n: Object.fromEntries(QS.map(q => [q, r3(r.n[q])])), total: r3(r.total), vacant: r3(r.vacant), sector: r.sector, ptype: r.ptype, wages: r3(r.wages) })) };
 }

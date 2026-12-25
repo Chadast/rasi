@@ -1907,3 +1907,14 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - **Capacité de prêt** : `creditCapacityShare` recalculé pour que les prêteurs prêtent autant qu'avant en 1860.
 - **Pages** : Relations extérieures › Les pays › Sa vie, Côte à côte, Les prix du dehors.
 - **Parties antérieures** (`migrateWorld`, version 106) : le monde se rejoue depuis 1860 avec les contrats encore présents dans la partie.
+
+## Les services de la ville (25 décembre 2026, `sim_services.js`, valeurs dans `URBAN`)
+
+- **Le principe** : une place n'existe que si quelqu'un la paie. L'argent que les familles mettent dans les services (`LIVING.services`, selon leur niveau) se partage entre trois gammes (`URBAN.split`) : au niveau 2, tout va à N ; au niveau 8, surtout à Q et T. Les sociétés paient leurs comptes à la gamme T (2 % de leurs salaires), avec ce que les familles lui laissent de temps.
+- **Trois équipes** : N (1 N, encaisse 140 par mois à plein temps), Q (1 Q et 1 N, 400), T (1 T, 1 Q et 2 N, 910). Une part (15 à 20 %) part en fournitures achetées aux marchands : vivres, charbon de bois et savon ; cotonnade, outils et planches ; savon, meubles et appareils. S'installer demande un petit capital, pris sur l'épargne et dépensé au marché.
+- **En ville seulement** (`urbanTowns`) : la capitale et les bourgs, pour les clients à deux cases au plus. Ce que la ville ne prend pas va aux cultivateurs, comme avant.
+- **Entrer** (`urbanMonth`) : chaque mois, 12 % des places à prendre se remplissent, avec des gens sans poste (sans travail, ou aux champs), s'ils y gagnent plus. Un service ne débauche personne.
+- **Partir** : quand un poste de Q ou de T est vacant, l'équipe le rend ; quand elle gagne plus ailleurs, un dixième part chaque mois.
+- **Sous-emploi** (`urbanIdle`) : quand il y a des sans-travail, ils entrent même s'il y a trop de monde, tant que cela rapporte la moitié d'un salaire. Le temps non payé s'affiche à côté du chômage.
+- **Dans les comptes** : leur revenu (`purse.svcN`, `svcQ`, `svcT`) est réparti entre les groupes, compte dans leur niveau de vie et dans le PIB, et n'est pas imposé, comme celui des cultivateurs. Leurs achats sont comptés avec ceux des ménages.
+- **Page** : Économie › Emploi › Services de la ville. **Parties antérieures** (`migrateUrban`, version 107) : la moitié des petits services existe déjà quand la partie porte les chiffres d'une semaine passée ; sinon, ils partent de zéro.

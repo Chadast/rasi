@@ -7,7 +7,7 @@ function updateLabor() {
   for (const id in posts) for (const q in posts[id]) total[q] = (total[q] || 0) + posts[id][q];
   state.workforce = {};
   for (const q of QS) {
-    const pool = Math.max(0, laborPool(q) - researchHeld(q)); // les équipes d'un programme de recherche sont à lui jusqu'au bout
+    const pool = postPool(q); // les équipes d'un programme de recherche sont à lui jusqu'au bout
     fill[q] = total[q] ? Math.min(1, pool / total[q]) : 1;
     state.workforce[q] = Math.max(0, pool - (total[q] || 0));
   }

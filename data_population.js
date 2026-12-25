@@ -85,6 +85,22 @@ const LIVING = {
   bands: [{ to: 1, name: 'Faim', color: '#d9a79c' }, { to: 2, name: 'Survie', color: '#e2c39a' }, { to: 4, name: 'Modeste', color: '#ead9a8' }, { to: 6, name: 'Confortable', color: '#d3d9b4' }, { to: 8, name: 'Aisé', color: '#b3c8b0' }, { to: 10.01, name: 'Riche', color: '#9db8c6' }],
   types: { WW: ['Famille N', 'deux salaires'], WF: ['Famille N, un champ', 'un salaire et un champ'], FF: ['Cultivateurs', 'deux champs'], one: ['Famille N, un seul travail', 'l’autre cherche'], none: ['Famille sans travail', 'ni salaire ni champ'], Q: ['Famille Q', 'un Q et un N'], T: ['Famille T', 'un T et un N'], D: ['Famille D', 'un D et un N'], P: ['Patrons et commerçants', 'des bénéfices en plus'], S: ['Contractuel seul', 'il envoie 30 % au pays'] },
 };
+// Les services de la ville (25 décembre 2026, sim_services.js). split : ce que les familles paient à chaque gamme, aux niveaux 1, 2, 4, 6, 8
+const URBAN = {
+  ranges: {
+    // crew : l'équipe ; full : ce qu'elle encaisse par mois quand elle travaille tout son temps ; buy : la part qui part en fournitures ; needs et kit : ce qu'elle achète, en parts ; capital : pour s'installer
+    N: { name: 'Petits services', who: 'porteurs, lavandières, cuisine de rue, gardiens', crew: { N: 1 }, full: 140, buy: 0.15, needs: { food: 0.4, charcoal: 0.35, soap: 0.25 }, kit: { pottery: 1 }, capital: 10 },
+    Q: { name: 'Métiers de la ville', who: 'coiffeurs, tailleurs, réparateurs, gargotes, logeurs', crew: { Q: 1, N: 1 }, full: 400, buy: 0.2, needs: { cloth: 0.4, tools: 0.35, sawnWood: 0.25 }, kit: { tools: 0.5, furniture: 0.5 }, capital: 150 },
+    T: { name: 'Services de savoir', who: 'soigneurs, comptables, photographes, petites écoles', crew: { T: 1, Q: 1, N: 2 }, full: 910, buy: 0.2, needs: { soap: 0.3, furniture: 0.35, appliances: 0.35 }, kit: { furniture: 0.6, appliances: 0.4 }, capital: 500 },
+  },
+  split: { N: [1, 1, 0.65, 0.4, 0.25], Q: [0, 0, 0.35, 0.45, 0.4], T: [0, 0, 0, 0.15, 0.35] },
+  reach: 2,                // les clients d'une ville vivent à deux cases au plus
+  rush: 1.25,              // une équipe débordée fait un quart de plus, pas davantage
+  firmShare: 0.02,         // les sociétés paient leurs comptes : 2 % de leur masse salariale
+  floor: 0.5,              // sans champ ni poste, on s'accroche à un petit métier tant qu'il rapporte la moitié d'un salaire
+  first: 3, grow: 0.12, quit: 0.1, fromLand: 0.1, // par mois : la part des places à prendre qui se remplit (au moins 3), les départs, la part des cultivateurs qui se décident
+  smooth: 0.15, keepWeeks: 2, kitWeeks: 8,
+};
 // Qui travaille : la moitié des habitants (décision de l'auteur, 14 décembre 2026). Hommes 95 %, femmes 80 %, adolescents 70 %
 const WORK = { partner: 0.75, teens: 0.7, teenAge: 14, grown: 0.58 }; // partner : adultes à charge qui prennent un travail ; grown : ceux qui ne travaillaient pas à 14 ans et commencent à 18
 
