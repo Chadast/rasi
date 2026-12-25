@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · La base de la dotation de la Commission double : 240 000 par an au lieu de 120 000, toujours avec 20 % du PIB de l'année d'avant en plus ; les parties en cours en profitent tout de suite.
 - 25/12/2026 · La Commission suit un nouveau calendrier : treize demandes, une à la fois, du Bureau des ingénieurs (fin juin 1860) au tribunal (fin 1871), chacune avec sa lettre, ce qu'elle ouvre et une date limite ; la Résidence, la Préfecture, l'Économie et l'Agriculture n'ont plus de date, et les frontières ne sont jugées qu'à partir de 1865.
 - 25/12/2026 · Les chantiers reçoivent de nouveau leurs matériaux importés : un acheteur trop pauvre bloquait la commande de tous les autres, et la Société ne pouvait pas vendre au port ce qu'un chantier du même port attendait.
 - 25/12/2026 · Avant de valider une embauche, le jeu dit ce qu'elle coûtera par mois : corps des ouvriers, techniciens, effectifs des sites, équipes des ministères, envoyés et cellules de marchés publics.
