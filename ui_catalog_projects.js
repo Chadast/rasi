@@ -218,7 +218,7 @@ function projectCardHtml(type, info, full = false) {
   const again = tpl.laterName && state.projects.some(p => p.type === type); // une deuxième route n'est plus la piste nord-sud
   const name = again ? tpl.laterName : tpl.name;
   const F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
-  const socle = !again && mandateItems().some(m => m.type === type && m.due !== undefined) ? ' <span class="pc-tag">exigé par la Commission</span>' : '';
+  const want = !again && MANDATE.find(s => mandateStep(s) !== 'done' && mandateParts(s).some(x => x.st !== 'done' && x.types.includes(type))), socle = want ? ` <span class="pc-tag">${want.id === 'research' && type !== 'hqResearch' ? 'au choix, pour la Commission' : 'exigé par la Commission'}</span>` : ''; // le quai en pierre vaut le quai en bois
   const action = taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`);
   if (!full) {
     const [what, start] = projectWhat(type);

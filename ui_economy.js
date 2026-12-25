@@ -181,16 +181,15 @@ function housingStatsHtml() {
 }
 
 // Commission de tutelle : les cinq axes d'aujourd'hui, les cinq membres et leur dernier vote, les demandes en cours, les faits de l'année
-const mandateDeadline = year => `1er janvier ${START.year + year}`;
 function commissionSummary() {
   const T = tutorState(), y = tutorYear(), A = tutorAxes(), o = T.opinions[0], tag = v => `<b class="${tutorMark(v)[1]}">${tutorMark(v)[0]}</b>`, past = state.day >= tutorDate(TUTOR.meet), next = Math.max(TUTOR.first, past ? y + 1 : y);
   let html = kpis([['Dernier avis', o ? `${paraUp(TUTOR.words[o.verdict])} <small>${o.year}</small>` : 'aucun encore', o ? { favorable: 'pos', defavorable: 'neg' }[o.verdict] || '' : ''],
     ['Dotation de l’année', `${fmt(currentEndowment())}${tutorFactor(y) === 1 ? '' : ` <small>${fmtSigned(Math.round((tutorFactor(y) - 1) * 100))} %</small>`}`], ['Prochain rapport', shortDate(tutorDate(TUTOR.report, next))], ['Prochain avis', shortDate(tutorDate(TUTOR.meet, next))]]);
   html += `<div class="tu"><div class="tu-axes"><h4>Ce qu’elle verrait aujourd’hui, et ce qu’elle attend</h4>${A.map(a => `<section><header><b>${a.name}</b>${tag(a.score)}</header><table>${a.lines.map(l => `<tr><td>${l.label}</td><td class="${l.v < TUTOR.fail ? 'neg' : l.v < TUTOR.pass ? 'warn' : ''}">${l.value}</td><td>${l.want}</td></tr>`).join('')}</table></section>`).join('')}</div>`;
   const V = o ? o.votes : tutorMembers(y).map(([who, look, n]) => ({ who, n, say: null, why: `regarde d’abord : ${TUTOR.axes[look].toLowerCase()}` }));
-  const asks = [...T.asks.map(a => { const K = TUTOR_ASKS[a.kind]; return [K.name, `${K.say(K.now())}, pour ${K.say(a.goal)}`, a.until]; }), ...(T.law ? [['Une loi', `« ${changesText(T.law.changes)} »`, T.law.until]] : [])], facts = T.facts.filter(f => f.day > T.met).slice(0, 5);
+  const now = mandateNow(), asks = [...(now ? [[now.want, `Ouvre : ${lowerFirst(now.opens)}`, mandateDue(now)]] : []), ...T.asks.map(a => { const K = TUTOR_ASKS[a.kind]; return [K.name, `${K.say(K.now())}, pour ${K.say(a.goal)}`, a.until]; }), ...(T.law ? [['Une loi', `« ${changesText(T.law.changes)} »`, T.law.until]] : [])], facts = T.facts.filter(f => f.day > T.met).slice(0, 5);
   html += `<div class="tu-side"><section><h4>Les cinq voix${o ? `, en ${o.year}` : ''}</h4>${V.map(v => `<div class="co-row"><span>${v.who}${v.n > 1 ? `, ${fmtP(v.n)} voix` : ''}<small>${esc(v.why)}</small></span>${v.say === null ? '' : `<b class="${v.say > 0 ? 'st-pour' : v.say < 0 ? 'st-contre' : 'st-reserve'}">${v.say > 0 ? 'pour' : v.say < 0 ? 'contre' : 'réservé'}</b>`}</div>`).join('')}</section>`
-    + `<section><h4>Ce qu’elle attend de nous</h4>${asks.length ? asks.map(([n, t, d]) => `<div class="co-row"><span>${n}<small>${t}</small></span><b>${shortDate(d)}</b></div>`).join('') : '<p>Aucune demande en cours.</p>'}<p>${goBtn('Voir les échéances du Mandat', 'governor', undefined, undefined, 'Mandat')}</p></section>`
+    + `<section><h4>Ce qu’elle attend de nous</h4>${asks.length ? asks.map(([n, t, d]) => `<div class="co-row"><span>${n}<small>${t}</small></span><b>${shortDate(d)}</b></div>`).join('') : '<p>Aucune demande en cours.</p>'}<p>${goBtn('Voir le calendrier du Mandat', 'governor', undefined, undefined, 'Mandat')}</p></section>`
     + `<section><h4>Les faits retenus cette année</h4>${facts.length ? facts.map(f => `<div class="co-row"><span>${esc(f.text)}</span><b class="${f.w > 0 ? 'st-pour' : 'st-contre'}">${f.w > 0 ? 'pour nous' : 'contre nous'}</b></div>`).join('') : '<p>Rien pour l’instant.</p>'}</section></div></div>`;
   return html;
 }

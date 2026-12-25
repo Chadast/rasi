@@ -273,7 +273,7 @@ Object.assign(AFFAIRS, {
   schoolFirst: {
     subject: 'school', ministry: () => schoolFounded() ? 'school' : 'interior', sort: () => 'pros',
     check() {
-      if (officeAhead('primarySchool')) return []; const n = kidsPrimary(), P = schoolsOf('primarySchool'), full = P.length && schoolState().near * schoolWill() > schoolState().seat * 1.15, far = schoolFar();
+      if (officeAhead('primarySchool') || mandateAsks('school')) return []; const n = kidsPrimary(), P = schoolsOf('primarySchool'), full = P.length && schoolState().near * schoolWill() > schoolState().seat * 1.15, far = schoolFar();
       return n >= SCHOOL.askKids && (!P.length ? gameDate().getUTCFullYear() >= SCHOOL.askFrom : full || far > n * 0.35 && far >= SCHOOL.askKids) ? [{ prio: 47, v: Math.round((state.school ? state.school.share : 0) * 100), d: { n: fmtP(n), f: fmtP(far), s: fmtP(pupilsIn(SCHOOL.primary)), none: !P.length } }] : [];
     },
     title: a => a.d.none ? 'Une première école' : 'Des enfants sans école',

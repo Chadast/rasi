@@ -444,7 +444,7 @@ const INSPECT = {
 // ---------- Fondation de l'État (v3, lot 1) ----------
 // Les quatre institutions du noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaillent dès le premier jour, dans des
 // bureaux de fortune ; leur cérémonie de fondation (nomination, choix fondateurs) a lieu une toutes les deux semaines.
-// Les autres ministères sont fondés au rythme de la commission (ou plus tôt si leur siège est bâti) : avant, ils sont un
+// Les autres ministères sont fondés à date fixe (`plan`), ou plus tôt si leur siège est bâti : avant, ils sont un
 // portefeuille de leur hôte et ne dépensent rien. Fondé, un ministère travaille à capacité réduite jusqu'à son bâtiment.
 const FOUNDING = {
   makeshift: 0.75,            // capacité d'un ministère fondé tant que son bâtiment n'est pas achevé (bureaux de fortune)
@@ -752,7 +752,7 @@ const TUTOR = {
   kept: 0.06, broken: 0.15, unsigned: 0.1, effort: 0.2, // une demande tenue ou manquée, un rapport sans signature, une dette ou un déficit qui baisse
   maxAsks: 2, askEvery: 75, askDays: 540,        // demandes en cours ; jours entre deux lettres ; avant de redemander la même chose
   axes: { rights: 'Droits', services: 'Services à la population', finance: 'Finances publiques', diplomacy: 'Diplomatie', defense: 'Frontières' },
-  from: { finance: 1865, diplomacy: 1865, defense: 1863 },
+  from: { finance: 1865, diplomacy: 1865, defense: 1865 }, // les frontières, après l'avant-poste (calendrier du 25 décembre 2026)
   rights: [ // la marche attendue, à partir de l'année : 1 écrit, 2 appliqué, 3 garanti
     ['Biens et contrats', [[1861, 1], [1874, 2]]], ['Travail', [[1868, 1], [1875, 2]]], ['Personne', [[1872, 2], [1879, 3]]], ['Étrangers et réfugiés', [[1866, 1], [1870, 2], [1883, 3]]], ['Voix publique', [[1865, 1], [1873, 2]]]],
   laws: { // la loi qui ferait monter chaque droit
@@ -888,20 +888,38 @@ const DISTRICT_NAMES = [
   ['Imbewu', 'xhosa', 'la semence', 'Ce qu’on plante ici doit nourrir le reste du pays.'],
   ['Hakkille', 'peul', 'le bon sens', 'Une terre qu’on veut gouverner avec mesure.'],
 ];
-// Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
-// Installation de l'administration exigée par la commission : un siège de ministère tous les 3 mois (mois depuis le débarquement)
-// v3 : les bâtiments du noyau (Résidence, Hôtel des finances, Préfecture en dur) sont attendus au 6e mois ; un siège est
-// attendu 3 mois après la fondation de son ministère (FOUNDING.plan)
-const ADMIN_PLAN = [
-  { months: 3, ministry: 'works' }, { months: 6, ministry: 'governor' }, { months: 6, ministry: 'finance' }, { months: 6, ministry: 'interior' },
-  { months: 6, ministry: 'commerce' }, { months: 9, ministry: 'economy' },
-  { months: 12, ministry: 'agriculture' }, { months: 15, ministry: 'foreign' }, { months: 18, ministry: 'research' },
+// Le calendrier de la Commission (validé par l'auteur le 25 décembre 2026) : treize demandes, une à la fois, la suivante dès que la précédente est en chantier.
+// Elle n'exige que ce qui ouvre quelque chose ; la date est une limite. Règles et état : sim_commission.js.
+// by : [année, mois], limite à la fin de ce mois ; build : les morceaux attendus, chacun une liste de bâtiments dont un seul suffit ;
+// more : ouvriers qualifiés de plus qu'au débarquement ; want : ce qu'elle demande ; opens : ce que cela ouvre ; say : sa lettre
+const MANDATE = [
+  { id: 'works', by: [1860, 6], build: [['hqWorks']], want: 'Le Bureau des ingénieurs', opens: 'Des équipes de 6 au lieu de 8, et plus d’équipes à la fois',
+    say: 'vos chantiers avancent à vue. Nous avons envoyé de quoi bâtir un Bureau des ingénieurs : des plans, des équipes, et quelqu’un qui sait où elles vont.' },
+  { id: 'quay', by: [1860, 10], build: [['jetty', 'port']], want: 'Un quai en bois', opens: '150 t déchargées par semaine, au lieu de 25 sur la plage',
+    say: 'tout ce que ce pays reçoit traverse une plage, à dos d’homme. Un État commence par un quai.' },
+  { id: 'skilled', by: [1860, 12], more: 10, want: 'Dix ouvriers qualifiés (Q) de plus', opens: 'Les chantiers eux-mêmes : sans un qualifié libre, ils s’arrêtent',
+    say: 'vous avez {q} ouvriers qualifiés pour bâtir un pays. Vos plans sont prêts, il leur manque des mains qui sachent les lire.' },
+  { id: 'commerce', by: [1861, 3], build: [['hqCommerce']], want: 'Le Bureau du commerce', opens: 'Les commandes spéciales, la réserve, les accords commerciaux',
+    say: 'vous achetez ce que les navires apportent. Un Bureau du commerce commanderait ce dont vous avez besoin.' },
+  { id: 'finance', by: [1861, 6], build: [['hqFinance']], want: 'L’Hôtel des finances', opens: 'Des Finances à pleine capacité, donc un impôt qui rentre mieux',
+    say: 'les matériaux de votre Hôtel des finances ont fait le voyage avec vous. Une part de l’impôt se perd encore, faute de bureaux pour le lever.' },
+  { id: 'foreign', by: [1861, 12], build: [['hqForeign']], want: 'Le Bureau des relations extérieures', opens: 'Vendre, acheter, emprunter à l’étranger ; plusieurs missions',
+    say: 'vous n’avez qu’un envoyé, et il ne peut que regarder. Un pays qui vend a des gens pour signer.' },
+  { id: 'institute', by: [1862, 3], build: [['statsInstitute']], want: 'L’Institut des statistiques', opens: 'Les pages de chiffres : produits, emploi, prix, revenus',
+    say: 'combien de bras, combien de sacs, à quel prix ? Vos réponses changent d’un courrier à l’autre. Faites compter.' },
+  { id: 'research', by: [1862, 12], build: [['hqResearch'], ['hqAgriculture', 'hqIndustry', 'hqMines']], want: 'La recherche, et un ministère de filière au choix', opens: 'Les programmes de recherche de cette filière',
+    say: 'nous ne vous imposons pas un métier. Choisissez une filière, donnez-lui un ministère, et des gens pour l’améliorer.' },
+  { id: 'school', by: [1863, 12], build: [['primarySchool']], want: 'Une école primaire', opens: 'Le lycée, et un jour des ouvriers qualifiés nés ici',
+    say: 'vos ouvriers qualifiés viennent tous d’ailleurs, et beaucoup repartent. Une école vous en donnerait qui restent.' },
+  { id: 'outpost', by: [1864, 12], build: [['outpost']], want: 'Un avant-poste au nord', opens: 'Les postes frontière et les garnisons',
+    say: 'votre frontière du nord est une ligne sur une carte. Mettez-y des hommes avant qu’un autre le fasse.' },
+  { id: 'abroad', by: [1865, 12], want: 'Un comptoir à l’étranger', opens: 'Un délégué sur place, qui signe seul les petits contrats',
+    say: 'un pays que personne ne représente est représenté par ses retards. Ouvrez un comptoir, où vous voudrez.' },
+  { id: 'reserve', by: [1866, 12], build: [['reserveAgency'], ['reserveStore_food']], want: 'Une réserve de vivres', opens: 'De quoi tenir une mauvaise récolte, ou la guerre d’un voisin',
+    say: 'une mauvaise récolte, une guerre chez un voisin, et vos greniers seraient vides. Remplissez-en un avant d’en avoir besoin.' },
+  { id: 'court', by: [1871, 12], build: [['tribunal']], want: 'Un tribunal', opens: 'Le ministère de la Justice et la prison',
+    say: 'un préfet qui juge seul juge vite, et rarement bien. Il faut un tribunal à ce pays.' },
 ];
-// Le cadastre, l'état civil et le dispensaire n'y sont plus (25 décembre 2026) : depuis 1860 un district couvre la capitale, et lui seul les bâtit
-const ROADMAP = [{ year: 5, project: 'outpost', office: 'outpost' }, { year: 13, project: 'tribunal', office: 'tribunal' },
-  ...ADMIN_PLAN.map(a => ({ months: a.months, ministry: a.ministry }))];
-// Ce que la commission attend de chaque bureau exigé (page Mandat) : un résultat, pas un chantier
-const MANDATE_WANTS = { outpost: 'Une présence à la frontière nord', tribunal: 'Un tribunal qui juge' };
 // Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)
 const BLOCKED_WITHOUT_HQ = {
   works: 'plus de 16 N et 3 Q de personnel de chantier ; les équipes de 6 ouvriers (8 sans siège)',
@@ -1123,6 +1141,7 @@ const OBJECTIVES = {
   prospect:     { name: 'Cases reconnues', ministry: 'mines', sense: 'min', unit: 'cases', step: 3 },
   study:        { name: 'Étude détaillée', ministry: 'mines', sense: 'done' },
   building:     { name: 'Bâtiment achevé', sense: 'done' },
+  mandate:      { name: 'Demande de la Commission', ministry: 'foreign', sense: 'done' }, // une étape du calendrier sans bâtiment (le comptoir)
 };
 
 // Lot R11 : les ministères en données. Un ministère = ses directions ; une direction = ses pages ; une page = ses parties, lues l'une sous l'autre

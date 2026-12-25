@@ -243,7 +243,7 @@ function onAction(btn, ev) {
     case 'chain-good': ui.chainGood = ui.chainGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'cost-good': ui.costGood = ui.costGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'report-year': ui.reportYear = Number(btn.dataset.year); break; // un seul type déplié ; un second clic le referme
-    case 'para-open': paraOpen(); return;
+    case 'para-open': paraOpen(); if (btn.dataset.key) { ui.paraKey = btn.dataset.key; render(); } return;
     case 'para-close': paraClose(); return;
     case 'para-nav': paraNav(Number(btn.dataset.dir)); return;
     case 'para-tab': ui.paraTab = btn.dataset.tab; ui.paraKey = null; ui.paraIdx = 0; return render();

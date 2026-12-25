@@ -1,7 +1,8 @@
 'use strict';
 // Rasi – la Commission de tutelle (22 décembre 2026) : ce qu'elle regarde (cinq axes), le rapport que l'État lui rend en novembre, sa réunion du
-// 15 décembre (cinq membres, un avis, la dotation de l'année suivante), ses lettres : un résultat à tenir avant une date, jamais un bâtiment.
-// Valeurs : TUTOR (data_institutions_publiques.js). État : state.tutor.
+// 15 décembre (cinq membres, un avis, la dotation de l'année suivante), ses lettres : un résultat à tenir avant une date, jamais un bâtiment ;
+// et son calendrier d'installation, treize demandes une à la fois (MANDATE).
+// Valeurs : TUTOR et MANDATE (data_institutions_publiques.js). État : state.tutor et state.mandate.
 
 // opinions : les avis rendus, le dernier d'abord ; asks : les demandes en cours ; facts : ce qui s'est passé depuis le dernier avis { day, axis, w, text } ;
 // report : ce que le Gouverneur a choisi de dire ; sent : l'année du dernier rapport remis ; law : la loi imposée ; factor : la dotation de l'année
@@ -37,7 +38,49 @@ const taxShare = () => { const y = gdpYear(); return y > 0 ? yearSum('own') / y 
 const tutorPct = v => `${fmtP(v * 100)} %`;
 // Les frontières tenues : un pays compte quand sa garnison est là, au moins à moitié
 const heldBorders = () => new Set(((state.defense && state.defense.view && state.defense.view.needs) || []).filter(n => n.corps === 'troops' && n.kind === 'garrison' && (n.fill || 0) >= 0.5).map(n => n.country)).size;
-const mandateLate = () => mandateItems().filter(m => m.due !== undefined && m.due < state.day);
+
+// ---------- Le calendrier : treize demandes, une à la fois (MANDATE) ----------
+// state.mandate : done, le jour où chaque étape a été tenue ; due, la date d'une étape quand ce n'est pas celle du calendrier (partie d'avant)
+const mandateState = () => state.mandate || (state.mandate = { done: {}, due: {} });
+const mandateDue = s => mandateState().due[s.id] ?? yearDay(s.by[0], s.by[1], 0);
+const mandateWhen = s => { const d = mandateDue(s), t = dateOf(d); return t.getUTCMonth() === 11 ? `fin ${t.getUTCFullYear()}` : `fin ${monthName(d)}`; };
+// Les morceaux d'une étape : fait (done), en chantier (active), en file (queued), à lancer (todo), ou impossible tant qu'un autre n'est pas fini (wait)
+function mandateParts(s) {
+  if (s.more) { const q = laborPool('Q'), goal = START_GROUPS.founders.actives.Q + s.more; return [{ types: [], q, goal, st: q >= goal ? 'done' : countryOpen('visiwani') && visiwaniQuota().q > 0 ? 'active' : 'todo' }]; }
+  if (s.id === 'abroad') { const L = state.abroad ? state.abroad.posts : []; return [{ types: [], post: L[0], st: L.some(p => p.status === 'open') ? 'done' : L.length ? 'active' : 'todo' }]; }
+  const L = s.build.map(types => {
+    const p = state.projects.filter(p => types.includes(p.type) && ['active', 'queued'].includes(p.status)).sort((a, b) => (a.status === 'queued') - (b.status === 'queued'))[0];
+    return { types, p, st: types.some(t => buildingDone(t)) ? 'done' : p ? p.status : 'todo' };
+  });
+  if (s.id === 'reserve' && L[0].st !== 'done' && L[1].st === 'todo') L[1].st = 'wait'; // l'entrepôt demande l'agence ouverte
+  return L;
+}
+// Une étape : tenue (done), en route (active : tout est en chantier), ou à lancer (open). La Commission écrit pour la première qui est à lancer.
+function mandateStep(s) {
+  if (mandateState().done[s.id] !== undefined) return 'done';
+  const L = mandateParts(s).map(x => x.st);
+  return L.every(x => x === 'done') ? 'done' : L.some(x => x === 'todo' || x === 'queued') ? 'open' : 'active';
+}
+const mandateNow = () => MANDATE.find(s => mandateStep(s) === 'open');
+const mandateLate = () => MANDATE.filter(s => mandateDue(s) < state.day && mandateStep(s) !== 'done');
+const mandateAsks = id => (mandateNow() || {}).id === id; // sa lettre du moment : les ministres n'écrivent pas la même
+// Chaque semaine : une étape tenue l'est pour de bon, et le journal le dit
+function mandateWeek() {
+  const M = mandateState();
+  for (const s of MANDATE) if (M.done[s.id] === undefined && mandateStep(s) === 'done') { M.done[s.id] = state.day; const n = mandateNow(); addLog(`Commission : demande tenue, ${lowerFirst(s.want)}.${n ? ` La suivante : ${lowerFirst(n.want)}, avant ${mandateWhen(n)}.` : ''}`); }
+}
+// Ce qu'on peut faire tout de suite pour l'étape demandée
+function mandateLevers(s) {
+  const out = [];
+  for (const x of mandateParts(s)) {
+    if (x.st !== 'todo') continue;
+    if (s.more) { const C = state.channels.visiwani, q = C.qualPerYear || IMMIGRATION.visiwani.qualPerYear; out.push({ id: 'skilled', label: `Faire venir ${fmtP(q)} qualifiés par an de Visiwani`, when: 'Un navire au début de chaque trimestre', on: true, text: `Des hommes seuls, sous contrat de ${fmt(C.years)} ans${C.quotaPerYear > 0 && immigPolicy() !== 'qualifiee' ? `, avec ${fmtP(C.quotaPerYear)} ouvriers (N) par an` : ''}. Les nombres se règlent à l’Intérieur, Immigration.`, run: () => { C.open = true; C.qualPerYear = q; updateLabor(); addLog(`L’Intérieur ouvre le canal ${affDe(IMMIGRATION.names.visiwani)} : ${fmtP(q)} ouvriers qualifiés par an.`); return null; } }); }
+    else if (s.id === 'abroad') out.push(crewWhy(ABROAD.base) && gradsLever(true), ...ABROAD.places.map(c => ({ c, why: embWhy(c), I: placeInterest(c) })).sort((a, b) => !!a.why - !!b.why || b.I.v - a.I.v || relationOf(b.c) - relationOf(a.c)).slice(0, 3).map((o, i) => ({ id: 'post:' + o.c, x: 'post', label: `Un comptoir à ${extName(o.c)}`, when: `Dans ${bP(ABROAD.openDays / 7 + ROUTES[baseOf(o.c)].weeks)} semaines`, cost: embCost(o.c), on: i === 0 && !o.why, why: o.why, text: `${o.I.why}.`, run: () => embOpen(o.c) }))); // un comptoir demande un diplômé : s'il n'y en a pas de libre, d'abord de quoi en faire venir
+    else if (s.id === 'research' && x.types.length > 1) { const of = t => Object.keys(MINISTRY_HQ.essential).find(m => hqType(m) === t), n = t => state.facilities.filter(f => !f.ruin && PROJECTS[facilityTemplate(f.type)] && PROJECTS[facilityTemplate(f.type)].ministry === of(t)).length, best = x.types.slice().sort((a, b) => n(b) - n(a))[0]; out.push(...x.types.map(t => affBuild(t, 1, { x: 'sector', on: t === best, text: `Il ouvre ${BLOCKED_WITHOUT_HQ[of(t)]}.` }))); }
+    else out.push(affBuild(x.types[0], 1, { on: true, near: s.id === 'school' ? schoolSpots() : s.id === 'court' ? courtTowns() : null }));
+  }
+  return out.filter(Boolean);
+}
 
 // Les droits : les trois que suit la Justice, les étrangers et la voix publique ; `want` : la marche attendue cette année
 function tutorRights(y) {
@@ -64,7 +107,7 @@ function tutorAxes(y = tutorYear(), S = tutorState()) {
   }
   if (y >= TUTOR.from.diplomacy) { const r = relationOf(HOUSES.tutor); out.push(['diplomacy', [line(`Relation avec ${MARKETS[HOUSES.tutor].name}`, `${fmtP(r)} sur 100`, '45 au moins', r / 45, `La relation avec ${MARKETS[HOUSES.tutor].name} est tombée à ${fmtP(r)} sur 100.`, 'tutor'),
     ...(activeAgreements().length + openHouses().length ? [line('Accords et maisons', fmtP(activeAgreements().length + openHouses().length), 'déclarés', 1, '', 'agree')] : [])]]); }
-  if (y >= TUTOR.from.defense) { const n = heldBorders(), t = y >= 1864 ? 3 : 2; out.push(['defense', [line('Frontières tenues', fmtP(n), fmtP(t), n / t, `${n ? `${fmtP(n)} frontière${n > 1 ? 's' : ''} sur ${fmtP(t)} ${n > 1 ? 'sont tenues' : 'est tenue'}` : 'Aucune frontière n’est tenue'} par une garnison.`, 'border')]]); }
+  if (y >= TUTOR.from.defense) { const n = heldBorders(), t = y > TUTOR.from.defense ? 3 : 2; out.push(['defense', [line('Frontières tenues', fmtP(n), fmtP(t), n / t, `${n ? `${fmtP(n)} frontière${n > 1 ? 's' : ''} sur ${fmtP(t)} ${n > 1 ? 'sont tenues' : 'est tenue'}` : 'Aucune frontière n’est tenue'} par une garnison.`, 'border')]]); }
   return out.filter(([, L]) => L.length).map(([id, L]) => {
     const facts = S.facts.filter(f => f.axis === id && f.day > (S.met || 0)), base = L.reduce((t, l) => t + l.v, 0) / L.length;
     return { id, name: TUTOR.axes[id], lines: L, facts, score: clamp(base + facts.reduce((t, f) => t + f.w, 0), 0, 1), worst: L.slice().sort((a, b) => a.v - b.v)[0] };
@@ -124,7 +167,7 @@ const TUTOR_ASKS = {
   debt: { axis: 'finance', days: 365, from: 1865, bad: y => { const t = tutorMoney(y).debt / 100, d = debtShare(); return d > t * 1.25 ? Math.min(1, d / t - 1) * 0.9 : 0; }, goal: y => Math.max(tutorMoney(y).debt / 100, debtShare() - 0.05), now: debtShare, ok: g => debtShare() <= g + 0.002, say: v => `${tutorPct(v)} du PIB`, name: 'Dette publique',
     levers: () => AFFAIRS.cash.options().filter(o => o && ['tax', 'customs', 'over', 'corps'].includes(o.id)) },
   judge: { axis: 'rights', days: 365, from: 1873, bad: () => { const d = justiceState().delay; return !justiceFounded() ? 1 : d > JUSTICE.lostMonths ? Math.min(1, d / 24) : 0; }, goal: () => JUSTICE.fairMonths * 2, now: () => justiceFounded() ? justiceState().delay : JUSTICE.maxMonths, ok: g => justiceFounded() && justiceState().delay <= g, say: v => `${fmtP(v)} mois`, name: 'Attente d’un jugement', levers: () => AFFAIRS.court.options({ d: {}, v: 9 }).filter(o => o && o.x !== 'law') },
-  border: { axis: 'defense', days: 365, from: 1864, bad: () => heldBorders() < 3 ? (3 - heldBorders()) / 3 : 0, goal: () => Math.min(3, heldBorders() + 1), now: heldBorders, ok: g => heldBorders() >= g, say: fmtP, name: 'Frontières tenues', levers: () => [affBuild(foundationDone('outpost') ? 'borderPost' : 'outpost', 1, { on: true, text: 'Il lui faudra ensuite une garnison, dans le plafond de la Défense.' })] },
+  border: { axis: 'defense', days: 365, from: 1866, bad: () => heldBorders() < 3 ? (3 - heldBorders()) / 3 : 0, goal: () => Math.min(3, heldBorders() + 1), now: heldBorders, ok: g => heldBorders() >= g, say: fmtP, name: 'Frontières tenues', levers: () => [affBuild(foundationDone('outpost') ? 'borderPost' : 'outpost', 1, { on: true, text: 'Il lui faudra ensuite une garnison, dans le plafond de la Défense.' })] },
 };
 function tutorAsks() {
   const T = tutorState(), y = tutorYear();
@@ -144,6 +187,7 @@ function tutorAsks() {
 function tutorDay() {
   const T = tutorState(), d = gameDate(), y = d.getUTCFullYear();
   if (d.getUTCDate() === 1) tutorAsks();
+  if (state.day % 7 === 0) mandateWeek();
   if (y < TUTOR.first) return;
   if (state.day === tutorDate(TUTOR.due) && T.sent !== y) { T.sent = y; T.report = {}; tutorFact('diplomacy', -TUTOR.unsigned, 'Le rapport de l’année est arrivé sans votre signature.'); addLog('Commission : le Cabinet envoie le rapport annuel sans la signature du Gouverneur.'); }
   if (state.day === tutorDate(TUTOR.meet) && T.skip !== y && !(T.opinions[0] && T.opinions[0].year === y)) tutorMeeting();
@@ -163,7 +207,18 @@ const TUTOR_OPEN = {
   judge: ['on attend un jugement {n} chez vous. À ce compte, le droit est une loterie.', 'un tribunal qui répond après {n} ne juge plus rien, il classe.', 'des marchands se plaignent à nous, faute de juge chez vous. L’attente : {n}.'],
   border: ['nous avons regardé la carte. Trois pays vous bordent, et {n} frontière(s) sont tenues.', 'n’importe qui entre à Rasi par le nord. Frontières tenues : {n} sur trois.', 'un voisin en guerre teste toujours la porte la moins gardée. Vous en gardez {n} sur trois.'],
 };
+const mandateOf = a => MANDATE.find(s => s.id === a.key.split(':')[1]);
 Object.assign(AFFAIRS, {
+  mandate: { // le calendrier : la demande du moment
+    subject: 'mandate', ministry: 'governor', sort: () => 'tutelle', by: 'Commission de tutelle', sign: tutorSign, band: 'Lettre de la Commission', head: 'Ce qu’on peut faire', act: 'Agir', empty: 'Rien ne se commande d’ici aujourd’hui. La page Mandat dit ce qui manque.', afterTitle: 'Le calendrier',
+    check: () => { const s = mandateNow(); return s && mandateParts(s).some(x => x.st === 'todo') ? [{ key: 'mandate:' + s.id, prio: 85, v: 0, d: { q: fmtP(laborPool('Q')) } }] : []; }, // déjà commandé, il attend son tour : plus de lettre, la page Mandat le dit
+    title: a => { const s = mandateOf(a); return `La Commission demande ${lowerFirst(s.want)}`; },
+    openOf: a => mandateOf(a).say,
+    open: [''],
+    cause: a => `Ce que cela ouvre : ${lowerFirst(mandateOf(a).opens)}.`,
+    after: a => { const s = mandateOf(a), n = MANDATE.slice(MANDATE.indexOf(s) + 1).find(x => mandateStep(x) !== 'done'); return [['Avant', `${mandateWhen(s)}${mandateDue(s) < state.day ? ', la date est passée' : ''}`], ...(n ? [['Ensuite', `${lowerFirst(n.want)}, avant ${mandateWhen(n)}`]] : []), ['Sinon', 'une échéance manquée pèse sur l’avis de décembre']]; },
+    options: a => mandateLevers(mandateOf(a)),
+  },
   tutorAsk: {
     subject: 'mandate', ministry: 'governor', sort: () => 'tutelle', by: 'Commission de tutelle', sign: tutorSign, band: 'Lettre de la Commission', head: 'Ce qu’on peut faire', act: 'Agir', empty: 'Rien ne se commande d’ici aujourd’hui. Dans un district, c’est lui qui bâtit ses postes et ses soins, quand ses recettes le permettent : aidez-le par sa dotation (Intérieur, Districts).', afterTitle: 'Ce qu’elle attend',
     check: () => tutorState().asks.filter(a => state.day - a.day < 60).map(a => ({ key: 'tutorAsk:' + a.no, prio: 82, v: Math.round(a.base * 100), d: { n: TUTOR_ASKS[a.kind].say(TUTOR_ASKS[a.kind].now()) } })),
@@ -235,4 +290,16 @@ function migrateTutor() {
   state.tutor = null; const T = tutorState(), y = tutorYear(); T.met = state.day;
   if (state.day >= tutorDate(TUTOR.report)) { T.sent = y; T.skip = y; }
   addLog('Commission de tutelle : elle lit désormais un rapport en novembre, rend un avis le 15 décembre, et sa dotation en dépend. Elle écrit quand un résultat se fait attendre.');
+}
+// Partie antérieure (SAVE_VERSION 110) : le calendrier remplace les échéances d'avant. Ce qui est déjà fait est tenu ; ce qui manque garde sa date,
+// ou reçoit un an pour la première étape et quatre mois de plus par étape suivante
+function migrateMandate() {
+  state.mandate = null; const M = mandateState(), J = state.justice || {}; let n = 0;
+  for (const s of MANDATE) {
+    if (mandateStep(s) === 'done') { M.done[s.id] = -1; continue; } // tenue avant le calendrier : jour inconnu
+    const d = dateOf(state.day), late = yearDay(d.getUTCFullYear(), d.getUTCMonth() + 13 + 4 * n++, 0), from = s.id === 'court' && J.dueYear ? yearDay(J.dueYear, 12, 0) : 0;
+    if (Math.max(late, from) > mandateDue(s)) M.due[s.id] = Math.max(late, from);
+  }
+  if (state.justice) delete state.justice.dueYear;
+  addLog('Commission de tutelle : elle fait maintenant une demande à la fois, avec une date et ce que cela ouvre (Cabinet, Mandat). Ce qui était déjà bâti compte ; pour le reste, vous avez au moins un an.');
 }

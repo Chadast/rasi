@@ -407,7 +407,8 @@
   #bureau tr + tr { border-top: 1px solid var(--line); }
   #bureau table.grid td:not(:first-child), #bureau table.grid th:not(:first-child) { text-align: right; }
   #bureau table.grid.text td:not(:first-child), #bureau table.grid.text th:not(:first-child) { text-align: left; }
-  #bureau table.grid.text.mandate td:last-child, #bureau table.grid.text.mandate th:last-child { text-align: right; }
+  #bureau table.grid.text.mandate td:last-child, #bureau table.grid.text.mandate th:last-child { text-align: right; white-space: nowrap; }
+  #bureau table.mandate { table-layout: fixed; } #bureau table.mandate th:nth-child(1) { width: 12%; } #bureau table.mandate th:nth-child(2) { width: 23%; } #bureau table.mandate th:nth-child(4) { width: 18%; } #bureau table.mandate th:nth-child(5) { width: 11.5%; } #bureau table.mandate td:first-child { white-space: nowrap; } #bureau table.mandate tr.now td { background: var(--folder); } #bureau table.mandate tr.old td, #bureau table.mandate tr.old b { color: var(--muted); font-weight: 400; }
   .bureau-body { margin-top: 6px; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 28px; }
   .kpis { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 6px 0 8px; }
@@ -893,7 +894,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261445';
+    const VERSION = '20261446';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

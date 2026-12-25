@@ -166,7 +166,7 @@ Object.assign(AFFAIRS, {
   // Un pays sans Institut : on gouverne à l'aveugle
   institute: {
     subject: 'output', ministry: 'economy', sort: () => 'pros',
-    check() { return founded('economy') && !institute() && !state.projects.some(p => p.type === 'statsInstitute' && ['active', 'queued'].includes(p.status)) ? [{ prio: 58, v: 0, d: { q: fmtP(instituteNeed().Q) } }] : []; },
+    check() { return founded('economy') && !institute() && !mandateAsks('institute') && !state.projects.some(p => p.type === 'statsInstitute' && ['active', 'queued'].includes(p.status)) ? [{ prio: 58, v: 0, d: { q: fmtP(instituteNeed().Q) } }] : []; },
     title: () => 'Un Institut des statistiques',
     open: ['on me demande combien d’hommes cherchent du travail. Je réponds au jugé, et je n’aime pas cela.', 'chaque ministère a ses chiffres, et aucun ne ressemble à celui du voisin. Il nous faut quelqu’un qui compte pour tous.', 'nous décidons de bâtir, d’importer et de taxer sans savoir ce que le pays produit. Un Institut nous le dirait chaque mois.'],
     cause: () => 'Mon ministère prépare les programmes ; il n’a personne pour aller compter dans les fermes, les ateliers et les marchés.',

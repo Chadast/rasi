@@ -248,7 +248,7 @@ function computeAlerts() {
   { const n = (state.recs || []).filter(r => r.status === 'new').length;
     if (n) add('recs', 2, `${fmtP(n)} recommandation${n > 1 ? 's' : ''} des ministres à lire.`, { action: 'goto', id: 'governor', page: 'Recommandations des ministres' }); }
   if (waitingDossiers().length) add('wdos', 2, `${fmt(waitingDossiers().length)} dossier(s) en attente de financement : ils reviendront quand la dépense sera payable.`, fin);
-  if (!foundationDone('outpost') && mandateYear() >= 4) add('outpost', 1, `Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`, goTo('construction'));
+  { const s = mandateNow(); if (s && mandateDue(s) - state.day < 92) add('mandate', 1, `Commission : ${lowerFirst(s.want)}, avant ${mandateWhen(s)}${mandateDue(s) < state.day ? ' (la date est passée)' : ''}.`, { action: 'goto', id: 'governor', page: 'Mandat' }); }
   // Population
   const hs = state.hh;
   if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Ménages', 'Alimentation'));

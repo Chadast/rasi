@@ -584,7 +584,7 @@ function affMonth() {
   const pub = state.projects.filter(p => publicWork(p)), done = state.projects.filter(p => publicWork(p) && p.status === 'done' && p.endDay >= from).length, active = pub.filter(p => p.status === 'active'), queue = worksOrder().filter(p => p.status === 'queued').length;
   if (done || active.length || queue) { const prev = M.queue; A.works = { day: state.day, month: monthName(state.day - 15), done, active: active.length, stopped: active.filter(p => !p.working && p.type !== 'road').length, queue, dq: prev === undefined ? null : queue - prev, lost, pick: affPick('works', 3) }; delete parapheurState().seen['aff:works']; }
   // Le reste des alertes, qu'aucune affaire ne porte, en une page à lire
-  const skip = /^(famine|housing|cash|neg|short|pshort|blockmat|blockc|hold|queue|camp|requests|recs|wdos|pile|quay|late|risk|fund|rel|renew|offer|reserve|inflation|outpost|staffadj|export|imp:|unsold|pdrop)/;
+  const skip = /^(famine|housing|cash|neg|short|pshort|blockmat|blockc|hold|queue|camp|requests|recs|wdos|pile|quay|late|risk|fund|rel|renew|offer|reserve|inflation|mandate|staffadj|export|imp:|unsold|pdrop)/;
   const L = computeAlerts().filter(a => !skip.test(a.key)).slice(0, 9).map(a => ({ t: a.text, go: a.go, l: a.level }));
   if (L.length) { A.brief = { day: state.day, month: monthName(state.day - 15), list: L }; delete parapheurState().seen['aff:brief']; }
   A.month = { lost: {}, from: state.day, queue };

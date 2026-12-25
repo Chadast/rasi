@@ -291,20 +291,21 @@ function kpis(items) {
   return '<div class="kpis even">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
 }
 
-// Le Mandat de la Commission (lot BV4-5, ex-« missions urgentes ») : les bâtiments exigés par la tutelle et les sièges des ministères,
-// une page fixe du Cabinet ; les échéances à moins de 6 mois deviennent des pièces du parapheur (`mandateItems`, sim_parapheur.js)
+// Le Mandat (page fixe du Cabinet) : le calendrier de la Commission, une demande à la fois (MANDATE, sim_commission.js), puis, en une ligne, les sièges qu'elle n'exige pas
 function urgentMissionsHtml() {
-  const items = mandateItems();
-  let html = '<h3>Mandat</h3>';
-  if (!items.length) return html + note('Tout ce que la commission attendait est en place.');
-  html += '<table class="grid text mandate" data-limit="12"><tr><th>Ce que la commission attend</th><th>Avant</th><th>Échéance</th><th>Bâtiment</th><th>État</th><th></th></tr>';
-  for (const it of items) {
-    const p = topProjects().find(x => x.type === it.type && x.status !== 'done');
-    const etat = !p ? 'à lancer' : p.status === 'active' ? `${bar(p.progress)} ${etaText(p)}` : statusText(p);
-    const action = p ? button('open-project', 'Fiche', `data-id="${p.id}" class="small"`) : button('prepare', 'Préparer', `data-type="${it.type}" class="small"`);
-    html += `<tr title="${esc(it.why)}"><td><b>${esc(it.want)}</b></td><td>${it.dueText || (it.due !== undefined ? shortDate(it.due) : '—')}</td><td>${it.stamp ? `<span class="stamp flat${it.stamp === 'En retard' ? '' : ' amber'}">${it.stamp}</span>` : ''}</td><td>${PROJECTS[it.type].name}</td><td>${etat}</td><td>${action}</td></tr>`;
-  }
-  return html + '</table>';
+  const now = mandateNow(), M = mandateState(), letter = now && affState().open.some(a => a.key === 'mandate:' + now.id);
+  const prep = t => button('prepare', 'Préparer', `data-type="${t}" class="small"`), work = p => p.status !== 'active' ? `<span title="${esc((p.blockers || []).join(' ; '))}">${statusText(p)}</span>` : `${fmt(p.progress * 100)} %${p.working || !(p.blockers || []).length ? p.eta ? `, fini vers le ${shortDate(p.eta)}` : '' : ' ' + blockStamp(p.blockers)}`; // en une ligne : la page tient sur un écran
+  const rows = MANDATE.map(s => {
+    const st = mandateStep(s), L = mandateParts(s), late = st !== 'done' && mandateDue(s) < state.day, todo = L.find(x => x.st === 'todo'), P = L.filter(x => x.p).map(x => x.p);
+    const etat = st === 'done' ? `tenu${M.done[s.id] > 0 ? ` en ${monthName(M.done[s.id])}` : ''}` : (late ? '<span class="stamp flat">En retard</span> ' : s === now ? '<span class="stamp flat amber">Demandé</span> ' : '')
+      + (P.length ? P.map(p => `${L.length > 1 ? `<span title="${esc(p.name)}">${esc(p.name.replace(/^(Bureau|Agence|Service|Entrepôt) (de la |de l’|du |des |de )?/, '').replace(/^./, c => c.toUpperCase()))}</span> : ` : ''}${work(p)}`).join('<br>') : s.more && (s === now || st === 'active') ? `${fmtP(L[0].q)} sur ${fmtP(L[0].goal)}` : L[0].post ? `ouvre vers le ${shortDate(L[0].post.openDay)}` : s === now || late ? '' : 'plus tard');
+    const act = st === 'done' ? '' : s === now && letter ? button('para-open', 'Lire la lettre', `data-key="aff:mandate:${s.id}" class="small"`) : todo && todo.types.length ? prep(todo.types[0]) : P.length ? button('open-project', 'Fiche', `data-id="${P[0].id}" class="small"`) : s.more ? goBtn('Immigration', 'interior', undefined, undefined, 'Immigration') : s.id === 'abroad' ? goBtn('Nos postes', 'foreign', 'Nos postes', 'Nos postes') : '';
+    return `<tr class="${st === 'done' ? 'old' : s === now ? 'now' : ''}"><td>${mandateWhen(s)}</td><td><b>${s.want}</b></td><td>${s.opens}</td><td>${etat}</td><td>${act}</td></tr>`;
+  });
+  const asked = MANDATE.flatMap(s => (s.build || []).flat()), free = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)].filter(id => !hqBuilt(id) && !asked.includes(hqType(id)));
+  return `<h3>Mandat</h3><p class="sub">La Commission fait une demande à la fois ; la suivante part dès que la précédente est en chantier. La date est une limite : une échéance manquée pèse sur l’avis de décembre.</p>`
+    + `<table class="grid text mandate" data-limit="13"><tr><th>Avant</th><th>Elle demande</th><th>Ce que cela ouvre</th><th>État</th><th></th></tr>${rows.join('')}</table>`
+    + (free.length ? `<p class="sub">Sans date, à bâtir quand vous voulez : ${free.map(id => { const p = topProjects().find(x => x.type === hqType(id) && x.status !== 'done'), why = founded(id) ? `${id === 'governor' ? 'Le Gouverneur' : 'Le ministère ' + duMinistere(id)} quitte ses bureaux de fortune (${fmt(hqFactor(id) * 100)} % de capacité aujourd’hui)` : `Détache le ministère ${duMinistere(id)}, aujourd’hui un portefeuille ${duMinistere(ministryHost(id))}`; return `<a href="#" class="lk" title="${esc(why)}" data-action="${p ? 'open-project' : 'prepare'}" ${p ? `data-id="${p.id}"` : `data-type="${hqType(id)}"`}>${lowerFirst(PROJECTS[hqType(id)].name)}</a>${p ? ` (${statusText(p)})` : ''}`; }).join(', ')}.</p>` : '');
 }
 // Une alerte : un lien qui mène là où l'on agit, et « masquer un mois »
 // Le bouton « Recapitaliser de X » (la Société manque de capital) : si le Trésor n'a pas X, il propose ce qu'il peut verser et le dit
@@ -352,7 +353,7 @@ function foundingStateHtml() {
     const where = host ? `${host === 'governor' ? 'chez le Gouverneur' : 'au ministère ' + duMinistere(host)}` : hqBuilt(id) ? PROJECTS[hqType(id)].name : 'bureaux de fortune';
     html += `<tr><td>${id === 'governor' ? 'Gouverneur' : bureauName(id)}</td><td>${fond}</td><td>${F && F.done && L ? esc(L.name) + ` (${fmt(L.competence)}/5)` : '—'}</td><td>${where}</td><td>${Math.round(hqFactor(id) * 100)} %</td></tr>`;
   }
-  return html + '</table>' + note(`Le Gouverneur, les Finances, l’Intérieur et les Travaux publics travaillent dès le débarquement, dans des bureaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité) ; leur cérémonie a lieu toutes les deux semaines. Les autres ministères sont fondés au rythme de la commission, ou à l’achèvement de leur bâtiment : avant, ils sont un portefeuille de leur hôte et ne dépensent rien. Un ministère fondé passe à pleine capacité quand son bâtiment est achevé ; la compétence du responsable joue ${fmt(FOUNDING.ministerEffect * 100)} % par point autour de 3, sans dépasser la pleine capacité.`);
+  return html + '</table>' + note(`Le Gouverneur, les Finances, l’Intérieur et les Travaux publics travaillent dès le débarquement, dans des bureaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité) ; leur cérémonie a lieu toutes les deux semaines. Les autres ministères sont fondés à la date du tableau, ou à l’achèvement de leur bâtiment : avant, ils sont un portefeuille de leur hôte et ne dépensent rien. Un ministère fondé passe à pleine capacité quand son bâtiment est achevé ; la compétence du responsable joue ${fmt(FOUNDING.ministerEffect * 100)} % par point autour de 3, sans dépasser la pleine capacité.`);
 }
 // Registre de l'État (ancien « Journal officiel ») : chaque nomination et chaque choix fondateur (date, ministère, ministre, option), le plus récent d'abord.
 // Le vrai Journal officiel, un journal d'articles hebdomadaire, reste à concevoir.

@@ -62,6 +62,7 @@ function objValue(o) {
     case 'prospect': return state.cells.filter(c => c.reconned).length;
     case 'study': { const [x, y] = String(a).split(',').map(Number), c = cellAt(x, y); return c && c.studied ? 1 : 0; }
     case 'building': return buildingDone(a) ? 1 : 0;
+    case 'mandate': return mandateStep(MANDATE.find(s => s.id === a)) === 'done' ? 1 : 0;
   }
   return 0;
 }
@@ -78,6 +79,7 @@ function objTitle(o) {
     case 'tech': return `Amélioration au point : ${TECHS[a].name}`;
     case 'study': { const [x, y] = String(a).split(',').map(Number); return `Étude détaillée de ${cellName(cellAt(x, y))}`; }
     case 'building': { const b = buildingParts(a); return `${PROJECTS[b.type].name}${b.at ? ' en ' + cellName(cellAt(b.x, b.y)) : ''}`; }
+    case 'mandate': return MANDATE.find(s => s.id === a).want;
   }
   return objDef(o).name;
 }
@@ -175,17 +177,15 @@ function standingObjectives(m) {
   }
   return out;
 }
-// Les échéances de la commission qui tombent au plus tard dans l'année visée (ou déjà en retard) : d'office
+// Les étapes du calendrier de la Commission (MANDATE) dont la date tombe au plus tard dans l'année visée (ou déjà passée) : d'office.
+// Une filière au choix n'y entre que si le joueur l'a choisie ; une étape sans bâtiment y entre par son nom.
 function commissionObjectives(year) {
-  const out = [];
-  for (const r of ROADMAP) {
-    let type, dueDay;
-    if (r.ministry) { if (hqBuilt(r.ministry)) continue; type = hqType(r.ministry); dueDay = Math.round(r.months * 30.44); }
-    else { type = r.project; dueDay = Math.round((Date.UTC(START.year + roadmapYear(r) - 1, 11, 31) - Date.UTC(START.year, 0, 1)) / 86400000) - 1; }
-    if (!PROJECTS[type] || dateOf(dueDay).getUTCFullYear() > year) continue;
-    const o = mkObjective('building', type, { mandatory: true, source: 'commission', prio: 100, why: `exigé par la commission avant le ${shortDate(dueDay)}` });
-    if (objMet(o) || out.some(x => x.key === o.key)) continue;
-    out.push({ ...o, id: state.nextId++, desk: 'commission', author: 'Commission de tutelle', dueDay });
+  const out = [], add = (s, kind, arg, more = '') => { const o = mkObjective(kind, arg, { mandatory: true, source: 'commission', prio: 100, why: `exigé par la Commission avant ${mandateWhen(s)}${more}` }); if (!objMet(o) && !out.some(x => x.key === o.key)) out.push({ ...o, id: state.nextId++, desk: 'commission', author: 'Commission de tutelle', dueDay: mandateDue(s) }); };
+  for (const s of MANDATE) {
+    if (mandateStep(s) === 'done' || dateOf(mandateDue(s)).getUTCFullYear() > year) continue;
+    if (!s.build) { add(s, 'mandate', s.id); continue; }
+    const L = mandateParts(s), free = s.id === 'research' && L[1].st === 'todo';
+    for (const x of L) if (!['done', 'wait'].includes(x.st) && !(free && x === L[1])) add(s, 'building', x.p ? x.p.type : x.types[0], free ? ', avec un ministère de filière à votre choix' : '');
   }
   return out;
 }
@@ -344,6 +344,7 @@ function objSteps(o, taken) {
     case 'unemployment': out.push(actionStep('jobs', 'Ouvrir des sites de production (Industrie, Mines, Agriculture) ; ralentir un canal d’immigration', 'Intérieur › Immigration')); break;
     case 'balance': case 'autonomy': case 'debt':
       out.push(actionStep('fin', 'Relever la douane ou l’impôt, différer les chantiers qui ne rapportent rien', 'Finances › Taux et droits')); break;
+    case 'mandate': out.push(actionStep('mandate:' + a, 'Répondre à la lettre de la Commission', 'Parapheur, Tutelle')); break;
     case 'relation': out.push(actionStep('rel:' + a, `Une mission auprès de ${MARKETS[a].name}, et des livraisons tenues`, 'Relations extérieures › Missions')); break;
     case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} » : lancé le 1er janvier avec 1 équipe, rythme normal${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Arbres')); break;
     case 'prospect': out.push(actionStep('prospect', 'Une mission de géologues dans une région de plus', 'Mines › Prospection')); break;

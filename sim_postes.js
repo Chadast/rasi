@@ -187,7 +187,7 @@ function placeStory(c) {
 Object.assign(AFFAIRS, {
   postOpen: {
     subject: 'trade', ministry: 'foreign', sort: () => 'pros',
-    check() { if (!hqBuilt('foreign') || (state.abroad && state.abroad.posts.some(p => p.status === 'coming'))) return []; const N = abroadState().no, L = ABROAD.places.filter(c => !embAt(baseOf(c)) && !embWhy(c) && !(N[c] > state.day)).map(c => ({ c, v: placeInterest(c).v })).filter(x => x.v >= 3).sort((a, b) => b.v - a.v || relationOf(a.c) - relationOf(b.c))[0]; return L ? [{ key: 'postOpen:' + L.c, prio: 51, v: L.v, d: { c: extName(L.c), r: bP(relationOf(L.c)), w: placeInterest(L.c).why.toLowerCase() } }] : []; },
+    check() { if (!hqBuilt('foreign') || mandateAsks('abroad') || (state.abroad && state.abroad.posts.some(p => p.status === 'coming'))) return []; const N = abroadState().no, L = ABROAD.places.filter(c => !embAt(baseOf(c)) && !embWhy(c) && !(N[c] > state.day)).map(c => ({ c, v: placeInterest(c).v })).filter(x => x.v >= 3).sort((a, b) => b.v - a.v || relationOf(a.c) - relationOf(b.c))[0]; return L ? [{ key: 'postOpen:' + L.c, prio: 51, v: L.v, d: { c: extName(L.c), r: bP(relationOf(L.c)), w: placeInterest(L.c).why.toLowerCase() } }] : []; },
     title: a => `Quelqu’un à nous à ${a.d.c}`,
     open: ['{w}, et personne n’y parle en notre nom. Un délégué y tiendrait un comptoir.', 'nos affaires avec {c} se règlent par lettres. La confiance est à {r} sur 100. Il nous faut quelqu’un sur place.'],
     cause: a => { const c = a.key.split(':')[1]; return `Un comptoir coûte ${fmt(embCost(c))} à ouvrir et ${bN(crewCost(ABROAD.base))} par mois. Le délégué arrive avec un seul manœuvre ; chaque service de plus demande une équipe, à ${bN(crewCost(ABROAD.crew))} par mois.`; },

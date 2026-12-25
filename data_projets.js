@@ -509,7 +509,7 @@ const PROJECTS = {
     materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
   // Justice : le premier tribunal fonde le ministère, qui y siège ; la prison sert la loi pénale
   tribunal: { cat: 'centres', name: 'Tribunal de district', ministry: 'justice', site: 'land', repeatable: true,
-    description: 'Le premier fonde le ministère de la Justice, qui s’y installe. Une salle d’audience, un greffe et des archives, en briques. Attendu par la commission en 1872.',
+    description: 'Le premier fonde le ministère de la Justice, qui s’y installe. Une salle d’audience, un greffe et des archives, en briques.',
     materials: { bricks: 20, sawnWood: 12, limestone: 12, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } }, effect: { office: 'tribunal' } },
   peace: { cat: 'proximite', name: 'Justice de paix', ministry: 'justice', site: 'land', repeatable: true,
     description: 'Un technicien y juge les querelles de voisins et les petits vols, dans une case habitée. Il envoie les affaires graves au tribunal de district.',
@@ -543,7 +543,7 @@ const PROJECTS = {
     cat: 'administration',
     name: 'Avant-poste nord',
     ministry: 'defense',
-    description: 'Poste fortifié sur la frontière nord, tenu par la Défense : il administre ses environs et surveille la frontière. Exigé par la commission en l’an 5.',
+    description: 'Poste fortifié sur la frontière nord, tenu par la Défense : il administre ses environs, surveille la frontière, et ouvre les postes frontière et leurs garnisons.',
     site: 'border',
     materials: { sawnWood: 50, limestone: 30, bricks: 15, tools: 10 },
     labor: { N: { monthMen: 20, max: 10 }, Q: { monthMen: 6, max: 3 } },

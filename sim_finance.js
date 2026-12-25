@@ -54,7 +54,6 @@ function computeCoverage() {
 
 const totalPopulation = () => state.cells.reduce((s, c) => s + c.pop, 0);
 const gameDate = () => dateOf(state.day);
-const mandateYear = () => gameDate().getUTCFullYear() - START.year + 1;
 
 function coverageShare() {
   let land = 0, admin = 0;

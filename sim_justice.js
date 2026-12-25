@@ -204,7 +204,7 @@ const courtTowns = () => state.cells.filter(c => urbanCell(c) || districtSeat(c)
 const freeGrads = () => Math.max(0, Math.floor(postPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6));
 const gradsText = n => { const f = freeGrads(); return f >= n ? `Il y faudra ${fmtP(n)} diplômé${n > 1 ? 's' : ''} (D) ; le pays en a ${fmtP(f)} sans poste.` : `Attention : il y faudra ${fmtP(n)} diplômé${n > 1 ? 's' : ''} (D), et le pays en a ${f ? `seulement ${fmtP(f)}` : 'zéro'} sans poste. Sans eux, toute l’administration ralentit.`; };
 function gradsLever(on) {
-  const o = ['irin', 'bahari'].find(k => !countryOpen(k)); if (!o || immigPolicy() === 'ouverte') return null;
+  const shut = ['irin', 'bahari'].filter(k => !countryOpen(k)), o = shut.find(k => routeOpen(k)) || shut[0]; if (!o || immigPolicy() === 'ouverte') return null; // d'abord un pays dont le chemin est ouvert
   return { id: 'grads', label: `Ouvrir le canal ${affDe(IMMIGRATION.names[o])}`, when: 'Les premiers arrivent dans quelques mois', on, text: o === 'irin' ? 'Peu de monde, mais presque trois arrivants actifs sur dix sont des diplômés. Il faut un passage à la frontière nord.' : 'Beaucoup de manœuvres et quelques diplômés. Il faudra les loger.', run: () => { state.channels[o].open = true; updateLabor(); addLog(`L’Intérieur ouvre le canal ${affDe(IMMIGRATION.names[o])}.`); return null; } };
 }
 const officeAhead = type => state.projects.some(p => p.type === type && ['active', 'queued', 'planned'].includes(p.status));
@@ -212,13 +212,13 @@ Object.assign(AFFAIRS, {
   court: {
     subject: 'justice', ministry: () => justiceFounded() ? 'justice' : 'interior', sort: a => a.v >= JUSTICE.lostMonths ? 'urgent' : 'pros',
     check() {
-      const J = justiceState(); if (officeAhead('tribunal')) return [];
+      const J = justiceState(), M = MANDATE.find(s => s.id === 'court'); if (officeAhead('tribunal') || mandateAsks('court')) return []; // la Commission demande déjà le premier
       const late = J.delay > JUSTICE.fairMonths * 2, due = !courts().length && gameDate().getUTCFullYear() >= 1870, far = Math.round(state.cells.reduce((t, c) => t + (c.pop || 0) * (1 - (c.court || 0)), 0)), away = courts().length > 0 && far >= 400 && far > totalPopulation() * 0.2;
       if (officeAhead('peace')) return [];
-      return late || due || away ? [{ prio: 58, v: Math.round(J.delay), d: { d: fmtP(J.delay), p: fmtP(J.pending), f: fmtP(far), far: !late && away } }] : [];
+      return late || due || away ? [{ prio: 58, v: Math.round(J.delay), d: { d: fmtP(J.delay), p: fmtP(J.pending), f: fmtP(far), far: !late && away, m: `${mandateDue(M) < state.day ? 'depuis' : 'avant'} ${mandateWhen(M)}` } }] : [];
     },
     title: a => !courts().length ? 'Il faut un tribunal' : a.d.far ? 'Trop loin du juge' : 'Les affaires s’empilent',
-    openOf: (a, i) => (a.d.far ? ['environ {f} personnes vivent trop loin d’un juge pour en voir un.', 'dans les hameaux, on règle les querelles à coups de bâton. {f} personnes n’ont pas de juge à portée.', 'la loi s’arrête là où s’arrête la route du tribunal : {f} personnes sont au-delà.'] : a.v < 2 ? ['nous n’avons toujours pas de tribunal, et la commission en attend un pour 1872.', 'le préfet juge encore entre deux tournées. La commission veut des juges avant la fin de 1872.', 'un pays qui a des lois et pas de tribunal n’a que du papier. La commission nous attend en 1872.'] : AFFAIRS.court.open)[i % 3],
+    openOf: (a, i) => (a.d.far ? ['environ {f} personnes vivent trop loin d’un juge pour en voir un.', 'dans les hameaux, on règle les querelles à coups de bâton. {f} personnes n’ont pas de juge à portée.', 'la loi s’arrête là où s’arrête la route du tribunal : {f} personnes sont au-delà.'] : a.v < 2 ? ['nous n’avons toujours pas de tribunal, et la Commission en attend un {m}.', 'le préfet juge encore entre deux tournées. La Commission veut des juges {m}.', 'un pays qui a des lois et pas de tribunal n’a que du papier. La Commission en demande un {m}.'] : AFFAIRS.court.open)[i % 3],
     open: ['une affaire portée aujourd’hui sera jugée dans {d} mois. {p} dossiers attendent.', '{p} dossiers dorment au greffe. Il faut {d} mois pour voir un juge.', 'les gens ne viennent plus se plaindre : à quoi bon, quand il faut {d} mois ?'],
     cause() {
       const C = courts(), need = OFFICE_TYPES.tribunal.staff.D * C.length + MINISTRY_OPEX.justice.staff.D;
@@ -302,15 +302,14 @@ Object.assign(AFFAIRS, {
     },
   },
 });
-// Partie antérieure (SAVE_VERSION 80) : la justice part du jour du chargement ; si 1872 est proche ou passé, la commission laisse trois ans
+// Partie antérieure (SAVE_VERSION 80) : la justice part du jour du chargement ; dès 1870, la commission laisse trois ans (repris par migrateMandate)
 function migrateJustice() {
   state.justice = null;
   const J = justiceState(), y = gameDate().getUTCFullYear();
   if (y >= 1870) J.dueYear = y + 3;
   computeCoverage();
-  addLog(`Justice : ${courts().length ? '' : 'le préfet juge encore les affaires du pays. '}Un tribunal peut se bâtir à la capitale ; il fonde le ministère de la Justice. La commission en attend un pour la fin de ${J.dueYear || 1872}.`);
+  addLog(`Justice : ${courts().length ? '' : 'le préfet juge encore les affaires du pays. '}Un tribunal peut se bâtir à la capitale ; il fonde le ministère de la Justice. La Commission en attend un pour la fin de ${J.dueYear || 1871}.`);
 }
-const roadmapYear = r => r.project === 'tribunal' && state.justice && state.justice.dueYear ? state.justice.dueYear - START.year + 1 : r.year;
 
 // ================= Les deux inspections : la générale (corruption des ministères), et celle du travail (un bureau par district) =================
 // La générale siège à la préfecture. La corruption (state.inspect.graft, de 0 à 0,3) vient avec la taille du pays et la méfiance d'un ministre ; elle mange
