@@ -140,6 +140,7 @@ const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine', 'coalMine'];
 const DISTRICT_ONLY = ['town', 'police', 'dispensary', 'civil']; // lot BV4-11 : sur un territoire de district, c'est le district qui les bâtit
 function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
+  if ((state.blocs || []).length) { const t = (tpl.effect || {}).facility, b = t && blocAt(c, t); if (b && !(self && self.bloc === b.id)) return 'Ce lot est en concession.'; }
   if (!(self && (self.district || self.agency)) && DISTRICT_ONLY.includes(Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl))) { const dd = districtOf(c); if (dd) return `Territoire de « ${dd.name} » : c’est le district qui bâtit ici.`; }
   if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';

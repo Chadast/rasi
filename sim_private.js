@@ -191,19 +191,19 @@ function processPrivateFinanceQueue() {
     const spend = a => { rel.spent += a; rel.ySpent += a; };
     if (q.kind === 'new') {
       const site = cellAt(q.x, q.y), tpl = PROJECTS[facilityTemplate(q.type)];
-      const G = q.grant ? grantById(q.grant) : null, abroad = G && G.country, who = G ? { type: facilityTemplate(q.type), grant: G.id } : null;
+      const G = q.grant ? grantById(q.grant) : null, abroad = G && G.country || q.abroad, who = G || q.bloc ? { type: facilityTemplate(q.type), ...(G ? { grant: G.id } : {}), ...(q.bloc ? { bloc: q.bloc } : {}) } : null;
       if (!abroad && !privateTypes().includes(q.type)) reason = 'le régime du sous-sol ne l’autorise plus';
       else if (site && !siteError(tpl, site, who)) {
         const p = createProject(facilityTemplate(q.type));
-        p.x = site.x; p.y = site.y; if (G) p.grant = G.id;
+        p.x = site.x; p.y = site.y; if (G) p.grant = G.id; if (q.bloc) p.bloc = q.bloc;
         const def = FACILITIES[q.type];
         const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(q.type) + (q.type === 'ranch' ? startHerdCost() : 0); // le cheptel de départ entre dans le budget du dossier
         const total = buildCost(projectPlan(p).total) + cash; // ce que les chantiers coûtent vraiment, pas le seul devis
         if (abroad) { // une société étrangère vient avec son capital : ni prêt, ni épargne du pays
-          const firm = newFirm(q.type, `${def.name} ${affDe(MARKETS[G.country].name)} ${dePlace(cellAt(site.x, site.y))}`, total, 0, { repaid: true }); { const F = fundSite(q, total, site, abroad); firmJoin(firm, F.p, F.sh); } state.firms.push(firm); p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
+          const firm = newFirm(q.type, `${def.name} ${affDe(MARKETS[abroad].name)} ${dePlace(cellAt(site.x, site.y))}`, total, 0, { repaid: true }); { const F = fundSite(q, total, site, abroad); firmJoin(firm, F.p, F.sh); } state.firms.push(firm); p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
           const err = launchProject(p);
           if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); reason = err; }
-          else { flow('goldIn', total); extIn('investment', total); result = 'funded'; q.amount = total; reason = `capital venu de l’étranger (${fmt(total)})`; addLog(`${firm.name} s’installe avec ${fmt(total)} venus de l’étranger.`); }
+          else { flow('goldIn', total); extIn('investment', total); rivalChill(abroad, total); if (q.bloc) blocFunded(q, firm); result = 'funded'; q.amount = total; reason = `capital venu de l’étranger (${fmt(total)})`; addLog(`${firm.name} s’installe avec ${fmt(total)} venus de l’étranger.`); }
         }
         else if (overRelease(total * (1 - (q.jv ? BTP.jv.own : PATRONS.ownShare)))) { state.projects = state.projects.filter(x => x !== p); deferred = true; }
         else if (state.debt.reserve - total * (1 - (q.jv ? BTP.jv.own : PATRONS.ownShare)) >= floor) {
@@ -218,7 +218,7 @@ function processPrivateFinanceQueue() {
           p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (${F.jv ? 'société commune' : 'privé'})`;
           const err = launchProject(p);
           if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += lend; spend(-lend); for (const n of firm.notes || []) payHolder(n.k, n.v, false); if (F.vc) state.vc.cash += F.vc; else giveBack(own.sh, own.got); quit(); reason = err; }
-          else { result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} ${F.vc ? 'de fonds' : ofPlace(F.p.L.name)}, ${fmt(Math.round(lend))} prêtés`; epCallNote(firm.name, callTheme(q.type) ? FACILITIES[q.type].output : 'new', 'crédit', lend); addLog(F.jv ? `${affList(F.jv.map(z => z.a.name))} et ${F.p.L.name} fondent ${firm.name} : ${fmt(Math.round(own.got))} à eux, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire. ${F.p.L.name} la dirige ; elle sert d’abord les chantiers de ses associés.` : `${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
+          else { if (q.bloc) blocFunded(q, firm); result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} ${F.vc ? 'de fonds' : ofPlace(F.p.L.name)}, ${fmt(Math.round(lend))} prêtés`; epCallNote(firm.name, callTheme(q.type) ? FACILITIES[q.type].output : 'new', 'crédit', lend); addLog(F.jv ? `${affList(F.jv.map(z => z.a.name))} et ${F.p.L.name} fondent ${firm.name} : ${fmt(Math.round(own.got))} à eux, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire. ${F.p.L.name} la dirige ; elle sert d’abord les chantiers de ses associés.` : `${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
           }
         } else { state.projects = state.projects.filter(x => x !== p); reason = `réserve privée insuffisante après maintien du plancher de sécurité (il manque ${fmt(total - (state.debt.reserve - floor))})`; }
       } else reason = site ? siteError(tpl, site, who) : 'site devenu indisponible';
@@ -284,7 +284,7 @@ function processPrivateFinanceQueue() {
     state.privFin[result === 'funded' ? 'funded' : 'refused']++;
     state.privateFinanceHistory.unshift(q);
     state.privateFinanceHistory = state.privateFinanceHistory.slice(0, 100);
-    if (result !== 'funded' && q.grant) grantBack(q.grant);
+    if (result !== 'funded' && q.bloc) blocRefused(q, reason); else if (result !== 'funded' && q.grant) grantBack(q.grant);
     if (result !== 'funded') addLog(`Dossier d’investissement privé refusé (${privateRequestLabel(q)}) : ${reason}.`);
   }
 }
@@ -313,15 +313,15 @@ function firmsMonth() {
     x.interestPaid = (x.interestPaid || 0) + interest;
     x.lossMonths = inGrace(x) ? 0 : profit < 0 ? (x.lossMonths || 0) + 1 : 0; // le sursis ne compte pas les mois de perte
     // Concessions du sous-sol : une redevance sur les ventes du mois des mines privées, au Trésor
-    const G = grantOfFirm(x), roy = G ? G.royalty : fxA('royalty'); // chaque concession a sa redevance
-    if (roy > 0 && MINING_TYPES.includes(x.type)) {
+    const Bl = blocOfFirm(x), G = grantOfFirm(x), roy = Bl ? Bl.royalty : G ? G.royalty : fxA('royalty'); // chaque concession a sa redevance
+    if (roy > 0 && (Bl || MINING_TYPES.includes(x.type))) {
       const sales = (x.cum || {}).sales || 0, r = Math.min(Math.max(0, x.cash), Math.max(0, sales - (x.royaltyBase ?? sales)) * roy);
       x.royaltyBase = sales;
       if (r > 0) { x.cash -= r; txn(x, 'royalty', -r, '', 0, 'Trésor'); x.royaltyPaid = (x.royaltyPaid || 0) + r; tax += r; }
     } else x.royaltyBase = (x.cum && x.cum.sales) || 0;
     // Impôt sur le bénéfice, puis la mensualité fixe : la part de capital due ce mois-ci, payée sur la trésorerie au-delà de ce qui est protégé
     let t = 0;
-    if (profit > 0 && x.cash > 0) { t = profit * state.corporateTaxRate; t -= taxHidden(x, t); x.cash -= t; txn(x, 'tax', -t, '', 0, 'Trésor'); x.taxPaid = (x.taxPaid || 0) + t; tax += t; }
+    if (profit > 0 && x.cash > 0) { t = profit * state.corporateTaxRate; t -= taxHidden(x, t); t -= incentTax(x, t); x.cash -= t; txn(x, 'tax', -t, '', 0, 'Trésor'); x.taxPaid = (x.taxPaid || 0) + t; tax += t; }
     // Fin du roulement d'une obligation de ranch : le solde devient un crédit classique de 3 ans, au taux normal
     if (ranchBond(x) && Number.isFinite(x.graceUntil) && state.day >= x.graceUntil + Math.round(RANCH.rollMonths * 30.44) && x.loan > 0) {
       x.refinanced = true; x.loanPayment = privateMonthlyPayment(x.loan, privateRate(), RANCH.classicTermMonths);
@@ -420,19 +420,24 @@ function newcomerBlock(type, c) {
   if (L.jobs + crew > PRIVATE.laborFull * L.actives) return 'labor';
   return idleNear(c) >= crew ? null : 'crew';
 }
+// Ce que coûte une unité dans un site neuf ici, mensualité du bâtiment comprise ; I : ce que les incitations en retirent
+function siteUnitCost(type, site, buildCost = null, I = incentView(type)) {
+  const def = FACILITIES[type], g = def.output, out = Math.max(1e-9, siteOutputMonth(def));
+  const wagesM = Object.entries(def.start || {}).reduce((t, [q, n]) => t + n * Math.max(0, usualWage(q, site) - I.wage), 0);
+  const inputsU = Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * marketPrice(i), 0);
+  const buyers = [...warehouses(), portDepot()].filter(Boolean);
+  const haulU = buyers.length ? Math.min(...buyers.map(w => landCost(g, site, w))) : 0;
+  const build = (buildCost ?? specCost(PROJECTS[facilityTemplate(type)])) * I.build;
+  const serviceM = privateMonthlyPayment(build + PRIVATE.workingCapitalMonths * wagesM);
+  return wagesM / out + inputsU + haulU + serviceM / out;
+}
 function newSiteViability(type, site, buildCost = null) {
   const def = FACILITIES[type], g = def.output, out = siteOutputMonth(def);
   if (tradeFull(type)) return { ok: false, full: true };
   { const why = newcomerBlock(type, site); if (why) return { ok: false, [why]: true }; }
   if (!(out > 0)) return { ok: true };
-  const wagesM = Object.entries(def.start || {}).reduce((t, [q, n]) => t + n * usualWage(q, site), 0);
-  const inputsU = Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * marketPrice(i), 0);
-  const buyers = [...warehouses(), portDepot()].filter(Boolean);
-  const haulU = buyers.length ? Math.min(...buyers.map(w => landCost(g, site, w))) : 0;
-  const build = buildCost ?? specCost(PROJECTS[facilityTemplate(type)]);
-  const serviceM = privateMonthlyPayment(build + PRIVATE.workingCapitalMonths * wagesM);
-  const unit = wagesM / out + inputsU + haulU + serviceM / out, price = marketPrice(g);
-  return { ok: price >= unit * (1 + PRIVATE.entryMargin), unit, price };
+  const I = incentView(type), unit = siteUnitCost(type, site, buildCost, I), price = Math.max(marketPrice(g), I.price);
+  return { ok: price >= unit * (1 + PRIVATE.entryMargin * I.margin), unit, price };
 }
 // ---------- Faillite et friches ----------
 // Faillite : les ouvriers retournent au marché du travail, les stocks sont rachetés à prix réduit (Société nationale ;
@@ -684,9 +689,10 @@ function privateInvest() {
   ensurePrivateFinanceState();
   if (state.privateFinanceQueue.some(q => q.waits)) return; // un dossier attend déjà sous le plafond de déblocage : on n'en dépose pas d'autres
   const slots = () => PRIVATE.maxProjects - privateProjects().length - state.privateFinanceQueue.length;
-  const sig = privateSignals(), sure = justiceConfidence() * natMood() * (state.smallFear > state.day ? 0.9 : 1);
+  const parts0 = privateSignalParts(), sig = privateSignals(parts0), sure = justiceConfidence() * natMood() * (state.smallFear > state.day ? 0.9 : 1);
   for (const t in sig) sig[t] *= sure; // un contrat qui ne se défend pas vaut moins
   for (const t in sig) if (sig[t] >= PRIVATE.minSignal && callTheme(t)) sig[t] *= PATRONS.ep.themeBoost; // un projet qui répond à l'appel de l'Épargne passe devant
+  for (const t in sig) if (incentAny(t)) sig[t] = Math.max(sig[t] * INCENT.signal, parts0[t].sansIntrant ? 0 : incentDemand(t)); // un métier que l'État encourage
   let decisions = PRIVATE.decisionsPerMonth;
   // Une société rentable dont la demande attendue n'est pas servie voit venir : dès 80 % de ses ouvriers (PRIVATE.growFull), elle dépose un dossier d'agrandissement ; en dessous, elle embauche
   for (const x of state.firms.filter(f => !f.closed && f.facilityId && (f.lastProfit || 0) > 0 && f.loan < f.borrowed * 0.5)) {
@@ -862,6 +868,7 @@ function placeOrder(client, product, qty, wantWeeks) {
   if ((!C && !Pj) || !(qty >= 1)) return null;
   const only = Pj && Pj.btp && Pj.btpMaker ? ateliers().find(a => a.id === Pj.btpMaker) : null, self = only && (only.id === Pj.btp || only.ei && only.ei === Pj.btp); // un marché d'équipement ou clé en main : son atelier est déjà choisi, et sa marge déjà dans le prix du marché
   const able = only ? [only] : ateliers().filter(a => canMake(a, product) && atelierBacklogWeeks(a) <= ATELIERS.maxBacklogWeeks); // carnet de plus de 6 mois : il ne répond plus
+  { const L = able.filter(a => !((a.missed || {})[client] > state.day)); if (L.length) able.splice(0, able.length, ...L); } // celui qui a perdu ce marché ne le reprend pas
   for (const a of ateliers()) if (!canMake(a, product)) a.lostLoc[product] = (a.lostLoc[product] || 0) + 1; // un marché perdu faute d'être au bon endroit
   if (!able.length) return null;
   // La date promise (13 décembre 2026) : l'attente des matières, le carnet devant elle, le travail sur un seul hall, et le retard moyen de ses
@@ -881,6 +888,13 @@ function placeOrder(client, product, qty, wantWeeks) {
   state.orders.push(o);
   addLog(`Commande publique : ${orderClientName(client)} commande ${prodLabel(product, qty)} à ${win.a.name} (${fmt(win.price)}, livraison le ${shortDate(win.due)}).`);
   return o;
+}
+// Une commande retirée : ce qui est livré reste, l'acompte du reste revient au client, qui commande de nouveau
+function orderCancel(o, a) { const left = Math.min(Math.max(0, a.cash - btpHeld(a)), Math.max(0, o.paid - o.price * o.done / o.qty)); if (left > 0) { a.cash -= left; clientReceive(o.client, left); } o.status = 'cancelled'; o.doneDay = state.day; }
+const ownOrder = (o, a) => { const p = orderProject(o.client); return !!(p && p.btp && (p.btp === a.id || a.ei && p.btp === a.ei)); }; // il travaille pour son propre marché : le retard se paie au client du marché
+function orderDrop(o, a) {
+  orderCancel(o, a); (a.missed = a.missed || {})[o.client] = state.day + 365; const p = orderProject(o.client); if (p && p.btpMaker === a.id) delete p.btpMaker;
+  addLog(`${a.name} perd un marché : ${fmtP(o.qty - o.done)} × ${prodDef(o.product).name}, trop en retard. La commande est relancée chez un autre atelier.`);
 }
 function deliverUnit(o) {
   const C = orderClient(o.client);
@@ -1006,7 +1020,8 @@ function ateliersWeek() {
       // Ce qui l'a arrêté cette semaine : une matière manquante (motif « assurer ses flux »)
       if (o.done < o.qty && !o.started && budget > 1e-9) for (const [g, q] of Object.entries(P.materials)) if (hasA(g) < q - 1e-9) a.stall[g] = (a.stall[g] || 0) + 1;
       // Retard : au-delà d'une semaine après la date promise, 2 % de la commande par semaine, payés au client
-      if (o.status === 'open' && state.day > o.dueDay + 7) { const v = o.price * ATELIERS.penaltyWeek; o.lateWeeks++; a.cash -= v; a.cum.penalties += v; clientReceive(o.client, v); }
+      // À 10 % du prix, il perd le marché : la commande est relancée chez un autre (décision de l'auteur, 25 décembre 2026)
+      if (o.status === 'open' && state.day > o.dueDay + 7 && !ownOrder(o, a)) { const before = o.fined ?? o.lateWeeks * ATELIERS.penaltyWeek * o.price, v = Math.min(o.price * ATELIERS.penaltyWeek, Math.max(0, o.price * ATELIERS.penaltyMax - before)); o.lateWeeks++; o.fined = before + v; a.cash -= v; a.cum.penalties += v; clientReceive(o.client, v); if (o.fined >= o.price * ATELIERS.penaltyMax - 1e-6) orderDrop(o, a); }
     }
     // Les ouvriers, de façon réaliste (12 décembre 2026, demande de l'auteur) : on n'embauche que pour les commandes ; puis chacun selon son profil.
     // Bahari ne garde que le travail fait. Irin garde ses Q formés (la moitié d'un hall), qu'il ne retrouverait pas. Visiwani garde tout le monde
@@ -1094,7 +1109,7 @@ function localClose(a) {
   for (const g in z.paid) { const q = Math.min(Math.max(0, z.paid[g] || 0), d ? Math.max(0, d.stock[g] || 0) : 0); if (!(q > 1e-6)) continue; const u = marketPrice(g) * 0.7; state.snd.cash -= q * u; sndReceive(g, q, u); txn(state.snd, 'buy', -q * u, g, q, a.name); a.cash += q * u; }
   z.paid = {}; z.paidCost = {}; z.specs = [];
   const O = state.orders.filter(o => o.atelier === a.id && o.status === 'open');
-  for (const o of O) { const left = Math.min(Math.max(0, a.cash), Math.max(0, o.paid - o.price * o.done / o.qty)); if (left > 0) { a.cash -= left; clientReceive(o.client, left); } o.status = 'cancelled'; o.doneDay = state.day; }
+  for (const o of O) orderCancel(o, a);
   const back = Math.min(Math.max(0, a.cash), a.loan || 0); if (back > 0) { a.cash -= back; payHolder(a.lender, back, false); a.loan -= back; }
   if (a.loan > 0 && a.lender === 'ep') poolEarn('lost', a.loan);
   const p = patronById(a.boss); if (!a.local && a.cash) { if (a.cash > 0) { flow('goldOutPrivate', a.cash); extOut('houseProfit', a.cash); } else { flow('goldIn', -a.cash); extIn('investment', -a.cash); } a.cash = 0; } // un fondateur : le reste part chez sa maison mère, qui paie aussi ce qu'il doit encore

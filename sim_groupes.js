@@ -110,6 +110,7 @@ function takeOwn(p, v) {
   const sh = []; let left = v; const X = p.amb === 'conq' || p.amb === 'int' || p.amb === 'flux' ? firmsOf(p).filter(x => x.whole).sort((a, b) => freeCashOf(b) - freeCashOf(a)) : [];
   for (const x of X) { const q = Math.min(left, freeCashOf(x)); if (q < 1) continue; x.cash -= q; left -= q; sh.push({ k: 'f:' + x.id, s: q / v }); if (left < 1e-9) break; }
   if (left > 1e-9) { const q = Math.min(left, Math.max(0, p.purse)); p.purse -= q; left -= q; if (q > 0) sh.push({ k: 'p:' + p.id, s: q / v }); }
+  if (left > 1) for (const x of firmsOf(p).filter(x => x.whole && !X.includes(x)).sort((a, b) => freeCashOf(b) - freeCashOf(a))) { const q = Math.min(left, freeCashOf(x)); if (q < 1) continue; x.cash -= q; left -= q; sh.push({ k: 'f:' + x.id, s: q / v }); if (left < 1e-9) break; } // sa poche ne suffit pas : les caisses comptées dans ce qu'il peut mettre (groupCash) paient le reste
   const got = v - left, tot = sh.reduce((t, h) => t + h.s, 0); return { got, sh: tot > 0 ? sh.map(h => ({ ...h, s: h.s / tot })) : [{ k: 'p:' + p.id, s: 1 }] };
 }
 function giveBack(sh, v) { for (const h of sh) payHolder(h.k, v * h.s, false); }

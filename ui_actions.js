@@ -98,6 +98,16 @@ function onAction(btn, ev) {
     case 'lot-when': ui.lotY = Number(btn.dataset.y); ui.lotQ = Number(btn.dataset.q) || 0; ui.lotSel = null; ui.lotPage = 0; break;
     case 'lot-page': ui.lotPage = (ui.lotPage || 0) + Number(btn.dataset.d); ui.lotSel = null; break;
     case 'works-firm': ui.worksFirm = btn.dataset.id; if (btn.dataset.go) { ui.subs = ui.subs || {}; ui.subs['works|Entreprises'] = 'Entreprises de travaux'; } break;
+    case 'chain-kind': ui.chainK = btn.dataset.k; ui.chainId = null; break; // Économie, Filières
+    case 'chain-pick': ui.chainId = btn.dataset.id; break;
+    case 'incent-dir': ui.incD = btn.dataset.id; break;
+    case 'incent-go': ui.incD = (INCENT_DIRS().find(d => d.sites.includes(btn.dataset.t)) || {}).id; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Incitations'; break;
+    case 'incent-set': { const err = incentSet(btn.dataset.t, btn.dataset.k); toast(err || `${INCENT.tools[btn.dataset.k].name} : accordée`); break; }
+    case 'incent-stop': { const err = incentStop(btn.dataset.t, btn.dataset.k); toast(err || 'Mesure arrêtée'); break; }
+    case 'bloc-go': ui.bloc = { ...(ui.bloc || {}), type: btn.dataset.t, at: null }; ui.project = null; ui.bureau = 'economy'; ui.secs.economy = 'Filières'; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Lots en concession'; break;
+    case 'bloc-see': ui.blocId = Number(btn.dataset.id); break;
+    case 'bloc-open': { const c = state.cells[Number(btn.dataset.c)], F = ui.bloc, err = blocOpen({ ...F, x: c.x, y: c.y, n: clamp(F.n, 1, blocMax(F.type, c)) }); toast(err || 'Lot mis sur le marché'); break; }
+    case 'bloc-sign': { const err = blocSign(Number(btn.dataset.id), Number(btn.dataset.i)); toast(err || 'Concession signée'); break; }
     case 'award-rule': setAward(btn.dataset.who, btn.dataset.k); recordChoice('Travaux publics', `règle d’attribution, ${BTP.award.clients[btn.dataset.who].toLowerCase()}`, BTP.award.modes[btn.dataset.k].name); break;
     case 'lot-sign': { const e = lotSign(id, Number(btn.dataset.lot), btn.dataset.key); toast(e || 'Marché signé'); if (!e) { recordChoice('Travaux publics', 'marché signé', (tenderBook().list.find(x => x.id === id) || {}).name || ''); affMemo = null; } break; }
     case 'works-cell': state.worksCellsSet = true; setCells(btn.dataset.region, worksCells(btn.dataset.region) + Number(btn.dataset.d)); recordChoice('Travaux publics', `cellules de marchés publics, ${PROG.regions[btn.dataset.region]} : ${fmt(worksCells(btn.dataset.region))}`); break;

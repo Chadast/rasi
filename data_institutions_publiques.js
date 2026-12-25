@@ -1175,6 +1175,7 @@ const MINISTRIES = {
   economy: [
     ['Secrétariat général', [['Résumé', ['@fn:ecoSummary', '@dossiers']]]],
     ['Programmes', [['Programmes', ['@fn:programmes']]]],
+    ['Filières', [['Filières', ['@fn:chainsPage']], ['Incitations', ['@fn:incentPage']], ['Lots en concession', ['@fn:blocPage']]]],
     ['PIB', [['Croissance', ['@fn:gdp']], ['Producteurs', ['@fn:gdpDetail']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']], ['Services de la ville', ['@fn:urbanPage']]]],
     ['Production et prix', [['Bilan par bien', ['@fn:goodsBalance']], ['Prévision de la demande', ['@fn:forecast']], ['Chaîne de prix', ['@fn:priceChain']], ['Structure des coûts', ['@fn:costStructure']]]],

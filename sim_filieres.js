@@ -29,6 +29,7 @@ function filieresWeek() {
   // Une demande de concession restée un an sans réponse : l'investisseur s'en va
   for (const d of state.dossiers.filter(d => d.type === 'concession' && state.day - d.day > 365)) { state.dossiers = state.dossiers.filter(x => x !== d); addLog(`${d.title} : sans réponse depuis un an, l’investisseur renonce.`); }
   grantsWeek(); // les concessions des mines (sim_prospection.js)
+  blocsWeek(); { const mi = Math.floor(state.day / 30.44); if (state.incentIdx !== mi) { state.incentIdx = mi; incentMonth(); blocsMonth(); } } // les lots en concession et les incitations (sim_incitations.js)
   const w = (state.goodsHist || [])[0]; if (w) for (const g in w) { const q = (w[g].prod || 0) + (w[g].indep || 0); if (q > 1e-9) M.cur[g] = (M.cur[g] || 0) + q; }
 }
 // Un bien d'une année sur l'autre. Une année commencée en cours de route n'est pas comparée. ahead : la demande prévue face à la production d'aujourd'hui.

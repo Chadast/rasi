@@ -392,7 +392,7 @@ const ATELIERS = {
   indexAfterDays: 91,
   // Quand un fondateur n'a plus d'argent (25 décembre 2026) : il revend ce qu'on lui doit (keep : la caisse visée ; cut : la décote), puis sa maison mère avance, jusqu'à mother ; ensuite, il ferme
   dry: { low: 3000, keep: 10000, cut: 0.1, mother: 40000, back: 0.25 },
-  build: { materials: { sawnWood: 40, bricks: 20, limestone: 20, tools: 10 }, labor: { N: { monthMen: 30, max: 10 }, Q: { monthMen: 6, max: 3 } } }, backlogWeeksToGrow: 13, deposit: [0.3, 0.3, 0.4], penaltyWeek: 0.02,
+  build: { materials: { sawnWood: 40, bricks: 20, limestone: 20, tools: 10 }, labor: { N: { monthMen: 30, max: 10 }, Q: { monthMen: 6, max: 3 } } }, backlogWeeksToGrow: 13, deposit: [0.3, 0.3, 0.4], penaltyWeek: 0.02, penaltyMax: 0.1,
   // Un carnet plein (13 décembre 2026, décisions de l'auteur) : chaque profil réagit à sa façon. Bahari monte sa marge (+10 points par mois de
   // carnet au-delà du premier) ; Irin fait des heures supplémentaires (+25 % de capacité, payées 1,5 fois) au-delà de 3 mois de carnet ;
   // Visiwani garde son prix et bâtit un hall dès 2 mois de carnet. Au-delà de 6 mois de carnet, un Atelier ne répond plus aux appels d'offres.
@@ -454,3 +454,39 @@ const RANCH = {
   milkPerHeadMonth: 36,         // litres par tête et par mois (environ 40 % de vaches en lait, 3 litres par jour)
   feed: { good: 'food', perHeadMonth: 0.1 }, // 0,1 sac de vivres par tête et par mois (15 sacs pour 150 têtes)
 };
+
+// ================= Filières, incitations, blocs de concession (25 décembre 2026, décisions de l'auteur) =================
+// Une filière : ses maillons dans l'ordre, et le bien qu'elle livre. home : pour le marché du pays ; export : pour les acheteurs du dehors
+const CHAINS = [
+  { id: 'vivres', k: 'home', name: 'Vivres', steps: ['farm'], good: 'food' },
+  { id: 'viande', k: 'home', name: 'Viande et lait', steps: ['farm', 'ranch', 'slaughterhouse', 'dairyWorks'], good: 'meat' },
+  { id: 'poisson', k: 'home', name: 'Poisson', steps: ['fishery', 'saltworks', 'curing'], good: 'saltFish' },
+  { id: 'savon', k: 'home', name: 'Huile et savon', steps: ['palm', 'oilMill', 'charcoal', 'soapworks'], good: 'soap' },
+  { id: 'habits', k: 'home', name: 'Habits', steps: ['cottonField', 'weaving', 'tailor', 'tannery', 'fineTailor'], good: 'clothes' },
+  { id: 'batir', k: 'home', name: 'Matériaux pour bâtir', steps: ['quarry', 'clayPit', 'brickworks', 'logging', 'sawpit'], good: 'bricks' },
+  { id: 'fer', k: 'home', name: 'Fer et outils', steps: ['ironMine', 'charcoal', 'bloomery', 'toolworks'], good: 'tools' },
+  { id: 'maison', k: 'home', name: 'Maison et mobilier', steps: ['clayPit', 'pottery', 'sawpit', 'furnitureWorks', 'applianceWorks'], good: 'furniture' },
+  { id: 'charrettes', k: 'home', name: 'Charrettes', steps: ['sawpit', 'bloomery', 'toolworks', 'cartwright'], good: 'carriage' },
+  { id: 'x-huile', k: 'export', name: 'Huile de palme', steps: ['palm', 'oilMill'], good: 'palmOil' },
+  { id: 'x-poisson', k: 'export', name: 'Poisson salé', steps: ['fishery', 'saltworks', 'curing'], good: 'saltFish' },
+  { id: 'x-cuir', k: 'export', name: 'Cuir', steps: ['ranch', 'slaughterhouse', 'tannery'], good: 'leather' },
+  { id: 'x-coton', k: 'export', name: 'Cotonnade et habits', steps: ['cottonField', 'weaving', 'tailor'], good: 'clothes' },
+  { id: 'x-charbon', k: 'export', name: 'Charbon de bois', steps: ['logging', 'charcoal'], good: 'charcoal' },
+  { id: 'x-sel', k: 'export', name: 'Sel', steps: ['logging', 'saltworks'], good: 'salt' },
+  { id: 'x-savon', k: 'export', name: 'Savon', steps: ['palm', 'oilMill', 'charcoal', 'soapworks'], good: 'soap' },
+  { id: 'ecole', k: 'school', name: 'Former les gens' }, { id: 'sante', k: 'public', name: 'Soigner les gens' },
+];
+const CHAIN_KINDS = { home: 'Pour le pays', export: 'Pour l’exportation', school: 'Éducation', public: 'Services publics' };
+// Les incitations : cut, part de l'impôt sur les bénéfices rendue ; share (gear), part du prix des machines ; pay, prime par mois et par emploi en plus ; share (buy), part de la demande du pays que l'État promet d'acheter
+// sndShare : la part du prix payée par la Société de distribution, l'État paie le reste ; taxMargin, gearWeight, signal : ce que ces mesures changent au calcul d'un investisseur
+const INCENT = {
+  tools: {
+    tax: { name: 'Impôt réduit de moitié', cut: 0.5, years: 5 },
+    gear: { name: 'Prime à la machine', share: 0.25, years: 3 },
+    jobs: { name: 'Prime à l’emploi', pay: 15, years: 2 },
+    buy: { name: 'Achat garanti', share: 0.3, years: 3 },
+  }, sndShare: 0.8, taxMargin: 0.5, gearWeight: 0.3, signal: 1.5,
+};
+// Un lot en concession : jobShare, part de l'effectif plein exigée ; due, années pour chaque promesse ; prime, part du gain d'une année qu'un groupe met sur la table ; weight, ce que chaque exigence retire à l'offre ; fine, amende (part du prix d'un site)
+const BLOC = { types: ['logging', 'palm', 'fishery', 'cottonField', 'farm', 'ranch', 'quarry', 'clayPit', 'ironMine', 'coalMine'], next: { logging: 'sawpit', palm: 'oilMill', fishery: 'curing', cottonField: 'weaving', ranch: 'dairyWorks', clayPit: 'brickworks', ironMine: 'bloomery' },
+  maxLevels: 6, maxOpen: 5, weeks: 6, signDays: 180, years: [15, 25, 40], royalty: [0.05, 0.1, 0.15], jobShare: 0.7, due: { open: 2, levels: 4, next: 5 }, nextFrom: 2, prime: 0.5, weight: { jobs: 0.15, next: 0.3 }, abroad: 0.35, fine: 0.1 };

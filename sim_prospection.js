@@ -177,7 +177,7 @@ const grantBack = id => { const g = grantById(id); if (!g) return; if (g.offered
 // La mine d'une société ouvre : sa concession commence (une usine d'un conglomérat reçoit dix niveaux, s'ils existent)
 function grantOpen(f, firm, id) {
   const c = cellOf(f), g = grantById(id) || grantNew(f.type, c, Math.max(1, Math.min(10, depositFree(c) + (f.level || 1))));
-  f.grant = g.id; g.status = 'run'; g.firm = f.firm; g.end = state.day + Math.round(GRANT.years * 365.25);
+  f.grant = g.id; g.status = 'run'; g.firm = f.firm; g.end = state.day + Math.round((g.years || GRANT.years) * 365.25);
 }
 const grantOfFirm = x => grants().find(g => g.status === 'run' && g.firm === (x.firmId || x.id)) || null;
 const grantHolder = g => { const x = (state.firms || []).find(x => x.id === g.firm) || (state.ateliers || []).find(a => a.firmId === g.firm); return x ? x.name : g.country ? `une société ${affDe(MARKETS[g.country].name)}` : g.status === 'open' ? 'personne encore' : 'un investisseur'; };
@@ -191,7 +191,8 @@ function grantTake(g) {
 }
 function grantsWeek() {
   for (const g of grants().slice()) {
-    const c = cellAt(g.x, g.y), sites = minesAt(c).filter(f => f.grant === g.id), busy = sites.length || minesComing(c).some(p => p.grant === g.id) || (state.privateFinanceQueue || []).some(q => q.grant === g.id), drop = why => { state.grants = grants().filter(x => x !== g); addLog(`Concession de ${fmt(g.n)} niveaux ${dePlace(c)} : ${why}. Les niveaux reviennent à l’État.`); };
+    const c = cellAt(g.x, g.y), sites = minesAt(c).filter(f => f.grant === g.id), busy = sites.length || minesComing(c).some(p => p.grant === g.id) || (state.privateFinanceQueue || []).some(q => q.grant === g.id), held = g.bloc && ['held', 'start'].includes(g.status), drop = why => { state.grants = grants().filter(x => x !== g); addLog(`Concession de ${fmt(g.n)} niveaux ${dePlace(c)} : ${why}. Les niveaux reviennent à l’État.`); };
+    if (held) continue; // un lot sur le marché : son cahier des charges décide (blocsWeek)
     if (g.status === 'open' && g.country && !busy) { g.status = 'start'; g.day = state.day; queuePrivateFinance({ kind: 'new', type: g.type, x: g.x, y: g.y, grant: g.id }); continue; } // une société étrangère vient avec son argent
     if (g.status === 'open' && state.day - g.day > GRANT.offerDays) drop('personne n’en a voulu en un an');
     else if (g.status === 'start' && !busy && state.day - g.day > GRANT.startDays) drop('la mine n’a jamais ouvert');
