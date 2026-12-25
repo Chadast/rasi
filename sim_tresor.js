@@ -4,7 +4,7 @@
 
 const TRES = {
   names: { courant: 'Courant', regalien: 'Régalien', services: 'Services', invest: 'Investissement', imprevu: 'Imprévu' },
-  pays: { courant: 'Ministères, routes, missions, intérêts de la dette', regalien: 'Armée, gendarmerie, police, justice', services: 'École, santé, état civil, dotations des districts', invest: 'Chantiers, recherche, capital des entreprises', imprevu: 'Famine, réfugiés, pertes d’une entreprise' },
+  pays: { courant: 'Ministères, routes, missions, intérêts de la dette', regalien: 'Armée, gendarmerie, police, justice', services: 'École, santé, état civil, vie courante des districts', invest: 'Chantiers, équipement des districts, entreprises', imprevu: 'Famine, réfugiés, pertes d’une entreprise' },
   run: ['courant', 'regalien', 'services'],
   of: { defense: 'regalien', justice: 'regalien', school: 'services', health: 'services', interior: 'services' }, // les autres ministères : courant
   office: { police: 'regalien', camp: 'imprevu', strangers: 'imprevu', wicket: 'imprevu' },                      // à l'Intérieur, la police et les réfugiés ont leur compte
@@ -33,14 +33,14 @@ function tresNeed() {
   const N = Object.fromEntries(tresKeys().map(k => [k, 0]));
   for (const id in MINISTRY_OPEX) tresSplit(id, opexRunning(id), (k, x) => { N[k] += x; });
   N.courant += debtInterestWeek() * WEEKS_PER_MONTH + loanDueMonth() + (state.lastPenalties || 0);
-  const H = tresHist().slice(0, 12); if (H.length) N.services += H.reduce((t, m) => t + ((m.d.services || {})['Districts'] || 0), 0) / H.length; // la moyenne de l'année : elles tombent par paquets
+  const H = tresHist().slice(0, 12); if (H.length) N.services += H.reduce((t, m) => t + ((m.d.services || {})['Districts, courant'] || 0), 0) / H.length; // la moyenne de l'année : elles tombent par paquets
   return N;
 }
 const tresHist = () => (state.tres && state.tres.m || []).slice(1).filter(m => !m.part); // les mois finis et entiers
 const tresRun = m => TRES.run.reduce((t, k) => t + (m.out[k] || 0), 0);
 // La réserve : un mois de dépenses courantes, en moyenne sur 24 mois ; les chantiers n'y comptent pas. Avant 24 mois, les mois qu'on a (et ceux du registre d'avant)
 function tresTarget() {
-  const own = tresHist().slice(0, TRES.months).map(tresRun), old = ((state.ledger || {}).months || []).slice(1).filter(r => !(state.tres.m || []).some(m => m.k === r.k && !m.part)).map(r => ['opex', 'interest', 'penalties', 'loanPaid', 'foreign', 'dgrants'].reduce((t, k) => t + (r.out[k] || 0), 0));
+  const own = tresHist().slice(0, TRES.months).map(tresRun), old = ((state.ledger || {}).months || []).slice(1).filter(r => !(state.tres.m || []).some(m => m.k === r.k && !m.part)).map(r => ['opex', 'interest', 'penalties', 'loanPaid', 'foreign'].reduce((t, k) => t + (r.out[k] || 0), 0));
   const L = [...own, ...old].slice(0, TRES.months);
   if (L.length) return L.reduce((t, v) => t + v, 0) / L.length;
   const N = tresNeed(); return TRES.run.reduce((t, k) => t + N[k], 0);
@@ -85,16 +85,15 @@ function tresWeek(a) {
   if (all > 0) for (const id in W) tresSplit(id, opex * W[id] / all, (k, x) => out(k, x, k === 'imprevu' ? 'Camps, étrangers' : k === 'regalien' && id === 'interior' ? 'Police' : bureauName(id))); else out('courant', opex, 'Ministères');
   out('courant', a.interest, 'Intérêts de la dette'); out('courant', a.penalties, 'Pénalités'); out('courant', a.loanPaid, 'Prêts des pays'); out('courant', a.foreign, 'Missions à l’étranger');
   const short = (a.repaidShort || 0); out('courant', short, 'Bons à un an rendus'); out('invest', a.repay - short, 'Emprunts rendus');
-  out('services', a.districtGrants, 'Districts'); out('imprevu', a.subsidies, 'Subventions');
+  out('services', a.grantsRun, 'Districts, courant'); out('invest', a.districtGrants - a.grantsRun, 'Districts, équipement'); out('imprevu', a.subsidies, 'Subventions');
   out('invest', a.works, 'Ouvriers'); out('invest', a.stateBuys + a.imports, 'Matériaux et vivres'); out('invest', a.other, 'Études et recherche'); out('invest', (a.capital || 0) + (a.advances || 0), 'Marchés et capital');
   for (const t of state.wk.tags || []) { T.B.invest += t.v; M.out.invest = (M.out.invest || 0) - t.v; const D = M.d.invest = M.d.invest || {}; const from = t.from || 'Marchés et capital'; D[from] = (D[from] || 0) - t.v; out(t.to, t.v, t.label); }
   // Les paies que la caisse n'a pas pu verser reviennent au compte courant, et en repartent quand elles sont réglées
   T.B.courant += (a.arrearsNew || 0) - (a.arrearsPaid || 0) + (a.credit || 0);
-  // 2. Les recettes : le fonds d'établissement et les ventes de l'État à l'investissement ; le reste se partage
-  const settle = settleGrant(gameDate().getUTCFullYear()) / WEEKS_PER_YEAR;
-  inn('invest', settle + (a.exports || 0) + (a.reserveSales || 0) + (a.advanceRepaid || 0));
+  // 2. Les recettes : les ventes de l'État à l'investissement ; le reste se partage
+  inn('invest', (a.exports || 0) + (a.reserveSales || 0) + (a.advanceRepaid || 0));
   const aid = refugeeAidMonth() / WEEKS_PER_MONTH; inn('imprevu', aid); // l'aide de la Commission aux réfugiés
-  tresShare(T, a.own + a.endowment - settle - aid, inn);
+  tresShare(T, a.own + a.endowment - aid, inn);
   // 3. Un compte courant à découvert : la réserve d'abord, puis les autres comptes
   for (const k of [...TRES.run, 'imprevu']) {
     if (T.B[k] >= 0) continue;

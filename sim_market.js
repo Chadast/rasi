@@ -39,7 +39,26 @@ function rollSalesMonth() { for (const g in state.sales || {}) { const x = state
 const sndNew = () => ({ cash: 0, capital: 0, stock: {}, avg: {}, week: { sales: 0, cogs: 0, purchases: 0 }, cum: { sales: 0, cogs: 0, purchases: 0 },
   monthMargin: 0, dividends: 0, advance: 0, recapitalized: 0 });
 // Prix de vente de la Société : coût rendu au dépôt (prix mondial, fret, douane, transport terrestre) plus sa marge
-const sndPrice = (g, d = null) => { const b = !GOODS[g].exportOnly && bestRoute(g, d || portDepot()); return (b ? b.cost : g === 'cattle' ? importQuote(g, 1, cattleRoute()).cost : marketPrice(g)) * (1 + DISTRIBUTION.margin) * (1 - ((((state.snd && state.snd.clearance) || {})[g]) || 0)); };
+const sndMargin = () => { const C = concOf(); return C ? C.margin : DISTRIBUTION.margin; }; // le prix plafond du concessionnaire (sim_maisons.js), ou la marge de la Société
+// Chacun paie son transport (25 décembre 2026, décision de l'auteur) : du port à l'entrepôt de la Société, la charrette entre dans le prix de la marchandise. Une seule mesure par semaine, à la tonne
+let haulMemo = null;
+function sndHaul(g) {
+  if (GOODS[g].well || !state.snd || !state.port) return 0;
+  if (!haulMemo || haulMemo.s !== state || haulMemo.w !== state.week) { const a = portDepot(), b = sndHasWarehouse() ? sndStockDepot() : null; haulMemo = { s: state, w: state.week, t: a && b && a.id !== b.id ? landCost('food', a, b) / GOODS.food.tons : 0 }; }
+  return haulMemo.t * GOODS[g].tons;
+}
+const sndTop = g => (importParity(g) + sndHaul(g)) * (1 + sndMargin()); // le plus haut prix de la Société, à la porte de son entrepôt
+// Un trajet de ses marchandises : elle paie, et le met dans le coût de ce qu'elle vend ; la part d'un autre propriétaire (l'invendu d'un producteur) est à lui
+function sndCarry(g, fee, who) {
+  const S = sellersOf(g).map(e => [e, Math.max(0, (e.unsold || {})[g] || 0)]).filter(([, q]) => q > 0.01), other = S.reduce((t, [, q]) => t + q, 0), have = Math.max(0, state.snd.stock[g] || 0), own = have + other > 0.01 ? have / (have + other) : 1;
+  for (const [e, q] of S) entCost(e, 'transport', fee * (1 - own) * q / other, g, 0, who);
+  const v = fee * own; if (!(v > 0)) return;
+  state.snd.cash -= v; txn(state.snd, 'transport', -v, g, 0, who);
+  const was = state.snd.avg[g] || marketPrice(g), add = have > 1 ? Math.min(v / have, Math.max(0, importParity(g) + 2 * sndHaul(g) - was)) : 0; // au-delà, l'acheteur irait ailleurs : c'est sa perte
+  if (add > 0) state.snd.avg[g] = was + add; if (v - add * have > 0.01) bookAdd(state.snd, 'transport', v - add * have);
+}
+// Prix de vente de la Société : coût rendu au port, la charrette jusqu'à son entrepôt, puis sa marge
+const sndPrice = (g, d = null) => { const b = !GOODS[g].exportOnly && bestRoute(g, d || portDepot()); return ((b ? b.cost : g === 'cattle' ? importQuote(g, 1, cattleRoute()).cost : marketPrice(g)) + sndHaul(g)) * (1 + sndMargin()) * (1 - ((((state.snd && state.snd.clearance) || {})[g]) || 0)); };
 // La Société reçoit des marchandises (importées, ou apportées) : son coût moyen se met à jour
 function sndReceive(g, qty, unitCost) {
   const snd = state.snd, have = snd.stock[g] || 0;

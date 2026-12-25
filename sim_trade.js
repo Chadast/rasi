@@ -12,6 +12,7 @@ function sellsAt(r, g) {
   for (const c in state.suppliers) if (c !== r && state.suppliers[c][g] && state.suppliers[c][g].exclusive && routeOpen(c)) return 0; // une exclusivité ne tient pas tant que la route de ce pays est fermée : les autres vendent (24 décembre 2026)
   const s = (state.suppliers[r] || {})[g], line = s ? null : agreementLine(r, g, 'sell'), signed = s ? s.factor : line ? line.factor : 0;
   if (signed) return signed; // au prix du contrat ou de l'accord
+  if (concLand() === r && WORLD.goods[g] && landSells(r, g)) return landFactor(r, g); // le pays du concessionnaire vend par lui, à son prix du jour
   return ROUTES[r].sells === 'all' ? WORLD.goods[g] ? landFactor(r, g) : 1 : 0; // sans contrat, seule Bahari vend, à son prix du jour ; les autres passent par un contrat, un accord ou leur maison de commerce (l'auteur, 25 décembre 2026) // 13 décembre 2026 : les bœufs s'importent comme les autres biens (Bahari vend de tout), avec leurs vivres de voyage
 }
 // Lot R5b : les bœufs voyagent avec leurs vivres. Vivres de voyage d'une tête (en sacs de vivres) vers ou depuis un pays : la ration par jour × les jours de
@@ -174,7 +175,7 @@ const importParity = g => { if (GOODS[g].exportOnly) return GOODS[g].importPrice
   const S = state.snd; return S && (S.stock[g] || 0) > 0.5 && S.avg[g] > GOODS[g].importPrice ? S.avg[g] : GOODS[g].importPrice; };
 // Prix du marché intérieur : pour un bien produit à Rasi, le prix intérieur (jamais au-dessus de la parité import) ;
 // pour les autres, la parité import
-const marketPrice = g => { const p = state.prices && state.prices[g]; const imp = importParity(g); return p ? Math.min(p, imp) : imp; };
+const marketPrice = g => { const p = state.prices && state.prices[g]; const imp = importParity(g); return p ? Math.min(p, imp + sndHaul(g)) : imp; };
 const leadWeeks = (r, P = state.port) => IMPORT.loadingWeeks + ROUTES[r].weeks + (ROUTES[r].mode === 'sea' && sideDistance(r, P) > PORT_FREIGHT.extraWeekBeyond ? 1 : 0);
 // Aller passer la commande (lot R1b) : par mer, il faut traverser jusqu'au pays d'en face, commander, puis revenir avec la marchandise ;
 // le voyage de commande dure autant que la traversée de la route. Par terre, le poste frontière fait passer l'information : rien de plus.
@@ -349,7 +350,7 @@ function tradersReceive(s, n) {
   return;
   state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
   const unit = s.unitCost || importParity(s.good);
-  const amount = n * unit * (1 + DISTRIBUTION.margin);
+  const amount = n * unit * (1 + sndMargin());
   const T = state.traders;
   T.cash -= amount;
   if (T.cash < 0) { const lent = Math.min(-T.cash, poolFree()); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }

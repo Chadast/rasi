@@ -232,11 +232,9 @@ function migrateEndowmentR9a() {
   state.endowBase = { year, amount: tier ? tier.amount : 0 };
   addLog(`Dotation de la commission : ${fmt(state.endowBase.amount)} pour ${year} (inchangée) ; à partir du 1er janvier ${year + 1}, ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant, au plus ${fmt(ENDOWMENT.annualCap)}.`);
 }
-// Partie antérieure (SAVE_VERSION 108) : la dotation fond à partir de l'an prochain au plus tôt, et sur dix ans au moins
+// Partie antérieure (SAVE_VERSION 108) : la base de la dotation, et les deux curseurs de Visiwani
 function migrateFondsDepart() {
-  const y = gameDate().getUTCFullYear();
-  state.endowFrom = Math.max(ENDOWMENT.fadeFrom, y + 1);
-  addLog(`Dotation de la Commission : ${y < ENDOWMENT.settle.to ? `un fonds d’établissement de ${fmt(ENDOWMENT.settle.amount)} par an s’y ajoute jusqu’en ${ENDOWMENT.settle.to}. ` : ''}À partir de ${state.endowFrom}, elle baisse chaque année, jusqu’à zéro en ${fadeEnd()}.`);
+  addLog(`Dotation de la Commission : à partir du 1er janvier, une base de ${fmt(ENDOWMENT.base)} tous les ans, plus ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant, au plus ${fmt(ENDOWMENT.annualCap)}.`);
   if (visiwaniUsed() > visiwaniQuotaMax()) { const V = visiwaniQuota(), C = state.channels.visiwani; C.quotaPerYear = V.n; C.qualPerYear = V.q; }
   addLog(`Contrats de Visiwani : la limite reste de ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population par an, mais les ouvriers qualifiés n’ont plus de plafond à eux. Un Q y prend ${fmt(IMMIGRATION.visiwani.qualPlaces)} places.`);
 }
@@ -687,6 +685,7 @@ function applyState(s) {
   if (fromVersion < 83) migrateRefugees(); // office des étrangers, camps ; les réfugiés déjà là sont installés
   if (fromVersion < 79) migrateAffaires(); // le parapheur par sujets : camps gardés, affaires au lieu des alertes et des recommandations
   if (fromVersion < 78) migrateCouncil(); // conseil local : les choix fondateurs deviennent des lois
+  if (state.endowFrom) { delete state.endowFrom; addLog(`Dotation de la Commission : elle ne baisse plus d’année en année. C’est une base de ${fmt(ENDOWMENT.base)}, plus ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant.`); } // parties chargées le matin du 25 décembre 2026
   if (fromVersion < 109) migrateTresor(); // les cinq comptes du Trésor, une fois tout le reste en place
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse

@@ -32,7 +32,7 @@ const houseValue = (c, g) => { const l = (houseM(c).sells || {})[g]; return l ? 
 // Ce que lui coûte une unité rendue au port : le prix de son pays, le fret, la douane
 const houseLanded = (c, g) => (houseValue(c, g) + houseWay(c).freight * GOODS[g].tons) * (1 + houseDuty(c, g));
 // Le prix de la Société de distribution, plafond des maisons ; quand sa caisse et ses entrepôts sont vides, il ne retient plus personne
-const sndCeiling = g => importParity(g) * (1 + DISTRIBUTION.margin);
+const sndCeiling = g => sndTop(g);
 const sndDry = g => !state.snd || (state.snd.cash < GOODS[g].importPrice && (state.snd.stock[g] || 0) < 1);
 const houseCeiling = g => sndCeiling(g) * (sndDry(g) ? HOUSES.dryCeiling : 0.995);
 function housePrice(c, g) {
@@ -325,3 +325,143 @@ function migrateHouses() {
   state.houses = null; houseState();
   addLog(`Relations extérieures : à partir de ${HOUSES.from}, des maisons de commerce étrangères peuvent demander à s’installer au port. La loi sur la diplomatie dit si vous l’acceptez.`);
 }
+
+// ================= La concession de la Société de distribution (25 décembre 2026, décision de l'auteur) =================
+// Un groupe du pays ou une maison étrangère la gère dix ans : il met l'argent, garde le bénéfice et porte les pertes. L'État garde les murs et le stock,
+// touche l'impôt et une part du bénéfice, et ne verse plus rien. state.conc : { asked, offers } pendant l'appel, puis { on, who, mates, margin, fee, start, end, stock0, low, fail… }
+const concOf = () => state.conc && state.conc.on ? state.conc : null;
+const concLand = () => { const C = concOf(); return C && C.who.k === 'land' ? C.who.c : null; };
+const concName = w => w.k === 'land' ? `la maison ${affDe(MARKETS[w.c].name)}` : w.k === 'etat' ? 'l’État' : (p => p ? grpName(p) : 'un groupe disparu')(patronById(w.id));
+const concFood = () => weeklyUse('food') * CONC.foodWeeks;
+// Un mois de ce que la Société achète et transporte
+function concNeed() { const H = ((state.snd.pl || {}).hist || []).slice(0, 3); return Math.max(2000, H.length ? H.reduce((t, x) => t + (x.cogs || 0) + (x.quay || 0) + (x.demurrage || 0) + (x.transport || 0) + (x.cabotage || 0), 0) / H.length : 0); }
+// Qui répondrait, avec quel argent et à quelles conditions
+function concBidders() {
+  const out = [], C = concOf(), here = C ? [C.who, ...(C.mates || [])] : [], lerp = ([a, b], t) => a + (b - a) * clamp(t, 0, 1), r5 = v => Math.round(v * 200) / 200, big = Math.max(CONC.capital, concNeed() * CONC.cureMonths); // la mise suit la taille de la Société
+  for (const c in CONC.size) { const rel = relationOf(c); if (!MARKETS[c] || rel < CONC.relMin || here.some(w => w.c === c) || !routeOpen(c)) continue; const t = (rel - CONC.relMin) / 40; out.push({ who: { k: 'land', c }, capital: Math.round(big * CONC.size[c] * (0.6 + 0.4 * clamp(t, 0, 1)) / 1000) * 1000, margin: r5(Math.min(CONC.marginMax, lerp([CONC.margin[1], CONC.margin[0]], t))), fee: r5(lerp(CONC.fee, t)) }); }
+  for (const p of patrons()) if (!p.atelier && !p.country && !p.ward && p.purse * CONC.patronShare >= CONC.patronMin && !here.some(w => w.id === p.id)) out.push({ who: { k: 'patron', id: p.id }, capital: Math.floor(Math.min(big, p.purse * CONC.patronShare) / 1000) * 1000, margin: 0.1, fee: 0.15 });
+  return out.sort((a, b) => b.capital - a.capital || a.margin - b.margin).slice(0, 3);
+}
+function concCall() {
+  if (concOf()) return 'Un concessionnaire est déjà là.'; if (state.conc && state.conc.asked && !state.conc.offers) return 'L’appel est déjà ouvert.'; if (!founded('commerce')) return 'Il faut d’abord le ministère du Commerce.';
+  state.conc = { asked: state.day, offers: null }; recordChoice('Commerce', 'appel pour la Société de distribution', 'ouvert');
+  addLog(`Le Commerce cherche un concessionnaire pour la Société de distribution : réponses le ${shortDate(state.day + CONC.askDays)}.`); return null;
+}
+// L'argent du concessionnaire : il entre, ou il rentre chez lui
+function concMoney(w, v) {
+  if (!v) return; const snd = state.snd; snd.cash += v; txn(snd, v > 0 ? 'recap' : 'div', v, '', 0, concName(w)); w.put = (w.put || 0) + Math.max(0, v); w.home = (w.home || 0) + Math.max(0, -v);
+  if (w.k === 'land') { if (v > 0) { flow('goldIn', v); extIn('investment', v); } else { flow('goldOutPrivate', -v); extOut('houseProfit', -v); } }
+  else if (w.k === 'etat') { if (v > 0) { state.pendingCapital += v; tresRescue(v, 'Parts dans la Société de distribution'); } else flow('dividends', -v); }
+  else { const p = patronById(w.id); if (p) p.purse -= v; else savingsIn(-v); }
+}
+// Ce qu'il remettrait aujourd'hui : jamais plus de trois fois sa mise de départ, et rien après deux années de perte ou une brouille
+function concCan(w) {
+  const C = concOf(); if (!C || w.k === 'etat' || C.loss >= CONC.lossYears) return 0; const room = Math.max(0, w.first * CONC.putMax - (w.put || 0));
+  if (w.k === 'land') return relationOf(w.c) < CONC.relClose ? 0 : room; const p = patronById(w.id); return p ? Math.min(room, Math.max(0, p.purse * 0.7)) : 0;
+}
+function concSign(i) {
+  const S = state.conc, o = S && S.offers && S.offers[i], snd = state.snd; if (!o) return 'Cette offre n’est plus là.';
+  if (o.who.k === 'patron') { const p = patronById(o.who.id); if (!p || p.purse < o.capital) return 'Il n’a plus l’argent.'; }
+  // L'État reprend sa caisse ; ce que la Société lui devait est réglé d'abord
+  const back = Math.max(0, snd.cash), owed = Math.min(back, snd.advance || 0); snd.cash -= back; snd.advance = (snd.advance || 0) - owed; state.treasury += back; if (back > 0) txn(snd, 'div', -back, '', 0, 'Trésor');
+  const w = { ...o.who, first: o.capital, put: 0, home: 0 };
+  state.conc = { on: true, who: w, mates: [], margin: o.margin, fee: o.fee, start: state.day, end: state.day + Math.round(CONC.years * 365.25), stock0: sndStockValue(), low: 0, loss: 0, y: gameDate().getUTCFullYear(), year: 0, foodLow: 0, sums: { fee: 0, tax: 0 } };
+  concMoney(w, o.capital); snd.capital = o.capital; for (const c in CONC.size) if (MARKETS[c] && c in state.relations) { if (w.c === c) changeRelation(c, 5); else if ((S.offers || []).some(x => x.who.c === c)) changeRelation(c, -2); }
+  journalOfficiel('commerce', (ministerOf('commerce') || {}).name || '—', 'Société de distribution', `En concession à ${concName(w)} jusqu’au ${shortDate(state.conc.end)}`);
+  addLog(`La Société de distribution passe en concession : ${concName(w)} y met ${fmt(o.capital)} pour ${fmt(CONC.years)} ans.${back >= 1 ? ` L’État reprend les ${fmt(back)} de sa caisse.` : ''}`); return null;
+}
+// La fin : le stock du premier jour revient à l'État, ou sa valeur ; la caisse retourne à ceux qui l'ont mise
+function concEnd(why) {
+  const C = concOf(), snd = state.snd; if (!C) return null; const all = [C.who, ...C.mates], put = all.reduce((t, w) => t + w.put, 0) || 1;
+  for (const l of snd.epLoans || []) { const v = Math.min(l.bal, Math.max(0, snd.cash)); snd.cash -= v; l.bal -= v; state.debt.reserve += v; } snd.epLoans = (snd.epLoans || []).filter(l => l.bal > 0.5);
+  const adv = Math.min(snd.advance || 0, Math.max(0, snd.cash)); snd.cash -= adv; snd.advance = (snd.advance || 0) - adv; state.treasury += adv;
+  const miss = Math.min(Math.max(0, snd.cash), Math.max(0, C.stock0 - sndStockValue())), rest = Math.max(0, snd.cash - miss); for (const w of all) concMoney(w, -rest * w.put / put);
+  snd.capital = Math.max(0, snd.cash); state.conc = { past: [...(C.past || []), { who: { k: C.who.k, c: C.who.c, name: concName(C.who) }, start: C.start, end: state.day, why }].slice(-5), told: true };
+  addLog(`La concession de la Société de distribution s’arrête : ${why}. L’État la reprend, avec son stock${miss >= 1 ? ` et ${fmt(miss)} pour ce qui y manque` : ''}.`); return null;
+}
+// Chaque semaine : l'appel se dépouille, une caisse à sec se comble avec l'argent du concessionnaire, et le stock de vivres se surveille
+function concWeek() {
+  const S = state.conc, snd = state.snd;
+  if (S && !S.on && S.asked && !S.offers && state.day >= S.asked + CONC.askDays) { S.offers = concBidders(); addLog(S.offers.length ? `Société de distribution : ${fmt(S.offers.length)} réponse${S.offers.length > 1 ? 's' : ''} à notre appel.` : 'Société de distribution : personne n’a répondu à notre appel.'); if (!S.offers.length) { S.asked = 0; S.offers = null; S.none = state.day; } }
+  else if (S && !S.on && S.offers && state.day >= S.asked + CONC.askDays + CONC.openDays) { state.conc = { told: true }; addLog('Société de distribution : sans réponse de notre part, les offres sont retirées.'); }
+  const C = concOf(); if (!C) return;
+  if (snd.cash < 0) for (const w of [C.who, ...C.mates]) { const v = Math.min(-snd.cash, concCan(w)); if (v > 0) concMoney(w, v); if (snd.cash >= -1e-9) break; }
+  if (snd.cash < -0.5 && !C.fail) { C.fail = state.day; addLog(`${cap1(concName(C.who))} ne paie plus les factures de la Société de distribution.`); }
+  C.foodLow = (snd.stock.food || 0) + sumQty(state.ships, s => s.good === 'food' && s.owner === 'snd' && s.status !== 'done') < concFood() * 0.9 ? (C.foodLow || 0) + 1 : 0;
+  if (concLand() && relationOf(concLand()) < CONC.relClose - 5) { concEnd(`notre brouille avec ${MARKETS[concLand()].name}`); return; }
+  if (state.day >= C.end) concEnd('ses dix ans sont finis');
+}
+// Chaque mois : l'impôt, la part de l'État, le bénéfice qui rentre chez lui ; et s'il a moins d'un mois d'achats en caisse, trente jours pour y remettre de l'argent
+function concMonth(profit) {
+  const C = concOf(), snd = state.snd, need = concNeed(), y = gameDate().getUTCFullYear(), all = () => [C.who, ...C.mates]; let share = 0;
+  const pay = v => { v = Math.min(Math.max(0, v), Math.max(0, snd.cash - need)); snd.cash -= v; return v; };
+  if (profit > 0) { const t = Math.min(Math.max(0, snd.cash), profit * state.corporateTaxRate); snd.cash -= t; if (t > 0) { flow('corporateTax', t); txn(snd, 'tax', -t, '', 0, 'Trésor'); } share = pay((profit - t) * C.fee); if (share > 0) txn(snd, 'div', -share, '', 0, 'Trésor'); C.sums.tax += t; C.sums.fee += share; }
+  C.year += profit; if (y !== C.y) { C.loss = C.year < 0 ? C.loss + 1 : 0; C.last = C.year; C.year = 0; C.y = y; }
+  for (const l of snd.epLoans || []) { const i = l.bal * PATRONS.ep.ent.rate / 12, v = Math.min(Math.max(0, snd.cash), i + (l.late || 0)); snd.cash -= v; state.debt.reserve += v; poolEarn('ents', v); l.late = i + (l.late || 0) - v; const b = Math.min(l.bal, l.of / 60, Math.max(0, snd.cash - need)); snd.cash -= b; l.bal -= b; state.debt.reserve += b; if (v + b > 0) txn(snd, 'repay', -(v + b), '', 0, 'Épargne populaire'); } snd.epLoans = (snd.epLoans || []).filter(l => l.bal > 0.5);
+  const over = snd.cash - Math.max(need * CONC.keepMonths, C.who.first * 0.5); if (over > 100 && !snd.epLoans.length && !(snd.advance > 0)) { const put = all().reduce((t, w) => t + w.put, 0) || 1; for (const w of all()) concMoney(w, -over * w.put / put); }
+  if (snd.cash >= need * CONC.lowMonths) { C.low = 0; C.fail = 0; return share; }
+  if (!C.low) { C.low = state.day; addLog(`Il reste moins d’un mois d’achats en caisse à la Société de distribution : ${concName(C.who)} a ${fmt(CONC.cureDays)} jours pour y remettre de l’argent.`); return share; }
+  if (state.day - C.low < CONC.cureDays - 3) return share;
+  let want = need * CONC.cureMonths - snd.cash; const did = [];
+  for (const w of all()) { const v = Math.min(want, concCan(w)); if (v >= 100) { concMoney(w, v); want -= v; did.push(`${concName(w)} remet ${fmt(v)}`); } }
+  if (want >= 100 && !C.mates.length && C.loss < CONC.lossYears) { const m = concBidders()[0]; if (m && m.capital >= Math.min(want * 0.5, 20000)) { const w = { ...m.who, first: m.capital, put: 0, home: 0 }, v = Math.min(want, m.capital); C.mates.push(w); concMoney(w, v); want -= v; did.push(`${concName(w)} entre comme associé avec ${fmt(v)}`); } }
+  if (want >= 100 && !snd.epLoans.length) { const v = Math.floor(Math.min(want, poolFree() * CONC.poolShare, C.who.put)); if (v >= 500) { state.debt.reserve -= v; snd.cash += v; snd.epLoans.push({ of: v, bal: v, late: 0, day: state.day }); txn(snd, 'loan', v, '', 0, 'Épargne populaire'); want -= v; did.push(`l’Épargne populaire prête ${fmt(v)}`); } }
+  if (did.length) addLog(`Société de distribution : ${did.join(', ')}.`);
+  if (snd.cash >= need * CONC.lowMonths) { C.low = 0; C.fail = 0; } else if (!C.fail) { C.fail = state.day; addLog(`${cap1(concName(C.who))} n’arrive plus à remplir la caisse de la Société de distribution. Au Gouverneur de décider.`); }
+  return share;
+}
+const concTerms = o => `${fmt(o.capital)} d’argent frais. Marge de ${fmt(o.margin * 100)} % au plus sur ce qu’elle vend, et ${fmt(o.fee * 100)} % du bénéfice pour l’État, en plus de l’impôt.${o.who.k === 'land' && o.who.c !== 'bahari' ? ` Ce que ${MARKETS[o.who.c].name} fabrique entre par lui, sans autre contrat.` : ''}${o.who.k === 'land' ? ' Si nous nous brouillons, il part.' : ''}`;
+Object.assign(AFFAIRS, {
+  concAsk: {
+    subject: 'trade', ministry: 'commerce', sort: () => 'pros',
+    check() { return founded('commerce') && !state.conc && state.snd ? [{ prio: 60, v: 1, d: { c: fmt(Math.round(Math.max(0, state.snd.cash))) } }] : []; },
+    title: () => 'Qui portera la Société de distribution ?',
+    open: ['la Société importe pour tout le pays, et c’est le Trésor qui remplit sa caisse. Il y reste {c}. Un autre peut le faire à notre place.', 'nous nourrissons la Société de distribution chaque fois qu’elle est à sec. Voulez-vous qu’un concessionnaire s’en charge ?'],
+    cause: () => `Un concessionnaire la gère ${fmt(CONC.years)} ans avec son argent. L’État reprend la caisse, garde les entrepôts et le stock, et ne verse plus rien. Le cahier des charges : ${fmt(CONC.foodWeeks)} semaines de vivres en stock, et une marge de ${fmt(CONC.marginMax * 100)} % au plus.`,
+    after: () => [['Si vous la gardez', 'ses manques de caisse restent à payer, sur le compte Imprévu'], ['Plus tard', 'l’appel se lance aussi depuis la fiche de la Société, à la Veille']],
+    options: () => [{ id: 'call', x: 'c', label: 'Chercher un concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: true, text: 'Vous comparerez les offres avant de signer.', run: concCall }, { id: 'keep', x: 'c', label: 'La garder', when: 'Tout de suite', on: false, text: 'Le bénéfice reste à l’État, les pertes aussi.', run: () => { state.conc = { told: true }; return null; } }],
+  },
+  concOffers: {
+    subject: 'trade', ministry: 'commerce', sort: () => 'urgent',
+    check() { const S = state.conc; return S && !S.on && S.offers && S.offers.length ? [{ key: 'concOffers:' + S.asked, prio: 86, v: S.offers.length, d: { n: S.offers.length > 1 ? `${fmtP(S.offers.length)} offres` : 'une offre' } }] : []; },
+    title: () => 'Les offres pour la Société de distribution',
+    open: ['nous avons {n} pour la Société de distribution.', 'les plis sont ouverts : {n}.'],
+    cause: () => `En échange de son argent, il garde le bénéfice pendant ${fmt(CONC.years)} ans. S’il lui reste moins d’un mois d’achats en caisse, il a ${fmt(CONC.cureDays)} jours pour en remettre, trouver un associé ou emprunter à l’Épargne populaire. À la signature, l’État reprend les ${fmt(Math.round(Math.max(0, state.snd.cash)))} de la caisse ; à la fin, il retrouve autant de stock.`,
+    after: () => [[`Le ${shortDate(state.conc.asked + CONC.askDays + CONC.openDays)}`, 'les offres tombent, la Société reste à l’État']],
+    options: () => [...state.conc.offers.map((o, i) => ({ id: 'o' + i, x: 'c', label: cap1(concName(o.who)), when: 'Tout de suite', on: i === 0, text: concTerms(o), run: () => concSign(i) })), { id: 'no', x: 'c', label: 'Refuser', when: 'Tout de suite', on: false, text: 'La Société reste à l’État.', run: () => { state.conc = { told: true }; return null; } }],
+  },
+  concFail: {
+    subject: 'trade', ministry: 'commerce', sort: () => 'urgent',
+    check() { const C = concOf(); return C && C.fail && state.snd.cash < concNeed() * CONC.lowMonths ? [{ prio: 88, v: Math.max(500, Math.round(concNeed() * CONC.cureMonths - state.snd.cash)), d: { w: concName(C.who), c: fmt(Math.round(Math.max(0, state.snd.cash))) } }] : []; },
+    title: () => 'Le concessionnaire ne suit plus',
+    open: ['{w} ne remet plus d’argent dans la Société de distribution. Il y reste {c}.', 'la Société ne peut plus commander, et {w} ne trouve ni associé ni prêteur.'],
+    cause() { const C = concOf(); return C.loss >= CONC.lossYears ? `Elle perd de l’argent depuis ${fmtP(C.loss)} ans : il refuse d’en remettre.` : 'Il a déjà mis tout ce qu’il pouvait y mettre.'; },
+    worse: true, after: () => [['Sans rien faire', 'des navires qui ne partent plus, puis des étals vides']],
+    options(a) {
+      const C = concOf(), v = Math.min(a.v, Math.floor(tresRescueRoom())), ok = () => { C.fail = 0; C.low = 0; return null; };
+      return [v >= 500 && { id: 'adv', x: 'f', label: `Une avance de ${fmt(v)}`, cost: v, when: 'Tout de suite', on: true, text: 'Prise sur le compte Imprévu. Elle se rembourse avant tout bénéfice.', run: () => { tresRescue(v, 'Avance à la Société de distribution'); state.snd.cash += v; state.snd.advance = (state.snd.advance || 0) + v; state.pendingAdvances = (state.pendingAdvances || 0) + v; return ok(); } },
+        v >= 500 && { id: 'share', x: 'f', label: `${fmt(v)} contre des parts`, cost: v, when: 'Tout de suite', on: false, text: 'L’État devient associé et touche sa part du bénéfice. Rien à rembourser.', run: () => { let w = C.mates.find(m => m.k === 'etat'); if (!w) C.mates.push(w = { k: 'etat', first: v, put: 0, home: 0 }); concMoney(w, v); return ok(); } },
+        { id: 'next', x: 'f', label: 'Chercher un autre concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: false, text: 'Celui-ci part. D’ici là, la Société vit sur ses ventes.', run: () => { concEnd('le concessionnaire ne payait plus'); return concCall(); } },
+        { id: 'back', x: 'f', label: 'Reprendre la Société', when: 'Tout de suite', on: false, text: 'Elle revient à l’État, avec son stock et ses besoins d’argent.', run: () => concEnd('l’État la reprend') }];
+    },
+  },
+  concFood: {
+    subject: 'trade', ministry: 'commerce', sort: () => 'pros',
+    check() { const C = concOf(); return C && (C.foodLow || 0) >= CONC.foodLate ? [{ prio: 58, v: C.foodLow, d: { w: concName(C.who), n: fmt(C.foodLow) } }] : []; },
+    title: () => 'Le cahier des charges n’est pas tenu',
+    open: ['depuis {n} semaines, {w} n’a pas les vivres promis en stock.', '{w} devait garder deux semaines de vivres. Il ne les a pas, depuis {n} semaines.'],
+    cause: () => 'Garder du grain immobilise son argent : il préfère les biens qui tournent vite.',
+    after: () => [['Une mauvaise récolte', 'et ce stock-là manquera']],
+    options: () => [{ id: 'warn', x: 'w', label: 'Une amende', when: 'Tout de suite', on: true, text: `${fmt(Math.round(concNeed() * 0.1))} pour le Trésor, et la relation s’en ressent.`, run: () => { const C = concOf(), v = Math.min(Math.max(0, state.snd.cash), concNeed() * 0.1); state.snd.cash -= v; flow('stateSales', v); txn(state.snd, 'penalties', -v, '', 0, 'Trésor'); C.foodLow = 0; if (C.who.c) changeRelation(C.who.c, -2); return null; } },
+      { id: 'end', x: 'w', label: 'Rompre la concession', when: 'Tout de suite', on: false, text: 'Il a manqué à sa parole : il part avec sa caisse, l’État garde le stock.', run: () => { const c = concLand(); concEnd('le cahier des charges n’était pas tenu'); if (c) changeRelation(c, -8); return null; } }],
+  },
+  concLast: {
+    subject: 'trade', ministry: 'commerce', sort: () => 'budget',
+    check() { const C = concOf(); return C && C.end - state.day < CONC.noticeDays && !C.next ? [{ prio: 62, v: 1, d: { w: concName(C.who), day: shortDate(C.end) } }] : []; },
+    title: () => 'La concession de la Société de distribution prend fin',
+    open: ['{w} rend la Société de distribution le {day}. Que faisons-nous ensuite ?'],
+    cause() { const C = concOf(); return `En ${fmt(CONC.years)} ans, elle a versé ${fmt(Math.round(C.sums.tax))} d’impôt et ${fmt(Math.round(C.sums.fee))} de part à l’État. Il y a mis ${fmt(Math.round(C.who.put))} et en a retiré ${fmt(Math.round(C.who.home))}.`; },
+    after: () => [['Sans réponse', 'la Société revient à l’État ce jour-là']],
+    options: () => [{ id: 'more', x: 'n', label: 'Dix ans de plus', when: 'À la fin', on: true, text: 'Mêmes conditions, même concessionnaire.', run: () => { concOf().end += Math.round(CONC.years * 365.25); return null; } }, { id: 'take', x: 'n', label: 'Reprendre la Société', when: 'À la fin', on: false, text: 'Vous pourrez relancer un appel quand vous voudrez.', run: () => { concOf().next = 'etat'; return null; } }],
+  },
+});

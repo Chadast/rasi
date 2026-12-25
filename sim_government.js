@@ -291,7 +291,7 @@ function nameDistrict(id, name, governor, grant = 0, chief = null) {
   state.namingDistrict = ((state.districts || []).find(x => x.naming) || { id: null }).id; // le suivant à nommer, s'il y en a un
   addLog(`${d.name} : ${d.chief.name} est nommé chef du district.`);
   const gr = clamp(Math.round(Number(grant) || 0), 0, districtFirstGrantMax(d)); // lot A2 : dotation de premier établissement, versée avec les paiements de la semaine
-  if (gr > 0) { const P = districtFirstGrantParts(d), v = Math.max(1, P.inv + P.op); d.firstOp = { monthly: (gr <= v ? gr * P.op / v : P.op) / P.months, until: P.until }; /* au-delà de la proposition, le surplus reste dans la caisse du district */ districtGrantDue(d, gr); addLog(`${d.name} : dotation de premier établissement de ${fmt(gr)} (investissement), versée par le Trésor.`); }
+  if (gr > 0) { const P = districtFirstGrantParts(d), v = Math.max(1, P.inv + P.op); d.firstOp = { monthly: (gr <= v ? gr * P.op / v : P.op) / P.months, until: P.until }; /* au-delà de la proposition, le surplus reste dans la caisse du district */ { const op = gr <= v ? gr * P.op / v : P.op; districtGrantDue(d, gr - op); districtGrantDue(d, op, true); } addLog(`${d.name} : dotation de premier établissement de ${fmt(gr)} (investissement), versée par le Trésor.`); }
   recordChoice('Intérieur', `district nommé : ${d.name}, chef ${d.chief.name}${gr > 0 ? `, dotation de premier établissement ${fmt(gr)}` : ''}`);
 }
 // État civil : la population enregistrée, à 2 cases (10 km) d'un bureau de l'état civil
@@ -544,6 +544,7 @@ function recommendationsWeek() {
 // Le manque de capital de la Société de distribution : son ministère de tutelle (le Commerce) le dit dès que la caisse a empêché une importation, chiffre ce qui n'a pas pu être
 // commandé et propose la recapitalisation (valeur des commandes bloquées plus un mois de charges, au millier supérieur). Mise à jour chaque semaine tant que le blocage dure.
 function sndCapitalNeed() {
+  if (concOf()) return null; // en concession, ce n'est plus à l'État de remplir sa caisse
   const snd = state.snd, items = [];
   for (const g in snd.rules || {}) { const R = snd.rules[g]; if (R && R.cashShortValue > 0) items.push({ g, qty: R.cashShort, value: R.cashShortValue }); }
   if (!items.length) return null;

@@ -489,10 +489,10 @@ const districtIncome = d => districtRev12(d) / 12 + districtOpSupport(d) + Math.
 
 // ================= Versements et emprunts (lot A2) =================
 // L'argent que le Trésor doit aux districts, payé à l'étape des paiements de la semaine (state.grantsDue : id du district → somme)
-function districtGrantDue(d, v) {
+function districtGrantDue(d, v, run = false) {
   if (!(v > 0)) return;
   state.grantsDue = state.grantsDue || {};
-  state.grantsDue[d.id] = (state.grantsDue[d.id] || 0) + v;
+  state.grantsDue[d.id] = (state.grantsDue[d.id] || 0) + v; if (run) state.grantsRun = (state.grantsRun || 0) + v; // la dotation de fonctionnement : au compte Services ; le reste, au compte Investissement
 }
 const districtGrantsTotal = () => ministryPaused('interior') ? 0 : Object.values(state.grantsDue || {}).reduce((t, v) => t + v, 0);
 function districtsPayGrants() {
@@ -501,7 +501,7 @@ function districtsPayGrants() {
     const d = districtById(Number(id)), v = state.grantsDue[id];
     if (d && v > 0) { ensureDistrictFinance(d); d.cash += v; districtBook(d, 'grants', v); }
   }
-  state.grantsDue = {};
+  state.grantsDue = {}; state.grantsRun = 0;
 }
 // Le tirage de l'emprunt : dans l'enveloppe mensuelle de l'épargne qui finance déjà les prêts aux sociétés, après elles (étape placée après la
 // décision des dossiers privés) ; au plus ce que permet la règle des mensualités ; en général une seule fois, la première semaine de janvier
@@ -947,7 +947,7 @@ function districtsWeek() {
       d.hist.length = Math.min(d.hist.length, DISTRICT.historyMonths);
       d.month = { key, rents: 0, tax: 0, land: 0, works: 0 };
       const b = districtBudgetFor(d, year);
-      if (b && b.voted && b.granted + (b.opGranted || 0) > 0 && b.months < 12) { b.months++; districtGrantDue(d, (b.granted + (b.opGranted || 0)) / 12); }
+      if (b && b.voted && b.granted + (b.opGranted || 0) > 0 && b.months < 12) { b.months++; districtGrantDue(d, b.granted / 12); districtGrantDue(d, (b.opGranted || 0) / 12, true); }
       districtPayLoans(d);
       districtRoadsMonth(d); // lot D : l'entretien des voies, avant les services
       districtServicesMonth(d); // lot B : personnel, salaires, savon, fermeture faute de recettes

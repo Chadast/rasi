@@ -184,11 +184,11 @@ const siteHurry = f => { const p = projectById(f.project); return p && p.matWeek
 function bidBound(f, g) {
   // La Société des charrettes (13 décembre 2026) : au plus le prix que la Société de distribution demande pour ce qu'elle a importé, rendu chez elle
   // (ses bœufs importés par la terre lui coûtent plus que la parité import) ; sinon comme un acheteur public
-  if ((f.acct && f.kind === 'snt' || f.atelier) && (g === 'cattle' || g === 'carriage')) { const base = importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g), d = depotById(f.depotId);
+  if ((f.acct && f.kind === 'snt' || f.atelier) && (g === 'cattle' || g === 'carriage')) { const base = sndTop(g) + publicHaul(f, g), d = depotById(f.depotId);
     const asks = sndOfferSpecs().filter(s => s.g === g && s.free > 0.01).map(s => askPrice(s.z, g) + (d ? landCost(g, depotById(s.z.depotId), d) : 0));
     return Math.max(base, ...asks); }
-  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor * siteHurry(f) : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
-  if (f.atelier) return importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g); // un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
+  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (sndTop(g) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor * siteHurry(f) : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
+  if (f.atelier) return sndTop(g) + publicHaul(f, g); // un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
   const p = marketPrice(g);
   const def = FACILITIES[f.type], S = siteCostSummary(f);
   // Un intrant technique (les outils d'usure) : le site paie jusqu'à ce que lui coûterait la rupture (fiches de décision 2.3, 13 décembre 2026) :
@@ -236,7 +236,7 @@ function fullRunCost(f, g) {
 }
 function askBounds(f, g) {
   if (f.house) { const p = housePrice(f.house, g); return { floor: p, ceil: p }; } // une maison de commerce fixe son prix elle-même (sim_maisons.js)
-  if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); return { floor: cost, ceil: Math.max(cost, importParity(g) * (1 + DISTRIBUTION.margin)) }; } // la Société : jamais sous son coût rendu
+  if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); const low = cost * (1 + ((state.snd.clearance || {})[g] ? 0 : sndMargin() / 2)); return { floor: low, ceil: Math.max(low, sndTop(g)) }; } // la Société : jamais sous son coût rendu et la moitié de sa marge ; un stock qui dort part au coût
   const ceil = Infinity; // 13 décembre 2026 : le prix d'un vendeur n'est plus plafonné à la parité d'import ; l'acheteur prend le moins cher
   let floor = priceBand(g).floor;
   if (siteGlut(f, g)) return { floor, ceil: Math.max(floor, marketPrice(g)) };
@@ -246,7 +246,7 @@ function askBounds(f, g) {
 }
 function askPrice(f, g) {
   const b = askBounds(f, g), cur = f.ask && f.ask[g];
-  if (f.snd) return clamp(cur > 0 ? cur : b.floor * (1 + DISTRIBUTION.margin), b.floor, b.ceil); // départ : coût rendu plus 5 %
+  if (f.snd) return clamp(cur > 0 ? cur : b.floor * (1 + sndMargin()), b.floor, b.ceil); // départ : coût rendu plus 5 %
   return clamp(cur > 0 ? cur : marketPrice(g), b.floor, b.ceil);
 }
 // Le prix d'un bien échangé à la bourse : la moyenne, pondérée par le débit, des contrats en vigueur et de ceux clos depuis un mois, hors export (null s'il n'y en a pas)
@@ -479,7 +479,7 @@ function bourseWeek() {
     w.unmetDemandQ += a.res;
     // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
     // Lot V4A-1r : la quantité importée ne dépasse pas la place libre du dépôt acheteur (essai : ne rien importer d'un bien déjà en vente sans preneur a vidé la caisse de l'État sur la partie jouée, retiré)
-    const cheap = a.price < importParity(a.good) * (1 + DISTRIBUTION.margin) - 1e-6; // lot V4-B1 : son prix maximal ne couvre pas le prix de la Société (parité import + marge) // lot V4E-2 : son prix maximal ne couvre pas le prix rendu de l'importation : pas un déficit à importer
+    const cheap = a.price < sndTop(a.good) - 1e-6; // lot V4-B1 : son prix maximal ne couvre pas le prix de la Société (parité import + marge) // lot V4E-2 : son prix maximal ne couvre pas le prix rendu de l'importation : pas un déficit à importer
     if (unmet > 0.01 && !(a.f.acct && a.f.kind === 'reserve') && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
       let sd = sndStockDepot(); // lot V4-B1 : la Société importe pour son stock, jamais au dépôt de l'acheteur ; elle l'offre ensuite à la bourse
       const rt = bestRoute(a.good, a.depot), lead = rt ? orderedLeadWeeks(rt.route) : LOGISTICS.importLeadWeeks; // le délai réel de la route

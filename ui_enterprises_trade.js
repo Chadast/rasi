@@ -306,16 +306,22 @@ function firmCardHtml(id) {
   return `<div class="card wide pcard-full bookcard">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="pc-head"><h4>${esc(x.name)}</h4></div><div class="pc-por">${FACILITIES[x.type] ? FACILITIES[x.type].name : ''} · caisse ${fmt(Math.round(x.cash))}${x.loan >= 1 ? ` · doit ${fmt(Math.round(x.loan))}` : ''} · ${ownersText(x)}</div>${cashBookHtml(x).replace('<h3>Comptes</h3>', '')}</div>`;
 }
 const firmLink = x => `<a href="#" class="lk" data-action="card-open" data-card="firm:${x.id}">${esc(x.name)}</a>`;
+// La concession, en une ligne de chiffres : qui, jusqu'à quand, ce qu'il a mis et retiré, ce que l'État a touché
+function concBoxHtml(C) {
+  const need = concNeed(), n = v => fmt(Math.round(v)), low = C.fail ? '<span class="neg">il ne suit plus</span>' : C.low ? `<span class="warn">sous un mois d’achats, il a jusqu’au ${shortDate(C.low + CONC.cureDays)}</span>` : 'tient plus d’un mois d’achats';
+  return `<h3>La concession</h3>` + kpis([['Jusqu’au', shortDate(C.end)], ['Il y a mis', n(C.who.put)], ['Il en a retiré', n(C.who.home)], ['Impôt et part de l’État', n(C.sums.tax + C.sums.fee)], ['Un mois d’achats', n(need)], ['Doit à l’Épargne', n(epOwes(state.snd))]])
+    + `<p>${cap1(concName(C.who))} garde le bénéfice, moins l’impôt et ${fmt(C.fee * 100)} % pour l’État.${C.mates.length ? ` Associé${C.mates.length > 1 ? 's' : ''} : ${C.mates.map(m => `${concName(m)} (${n(m.put)})`).join(', ')}.` : ''} Caisse : ${low}. Vivres du cahier des charges : ${C.foodLow ? `<span class="warn">manquent depuis ${fmt(C.foodLow)} semaines</span>` : 'en stock ou en mer'}.</p>`;
+}
 // Fiche de la Société nationale de distribution : avoir (caisse, stock, mer), prévision de la demande, journal de caisse
 function sndSheetHtml() {
   const snd = state.snd, sea = state.ships.filter(s => s.owner === 'snd' && s.status !== 'done').reduce((t, s) => t + s.qty * (s.unitCost || marketPrice(s.good)), 0), stock = sndStockValue();
-  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${DISTRIBUTION.name}</h2><span class="sub">Entreprise publique · importe ce que le pays demande, détient les stocks et les revend</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${DISTRIBUTION.name}</h2><span class="sub">${concOf() ? `En concession à ${concName(concOf().who)}` : 'Entreprise publique'} · importe ce que le pays demande, détient les stocks et les revend</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
   html += kpis([
     ['Caisse', fmt(snd.cash), snd.cash < 1000 ? 'neg' : ''], ['Stock (au coût)', fmt(stock)], ['En mer', fmt(sea)], ['Avoir total', fmt(snd.cash + stock + sea)],
     ['Capital apporté', fmt(snd.capital + (snd.recapitalized || 0) * 0)], ['Avance du Trésor', fmt(snd.advance || 0), snd.advance > 0 ? 'neg' : ''], ['Dividendes versés', fmt(snd.dividends)],
   ]);
-  { const N = sndCapitalNeed(); html += `<p>Chef : ${leaderText(snd.leader)}. ${N ? recapitalizeButton(N.amount) + ' ' : ''}${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)}</p>`; }
-  html += note(`Avoir = caisse + stock + cargaisons en mer. S’il monte, la Société gagne de l’argent même quand sa caisse baisse : elle a acheté du stock. Elle revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % et verse au Trésor le dividende sur sa marge.`);
+  { const N = sndCapitalNeed(), C = concOf(), S = state.conc || {}; html += `<p>Chef : ${leaderText(snd.leader)}. ${C ? '' : (N ? recapitalizeButton(N.amount) + ' ' : '') + button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`) + ' ' + (S.asked && !S.offers ? `Appel ouvert : réponses le ${shortDate(S.asked + CONC.askDays)}.` : S.offers ? `Des offres attendent au ${goBtn('parapheur', 'governor')}.` : founded('commerce') ? button('conc-call', 'Chercher un concessionnaire') : '')}</p>`; if (C) html += concBoxHtml(C); }
+  html += note(`Avoir = caisse + stock + cargaisons en mer. S’il monte, la Société gagne de l’argent même quand sa caisse baisse : elle a acheté du stock. Elle revend au coût rendu, charrette comprise jusqu’à son entrepôt, plus ${fmt(sndMargin() * 100)} %${concOf() ? '' : ', et verse au Trésor le dividende sur sa marge'}.`);
   const rules = Object.entries(snd.rules || {}).filter(([, R]) => R.rule).sort((x, y) => (y[1].rule === 'flux') - (x[1].rule === 'flux') || (((state.spread || {})[y[0]] || {}).demandMonth || 0) - (((state.spread || {})[x[0]] || {}).demandMonth || 0));
   html += '<h3>Pourquoi elle importe, ou non</h3>';
   html += rules.length ? '<table class="grid"><tr><th>Bien</th><th>Cas</th><th>Ce que dit la bourse</th><th>En stock</th><th>En mer</th><th>Visé</th><th>Cette semaine</th></tr>'

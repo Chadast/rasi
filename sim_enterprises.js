@@ -52,12 +52,14 @@ function settleStateUse() {
 // Avance du Trésor : une entreprise à court de trésorerie reçoit de quoi payer ses charges, même si le Trésor doit emprunter.
 // Elle rembourse sur ses ventes dès que sa trésorerie dépasse un mois de salaires.
 function treasuryAdvances() {
-  const snd = state.snd;
+  const snd = state.snd; concWeek(); // un concessionnaire comble la caisse avant l'État (sim_maisons.js)
   if (snd.cash < 0) {
     const adv = -snd.cash;
     if (!snd.advance) addLog(`Le Trésor fait une avance à la ${DISTRIBUTION.name}.`);
     snd.cash = 0; snd.advance += adv; state.pendingAdvances = (state.pendingAdvances || 0) + adv;
-  } else if (snd.advance > 0 && snd.cash > (snd.capital || DISTRIBUTION.capital) / 3) {
+  } else if (concOf() && snd.advance > 0 && snd.cash > concNeed() * CONC.cureMonths) {
+    const repay = Math.min(snd.advance, snd.cash - concNeed() * CONC.cureMonths); snd.cash -= repay; snd.advance -= repay; flow('advanceRepaid', repay);
+  } else if (!concOf() && snd.advance > 0 && snd.cash > (snd.capital || DISTRIBUTION.capital) / 3) {
     const repay = Math.min(snd.advance, snd.cash - (snd.capital || DISTRIBUTION.capital) / 3);
     snd.cash -= repay; snd.advance -= repay; flow('advanceRepaid', repay);
   }
@@ -167,7 +169,7 @@ function payDividends() {
   // La Société de distribution verse son dividende au même taux
   const snd = state.snd, sp = snd.monthMargin;
   snd.monthMargin = 0;
-  total += dividendStep(snd, sp, quarterEnd, finalDue);
+  total += concOf() ? concMonth(sp) : dividendStep(snd, sp, quarterEnd, finalDue);
   const T = state.snt;
   if (T) { const tp = T.monthMargin; T.monthMargin = 0; total += dividendStep(T, tp, quarterEnd, finalDue); }
   total += centralesDividend(); // lot V4A-1c : la caisse d'une centrale au-delà de deux mois de ses achats remonte au Trésor
@@ -691,15 +693,17 @@ function retailMonth(g) {
 function sndImportRule(g) {
   const snd = state.snd, e = state.spread[g], R = snd.rules[g] = { rule: null, why: '' };
   if (!e || !importableGood(g)) return;
-  const b = bestRoute(g);
+  const b = bestRoute(g), pledge = concOf() && g === 'food' ? concFood() : 0; // le cahier des charges du concessionnaire : deux semaines de vivres
   if (!b) return;
   const lead = orderedLeadWeeks(b.route), sea = sumQty(state.ships, s => s.good === g && s.owner === 'snd' && s.status !== 'done'), have = Math.max(0, snd.stock[g] || 0) + sea;
   Object.assign(R, { stock: Math.max(0, snd.stock[g] || 0), sea, lead });
   let need = 0;
   Object.assign(R, { bid: e.netHi, landed: importParity(g) });
-  if (!SHELF_GOODS.includes(g) && e.netHi !== null && e.netHi !== undefined && e.netHi < importParity(g) - 1e-6) { // un bien de la maison se juge à ce que les familles demandent en boutique, pas au dernier acheteur resté sans vendeur
+  if (pledge > have + 0.5) { need = Math.ceil(pledge - have); Object.assign(R, { rule: 'flux', monthly: weeklyUse(g) * WEEKS_PER_MONTH, target: pledge, delay: lead }); }
+  if (!need && !SHELF_GOODS.includes(g) && e.netHi !== null && e.netHi !== undefined && e.netHi < importParity(g) - 1e-6) { // un bien de la maison se juge à ce que les familles demandent en boutique, pas au dernier acheteur resté sans vendeur
     R.rule = spreadProduced(g) ? 'spread' : 'flux'; R.why = `prix trop bas pour importer : les acheteurs sans preneur offrent ${fmt(e.netHi)} au port, l’importation coûte ${fmt(importParity(g))} (marchandise, fret et douane)`; return; }
-  if (spreadProduced(g)) {
+  if (need) R.why = 'le stock du cahier des charges';
+  else if (spreadProduced(g)) {
     const thr = spreadThreshold(g), rg = reserveState().goods[g];
     Object.assign(R, { rule: 'spread', spread: e.spread, thr, weeks: e.over });
     const young = SHELF_GOODS.includes(g) || ['cotton', 'cloth', 'leather'].includes(g); // le premier atelier du pays ne doit pas vider les boutiques : pour ces biens, on importe tout de suite ce qu'il ne fait pas encore

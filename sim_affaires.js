@@ -224,7 +224,7 @@ const AFFAIRS = {
     cause: () => 'Elle importe pour tout le pays et se paie sur ses ventes. Quand les achats vont plus vite que les ventes, sa caisse se vide.',
     worse: true,
     after: () => [['Dans deux mois', 'des étals vides et des ateliers sans matières']],
-    options() { const N = sndCapitalNeed(); return [N && affRecap(N)]; },
+    options() { const N = sndCapitalNeed(); return [N && affRecap(N), founded('commerce') && !(state.conc && state.conc.asked) && { id: 'conc', label: 'Chercher un concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: false, text: 'Un groupe ou une maison étrangère la gère dix ans avec son argent. Les pertes sont pour lui, le bénéfice aussi.', run: concCall }]; },
   },
   input: {
     subject: 'output', ministry: 'industry', with: 'commerce', sort: () => 'urgent',

@@ -213,11 +213,11 @@ const chantierWant = (p, m) => {
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
   // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
-  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false) => {
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false, own = false) => {
     if (qty <= 0) return;
     cap = cap && !GOODS[good].well && !GOODS[good].fleet; // l'eau du puits n'a pas de prix ni de vendeur : elle garde son chemin
-    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : ''); // le volume à exporter est un besoin à part, jamais importé
-    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy };
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : '') + (own ? ':own' : ''); // le volume à exporter est un besoin à part, jamais importé
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy, own };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
@@ -236,7 +236,7 @@ function stockTargets() {
   }
   // Lot V4A-1a : les intrants et les outils des unités de production ne sont plus acheminés d'office ; seul ce qui est resté sans preneur à la bourse
   // et que le pays peut importer est un besoin (la Société nationale l'importe, sans licence), en plus de ce que le site a déjà payé par contrat
-  for (const n of state.bourseNeeds || []) add(depotById(n.depotId), n.good, n.qty, null, false, false, null, false, !!n.noBuy); // noBuy : prix trop bas pour importer, le pays sert ce qu'il a
+  for (const n of state.bourseNeeds || []) add(depotById(n.depotId), n.good, n.qty, null, false, false, null, false, !!n.noBuy, true); // noBuy : prix trop bas pour importer, le pays sert ce qu'il a
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
     // Lot V4-B6 : le bois du logement n'a plus de stock du comptoir : les marchands de matériaux s'approvisionnent à la centrale de leur ville
@@ -326,7 +326,9 @@ function logistics() {
     cumNeed[gk] = (cumNeed[gk] || 0) + t.qty;
     let left = Math.min(t.qty, cumNeed[gk] - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good) - (carry[gk] || 0));
     if (left <= 0.01) continue;
-    {
+    // Le stock d'avance de la Société se compte partout où elle en a : elle vend de chacun de ses dépôts. Le faire venir du port à l'entrepôt puis de l'entrepôt au port payait dix fois la même charrette (25 décembre 2026)
+    if (t.own) { left -= state.depots.reduce((s, d) => s + (d.id !== t.depot.id && !d.mobile && !d.demolished ? sndOwnAt(d, t.good) : 0), 0) + sumQty(state.inTransit, x => x.good === t.good && !x.contract && !x.project && x.to !== t.depot.id) + sumQty(state.transports, x => x.good === t.good && !x.contract && !x.project && x.to !== t.depot.id); if (left <= 0.01) continue; }
+    else {
       // Tout besoin, au port compris, se sert d'abord dans le pays, au plus proche, avant d'importer :
       // chantiers, camps et ateliers prennent dans les entrepôts (avant leurs réserves) ; un entrepôt prend chez ses voisins
       // ce qui dépasse leurs propres besoins, dans la limite de sa place. Les stocks restés dans les dépôts de chantiers finis
@@ -1383,8 +1385,10 @@ function unloadAt(P) {
 function payOrderFee(o, fee) {
   const A = o.atelierPays ? ateliers().find(a => a.id === o.atelierPays) : null;
   if (A) { A.cash -= fee; A.cum.transport = (A.cum.transport || 0) + fee; return; }
-  if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else { state.snd.cash -= fee; txn(state.snd, 'transport', -fee, '', 0, NATIONAL_TRANSPORT.name); bookAdd(state.snd, 'transport', fee); }
+  if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else if (o.project) haulBill(projectById(o.project), fee); else sndCarry(o.good, fee, NATIONAL_TRANSPORT.name);
 }
+// Une livraison à un chantier : son maître d'ouvrage la paie
+function haulBill(p, fee) { if (!p) { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); return; } siteSpent(p, fee); payProject(p, fee); if (statePaid(p) && !p.btp) noteWorksSpend(fee, p.ministry); }
 // Le poids d'une unité d'un ordre : celui du bien, ou celui d'une machine (13 décembre 2026 : une charrette entière pour la pièce lourde, indivisible,
 // et le reste compté 1,5 fois, encombrant)
 const tonsOf = o => o.tonsEach || GOODS[o.good].tons;
@@ -1447,7 +1451,7 @@ function transportGoods() {
       if (!well) from.stock[o.good] = available - want;
       o.qty -= want;
       o.blocked = null;
-      state.snd.cash -= cost; txn(state.snd, 'cabotage', -cost, '', 0, ''); bookAdd(state.snd, 'cabotage', cost); // la Société paie le caboteur
+      if (o.project) haulBill(projectById(o.project), cost); else sndCarry(o.good, cost, 'caboteur');
       flow('cabotage', cost);
       toHH('profits', cost, 'services');      // revenu privé (patrons de barque)
       state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
@@ -1561,7 +1565,7 @@ function transportGoods() {
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
     if (o.atelierPays && state.snt) { payOrderFee(o, tripFee); sntBill(tripFee); } // les Ateliers paient le transport de ce qu'ils livrent
     else if (o.payer && state.snt) { const fee = tripFee; entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
-    else if (!o.facility && !o.contract && state.snt) { const fee = tripFee; state.snd.cash -= fee; txn(state.snd, 'transport', -fee, '', 0, NATIONAL_TRANSPORT.name); bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
+    else if (!o.facility && !o.contract && state.snt) { payOrderFee(o, tripFee); sntBill(tripFee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
   }
   for (const w of warehouses()) {
     w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);

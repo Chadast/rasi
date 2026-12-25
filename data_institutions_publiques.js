@@ -406,6 +406,17 @@ const HOUSES = {
   dutyCut: 0.5,                          // privilège : moitié de la douane
   canal: { cost: 500, days: 30, leak: 1 / 7, leakRelation: 10, loans: [10000, 20000, 40000] },
 };
+// La concession de la Société de distribution (25 décembre 2026, décision de l'auteur) : un groupe du pays ou une maison étrangère la gère dix ans, avec son argent
+const CONC = {
+  years: 10, askDays: 42, openDays: 60, noticeDays: 180, // durée ; réponses après six semaines, valables deux mois ; préavis de fin
+  capital: 100000, size: { bahari: 1, irin: 0.9, agba: 0.6, miji: 0.6, aarin: 0.5, visiwani: 0.5 }, relMin: 45, relClose: 35, // ce qu'un pays peut y mettre ; la confiance qu'il faut pour venir, et pour rester
+  patronMin: 40000, patronShare: 0.6,      // un patron du pays : sa poche, et ce qu'il en met
+  margin: [0.08, 0.14], marginMax: 0.12,   // la marge demandée selon la confiance, et le prix plafond du cahier des charges
+  fee: [0.05, 0.25],                       // la part du bénéfice laissée à l'État
+  keepMonths: 3, lowMonths: 1, cureDays: 30, cureMonths: 2, putMax: 3, lossYears: 2, // caisse gardée ; sous un mois d'achats, trente jours pour remettre de quoi en tenir deux ; jamais plus de trois fois sa mise ; deux années de perte et il ne remet plus rien
+  poolShare: 0.1,                          // l'Épargne populaire lui prête au plus un dixième de ce qu'elle a à prêter
+  foodWeeks: 2, foodLate: 12,              // le stock de vivres du cahier des charges ; au-delà de douze semaines sans lui, il a manqué à sa parole
+};
 // Réfugiés d'Aarin (22 décembre 2026) : office des étrangers, camps, terres, troupeaux (sim_refugies.js). Valeurs de départ, à caler en jouant
 const REFUGEES = {
   places: 1000,                 // places d'un camp
@@ -789,10 +800,9 @@ const ROAD = {
   repairBelow: 0.95,
 };
 
-// Dotation annuelle de la commission (lot R9a, revue le 25 décembre 2026) : 20 % du PIB de l'année civile d'avant, jamais moins de 120 000 avant 1865, au plus 600 000 ;
-// de 1865 à 1885, elle fond d'une part égale chaque année, jusqu'à zéro. Le multiplicateur « endowment » du choix fondateur s'applique par-dessus.
-// Le fonds d'établissement : 600 000 en cinq fois, 240 000 à l'arrivée (START.treasury) puis 90 000 par an de 1861 à 1864 ; ni l'avis de la Commission ni le choix fondateur n'y touchent.
-const ENDOWMENT = { initial: 120000, gdpShare: 0.20, annualCap: 600000, fadeFrom: 1865, fadeTo: 1885, fadeMin: 10, settle: { amount: 90000, from: 1861, to: 1864 } };
+// Dotation annuelle de la commission (lot R9a ; base revue le 25 décembre 2026, décision de l'auteur) : une base de 120 000, tous les ans, plus 20 % du PIB de l'année civile d'avant,
+// au plus 600 000. Avant, la base disparaissait dès la deuxième année. Le multiplicateur « endowment » du choix fondateur s'applique par-dessus. À l'arrivée, la caisse reçoit 240 000 (START.treasury).
+const ENDOWMENT = { base: 120000, gdpShare: 0.20, annualCap: 600000 };
 // Ancien calendrier (avant R9a) : sert aux parties d'avant et aux relevés anciens qui n'ont pas gardé leur dotation
 const ENDOWMENT_LEGACY = [
   { upToYear: 5, amount: 40000 },
