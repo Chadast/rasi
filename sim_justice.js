@@ -220,7 +220,7 @@ Object.assign(AFFAIRS, {
     },
     title: a => !courts().length ? 'Il faut un tribunal' : a.d.far ? 'Trop loin du juge' : 'Les affaires s’empilent',
     openOf: (a, i) => (a.d.far ? ['environ {f} personnes vivent trop loin d’un juge pour en voir un.', 'dans les hameaux, on règle les querelles à coups de bâton. {f} personnes n’ont pas de juge à portée.', 'la loi s’arrête là où s’arrête la route du tribunal : {f} personnes sont au-delà.'] : a.v < 2 ? ['nous n’avons toujours pas de tribunal, et la Commission en attend un {m}.', 'le préfet juge encore entre deux tournées. La Commission veut des juges {m}.', 'un pays qui a des lois et pas de tribunal n’a que du papier. La Commission en demande un {m}.'] : AFFAIRS.court.open)[i % 3],
-    open: ['une affaire portée aujourd’hui sera jugée dans {d} mois. {p} dossiers attendent.', '{p} dossiers dorment au greffe. Il faut {d} mois pour voir un juge.', 'les gens ne viennent plus se plaindre : à quoi bon, quand il faut {d} mois ?'],
+    open: ['une affaire portée aujourd’hui sera jugée dans {d} mois. {p} dossiers attendent.', '{p} dossiers dorment au greffe. Il faut {d} mois pour voir un juge.', 'les gens ne viennent plus se plaindre : il faut {d} mois pour être entendu.'],
     cause() {
       const C = courts(), need = OFFICE_TYPES.tribunal.staff.D * C.length + (justiceFounded() ? MINISTRY_OPEX.justice.staff.D : 0);
       if (!C.length) return 'Sans tribunal, le préfet tranche ce qu’il peut, près de la préfecture. Le pays a grandi, ses journées non.';

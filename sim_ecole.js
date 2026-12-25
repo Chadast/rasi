@@ -312,7 +312,7 @@ Object.assign(AFFAIRS, {
   schoolLycee: {
     subject: 'school', ministry: () => schoolFounded() ? 'school' : 'interior', sort: () => 'pros',
     check() { const S = state.school; if (!S || !schoolOpen() || officeAhead('lycee')) return []; const n = pupilsAged(11) + pupilsAged(12) + pupilsAged(13, 'done'), L = schoolsOf('lycee').length; return n >= 10 && (!L || pupilsAged(SCHOOL.lycee.from) >= L * SCHOOL.size && n > L * SCHOOL.size * 4) ? [{ prio: 49, v: n, d: { n: fmtP(n) } }] : []; },
-    title: () => schoolsOf('lycee').length ? 'Le lycée est plein' : 'Et après le primaire ?',
+    title: () => schoolsOf('lycee').length ? 'Le lycée est plein' : 'Un premier lycée',
     open: ['{n} enfants ont fini le primaire, ou vont le finir. Rien ne les attend.', 'mes meilleurs élèves demandent ce qu’il y a après. {n} vont sortir, et je n’ai pas de réponse.', 'nous leur avons appris à lire. {n} d’entre eux pourraient apprendre un métier.'],
     cause: () => `Le lycée prend les enfants à ${SCHOOL.lycee.from} ans et rend des ouvriers qualifiés (Q) à ${SCHOOL.lycee.to + 1}. C’est la seule manière d’en former ici.`,
     after: () => [['Dès janvier', 'ils quittent l’école pour les champs, et deviennent manœuvres']],

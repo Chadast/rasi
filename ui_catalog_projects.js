@@ -249,7 +249,7 @@ function techCardHtml(k) {
   return `<div class="card wide pcard-full tcard">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="pc-head">${techStampSvg(k, G.st)}<h4>${T.name}</h4></div>`
     + `<div class="pc-por">${RESEARCH_TREES[T.tree].name}, stade ${fmt(T.stage)} · ${bureauName(techMinistry(k))}${G.st === 'done' ? ` · au point le ${shortDate(techDoneDay(k))}` : ''}</div>`
     + `<div class="pc-cols"><div>${cardSection('Ce qu’elle apporte', gives, T.description ? `<p class="pc-sent">${T.description}</p>` : '')}${cardSection('Ce qu’elle demande', asks)}`
-    + `${G.st === 'done' ? '' : `<div class="pc-sec"><h5>Où elle en est</h5>${bar(G.share, `${fmtP(G.share * 100)} %`)}${techStagesHtml(k)}<p class="pc-sent">${G.learning ? `La pratique des sites l’avance seule : fin ${etaWeeksText(techEtaWeeks(k, null))}.` : 'La pratique ne l’avance pas : une seule amélioration à la fois par filière, et il faut des sites qui produisent.'}</p></div>`}</div>`
+    + `${G.st === 'done' ? '' : `<div class="pc-sec"><h5>Avancement</h5>${bar(G.share, `${fmtP(G.share * 100)} %`)}${techStagesHtml(k)}<p class="pc-sent">${G.learning ? `La pratique des sites l’avance seule : fin ${etaWeeksText(techEtaWeeks(k, null))}.` : 'La pratique ne l’avance pas : une seule amélioration à la fois par filière, et il faut des sites qui produisent.'}</p></div>`}</div>`
     + `<div class="pc-sec">${right}</div></div></div>`;
 }
 
@@ -433,7 +433,7 @@ function privateProjectsHtml() {
   const tot = Object.values(parts).reduce((t, v) => t + v, 0) || 1;
   html += `<div class="cahier-col"><h4>Les cinq derniers achevés</h4>`
     + (done.length ? done.slice(0, 5).map(p => `<div class="cahier-row"><span>${shortDate(p.endDay)}</span><b>${obj(p)}</b> <small>${cellName(p)} · ${owner(p)}</small></div>`).join('') : '<p class="muted">Aucun encore.</p>')
-    + `<h4 style="margin-top:12px">Où vont les efforts <span class="muted" style="font-size:13px;text-transform:none;letter-spacing:0">par ${button('priv-by', 'secteur', `data-by="cat" class="small${by === 'cat' ? ' active' : ''}"`)} ${button('priv-by', 'case', `data-by="cell" class="small${by === 'cell' ? ' active' : ''}"`)} ${button('priv-by', 'propriétaire', `data-by="owner" class="small${by === 'owner' ? ' active' : ''}"`)}</span></h4>`
+    + `<h4 style="margin-top:12px">Répartition des efforts <span class="muted" style="font-size:13px;text-transform:none;letter-spacing:0">par ${button('priv-by', 'secteur', `data-by="cat" class="small${by === 'cat' ? ' active' : ''}"`)} ${button('priv-by', 'case', `data-by="cell" class="small${by === 'cell' ? ' active' : ''}"`)} ${button('priv-by', 'propriétaire', `data-by="owner" class="small${by === 'owner' ? ' active' : ''}"`)}</span></h4>`
     + (L.length ? Object.entries(parts).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => `<div class="cahier-row"><span>${esc(String(k))}</span><b>${fmt(Math.round(v / tot * 100))} %</b> <small>${fmt(v)}</small></div>`).join('') : '<p class="muted">Aucun chantier privé encore.</p>')
     + '</div></div>';
   html += '<h4>En cours</h4>';

@@ -474,7 +474,7 @@ const FOUNDING_STORY = {
   commerce: ['Au port, les marchands demandent ce qu’ils ont le droit de faire entrer. Personne ne leur a encore répondu.',
     'Une porte trop ouverte gêne nos ateliers ; une porte trop fermée vide les étals. Il faut trouver la mesure.'],
   economy: ['Des fermes, des ateliers et des sociétés naissent sans que personne ne les compte. Ce ministère tiendra les chiffres et donnera la direction.',
-    'Reste la grande question : qui doit produire, l’État ou les particuliers ?'],
+    'Reste le grand choix : la production à l’État, ou aux particuliers.'],
   agriculture: ['La forêt et la mer nourrissent déjà le pays. On y prend sans compter.',
     'Elles ne sont pas sans fond. Ce qu’on prend trop vite aujourd’hui manquera à ceux qui viendront après.'],
   foreign: ['Les pays voisins regardent ce petit territoire neuf. Jusqu’ici, leurs envoyés ne savaient pas à qui parler.',
@@ -536,14 +536,14 @@ const FOUNDING_CHOICES = {
       trois: { name: 'Trois mois', text: 'L’épargne commune garde trois mois de revenu des habitants, jamais prêtés.' },
       six:   { name: 'Six mois', text: 'L’épargne commune garde six mois de revenu des habitants. Leur argent est sûr, les prêts sont rares.', safetyMonths: 6 },
     } },
-    priorite: { name: 'Qui emprunte à l’épargne', default: 'etat', quiet: true, options: {
+    priorite: { name: 'Accès à l’épargne', default: 'etat', quiet: true, options: {
       etat:     { name: 'L’État d’abord', text: 'Une levée de l’État prend au plus la moitié de ce que l’épargne commune a encore à prêter.' },
       partage:  { name: 'Des parts fixes', text: 'Une levée de l’État prend au plus 35 % de ce que l’épargne commune a encore à prêter ; le reste va aux districts et aux sociétés.', poolStateShare: 0.35 },
       societes: { name: 'Les sociétés d’abord', text: 'Une levée de l’État ne prend que 20 % de ce que l’épargne commune a encore à prêter.', poolStateShare: 0.2 },
     } },
   },
   works: {
-    construction: { name: 'Qui bâtit pour l’État', default: 'regie', intro: 'Un appel d’offres dure quatre semaines, et l’entreprise la moins chère l’emporte. Vous payez 30 % à la signature, 30 % à la moitié et 40 % à la livraison. Il faut chez nous une cellule de marchés publics (1 T, 1 Q, 2 N) pour suivre trois chantiers.', options: {
+    construction: { name: 'Bâtisseurs de l’État', default: 'regie', intro: 'Un appel d’offres dure quatre semaines, et l’entreprise la moins chère l’emporte. Vous payez 30 % à la signature, 30 % à la moitié et 40 % à la livraison. Il faut chez nous une cellule de marchés publics (1 T, 1 Q, 2 N) pour suivre trois chantiers.', options: {
       regie: { name: 'L’État seul', text: 'Les Travaux publics bâtissent tout, avec leurs ouvriers et leurs techniciens : un technicien par chantier.' },
       mixte: { name: 'L’État et les entreprises', text: `Les Travaux publics prennent la tête de la file ; le reste part en appel d’offres. Une cellule de marchés publics suit ${BTP.cell.projects} chantiers dans sa région.` },
       entreprises: { name: 'Les entreprises seules', text: 'Tout part en appel d’offres. Les Travaux publics ne reprennent que ce que personne ne veut.' },
@@ -566,7 +566,7 @@ const FOUNDING_CHOICES = {
       conscription: { name: 'La conscription', text: 'Au-delà du noyau, des hommes tirés au sort pour deux ans, à demi-paie. Ils manquent aux champs et aux ateliers, leurs familles grognent, et ils deviennent des réservistes.' },
       mixte: { name: 'Une armée mixte', text: 'Au-delà du noyau, la moitié de métier, la moitié d’appelés.' },
     } },
-    nombre: { name: 'Combien d’hommes', default: 'noyau', quiet: true, options: {
+    nombre: { name: 'Effectif', default: 'noyau', quiet: true, options: {
       noyau: { name: 'Le noyau seul', text: 'Le noyau de métier : 10 hommes pour 1 000 habitants, 180 au plus. Il tient la frontière en temps de paix, et rien de plus.' },
       dix: { name: '10 pour 1 000', text: 'Dix hommes sous les drapeaux pour mille habitants, noyau compris.' },
       vingt: { name: '20 pour 1 000', text: 'Vingt hommes pour mille habitants, noyau compris : plus qu’Agba.' },
@@ -625,12 +625,12 @@ const FOUNDING_CHOICES = {
       minoritaire: { name: 'Une part, jamais la majorité', text: 'Un étranger peut prendre jusqu’à 49 % d’une société. Au-delà de cinq pour cent, les Finances répondent à chaque offre.' },
       ouvert: { name: 'Tout', text: 'Un étranger peut racheter une société entière. Son argent entre, et ses bénéfices repartent.' },
     } },
-    concurrence: { name: 'Quand un groupe est trop gros', default: 'aucune', quiet: true, options: {
+    concurrence: { name: 'Taille limite d’un groupe', default: 'aucune', quiet: true, options: {
       aucune: { name: 'Aucune limite', text: 'Un groupe peut prendre tout un marché.' },
       haut: { name: 'Au-delà de 65 %', text: 'Un groupe qui vend plus de 65 % d’un bien dans le pays peut être jugé, et cassé si l’État le demande.' },
       bas: { name: 'Au-delà de la moitié', text: 'Un groupe qui vend plus de la moitié d’un bien dans le pays peut être jugé, et cassé si l’État le demande.' },
     } },
-    faillite: { name: 'Qui paie une faillite', default: 'biens', quiet: true, options: {
+    faillite: { name: 'Dettes d’une faillite', default: 'biens', quiet: true, options: {
       biens: { name: 'Le patron, sur ses biens', text: 'Quand sa société tombe, il rend ce qu’il doit avec la moitié de sa poche.' },
       limitee: { name: 'La société seule', text: 'Il ne perd que ses parts. Ceux qui ont prêté perdent le reste.' },
       sursis: { name: 'La société seule, avec un sursis', text: 'Une société qui ne paie plus a un an au lieu de six mois, et ne rembourse plus son prêt après trois mois. Son patron ne perd que ses parts.' },
@@ -658,12 +658,12 @@ const FOUNDING_CHOICES = {
 
 // Justice : la loi sur la justice se choisit à la fondation du ministère ; la loi pénale (quiet) part de ses usages de 1860, sans être demandée à la cérémonie
 FOUNDING_CHOICES.school = {
-  obligation: { name: 'Qui doit aller à l’école', default: 'aucune', options: {
-    aucune: { name: 'Qui veut', text: 'Aucune obligation : la moitié des familles qui vivent près d’une école y envoient leurs enfants.' },
+  obligation: { name: 'Obligation d’aller à l’école', default: 'aucune', options: {
+    aucune: { name: 'École libre', text: 'Aucune obligation : la moitié des familles qui vivent près d’une école y envoient leurs enfants.' },
     garcons: { name: 'Les garçons', text: 'Les garçons y vont jusqu’à onze ans, et des filles suivent : environ sept enfants sur dix.' },
     tous: { name: 'Tous les enfants', text: 'Presque tous les enfants à portée d’une école y vont. Il faut des classes pour eux.' },
   } },
-  payeur: { name: 'Qui paie l’école primaire', default: 'familles', options: {
+  payeur: { name: 'Frais de l’école primaire', default: 'familles', options: {
     familles: { name: 'Les familles', text: `Elles versent ${SCHOOL.fee} par élève et par mois ; l’État paie le reste. Quatre familles sur dix renoncent.` },
     district: { name: 'Le district', text: 'Le district paie ses écoles avec ce qu’il a en caisse ; ce qui manque est à l’État.' },
     etat: { name: 'L’État', text: 'Le Trésor paie tout. Aucune famille ne renonce à cause du prix.' },
@@ -676,7 +676,7 @@ FOUNDING_CHOICES.school = {
 };
 // La santé : qui paie les soins. Le départ (l'État) est ce que le jeu faisait déjà
 FOUNDING_CHOICES.health = {
-  payeur: { name: 'Qui paie les soins', default: 'etat', quiet: true, options: {
+  payeur: { name: 'Frais des soins', default: 'etat', quiet: true, options: {
     etat: { name: 'L’État', text: 'Personne ne paie à la porte. Le Trésor paie les hôpitaux et la quinine, chaque district ses dispensaires.' },
     familles: { name: 'Les familles', text: `Une visite coûte ${MED.fee}. Une famille sur quatre ne vient plus.` },
     district: { name: 'Le district', text: 'Chaque district paie aussi son hôpital, avec ce qu’il a en caisse ; ce qui manque est à l’État.' },
@@ -684,7 +684,7 @@ FOUNDING_CHOICES.health = {
   } },
 };
 FOUNDING_CHOICES.justice = {
-  juge: { name: 'Qui juge', default: 'nommes', fresh: true, options: { // fresh : rien de tel n'existait avant la cérémonie
+  juge: { name: 'Juges', default: 'nommes', fresh: true, options: { // fresh : rien de tel n'existait avant la cérémonie
     gouverneur: { name: 'Le Gouverneur', text: 'Le tribunal instruit, vous tranchez : des litiges arrivent au parapheur. Un jugement ne vaut que 70 % aux yeux des gens, et aucun droit n’est garanti.' },
     nommes: { name: 'Des juges nommés', text: 'Le tribunal juge seul, sous le ministère. Vous pouvez encore peser sur un procès contre l’État ; si cela se sait, la confiance tombe pour un an.' },
     vie: { name: 'Des juges nommés à vie', text: 'Personne ne commande au juge : vous recevez ses jugements sans pouvoir y toucher. C’est ce qui rassure le plus ceux qui bâtissent et ceux qui prêtent.' },
@@ -695,7 +695,7 @@ FOUNDING_CHOICES.justice = {
     moitie: { name: 'Au tribunal, moitié payée', text: 'Le tribunal juge l’État. S’il perd, le Trésor paie la moitié de ce qui était demandé.' },
     entiere: { name: 'Au tribunal, tout payé', text: 'Le tribunal juge l’État. S’il perd, le Trésor paie tout ce qui était demandé, et un refus de licence tombe.' },
   } },
-  acces: { name: 'Où l’on juge', default: 'capitale', options: {
+  acces: { name: 'Accès au juge', default: 'capitale', options: {
     capitale: { name: 'À la capitale', text: `Un seul tribunal, à la capitale. Plein effet jusqu’à ${JUSTICE.fullKm} km, nul à ${JUSTICE.zeroKm} km.` },
     districts: { name: 'Un tribunal par district', text: 'Un tribunal peut se bâtir à la capitale de chaque district. Chacun demande un diplômé (D).' },
     paix: { name: 'Justices de paix', text: `Un tribunal par district, et des justices de paix dans les cases habitées : un technicien (T) y juge les querelles et les petits vols, jusqu’à ${JUSTICE.peace.zeroKm} km. Les affaires graves montent au tribunal.` },
@@ -714,7 +714,7 @@ FOUNDING_CHOICES.justice = {
 };
 // Deux lois sans question à la cérémonie : la fonction publique (Intérieur) et le travail (Économie). Leur départ est l'usage de 1860
 Object.assign(FOUNDING_CHOICES.interior, {
-  recrutement: { name: 'Comment on recrute', default: 'proches', quiet: true, options: {
+  recrutement: { name: 'Recrutement', default: 'proches', quiet: true, options: {
     proches: { name: 'Par le ministre', text: 'Le ministre prend qui il connaît. C’est simple, et c’est là que la corruption s’installe quand le pays grandit.' },
     diplome: { name: 'Sur diplôme', text: 'On regarde les papiers avant la famille : deux points de corruption en moins.' },
     concours: { name: 'Par concours', text: 'Des agents meilleurs (efficacité +3 %) et quatre points de corruption en moins, pour 5 % de dépenses de personnel en plus.' },
@@ -724,7 +724,7 @@ Object.assign(FOUNDING_CHOICES.interior, {
     haute: { name: 'Au-dessus du marché', text: '15 % de dépenses de personnel en plus, et quatre points de corruption en moins.' },
     basse: { name: 'En dessous', text: '15 % de dépenses de personnel en moins. Les agents se paient sur les gens : six points de corruption en plus, et du mécontentement.' },
   } },
-  controle: { name: 'Qui contrôle les ministères', default: 'aucun', quiet: true, options: {
+  controle: { name: 'Contrôle des ministères', default: 'aucun', quiet: true, options: {
     aucun: { name: 'Personne', text: 'L’inspection générale, si elle existe, n’a pas le droit d’entrer dans les ministères.' },
     inspection: { name: 'L’inspection générale', text: 'Elle visite les ministères et vous dit ce qu’elle trouve. Vous seul décidez de la suite.' },
     public: { name: 'L’inspection, en public', text: 'Ses rapports se lisent sur la place : trois points de corruption en moins, mais plus aucune affaire ne peut être étouffée.' },
@@ -1171,11 +1171,11 @@ const MINISTRIES = {
   economy: [
     ['Secrétariat général', [['Résumé', ['@fn:ecoSummary', '@dossiers']]]],
     ['Programmes', [['Programmes', ['@fn:programmes']]]],
-    ['PIB', [['Croissance', ['@fn:gdp']], ['Qui le produit', ['@fn:gdpDetail']]]],
+    ['PIB', [['Croissance', ['@fn:gdp']], ['Producteurs', ['@fn:gdpDetail']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']], ['Services de la ville', ['@fn:urbanPage']]]],
     ['Production et prix', [['Bilan par bien', ['@fn:goodsBalance']], ['Prévision de la demande', ['@fn:forecast']], ['Chaîne de prix', ['@fn:priceChain']], ['Structure des coûts', ['@fn:costStructure']]]],
     ['Ménages', [['Niveau de vie', ['@fn:living']], ['Panier d’une famille', ['@fn:basket']], ['Ce que dépensent les ménages', ['@fn:homes']], ['Salaires et prix', ['@fn:wagesPrices']], ['Alimentation', ['@fn:food']], ['Indice des prix', ['finance:Indice des prix']]]],
-    ['Secteur privé', [['Sociétés', ['@fn:pvtFirms']], ['Demandes de prêt', ['@fn:pvtLoans']], ['Où il veut bâtir', ['@fn:pvtWhere']], ['Créations et faillites', ['@fn:pvtLife']]]],
+    ['Secteur privé', [['Sociétés', ['@fn:pvtFirms']], ['Demandes de prêt', ['@fn:pvtLoans']], ['Projets du privé', ['@fn:pvtWhere']], ['Créations et faillites', ['@fn:pvtLife']]]],
     ['Institut', [['L’Institut des statistiques', ['@fn:institute']], ['Séries', ['@fn:series']]]],
   ],
   commerce: [
@@ -1211,17 +1211,17 @@ const MINISTRIES = {
     ['Entreprises', [['Marchés publics', ['@fn:btpPage']]]],
     ['Routes', [['Routes', ['@fn:roads']]]],
     ['Eaux', [['Eaux', ['@fn:waters']]]],
-    ['Corps des ouvriers', [['Effectif', ['@fn:corps']], ['Où il travaille', ['@fn:corpsWhere']], ['Semaine par semaine', ['@fn:corpsWeeks']]]],
+    ['Corps des ouvriers', [['Effectif', ['@fn:corps']], ['Lieux de travail', ['@fn:corpsWhere']], ['Semaine par semaine', ['@fn:corpsWeeks']]]],
   ],
   interior: [
     ['Secrétariat général', [['Résumé', ['@fn:intSummary']]]],
-    ['Population et statistiques', [['Groupes', ['@fn:popGroups']], ['Démographie', ['@fn:demography']], ['Où vivent les gens', ['@fn:residence']]]],
+    ['Population et statistiques', [['Groupes', ['@fn:popGroups']], ['Démographie', ['@fn:demography']], ['Répartition des habitants', ['@fn:residence']]]],
     ['Logement', [['Logement', ['@fn:housingStats']]]],
     ['Office du logement', [['Office du logement', ['@fn:housingOffice']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Camps', ['@fn:camps']]]],
     ['Police', [['Les faits et les agents', ['@fn:policePage']], ['Affaire par affaire', ['@fn:policeCases']]]],
     ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']]]],
-    ['Réfugiés', [['Où ils vivent', ['@fn:refugeesWhere']], ['Office des étrangers', ['@fn:refugeesOffice']], ['Camps de réfugiés', ['@fn:refugeesCamps']], ['Arrivées', ['@fn:refugeesYears']]]],
+    ['Réfugiés', [['Leurs lieux de vie', ['@fn:refugeesWhere']], ['Office des étrangers', ['@fn:refugeesOffice']], ['Camps de réfugiés', ['@fn:refugeesCamps']], ['Arrivées', ['@fn:refugeesYears']]]],
   ],
   foreign: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
@@ -1252,7 +1252,7 @@ const MINISTRIES = {
   ],
   health: [
     ['Secrétariat général', [['Résumé', ['@fn:healthSummary', '@dossiers', '@totals']]]],
-    ['Paludisme', [['Où il frappe', ['@fn:malaria']], ['La quinine', ['@fn:quinine']]]],
+    ['Paludisme', [['Zones touchées', ['@fn:malaria']], ['La quinine', ['@fn:quinine']]]],
     ['Hôpitaux', [['Les hôpitaux', ['@fn:hospitals']]]],
     ['Dispensaires', [['District par district', ['@fn:dispensaries']]]],
     ['Médecine', [['Ce qu’on apprend', ['@fn:medSteps']]]],
@@ -1265,7 +1265,7 @@ const MINISTRIES = {
     ['Gardes-pêche', [['Gardes-pêche', ['@fn:defenseCorps:fishing']]]],
     ['Gardes forestiers', [['Gardes forestiers', ['@fn:defenseCorps:forest']]]],
     ['Gendarmerie', [['Gendarmerie', ['@fn:defenseCorps:gendarmes']]]],
-    ['Armée de terre', [['L’armée', ['@fn:army']], ['Camps et réserves', ['@fn:armyStores']], ['Où elle est', ['@fn:defenseCorps:troops']], ['Frontière', ['@fn:borderPage']]]],
+    ['Armée de terre', [['L’armée', ['@fn:army']], ['Camps et réserves', ['@fn:armyStores']], ['Implantation', ['@fn:defenseCorps:troops']], ['Frontière', ['@fn:borderPage']]]],
   ],
 };
 
@@ -1303,28 +1303,28 @@ const COUNCIL_SEATS = {
 const COUNCIL_OPENS = { terre: 'aux premiers cultivateurs indépendants', atelier: 'aux premiers ateliers', commerce: 'aux premiers commerçants', capital: 'à la première société privée', travail: 'aux premiers ouvriers',
   savoir: 'aux premiers techniciens', foi: 'aux premiers arrivants installés', districts: 'au premier district', armee: 'à la première garnison' };
 // Le seul volet qui n'était pas un choix fondateur : qui fait la loi
-const COUNCIL_MAKER = { name: 'Qui fait la loi', options: {
+const COUNCIL_MAKER = { name: 'Pouvoir de faire la loi', options: {
   seul: { name: 'Le Gouverneur seul', text: 'Vous changez la loi par ordonnance, quand vous voulez, une fois par an au plus pour chaque loi.' },
   avis: { name: 'Après avis du conseil', text: 'Le conseil donne son avis sur la loi organique, la terre, les étrangers et l’impôt. Vous pouvez passer outre, il s’en souviendra. Les autres lois restent à l’ordonnance.' },
   vote: { name: 'Le conseil vote', text: 'Une loi ne change que si le conseil la vote. Entre deux sessions, un décret s’applique tout de suite et tombe si le conseil ne le confirme pas.' } } };
 // Les lois et leurs volets : seulement ce qui a un effet dans le jeu. `key` : ministère.choix (FOUNDING_CHOICES)
 const COUNCIL_LAWS = [
-  { id: 'organique', name: 'Loi organique', ministry: 'interior', volets: [['council.maker', 'Qui fait la loi']] },
-  { id: 'fonciere', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Qui tient la terre']] },
-  { id: 'nationalite', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Qui peut entrer'], ['interior.statut', 'Qui passe d’abord à l’embauche'], ['interior.refugies', 'Où vont les réfugiés']] },
-  { id: 'ressources', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'À qui est le sous-sol'], ['agriculture.forets', 'Comment on coupe la forêt'], ['agriculture.peche', 'Comment on pêche']] },
-  { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Quand l’État emprunte'], ['finance.reserve', 'Ce que l’épargne garde'], ['finance.priorite', 'Qui emprunte à l’épargne']] },
+  { id: 'organique', name: 'Loi organique', ministry: 'interior', volets: [['council.maker', 'Pouvoir de faire la loi']] },
+  { id: 'fonciere', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Propriété de la terre']] },
+  { id: 'nationalite', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Droit d’entrer'], ['interior.statut', 'Priorité à l’embauche'], ['interior.refugies', 'Accueil des réfugiés']] },
+  { id: 'ressources', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'Propriété du sous-sol'], ['agriculture.forets', 'Coupe de la forêt'], ['agriculture.peche', 'Règles de pêche']] },
+  { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Emprunts de l’État'], ['finance.reserve', 'Ce que l’épargne garde'], ['finance.priorite', 'Accès à l’épargne']] },
   { id: 'impots', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
-  { id: 'entreprises', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Qui les dirige']] },
-  { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Qui juge'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Où l’on juge']] },
-  { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Combien de temps garde-t-on un suspect'], ['justice.peines', 'Les peines']] },
-  { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Comment on recrute'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Qui contrôle les ministères']] },
-  { id: 'ecole', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Qui doit y aller'], ['school.payeur', 'Qui paie le primaire'], ['school.programme', 'Ce qu’on y apprend']] },
-  { id: 'soins', name: 'Loi sur les soins', ministry: 'health', volets: [['health.payeur', 'Qui paie les soins']] },
-  { id: 'societes', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Quand un groupe est trop gros'], ['economy.faillite', 'Qui paie une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
-  { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Qui bâtit pour l’État']] },
-  { id: 'armee', name: 'Loi sur l’armée', ministry: 'defense', volets: [['defense.type', 'De qui est faite l’armée'], ['defense.nombre', 'Combien d’hommes']] },
-  { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Qui peut s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
+  { id: 'entreprises', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Direction des entreprises']] },
+  { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Juges'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Accès au juge']] },
+  { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Durée de la détention d’un suspect'], ['justice.peines', 'Les peines']] },
+  { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Recrutement'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Contrôle des ministères']] },
+  { id: 'ecole', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Obligation'], ['school.payeur', 'Frais du primaire'], ['school.programme', 'Ce qu’on y apprend']] },
+  { id: 'soins', name: 'Loi sur les soins', ministry: 'health', volets: [['health.payeur', 'Frais des soins']] },
+  { id: 'societes', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Taille limite d’un groupe'], ['economy.faillite', 'Dettes d’une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
+  { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Bâtisseurs de l’État']] },
+  { id: 'armee', name: 'Loi sur l’armée', ministry: 'defense', volets: [['defense.type', 'De qui est faite l’armée'], ['defense.nombre', 'Effectif']] },
+  { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Droit de s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
   { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
 ];
 // Une option en une ligne, pour les cartes ; le texte complet du choix se lit au survol
@@ -1399,7 +1399,7 @@ const COUNCIL_STAKES = {
     etat: { travail: [8, 'On se soigne sans compter ses pièces.'], foi: [7, 'Un malade n’a pas à montrer sa bourse.'], terre: [4], savoir: [4], capital: [-6, 'Encore un service pris sur nos impôts.'], districts: [4] },
     familles: { travail: [-9, 'On attend d’être mourant pour y aller.'], foi: [-7, 'Les plus pauvres meurent chez eux.'], terre: [-5], capital: [5, 'Celui qui se soigne paie.'], savoir: [-3] },
     district: { districts: [-9, 'L’hôpital, et pas un sou avec.'], travail: [3], foi: [2], capital: [2] },
-    employeur: { travail: [10, 'Il nous use, qu’il nous soigne.'], capital: [-10, 'On nous fait payer la fièvre des autres.'], atelier: [-4, 'Et les maisons de vingt ouvriers ?'], terre: [-2], savoir: [3] } },
+    employeur: { travail: [10, 'Il nous use, qu’il nous soigne.'], capital: [-10, 'On nous fait payer la fièvre des autres.'], atelier: [-4, 'Rien pour les maisons de vingt ouvriers.'], terre: [-2], savoir: [3] } },
   'school.programme': {
     lire: { foi: [3, 'Lire suffit à qui veut prier.'], terre: [2] },
     metier: { atelier: [11, 'Des apprentis qui savent déjà tenir un outil.'], capital: [7, 'Des ouvriers formés sans les payer.'], travail: [5, 'Un métier, donc une meilleure paie.'], savoir: [2], terre: [-3] },
@@ -1415,7 +1415,7 @@ const COUNCIL_STAKES = {
   'economy.faillite': {
     biens: { capital: [-4, 'Une mauvaise année, et on perd sa maison.'], travail: [3, 'Celui qui ferme en répond.'], terre: [2] },
     limitee: { capital: [7, 'On ose, quand on ne risque pas tout.'], commerce: [3], travail: [-4, 'Il ferme, et il rentre dîner.'] },
-    sursis: { capital: [5, 'Un an, c’est assez pour se relever.'], travail: [4, 'On garde nos places un peu plus longtemps.'], commerce: [-5, 'Pendant ce temps, qui nous paie ?'] } },
+    sursis: { capital: [5, 'Un an, c’est assez pour se relever.'], travail: [4, 'On garde nos places un peu plus longtemps.'], commerce: [-5, 'Pendant ce temps, personne ne nous paie.'] } },
   'economy.nationaliser': {
     interdit: { capital: [8, 'Ce qu’on bâtit reste à nous.'], travail: [-3] },
     indemnite: { capital: [-7, 'L’État peut tout reprendre.'], travail: [5, 'Une maison qui ferme peut être sauvée.'], savoir: [2], armee: [3] },
@@ -1491,7 +1491,7 @@ const COUNCIL_STAKES = {
     noyau: { commerce: [4, 'Une petite armée, un petit impôt.'], capital: [3], armee: [-7, 'Cent quatre-vingts hommes pour cent kilomètres.'], savoir: [2] },
     dix: { armee: [3], commerce: [-1] },
     vingt: { armee: [10, 'De quoi se faire respecter.'], commerce: [-6, 'C’est l’impôt qui paiera les uniformes.'], capital: [-5, 'Des bras de moins dans les ateliers.'], terre: [-4], travail: [-4], savoir: [-5, 'Des casernes avant des écoles.'] },
-    trente: { armee: [13, 'Plus personne ne passera.'], commerce: [-12, 'Le pays entier nourrira des soldats.'], capital: [-10, 'Un homme sur vingt sous les drapeaux.'], terre: [-9, 'Qui rentrera la récolte ?'], travail: [-7], savoir: [-9, 'Des casernes avant des écoles.'], foi: [-5] } },
+    trente: { armee: [13, 'Plus personne ne passera.'], commerce: [-12, 'Le pays entier nourrira des soldats.'], capital: [-10, 'Un homme sur vingt sous les drapeaux.'], terre: [-9, 'Personne pour rentrer la récolte.'], travail: [-7], savoir: [-9, 'Des casernes avant des écoles.'], foi: [-5] } },
   'economy.contrat': {
     libre: { capital: [4, 'On embauche et on renvoie selon la saison.'], terre: [2], travail: [-9, 'On nous renvoie la veille de la paie.'], foi: [-3] },
     ecrit: { travail: [7, 'Un renvoi se paie.'], savoir: [4, 'Une parole écrite engage les deux.'], foi: [3], capital: [-5, 'Chaque renvoi coûtera un mois.'], atelier: [-2] },

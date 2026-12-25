@@ -457,10 +457,10 @@ function refugeesWeek() {
       const post = postCell('aarin');
       if (year <= 1867) {
         addLog(`Aarin : des familles passent la frontière au nord, et le grain y renchérit${post ? ` ; le poste de ${cellName(post)} les voit passer` : ' ; sans poste face à Aarin, on ne sait que ce que disent les caravanes'}.`);
-        pushEvent('refugees:' + year, 1, 'Des familles d’Aarin passent la frontière nord : un filet de réfugiés, et des incidents à la frontière.', goTo('interior', 'Réfugiés', 'Où ils vivent'));
+        pushEvent('refugees:' + year, 1, 'Des familles d’Aarin passent la frontière nord : un filet de réfugiés, et des incidents à la frontière.', goTo('interior', 'Réfugiés', 'Leurs lieux de vie'));
       } else {
         addLog(`Aarin : la guerre chasse ${fmtP(plan[year])} personnes cette année ; elles passent la frontière nord, avec ou sans poste.`);
-        pushEvent('refugees:' + year, 0, `Réfugiés d’Aarin : environ ${fmtP(plan[year])} personnes passent la frontière nord cette année. Il faut des logements et des vivres.`, goTo('interior', 'Réfugiés', 'Où ils vivent'));
+        pushEvent('refugees:' + year, 0, `Réfugiés d’Aarin : environ ${fmtP(plan[year])} personnes passent la frontière nord cette année. Il faut des logements et des vivres.`, goTo('interior', 'Réfugiés', 'Leurs lieux de vie'));
       }
     }
   }

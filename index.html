@@ -852,6 +852,8 @@
           <button id="import">Importer</button>
           <hr>
           <button id="new">Nouvelle partie</button>
+          <hr>
+          <button id="update" title="Charger la dernière version du jeu ; la partie en cours reprend au même endroit">Mettre à jour le jeu<br><small id="updateState"></small></button>
           <button id="partieClose">Reprendre la partie</button>
         </div>
       </div>
@@ -889,12 +891,12 @@
   <dialog id="foundingDialog"><h3 id="foundingTitle">Fondation</h3><div id="foundingBody"></div></dialog>
   <dialog id="planDialog"><h3 id="planTitle">Objectifs de l’année</h3><div id="planBody"></div></dialog>
   <dialog id="capDialog"><h3 id="capTitle">Plafond</h3><div id="capBody"></div></dialog>
-  <dialog id="confirmDialog"><h3 id="confirmTitle">Remplacer la partie ?</h3><p>La partie en cours sera remplacée.</p>
+  <dialog id="confirmDialog"><h3 id="confirmTitle">Remplacer la partie</h3><p>La partie en cours sera remplacée.</p>
     <div class="choices"><button id="confirmSave" data-action="none">Sauvegarder d’abord</button><button id="confirmGo" data-action="none">Remplacer</button><button id="confirmNo" data-action="none">Annuler</button></div></dialog>
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261452';
+    const VERSION = '20261453';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

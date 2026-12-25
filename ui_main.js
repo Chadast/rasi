@@ -51,7 +51,8 @@ function setupUi() {
     if (open) { partieSpeed = speed; setSpeed(0); }
     else if (partieSpeed !== null) { const s = partieSpeed; partieSpeed = null; if (!document.querySelector('dialog[open]')) setSpeed(s); }
   };
-  partieBtn.addEventListener('click', () => showPartie(partieMenu.hidden));
+  partieBtn.addEventListener('click', () => { showPartie(partieMenu.hidden); if (!partieMenu.hidden) updateCheck(); });
+  document.getElementById('update').addEventListener('click', updateGame);
   partieMenu.addEventListener('click', e => { if (e.target.closest('button')) showPartie(false); });
   partieVeil.addEventListener('click', () => showPartie(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !partieMenu.hidden) showPartie(false); });
@@ -368,6 +369,33 @@ function setupUi() {
   window.addEventListener('resize', resizeCanvas);
 }
 
+// ---------- La mise à jour du jeu (menu Partie) ----------
+// La version en ligne se lit dans index.html. Avant de recharger, la partie part dans IndexedDB (une grosse partie ne tient pas dans localStorage) ; elle est reprise au démarrage, une seule fois.
+const updateSay = t => { const e = document.getElementById('updateState'); if (e) e.textContent = t; };
+const onlineVersion = () => fetch('index.html?maj=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => (t.match(/const VERSION = '(\d+)'/) || [])[1] || null).catch(() => null);
+function updateCheck() {
+  updateSay('Recherche d’une nouvelle version…');
+  onlineVersion().then(n => updateSay(!n ? `Version ${VERSION}. Pas de connexion : impossible de vérifier.` : n > VERSION ? `Nouvelle version ${n} (vous jouez à la ${VERSION})` : `Version ${VERSION}, la dernière`));
+}
+function updateStore(mode, use) {
+  return new Promise((ok, no) => { const r = indexedDB.open('rasi-maj', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onerror = () => no(r.error);
+    r.onsuccess = () => { const t = r.result.transaction('p', mode), q = use(t.objectStore('p')); t.oncomplete = () => { r.result.close(); ok(q.result); }; t.onerror = t.onabort = () => no(t.error); }; });
+}
+async function updateGame() {
+  const n = await onlineVersion();
+  if (!n) { toast('Pas de connexion : la mise à jour n’est pas possible.'); return; }
+  if (n <= VERSION) { toast(`Le jeu est à jour (version ${VERSION}).`); return; }
+  setSpeed(0);
+  try { await updateStore('readwrite', s => s.put(saveJson(), 'partie')); } catch (e) { toast('La partie n’a pas pu être gardée. Exportez-la, puis rechargez la page.'); return; }
+  location.reload();
+}
+async function updateResume() {
+  let t = null; try { if (!(await indexedDB.databases?.() || [{ name: 'rasi-maj' }]).some(d => d.name === 'rasi-maj')) return; t = await updateStore('readonly', s => s.get('partie')); } catch (e) { return; }
+  if (!t) return;
+  try { applyState(JSON.parse(t)); setSpeed(0); toast(`Jeu mis à jour (version ${VERSION}) : votre partie reprend.`); await updateStore('readwrite', s => s.delete('partie')); }
+  catch (e) { console.error(e); newGame(); render(); toast('La partie n’a pas pu être reprise. Chargez votre dernière sauvegarde.'); }
+}
+
 // Démarrage : l'horloge part en premier, pour qu'aucune erreur d'interface ne puisse l'empêcher de tourner
 requestAnimationFrame(frame);
 newGame();
@@ -375,3 +403,4 @@ try { setupUi(); } catch (e) { console.error(e); toast('Page incomplète : recha
 setSpeed(0);
 render();
 resizeCanvas();
+updateResume();

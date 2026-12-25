@@ -390,6 +390,8 @@ const ATELIERS = {
   chains: { sawnWood: ['logging', 'sawpit'], iron: ['ironMine', 'bloomery'], tools: ['toolworks'], bricks: ['clayPit', 'brickworks'] },
   ruptureMonths: { productivity: 1, workers: 2, margin: Infinity }, costGain: { productivity: 1, workers: 1, margin: 1.1 }, costMonths: 3, volumeShare: 0.5,
   indexAfterDays: 91,
+  // Quand un fondateur n'a plus d'argent (25 décembre 2026) : il revend ce qu'on lui doit (keep : la caisse visée ; cut : la décote), puis sa maison mère avance, jusqu'à mother ; ensuite, il ferme
+  dry: { low: 3000, keep: 10000, cut: 0.1, mother: 40000, back: 0.25 },
   build: { materials: { sawnWood: 40, bricks: 20, limestone: 20, tools: 10 }, labor: { N: { monthMen: 30, max: 10 }, Q: { monthMen: 6, max: 3 } } }, backlogWeeksToGrow: 13, deposit: [0.3, 0.3, 0.4], penaltyWeek: 0.02,
   // Un carnet plein (13 décembre 2026, décisions de l'auteur) : chaque profil réagit à sa façon. Bahari monte sa marge (+10 points par mois de
   // carnet au-delà du premier) ; Irin fait des heures supplémentaires (+25 % de capacité, payées 1,5 fois) au-delà de 3 mois de carnet ;

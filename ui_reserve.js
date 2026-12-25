@@ -18,7 +18,7 @@ function reserveHtml() {
   // Ce que dit la bourse, en mots ; le chiffre est au survol (sans demande, il n'a pas de sens)
   const mood = g => { const e = (state.spread || {})[g], thr = spreadThreshold(g); if (!e || e.spread === null) return '—'; const tip = `Demande moins offre, sur la demande : ${e.spread < -1 ? 'plus de deux fois trop d’offre' : fmtSigned(Math.round(e.spread * 100)) + ' %'}. Elle agit au-delà de ${fmt(thr * 100)} %.`;
     return `<span title="${esc(tip)}">${e.spread > thr ? 'il en manque : elle vend' : e.spread < -thr ? 'il y en a trop : elle achète' : 'équilibrée : elle attend'}</span>`; };
-  html += '<table class="grid even resv"><tr><th>Bien</th><th>En réserve</th><th title="En semaines de consommation du pays.">Cible</th><th>Elle couvre</th><th>La bourse</th><th>Où elle en est</th><th>Acheté cette année</th><th>Sorti cette année</th><th title="Elle vend seule quand le bien manque ou en cas de famine.">Seule</th><th>Débloquer</th></tr>';
+  html += '<table class="grid even resv"><tr><th>Bien</th><th>En réserve</th><th title="En semaines de consommation du pays.">Cible</th><th>Elle couvre</th><th>La bourse</th><th>Avancement</th><th>Acheté cette année</th><th>Sorti cette année</th><th title="Elle vend seule quand le bien manque ou en cas de famine.">Seule</th><th>Débloquer</th></tr>';
   for (const g of goods) {
     const r = R.goods[g], y = reserveYear(g), st = reserveStoreOf(g), u = reserveWeeklyUse(g);
     const state_ = !st ? `<span class="warn">pas d’entrepôt</span> ${prep('reserveStore_' + g)}` : (r.status || '—').replace(/^budget.*/, capV > 0 ? 'budget dépensé' : 'aucun budget voté');

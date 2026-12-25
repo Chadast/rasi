@@ -82,7 +82,7 @@ function btpBid(a, p, plan, R, n, s = 1) { // s : la part du prix versée au fil
   const B = a.btp, here = B.regions.includes(R); if (!here && B.regions.length >= Object.keys(PROG.regions).length) return null;
   if (btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT || plan.total > btpMax(a)) return null; const men = btpMenCost(a, p), all = plan.total + men.cost;
   const price = Math.round(all * (1 + btpMargin(a, n)) / 10) * 10, free = a.cash - btpHeld(a) - btpSites(a).reduce((t, q) => t + btpNeed(q.btpEst || 0, (q.btpPrice || 0) * (q.btpShare ?? 1)), 0);
-  if (free < btpNeed(all, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6)) return null;
+  if (free < btpNeed(all, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6) + (s < 1 ? ATELIERS.dry.keep : 0)) return null; // un ouvrage qu'elle avance se rembourse en dix ans : elle garde de quoi prendre d'autres marchés
   return { a, price, men, est: all, weeks: Math.ceil(plan.minWeeks * BTP.slack + BTP.startWeeks) };
 }
 const btpWhyNone = (p, plan, R) => { const L = btpAll(); return plan.total > Math.max(0, ...L.map(btpMax)) ? 'l’ouvrage est trop gros pour les entreprises d’aujourd’hui' : L.every(a => btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT) ? 'leurs techniciens sont pris dans cette région' : 'aucune n’a la caisse pour l’avancer'; };

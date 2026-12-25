@@ -204,7 +204,7 @@ Object.assign(AFFAIRS, {
   refugees: {
     subject: 'people', ministry: 'interior', with: 'foreign', sort: () => 'urgent',
     check() { const y = gameDate().getUTCFullYear(), n = IMMIGRATION.refugees.byYear[y] || 0, R = refugeeState(); return n >= 400 && refugeeLaw() === 'cas' && R.wayYear !== y ? [{ key: 'refugees:' + y, prio: 88, v: n, d: { n: fmtP(n), p: fmtP(n / 12) } }] : []; },
-    title: a => a.v >= 1500 ? 'Ils arrivent par milliers' : 'Où mettre les gens d’Aarin ?',
+    title: a => a.v >= 1500 ? 'Ils arrivent par milliers' : 'Un abri pour les gens d’Aarin',
     open: ['la guerre d’Aarin nous envoie environ {n} personnes cette année. Il faut leur dire où aller.', 'des familles passent la frontière avec leurs bêtes, leurs vieux et rien d’autre. Nous en attendons {n} d’ici décembre.', 'environ {p} personnes par mois, si la guerre dure. Mes gardes les comptent sur leurs doigts.'],
     cause: () => 'Ce sont surtout des éleveurs : ils arrivent en familles, une bête pour quatre personnes. Beaucoup espèrent rentrer.' + (campRoom() >= 50 ? ` Nos camps ont encore ${fmtP(campRoom())} places.` : refugeeCamps().length ? ' Nos camps sont pleins.' : ''),
     after: () => [['Sans réponse', 'trois sur quatre descendent à la capitale, les autres restent à la frontière'], ['Dans les champs', 'des bêtes sans pâture, et des plaintes']],

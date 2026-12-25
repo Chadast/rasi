@@ -73,7 +73,7 @@ function centralesView() {
 function buyersHtml() {
   const L = centralesView().filter(x => x.demands || x.contracts.length || x.e.cash >= 1 || (x.e.advance || 0) >= 1), un = B => (ids, b) => B.reduce((t, x) => t + x.unmet.filter(u => ids(u.site)).length, 0), U = un(allBourses()), bs = centralSites().filter(z => z.kind === 'build'), bids = new Set(bs.map(z => z.id)), cur = L.find(x => x.key === ui.exBuyer);
   const line = (n, d, c, u, cash, adv) => `<tr><td>${n}</td><td>${fmt(d)}</td><td>${fmt(c)}</td><td>${u ? `<span class="warn">${fmt(u)}</span>` : '—'}</td><td>${cash}</td><td>${adv}</td></tr>`;
-  let h = '<h3>Qui achète</h3><table class="grid even free"><tr><th></th><th>Demandes</th><th>Contrats</th><th>Sans vendeur</th><th>Caisse</th><th>Avance du Trésor</th></tr>';
+  let h = '<h3>Acheteurs</h3><table class="grid even free"><tr><th></th><th>Demandes</th><th>Contrats</th><th>Sans vendeur</th><th>Caisse</th><th>Avance du Trésor</th></tr>';
   h += line('Sites et ateliers', state.facilities.filter(f => !f.ruin).reduce((t, f) => t + demandSpecs(f).length, 0), activeContracts().filter(c => c.siteTo > 0).length, U(id => id > 0), '—', '—') + line('Chantiers', bs.reduce((t, z) => t + (z.specs || []).length, 0), activeContracts().filter(c => bids.has(c.siteTo)).length, U(id => bids.has(id)), '—', '—');
   for (const x of L.slice(0, 7)) h += line(`<a href="#" class="lk" data-action="eco-set" data-k="exBuyer" data-v="${x === cur ? '' : x.key}">${x.e.name}</a>`, x.demands, x.contracts.length, x.unmet.length, eN(x.e.cash), (x.e.advance || 0) >= 1 ? eN(x.e.advance) : '—');
   h += '</table>';
