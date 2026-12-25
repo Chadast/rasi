@@ -1950,3 +1950,11 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - Ils ne s'installent pas : ils ne comptent ni dans la population ni dans l'immigration, et repartent après six semaines sans chantier.
 - Le prix le compte (`btpMenCost`) : à l'offre, s'il n'y a pas assez de Q libres, le voyage et la moitié de paie en plus entrent dans le devis. La fiche du chantier dit combien.
 - La page Travaux publics › Entreprises suit chaque chantier par étape (`tenderStep`) : en file, appel d'offres, en travaux ; ceux qui attendent pour la même raison tiennent sur une ligne, avec le geste qui débloque.
+
+## Baraka et Ugwu (25 décembre 2026, `WORLD.land`, `ROUTES`, `ABROAD.places`)
+
+- **Baraka** : 1 050 000 habitants en 1860, théocratie de la côte ouest au nord d'Agba. Elle vend ses vivres et du poisson salé, et achète presque tous ses produits fabriqués. **Ugwu** : 860 000 habitants, ploutocratie de la côte est. Il vend du poisson salé, du bois scié, des meubles et du minerai, et achète une partie de ses vivres. Chiffres tirés de « fonctionnement des chaînes » (sections « Les deux nations » et corrections du 16 décembre).
+- Tous deux se joignent par la mer, en deux semaines, sans poste frontière. Ils ont une vie complète (`sim_pays.js`), une fiche, des missions, un comptoir ou une ambassade, des contrats et une maison de commerce ; ils peuvent répondre à l'appel pour la Société de distribution.
+- `edge`, dans `WORLD.land` : ce qu'un pays fait mieux ou moins bien que son palier (Ugwu et son bois scié).
+- Pas encore : immigration depuis ces deux pays, prêts, routes par la terre vers Irin et Agba.
+- Partie antérieure (SAVE_VERSION 110) : `worldJoin` leur fait vivre les années depuis 1860, sans nous.

@@ -34,6 +34,8 @@ const ROUTES = {
   bahari:   { name: 'Bahari',          mode: 'sea',  weeks: 4, freightPerTon: 22, sells: 'all' },
   irin:     { name: 'Irin',            mode: 'land', weeks: 4, freightPerTon: 20, sells: { iron: 0.85, tools: 0.85, clothes: 1, furniture: 0.9, appliances: 0.85 }, transit: true }, // par la terre, à travers le col : seulement avec un accord de transit
   far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { clothes: 0.9 } },
+  baraka:   { name: 'Baraka',          mode: 'sea',  weeks: 2, freightPerTon: 14, sells: { food: 1, saltFish: 1 } },
+  ugwu:     { name: 'Ugwu',            mode: 'sea',  weeks: 2, freightPerTon: 14, sells: { sawnWood: 1, ironOre: 1, furniture: 1 } },
   agba:     { name: 'Agba',            mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
   aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1, cotton: 0.9 } },
   miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { cloth: 1, clothes: 1, tools: 1 } },

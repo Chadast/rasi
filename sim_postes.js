@@ -5,7 +5,7 @@
 // Miji est une confédération : trois principautés, chacune avec son intérêt et sa part de confiance ; leur confiance commune reste celle de Miji.
 
 const ABROAD = {
-  places: ['visiwani', 'bahari', 'irin', 'miji-nord', 'miji-centre', 'miji-sud', 'agba', 'aarin'],
+  places: ['visiwani', 'bahari', 'irin', 'miji-nord', 'miji-centre', 'miji-sud', 'agba', 'aarin', 'baraka', 'ugwu'],
   parts: {
     'miji-nord': { of: 'miji', name: 'Miji du nord', what: 'le fer et les machines', buys: ['iron', 'coal', 'rawWood', 'limestone', 'charcoal', 'ironOre'], sells: ['tools', 'iron'] },
     'miji-centre': { of: 'miji', name: 'Miji du centre', what: 'la transformation', buys: ['food', 'palmOil', 'hides', 'dairy', 'cattle', 'cotton'], sells: ['cloth', 'clothes', 'soap', 'dairy'] },

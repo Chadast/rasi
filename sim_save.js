@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 109; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 110; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -686,6 +686,7 @@ function applyState(s) {
   if (fromVersion < 79) migrateAffaires(); // le parapheur par sujets : camps gardés, affaires au lieu des alertes et des recommandations
   if (fromVersion < 78) migrateCouncil(); // conseil local : les choix fondateurs deviennent des lois
   if (state.endowFrom) { delete state.endowFrom; addLog(`Dotation de la Commission : elle ne baisse plus d’année en année. C’est une base de ${fmt(ENDOWMENT.base)}, plus ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant.`); } // parties chargées le matin du 25 décembre 2026
+  if (fromVersion < 110) { for (const c of ['baraka', 'ugwu']) state.relations[c] = state.relations[c] ?? DIPLOMACY.relationStart; addLog('Deux pays de plus au dehors : Baraka, sur la côte ouest, vend son grain et son poisson salé ; Ugwu, sur la côte est, son bois scié et son minerai. Leurs routes sont ouvertes par la mer.'); }
   if (fromVersion < 109) migrateTresor(); // les cinq comptes du Trésor, une fois tout le reste en place
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse

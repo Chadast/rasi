@@ -19,16 +19,17 @@ const wSkills = E => { const T = Object.values(E.t), f = clamp((T.reduce((a, b) 
 let wBase = null;
 function wCost(E, g) {
   const [ls, k, job] = WORLD.goods[g], pay = ls * E.w / 100 + 1 - ls;
-  if (g === 'food') return wStep(WORLD.farm.cost, E.t.farm) * pay;
+  const own = E.edge && E.edge[g] || 1; // ce qu'il fait mieux que son palier
+  if (g === 'food') return wStep(WORLD.farm.cost, E.t.farm) * pay * own;
   if (!wBase) { wBase = {}; for (const x of WGOODS) if (x !== 'food') { const [l, kx, j] = WORLD.goods[x], raw = LANDS.filter(c => wCan(c, x) || WORLD.stays.includes(x)).map(c => { const L = WORLD.land[c]; return Math.pow(kx, -(L.t[j] - 1) / 9) * (l * L.w / 100 + 1 - l); }); wBase[x] = GOODS[x].importPrice / WORLD.margin / Math.min(...raw); } }
-  return wBase[g] * Math.pow(k, -(E.t[job] - 1) / 9) * pay;
+  return wBase[g] * Math.pow(k, -(E.t[job] - 1) / 9) * pay * own;
 }
 const wCosts = W => Object.fromEntries(LANDS.map(c => [c, Object.fromEntries(WGOODS.map(g => [g, wCost(W[c], g)]))]));
 // Rendu chez l'acheteur c, du pays j : coût, marge, voyage, douane
 const wLanded = (P, j, c, g) => (P[j][g] * WORLD.margin + wFreight(j, c) * GOODS[g].tons) * (1 + (j === c ? 0 : wDuty(c, g)));
 
 // ---------- L'année ----------
-const worldStart = () => Object.fromEntries(LANDS.map(c => { const L = WORLD.land[c]; return [c, { pop: L.pop, w: L.w, un: L.un, t: { ...L.t }, land: L.land }]; }));
+const worldStart = () => Object.fromEntries(LANDS.map(c => { const L = WORLD.land[c]; return [c, { pop: L.pop, w: L.w, un: L.un, t: { ...L.t }, land: L.land, ...(L.edge ? { edge: L.edge } : {}) }]; }));
 const wLines = () => Object.keys(BASKET).filter(k => BASKET[k].good && (WORLD.goods[BASKET[k].good] || k === 'meat')); // les lignes du panier qui sont des biens échangés
 const wQty = (k, L) => atLevel(BASKET[k].q, Math.max(1, L)) * (L < 1 ? Math.max(LIVING.least, L) : 1);
 // Une année du monde W, avec nos échanges R : { pays: { bien: quantité de l'an, + vendue par nous, − achetée par nous } }. Rend, par pays, tout ce que montrent les pages
@@ -95,13 +96,18 @@ function worldStep(W, O) {
 }
 
 // ---------- Le monde de la partie ----------
-// state.world : y (l'année en cours), a (les six pays), b (les mêmes, sans nous), L (le niveau de vie de chaque année, par pays), cur et past (nos échanges du mois, et des douze derniers mois pleins)
+// state.world : y (l'année en cours), a (les pays), b (les mêmes, sans nous), L (le niveau de vie de chaque année, par pays), cur et past (nos échanges du mois, et des douze derniers mois pleins)
 function worldState() {
-  if (state.world) return state.world;
+  if (state.world) { if (LANDS.some(c => !state.world.a[c])) worldJoin(state.world); return state.world; }
   const S = state.world = { y: START.year, a: worldStart(), b: worldStart(), L: {}, pop: {}, cur: {}, past: [] };
   worldYear(S.a); worldYear(S.b); // les premiers prix payés
   worldCatchUp();
   return S;
+}
+// Un pays qui manque à une partie antérieure : il a vécu depuis 1860 comme les autres, sans nous
+function worldJoin(S) {
+  const W = worldStart(), L = {}; worldYear(W); for (let y = START.year; y < S.y; y++) { const O = worldYear(W); for (const c of LANDS) (L[c] = L[c] || []).push(Math.round(O[c].L * 100) / 100); worldStep(W, O); }
+  for (const c of LANDS) if (!S.a[c]) { S.a[c] = worldCopy(W[c]); S.b[c] = worldCopy(W[c]); S.L[c] = L[c] || []; }
 }
 const tradeAdd = (T, c, g, q) => { const x = T[c] = T[c] || {}; x[g] = (x[g] || 0) + q; };
 // Une vente (+) ou un achat (−) à un pays : appelé là où la marchandise part ou se commande

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Deux pays de plus au dehors, Baraka et Ugwu, joignables par la mer : leur vie, leurs prix, des missions, des contrats, un comptoir et une maison de commerce.
 - 25/12/2026 · Quand aucun qualifié n'est libre au pays, l'entreprise de travaux fait venir les siens à ses frais et le met dans son prix ; la page des marchés publics dit, chantier par chantier, l'étape et ce qui le retient. Un chantier que la commission fournit ne se paie plus deux fois.
 - 25/12/2026 · Nettoyage des restes d’avant les dernières mises à jour : les lettres sur les gisements proposent de nouveau d’ouvrir une mine, le programme minier se lance quand le gisement est déjà connu, une mission étrangère ne demande plus des milliers de tonnes par mois, la Commission n’exige plus de vous ce que seul un district bâtit, le journal ne cache plus les boutons du bas des pages, et chaque bâtiment dit ce qu’il ouvre vraiment.
 - 25/12/2026 · La Société de distribution peut passer dix ans en concession : un groupe ou une maison étrangère y met son argent et porte les pertes ; elle ne promène plus ses marchandises entre le port et l'entrepôt, chacun paie son transport, et la dotation de la Commission garde sa base de 120 000 chaque année, en plus de 20 % du PIB.

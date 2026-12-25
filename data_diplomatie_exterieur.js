@@ -7,7 +7,7 @@
 // Une mission en révèle une à trois lignes, jamais toute la table. Sans mission, pas de contrat ;
 // sans fournisseur trouvé, on n'achète qu'à Bahari (la tutelle vend de tout, au prix mondial).
 // buys et sells : [volMin, volMax, facteurMin, facteurMax] par mois (même gabarit des deux côtés)
-// Lot R4 : pour les six pays du profil (FOREIGN_PROFILE), les tables sont recalculées chaque mois par refreshMarkets (demande tirée de la
+// Lot R4 : pour les pays du profil (FOREIGN_PROFILE), les tables sont recalculées chaque mois par refreshMarkets (demande tirée de la
 // population, de la richesse et des parts importées ; prix d'achat tiré de la productivité, de la demande et du niveau de vie) ;
 // seul le marché lointain garde ses tables fixes.
 const MARKETS = {
@@ -17,6 +17,8 @@ const MARKETS = {
   miji: { name: 'Miji', role: 'confédération de l’est, par la frontière', buys: {}, sells: {} },
   agba: { name: 'Agba', role: 'ancien État de l’ouest, par la frontière', buys: {}, sells: {} },
   aarin: { name: 'Aarin', role: 'pays du milieu, par la frontière', buys: {}, sells: {} },
+  baraka: { name: 'Baraka', role: 'théocratie de la côte ouest, vend son grain et son poisson', buys: {}, sells: {} },
+  ugwu: { name: 'Ugwu', role: 'ploutocratie de la côte est, vend son bois scié et son minerai', buys: {}, sells: {} },
   far: { name: 'Marché lointain', role: 'au-delà des mers',
     buys: { palmOil: [20, 60, 1, 1.15], hides: [50, 200, 1, 1.1] }, // lot R5 : les peaux de l'abattoir s'exportent telles quelles
     sells: { clothes: [50, 150, 0.8, 0.9] } },
@@ -28,6 +30,8 @@ const COUNTRIES = {
   agba:     { position: 'ouest (terre)', role: 'ancien État, s’élargit vers l’intérieur', areaKm2: 90000, pop1860: 1800000 },
   miji:     { position: 'est (terre)', role: 'nation commerciale, longue bande côtière', areaKm2: 55000, pop1860: 830000 },
   aarin:    { position: 'milieu (terre)', role: 'nation bipolaire, en guerre, sur la plaine', areaKm2: 50000, pop1860: 1500000 },
+  baraka:   { position: 'au nord d’Agba (mer), large plaine côtière', role: 'théocratie, terres à grain de la confrérie', areaKm2: 70000, pop1860: 1050000 },
+  ugwu:     { position: 'côte est (mer), derrière la cordillère', role: 'ploutocratie du bois et du minerai', areaKm2: 86000, pop1860: 860000 },
   irin:     { position: 'col du milieu, grande nation du nord', role: 'puissance sidérurgique', areaKm2: 300000, pop1860: 4500000 },
   bahari:   { position: 'hors carte (mer)', role: 'puissance maritime, tutelle', areaKm2: 0, pop1860: 3500000 },
 };
@@ -53,11 +57,17 @@ const FOREIGN_PROFILE = {
   bahari: {
     text: 'Puissance maritime, commerciale et financière, tutelle de Rasi. Performante partout : aucun secteur n’est en retard. Riche et très peuplée, elle consomme de tout ; elle achète ses vivres et ses matières premières et vend des produits finis.',
   },
+  baraka: {
+    text: 'Théocratie de la côte ouest, au nord d’Agba, sur une large plaine. La confrérie possède les terres à grain : elle vend ses vivres et du poisson salé, et achète presque tous ses produits fabriqués, surtout à Bahari. Elle garde un quart de son budget pour une armée tournée vers Agba, et compte sur l’aide pour le reste.',
+  },
+  ugwu: {
+    text: 'Ploutocratie de la côte est, coincée entre la mer et la cordillère. Quelques grandes familles tiennent les scieries, les meubles et les mines : le pays vend du bois scié et du minerai de fer, un peu de coton et de savon. Il achète une partie de ses vivres, et ses riches possèdent un tiers des plantations de Visiwani.',
+  },
 };
 // Ce que Rasi peut prendre chez un voisin : une part de ce qu'il achète dehors, une part de ce qu'il vend
 const DEMAND = {
   countedInUnits: ['bricks', 'tools', 'clothes', 'fineClothes', 'furniture', 'appliances', 'hides', 'cattle'],
-  baseShare: { visiwani: 0.20, miji: 0.10, aarin: 0.10, agba: 0.05, irin: 0.02, bahari: 0.02 }, // part captable de base
+  baseShare: { visiwani: 0.20, miji: 0.10, aarin: 0.10, agba: 0.05, baraka: 0.08, ugwu: 0.1, irin: 0.02, bahari: 0.02 }, // part captable de base
   shareCapMult: 3,          // la part est plafonnée à 3 fois la part de base
   minOfferShare: 0.02,      // une offre propose au moins 2 % du débouché
   unlimited: 100000,        // le marché lointain : sans limite pratique (le quai de Rasi limite)
@@ -84,7 +94,7 @@ const WORLD = {
   parts: { saltFish: { salt: 0.2 }, soap: { palmOil: 0.4 }, clothes: { cloth: 0.4 }, fineClothes: { cloth: 0.4, leather: 0.3 }, furniture: { sawnWood: 0.06 }, appliances: { iron: 0.04 }, tools: { iron: 0.025 }, cloth: { cotton: 1.1 }, iron: { coal: 1.2, ironOre: 0.5 } },
   // Ce que le pays consomme hors des familles, par an, au niveau 5, et comment cela monte avec le niveau : par habitant
   works: { tools: [0.0175, 0.5], bricks: [0.006, 1.5], sawnWood: [0.02, 1.2], limestone: [0.03, 1.2], iron: [0.002, 1] },
-  never: { palmOil: ['irin', 'bahari', 'aarin'], cotton: ['bahari', 'miji'], fish: ['irin', 'aarin'], saltFish: ['irin', 'aarin'], salt: ['irin', 'aarin'], ironOre: ['visiwani', 'aarin'], coal: ['visiwani', 'aarin', 'miji'], iron: ['visiwani'], cattle: ['visiwani'], leather: ['visiwani'] },
+  never: { palmOil: ['irin', 'bahari', 'aarin', 'baraka', 'ugwu'], cotton: ['bahari', 'miji', 'baraka'], fish: ['irin', 'aarin'], saltFish: ['irin', 'aarin'], salt: ['irin', 'aarin'], ironOre: ['visiwani', 'aarin'], coal: ['visiwani', 'aarin', 'miji'], iron: ['visiwani'], cattle: ['visiwani'], leather: ['visiwani'] },
   stays: ['fish', 'dairy'], // ne voyagent pas
   // La ferme : ce que coûte un sac, puis ce que donne un hectare (tonnes), du palier 1 au palier 10
   farm: { cost: [100, 90.3, 81.6, 73.7, 66.5, 60.1, 54.3, 49, 44.3, 40], yield: [0.6, 0.75, 0.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.5, 2.8] },
@@ -97,10 +107,14 @@ const WORLD = {
     miji:     { pop: 830000, grow: 0.012, act: 0.5, w: 140, un: 0.06, t: { farm: 5, herd: 2, fish: 5, cash: 2, wood: 2, fab: 6, mine: 2 }, learn: 0.05, land: 67000, farmers: 0.1, duty: 0.05, road: 800000 },
     agba:     { pop: 1800000, grow: 0.008, act: 0.5, w: 121, un: 0.15, t: { farm: 3, herd: 3, fish: 2, cash: 2, wood: 2, fab: 2, mine: 5 }, learn: 0.02, land: 200000, clear: 14000, landMax: 560000, farmers: 0.12, duty: 0.2, strat: { iron: 0.4, tools: 0.4, coal: 0.4, food: 0.3 }, road: 600000 },
     aarin:    { pop: 1500000, grow: 0.018, act: 0.47, w: 54, un: 0.05, t: { farm: 2, herd: 5, fish: 1, cash: 3, wood: 3, fab: 1.5, mine: 2 }, learn: 0.02, land: 616000, clear: 14000, landMax: 1300000, farmers: 0.5, herd: 135000, duty: 0.1, road: 210000 },
+    // Les deux nations (16 et 17 décembre 2026, « fonctionnement des chaînes ») ; edge : ce qu'il fait mieux ou moins bien que son palier
+    baraka:   { pop: 1050000, grow: 0.012, act: 0.43, w: 100, un: 0.05, t: { farm: 2.5, herd: 2, fish: 5, cash: 2, wood: 2, fab: 2, mine: 2 }, learn: 0.02, land: 700000, fallow: 0.5, farmers: 0.35, duty: 0.1, road: 300000 },
+    ugwu:     { pop: 860000, grow: 0.012, act: 0.43, w: 112, un: 0.05, t: { farm: 2.5, herd: 3, fish: 5, cash: 4, wood: 5, fab: 5, mine: 3 }, learn: 0.03, land: 360000, fallow: 0.5, farmers: 0.25, duty: 0.1, road: 200000, edge: { sawnWood: 0.5, furniture: 0.8, ironOre: 0.6, tools: 1.25, charcoal: 1.6 } },
   },
   shut: [['bahari', 'agba']], // ne se vendent rien
   // Le fret d'une tonne entre deux pays, en 1860
-  freight: { visiwani: { bahari: 68, miji: 14, agba: 18, aarin: 75, irin: 110 }, agba: { bahari: 999, miji: 20, aarin: 110, irin: 140 }, miji: { bahari: 70, aarin: 120, irin: 95 }, aarin: { bahari: 130, irin: 100 }, irin: { bahari: 150 } },
+  freight: { visiwani: { bahari: 68, miji: 14, agba: 18, aarin: 75, irin: 110 }, agba: { bahari: 999, miji: 20, aarin: 110, irin: 140 }, miji: { bahari: 70, aarin: 120, irin: 95 }, aarin: { bahari: 130, irin: 100 }, irin: { bahari: 150 },
+    baraka: { visiwani: 22, bahari: 66, agba: 16, miji: 26, aarin: 90, irin: 110, ugwu: 30 }, ugwu: { visiwani: 20, bahari: 72, agba: 26, miji: 14, aarin: 90, irin: 95 } },
   own: 0.05,                // ce qu'un pays fait pour lui-même et peut nous céder
   spare: 0.45,              // part au plus de son besoin d'huile ou de bœufs qu'un pays prend dans ce que le voisin peut vendre
 };
@@ -122,6 +136,8 @@ const MISSIONS = {
   agba: { months: [1, 2], cost: [1500, 3000] },
   aarin: { months: [1, 2], cost: [1500, 3000] },
   miji: { months: [1, 2], cost: [1500, 3000] },
+  baraka: { months: [2, 3], cost: [2000, 3500] },
+  ugwu: { months: [2, 3], cost: [2000, 3500] },
   bahari: { months: [4, 6], cost: [6000, 9000] },
   irin: { months: [4, 6], cost: [6000, 9000] },
   far: { months: [5, 7], cost: [8000, 10000] },
