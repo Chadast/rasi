@@ -154,14 +154,17 @@ const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 
 // Politique commerciale par famille de produits (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
 // plafond en valeur par mois (au prix mondial), stock de sécurité au port d'arrivée en semaines de consommation du pays
 const TRADE_FAMILIES = {
-  food:      { name: 'Vivres', goods: ['food', 'fish', 'meat', 'milk', 'dairy', 'cattle', 'palmFruit'] },
-  salt:      { name: 'Sel et poisson salé', goods: ['salt', 'saltFish'] },
+  // La terre et la table, étage par étage (25 décembre 2026) : on peut protéger l'éleveur sans taxer le pain
+  food:      { name: 'Produits agricoles alimentaires', goods: ['food'] },
+  livestock: { name: 'Produits de l’élevage', goods: ['cattle', 'milk', 'hides'] },
+  crops:     { name: 'Produits agricoles pour l’industrie', goods: ['cotton', 'palmFruit'] },
+  foodMid:   { name: 'Aliments intermédiaires', goods: ['palmOil', 'salt'] },
+  foodEnd:   { name: 'Aliments finis', goods: ['meat', 'fish', 'saltFish', 'dairy'] },
   wood:      { name: 'Bois et charbon', goods: ['rawWood', 'sawnWood', 'charcoal', 'coal'] },
   materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
   metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },
-  oil:       { name: 'Huile et savon', goods: ['palmOil', 'soap'] },
-  consumer:  { name: 'Tissu, habits et cuir', goods: ['cotton', 'cloth', 'clothes', 'fineClothes', 'leather'] },
-  household: { name: 'Meubles et appareils', goods: ['furniture', 'appliances', 'pottery'] },
+  consumer:  { name: 'Tissu, habits et cuir', goods: ['cloth', 'clothes', 'fineClothes', 'leather'] },
+  household: { name: 'Savon, meubles et appareils', goods: ['soap', 'furniture', 'appliances', 'pottery'] },
 };
 const TRADE_POLICY = {
   regimes: { licence: 'Sous licence', open: 'Libre', capped: 'Plafonné', closed: 'Fermé' },

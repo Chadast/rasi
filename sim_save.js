@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 113; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 114; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -695,6 +695,11 @@ function applyState(s) {
   if (fromVersion < 113) { // l'école et le tribunal ne tiennent plus lieu de ministère : ceux qui sont déjà fondés le restent, sans rien perdre
     const F = state.foundings || {}, L = ['school', 'justice'].filter(id => F[id]); state.hqGranted = [...new Set([...(state.hqGranted || []), ...L])];
     addLog(`Ministères : une école ou un tribunal n’en tient plus lieu. L’Instruction publique et la Justice ont leur propre bureau à bâtir${L.length ? ` (${L.map(bureauName).join(' et ')} : déjà en place, rien ne change)` : ''}. Une ville peut avoir plusieurs écoles.`);
+  }
+  if (fromVersion < 114) { // les familles de biens se séparent : chacune garde la douane et le régime de celle d'où elle vient
+    const P = state.tradePolicy || {}; for (const [f, from] of [['livestock', ['food']], ['foodEnd', ['food', 'salt']], ['crops', ['consumer']], ['foodMid', ['oil', 'salt']]]) { const o = from.find(k => P[k]); if (o && !P[f]) P[f] = { ...P[o] }; }
+    delete P.oil; delete P.salt; if (state.tradePolicy) state.policyMonth = {};
+    addLog('Douane et politique commerciale : les vivres, l’élevage, les cultures pour l’industrie, les aliments intermédiaires et les aliments finis ont chacun leur ligne. Une hausse sur l’une ne touche plus les autres.');
   }
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)
   hover = selected = null;

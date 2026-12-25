@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Douane et politique commerciale : les vivres, l'élevage, les cultures pour l'industrie, les aliments intermédiaires et les aliments finis ont chacun leur ligne ; on protège les éleveurs sans taxer les vivres.
 - 25/12/2026 · Une ville peut avoir plusieurs écoles, et la page dit où des enfants n'ont pas de place ; l'école et le tribunal ne tiennent plus lieu de ministère, l'Instruction publique et la Justice ont leur propre bureau ; au budget, les objectifs et leur marche à suivre tiennent sur un seul écran.
 - 25/12/2026 · Quand la loi réserve les chantiers aux entreprises, la page Corps des ouvriers disparaît, et les techniciens de chantier de l'État sans travail redeviennent libres.
 - 25/12/2026 · Une entreprise publique réorganisée par district garde ses droits : en doctrine mixte, elle reçoit de nouveau une cible de l'État, s'agrandit seule, emprunte à l'Épargne populaire et paie elle-même ses chantiers.

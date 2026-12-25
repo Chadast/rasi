@@ -865,7 +865,7 @@ function ensureMoneyState() {
   // Rapports annuels (lot 5) : ils avaient pris le nom des comptes rendus des missions (state.reports), ce qui figeait la partie
   // à la première négociation ; ils passent sous state.yearReports
   if (state.reports && !Array.isArray(state.reports)) { state.yearReports = state.reports; state.reports = []; }
-  if (state.tradePolicy && Object.keys(state.tradePolicy).some(k => GOODS[k])) {
+  if (state.tradePolicy && Object.keys(state.tradePolicy).some(k => GOODS[k] && !TRADE_FAMILIES[k])) {
     const old = state.tradePolicy, order = ['licence', 'open', 'capped', 'closed'], fams = {};
     for (const [g, p] of Object.entries(old)) {
       const f = GOODS[g] ? familyOf(g) : TRADE_FAMILIES[g] ? g : null;

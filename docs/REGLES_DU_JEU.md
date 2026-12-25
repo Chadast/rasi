@@ -2007,3 +2007,10 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - Sans son ministère, l'école n'a ni loi, ni professeurs étrangers, ni études au-dehors ; le tribunal n'a ni loi, ni prison, ni tribunaux de district. Une pièce du parapheur propose alors le bureau (`schoolDesk`, `courtDesk`).
 - Une case reçoit autant d'écoles primaires et de lycées que l'on veut. « Ce qu'il faut bâtir » classe les lieux par enfants sans place : ceux dont la famille est prête, moins les places des écoles à portée, bâties ou en chantier. Les programmes d'écoles suivent le même ordre (`schoolSites`).
 - Partie antérieure (SAVE_VERSION 113) : un ministère de l'Instruction publique ou de la Justice déjà fondé le reste, à pleine capacité.
+
+## Les familles de biens, étage par étage (25 décembre 2026, `TRADE_FAMILIES`)
+
+- La douane, le régime d'importation, le plafond et le stock gardé se règlent par famille. Les anciens « Vivres » sont séparés en cinq : produits agricoles alimentaires (vivres), produits de l'élevage (bétail, lait, peaux), produits agricoles pour l'industrie (coton, noix de palme), aliments intermédiaires (huile de palme, sel), aliments finis (viande, poisson, poisson salé, produits laitiers).
+- Le savon rejoint les meubles et les appareils ; le coton quitte les tissus.
+- Une famille sans douane à elle suit le taux général. Mettre 0 sur les produits agricoles alimentaires les épargne, quelle que soit la hausse générale.
+- Partie antérieure (SAVE_VERSION 114) : chaque nouvelle famille garde les réglages de celle d'où elle vient.
