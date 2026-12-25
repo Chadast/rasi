@@ -104,6 +104,7 @@ function setupUi() {
   // Saisies du volet : valeurs gardées dans ui ; réserves des entrepôts dans l'état
   const drawer = document.getElementById('bureau');
   drawer.addEventListener('input', e => {
+    payHint(e.target);
     const k = { spGood: 'spGood', spQty: 'spQty' }[e.target.id];
     if (k) { ui[k] = e.target.value; updateQuotes(); }
     if (e.target.type === 'range' && e.target.dataset.channel) e.target.nextElementSibling.textContent = fmtP(Number(e.target.value)); // le curseur se lit pendant qu'on le tire

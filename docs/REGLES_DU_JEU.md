@@ -1958,3 +1958,7 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - `edge`, dans `WORLD.land` : ce qu'un pays fait mieux ou moins bien que son palier (Ugwu et son bois scié).
 - Pas encore : immigration depuis ces deux pays, prêts, routes par la terre vers Irin et Agba.
 - Partie antérieure (SAVE_VERSION 110) : `worldJoin` leur fait vivre les années depuis 1860, sans nous.
+
+## La paie dite avant d'embaucher (25 décembre 2026, `hireCost` et `payHint`, `ui_secretariats.js`)
+
+- Pendant qu'on tape un effectif, une bulle dit les personnes en plus ou en moins et la paie par mois. Les boutons d'embauche (équipes des ministères, envoyés, cellules) portent leur prix.

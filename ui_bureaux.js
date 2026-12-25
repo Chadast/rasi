@@ -241,7 +241,7 @@ function opexLine(id) {
   if (o.offices) detail = state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(totalCarts())} charretiers, rattachés aux entrepôts`;
   if (o.defense) { const D = state.defense; detail = D ? defenseCorpsIds().map(c => `${DEFENSE.corps[c].name.toLowerCase()} : ${fmtP(D.staff[c].Q)} Q, ${fmtP(D.staff[c].N)} N`).join(' ; ') + ` (plafond ${fmtP(D.cap.Q)} Q, ${fmtP(D.cap.N)} N)` : ''; }
-  if (o.diplomats) detail = `${fmtP(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', 'Recruter un envoyé')}`;
+  if (o.diplomats) detail = `${fmtP(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', `Recruter un envoyé, ${fmt(WAGES.D)} par mois`)}`;
   if (o.immigration && immigrationOpen()) detail += `, bureau de l’immigration${contractPremiumMonth() ? ` et supplément des contractuels (${fmt(contractPremiumMonth())})` : ''}`;
   // Postes vacants du ministère
   const posts = (state.labor && state.labor.posts[id]) || {};

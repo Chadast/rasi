@@ -254,6 +254,20 @@ function roadsPageHtml() {
   const r = `<h3>${nm(cur)}</h3><table>${row('Son tronçon le plus usé', `${fmtP(cur.cond * 100)} %`)}${row('Utilisée', `${cur.use < 0.005 ? 'presque pas' : `à ${fmtP(cur.use * 100)} %`}`)}${cur.gap ? row('Manque', `<span class="warn">${fmt(cur.gap)} case${cur.gap > 1 ? 's' : ''} sans voie</span>`) : ''}</table>${acts}${works}${make}`;
   return h + finSplit(t, r) + '<p class="sub">Une voie porte ce que permettent sa largeur, son relief et l’herbe pour les bœufs. Dans un district, sa caisse paie l’entretien ; ailleurs, les Travaux publics.</p>';
 }
+// La paie d'une embauche, dite pendant qu'on tape, avant de valider (25 décembre 2026) : [personnes en plus, par mois]
+function hireCost(d, value) {
+  const n = Math.max(0, Math.floor(Number(value) || 0)), f = d.staff ? facilityById(Number(d.staff)) : null;
+  if (d.corps) { const k = Math.min(n, corpsCap(d.corps)) - Math.min(state.corps[d.corps] || 0, corpsCap(d.corps)); return [k, k * corpsWage(d.corps), 'quand ils ont un chantier']; }
+  if (d.worksTechs) { const k = n - (state.worksTechs || 0); return [k, k * WAGES.T * civilPay(), '']; }
+  const site = (x, q, want) => { const e = entOf(x), k = clamp(want, 0, maxOf(x, q)) - (x.wanted[q] || 0), Q = q === 'N' && foremenFollow(x) ? foremenFor(x, clamp(want, 0, maxOf(x, 'N'))) - (x.wanted.Q || 0) : 0; return [k + Q, k * payOf(e, q) + Q * payOf(e, 'Q')]; };
+  if (f) return [...site(f, d.q, n), ''];
+  if (d.sitesStaff && fxS('entDoctrine') !== 'mixte') return [...d.sitesStaff.split(',').map(i => facilityById(Number(i))).filter(x => x && !x.firm && maxOf(x, 'N') > 0).reduce((t, x) => { const s = site(x, 'N', n); return [t[0] + s[0], t[1] + s[1]]; }, [0, 0]), ''];
+  return null;
+}
+function payHint(t) {
+  const c = t.dataset && hireCost(t.dataset, t.value); if (!c) return; let h = t.nextElementSibling; if (!h || !h.classList.contains('pay-hint')) { h = document.createElement('span'); h.className = 'pay-hint'; t.insertAdjacentElement('afterend', h); }
+  h.textContent = c[0] ? `${fmtP(Math.abs(c[0]))} de ${c[0] > 0 ? 'plus' : 'moins'} : ${fmt(Math.round(Math.abs(c[1])))} ${c[0] > 0 ? 'à payer' : 'd’économie'} par mois${c[2] ? ', ' + c[2] : ''}. Entrée pour valider` : 'Rien ne change';
+}
 // Le corps des ouvriers, en trois pages : l'effectif, où il travaille, les semaines
 const corpsTile = () => { const n = f => Object.keys(state.corps).reduce((t, q) => t + f(q), 0), rec = n(q => (state.corpsRecall || {})[q] || 0); return finTile([['Inscrits', fmtP(n(corpsHired))], ['Au travail', fmtP(n(corpsAtWork))], ['Sans chantier', n(corpsIdle) >= 1 ? fmtP(n(corpsIdle)) : 'aucun'], ['À rappeler', rec >= 1 ? fmtP(rec) : 'aucun'], ['Paie par mois', eN(worksStaffPaid())]]); };
 function corpsStaffHtml() {
