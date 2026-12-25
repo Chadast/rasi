@@ -192,7 +192,7 @@ function setupJournalWin(w) {
 
 // ---------- Volet du bas : bureaux et fiches de projet ----------
 const ui = { bureau: null, tab: 0, project: null, spGood: 'tools', spQty: 10,
-  mission: { country: 'far', kind: 'sell', good: 'palmOil', monthly: 5, price: 0, factor: 0.9 } }; // mandat de la prochaine mission
+  mission: { country: 'far', kind: 'sell', good: 'palmOil', monthly: 5, price: 0, factor: 0 } }; // mandat de la prochaine mission
 let drawerWasOpen = false;
 
 function renderDrawer() {

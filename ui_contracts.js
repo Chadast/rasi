@@ -51,7 +51,7 @@ function contractPartsDelivery(x) {
 // Achat (fournisseur trouvé par une mission) : une cargaison par mois, commandée par la Société nationale
 function contractPartsSupplier(x) {
   const s = x.raw, g = x.good, hist = s.delayHist || [], reg = supplierRegularity(s);
-  const head = `<b>${MARKETS[x.partner].name} · ${GOODS[g].name}</b> ${contractBadge(x.state)}<br><small>Achat${s.exclusive ? ' · exclusivité' : ''} · Rasi achète ${cargo(g, s.monthly || 0)} par mois à ${fmt(s.factor * 100)} % du prix mondial, jusqu’au ${x.endText}</small>`;
+  const head = `<b>${MARKETS[x.partner].name} · ${GOODS[g].name}</b> ${contractBadge(x.state)}<br><small>Achat${s.exclusive ? ' · exclusivité' : ''} · Rasi achète ${cargo(g, s.monthly || 0)} par mois à ${fmt(s.factor * GOODS[g].importPrice)}, jusqu’au ${x.endText}</small>`;
   const ships = state.ships.filter(sh => sh.supplierKey === x.key);
   const shipText = sh => sh.status === 'order' ? `${sh.name} : commande en cours` : sh.status === 'sea' ? `${sh.name} en route, arrivée prévue le ${shortDate(sh.arriveDay)}`
     : `<span class="${state.day - sh.arriveDay > RENEWAL.supplierDelayOkDays ? 'warn' : ''}">${sh.name} au mouillage, ${cargo(g, sh.qty)} à décharger (${fmt(Math.max(0, state.day - sh.arriveDay))} jours depuis l’arrivée prévue)</span>`;
@@ -71,7 +71,7 @@ function contractPartsAgreement(x) {
   let short = '', detail = '<table>';
   for (const l of a.lines) {
     const g = l.good, key = a.id + '|' + g;
-    if (l.side !== 'buy') { short += `<p><b>${GOODS[g].name}</b> : Rasi achète à ${fmt(l.factor * 100)} % du prix mondial${l.monthly ? `, au plus ${cargo(g, l.monthly)} par mois` : ''}.</p>`; continue; }
+    if (l.side !== 'buy') { short += `<p><b>${GOODS[g].name}</b> : Rasi achète à ${fmt(l.factor * GOODS[l.good].importPrice)}${l.monthly ? `, au plus ${cargo(g, l.monthly)} par mois` : ''}.</p>`; continue; }
     const sold = (state.agreementSold || {})[key] || 0, week = (state.agreementWeek || {})[key];
     short += `<p><b>${GOODS[g].name}</b> : ${MARKETS[a.country].name} achète à ${fmt(l.price)} l’unité.</p>`
       + (l.monthly ? contractMeter(sold, l.monthly, `${fmt(sold)} / ${cargo(g, l.monthly)} ce mois`) : `<p><small>${cargo(g, sold)} vendus ce mois, sans plafond</small></p>`);
@@ -210,7 +210,7 @@ function commerceSummary() {
           + (!routeOpen(a.country) ? '<br><span class="warn">route de terre fermée : il faut un poste frontière</span>' : '')
           + `</small><br>${button('agreement-contract', 'Contrat ferme', `data-id="${a.id}" data-good="${l.good}" title="Volume garanti chaque mois, préavis de ${fmt(DIPLOMACY.noticeMonths)} mois, pénalités si la livraison manque"`)}`;
       }
-      html += `<tr><td>${GOODS[l.good].name}</td><td>${l.side === 'buy' ? `${MARKETS[a.country].name} achète` : `${MARKETS[a.country].name} vend`}</td><td>${l.side === 'buy' ? fmt(l.price) : fmt(l.factor * 100) + ' % du prix mondial'}</td><td>${l.monthly ? cargo(l.good, l.monthly) : 'sans plafond'}</td><td>${act}</td></tr>`;
+      html += `<tr><td>${GOODS[l.good].name}</td><td>${l.side === 'buy' ? `${MARKETS[a.country].name} achète` : `${MARKETS[a.country].name} vend`}</td><td>${l.side === 'buy' ? fmt(l.price) : fmt(l.factor * GOODS[l.good].importPrice)}</td><td>${l.monthly ? cargo(l.good, l.monthly) : 'sans plafond'}</td><td>${act}</td></tr>`;
     }
     html += '</table>';
   }
@@ -232,8 +232,8 @@ function commerceSummary() {
   html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th><th>Poste juxtaposé</th></tr>';
   for (const r in ROUTES) {
     const R = ROUTES[r];
-    const found = Object.keys(state.suppliers[r] || {}).map(g => `${GOODS[g].name.toLowerCase()} (${fmt(state.suppliers[r][g].factor * 100)} %)`);
-    const sells = R.sells === 'all' ? 'de tout, au prix mondial' + (found.length ? ' ; ' + found.join(', ') : '') : found.length ? found.join(', ') : '<small>rien : aucun fournisseur trouvé</small>';
+    const found = Object.keys(state.suppliers[r] || {}).map(g => `${GOODS[g].name.toLowerCase()} (${fmt(state.suppliers[r][g].factor * GOODS[g].importPrice)})`);
+    const sells = R.sells === 'all' ? 'de tout, à ses prix' + (found.length ? ' ; ' + found.join(', ') : '') : found.length ? found.join(', ') : '<small>ce qu’il fait à bon prix, une fois le pays connu</small>';
     html += `<tr><td>${R.name}</td><td>${R.mode === 'sea' ? 'mer, par le port' : 'terre, par le poste juxtaposé'}</td><td>${fmt(orderedLeadWeeks(r))} sem.${orderWeeks(r) ? ` <small>(dont ${fmt(orderWeeks(r))} pour aller passer la commande)</small>` : ''}</td><td>${fmt(R.freightPerTon)}${R.mode === 'land' ? ' + transport terrestre' : ''}</td><td>${sells}</td><td>${routeOpen(r) ? 'ouverte' : `<span class="warn">fermée : ${R.mode === 'sea' ? '' : r === 'irin' ? 'pas de poste frontière ni d’accord de transit' : !postOf(r) ? (tradeAccord(r) ? 'pas de poste juxtaposé' : 'pas d’accord de commerce') : !tradeAccord(r) ? 'pas d’accord de commerce' : 'route fermée (guerre)'}</span>`}</td><td>${postCell(r)}</td></tr>`;
   }
   html += '</table>' + note(`Transport terrestre : ${fmt(LAND.costPerTonKm)} par tonne et par km. Pour un site du nord, la frontière est souvent moins chère que le port.`);

@@ -41,7 +41,7 @@ function offerState(o) {
   if (o.kind === 'agreement') return `accord commercial : ${agreementText(o)} ; ${fmt(o.years)} ans${o.customsCut ? ', douane réduite' : ''}`;
   if (o.kind === 'loan') return `prête ${fmt(o.amount)} sur ${fmt(o.years)} ans à ${pct1(o.rate)} % (mensualité ${fmt(o.monthly)}) ; garantie : ${guaranteeText(o.guarantee)}`;
   if (o.kind === 'buyer') return `achète ${cargo(o.good, o.monthly)} par mois à ${fmt(o.price)} départ Rasi, ${fmt(o.months)} mois, préavis ${fmt(o.notice ?? DIPLOMACY.noticeMonths)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
-  return `vend ${cargo(o.good, o.monthly || 1)} par mois, livrés chaque mois, à ${fmt(o.factor * 100)} % du prix mondial, ${fmt(o.months)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
+  return `vend ${cargo(o.good, o.monthly || 1)} par mois, livrés chaque mois, à ${fmt(o.factor * GOODS[o.good].importPrice)}, ${fmt(o.months)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
 }
 // Rentabilité d'une offre d'achat ou de vente (repère pour le joueur)
 function offerGain(o) {
@@ -63,7 +63,7 @@ function knownLimitsText(o) {
   const k = o.known || {}, out = [];
   if (k.maxPrice) out.push(`prix au plus ${fmt(k.maxPrice)}`);
   if (k.maxVol) out.push(`volume au plus ${cargo(o.good, k.maxVol)} par mois`);
-  if (k.minFactor) out.push(`prix au moins ${fmt(k.minFactor * 100)} % du prix mondial`);
+  if (k.minFactor) out.push(`prix au moins ${fmt(k.minFactor * GOODS[o.good].importPrice)}`);
   if (k.minRate) out.push(`taux au moins ${pct1(k.minRate)} %`);
   if (k.maxAmount) out.push(`montant au plus ${fmt(k.maxAmount)}`);
   if (k.maxYears) out.push(`durée au plus ${fmt(k.maxYears)} ans`);
@@ -265,7 +265,7 @@ function foreignSummary() {
     ${md.kind === 'credit' ? `<label>Montant demandé<input type="text" inputmode="numeric" value="${md.amount || 20000}" data-mission="amount" class="small"></label>` : ''}
     ${md.kind === 'explore' || md.kind === 'credit' || md.kind === 'agreement' || md.kind === 'study' || md.kind === 'transit' ? '' : `<label>Bien<select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select></label>`}
     ${md.kind === 'sell' ? `<label>Volume<input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> <small>${GOODS[md.good].unit} / mois</small></label><label>Prix demandé<input type="number" min="0" step="1" value="${md.price || ref}" data-mission="price" class="small"> <small>départ Rasi ; repère : ${fmt(ref)}</small></label>` : ''}
-    ${md.kind === 'buy' ? `<label>Volume mensuel<input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> <small>${GOODS[md.good].unit} / mois, livrés chaque mois</small></label><label>Prix visé<input type="number" min="50" max="150" step="5" value="${Math.round((md.factor || 0.9) * 100)}" data-mission="factor" class="small"> <small>% du prix mondial</small></label>` : ''}
+    ${md.kind === 'buy' ? `<label>Volume mensuel<input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> <small>${GOODS[md.good].unit} / mois, livrés chaque mois</small></label><label>Prix visé<input type="number" min="0" step="any" value="${Math.round((md.factor || missionFactor(md)) * GOODS[md.good].importPrice * 100) / 100}" data-mission="factor" class="small"> <small>chez lui, avant le voyage${landPrice(md.country, md.good) && countryKnown(md.country) ? ` ; son prix du jour : ${fmt(landPrice(md.country, md.good))}` : ''}</small></label>` : ''}
     <div class="form-action">${button('launch-mission', 'Envoyer la mission', `data-country="${md.country}" ${freeDiplomats() <= 0 ? 'disabled' : ''}`)}</div>
   </div>` + note('Avec un mandat, le pays répond à votre proposition : il accepte, fait une contre-offre (volume, prix) ou refuse s’il n’achète ou ne vend pas ce bien. En prospection libre, l’envoyé rapporte une à trois offres choisies par le pays.');
   // Destinations
@@ -279,8 +279,8 @@ function foreignSummary() {
   // Missions en cours et fournisseurs
   html += '<div><h3>Missions en cours</h3>' + (state.missions.length ? '<ul class="list">' + state.missions.map(m => `<li><b>${MARKETS[m.country].name}</b>${m.canal ? ' (par sa maison de commerce)' : m.post ? ' (par notre poste)' : ''} · partie le ${shortDate(m.startDay)}, retour le ${shortDate(m.endDay)} · ${fmt(m.spent)} dépensés</li>`).join('') + '</ul>' : note('Aucune.'));
   html += '<h3>Fournisseurs trouvés</h3>';
-  const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${cargo(g, s.monthly || 0)} par mois de ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * 100)} % du prix mondial${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
-  html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : on n’achète qu’à Bahari, la tutelle, au prix mondial.')) + '</div></div>';
+  const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${cargo(g, s.monthly || 0)} par mois de ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * GOODS[g].importPrice)}${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
+  html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : aucun contrat d’achat. Les commandes ordinaires vont au pays le moins cher : voir Les prix du dehors.')) + '</div></div>';
   return html;
 }
 

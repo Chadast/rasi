@@ -190,13 +190,14 @@ function onAction(btn, ev) {
       const md = ui.mission;
       const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'study' ? { kind: 'study' } : md.kind === 'transit' ? { kind: 'transit' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
         ? { kind: 'sell', good: md.good, monthly: Math.max(1, md.monthly), price: md.price || Math.round(exportPrice(md.good, md.country)) }
-        : { kind: 'buy', good: md.good, monthly: Math.max(1, md.monthly), price: md.factor || 0.9 };
+        : { kind: 'buy', good: md.good, monthly: Math.max(1, md.monthly), price: md.factor || missionFactor(md) };
       toast(launchMission(md.country, mandate) || 'Mission partie');
       break;
     }
     case 'seek-buyers': toast(seekBuyers(btn.dataset.good)); break;
     case 'bourse-central': ui.bourseCentrale = btn.dataset.key; break; // lot V4A-1c : fiche d'une centrale
     case 'bourse-good': ui.bourseKey = btn.dataset.key; ui.bourseGood = btn.dataset.good || null; break; // lot V4A-1a : page Bourse
+    case 'ext-prices': ui.extPrices = btn.dataset.n === '1'; break; // les prix du dehors : les familles, ou les ateliers
     case 'ext-go': ui.extC = btn.dataset.c; { const p = btn.dataset.page, d = btn.dataset.dir || 'Les pays'; ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'foreign'; ui.secs.foreign = d; ui.subs = ui.subs || {}; ui.subs['foreign|' + d] = p; } break; // Relations extérieures : un pays, un poste (ui_exterieur.js)
     case 'fam-go': ui.famT = btn.dataset.v; ui.secs.economy = 'Ménages'; ui.subs = ui.subs || {}; ui.subs['economy|Ménages'] = 'Panier d’une famille'; break; // le panier d'une sorte de famille
     case 'army-buy': toast(armyBuy(Number(btn.dataset.n), btn.dataset.c) || 'Fusils commandés'); break;

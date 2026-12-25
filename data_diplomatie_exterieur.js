@@ -24,130 +24,85 @@ const MARKETS = {
 // ---------- Pays voisins et marchés extérieurs (v2 finale, lot 8 ; lot R4 : un profil par pays) ----------
 // Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines à l'intérieur. Rasi : 10 000 km², au bout d'un cap.
 const COUNTRIES = {
-  visiwani: { position: 'en face, île de 40 km de long', role: 'plantations', areaKm2: 2500, pop1860: 175000 },
+  visiwani: { position: 'en face, île de 40 km de long', role: 'plantations', areaKm2: 2500, pop1860: 224000 },
   agba:     { position: 'ouest (terre)', role: 'ancien État, s’élargit vers l’intérieur', areaKm2: 90000, pop1860: 1800000 },
   miji:     { position: 'est (terre)', role: 'nation commerciale, longue bande côtière', areaKm2: 55000, pop1860: 830000 },
   aarin:    { position: 'milieu (terre)', role: 'nation bipolaire, en guerre, sur la plaine', areaKm2: 50000, pop1860: 1500000 },
-  irin:     { position: 'col du milieu, grande nation du nord', role: 'puissance sidérurgique', areaKm2: 300000, pop1860: 6000000 },
+  irin:     { position: 'col du milieu, grande nation du nord', role: 'puissance sidérurgique', areaKm2: 300000, pop1860: 4500000 },
   bahari:   { position: 'hors carte (mer)', role: 'puissance maritime, tutelle', areaKm2: 0, pop1860: 3500000 },
 };
-// Secteurs de l'économie d'un pays (poids dans le PIB hors services) et niveaux de productivité.
-// factor : multiplie le poids du secteur dans le PIB ; price : effet sur le prix d'achat d'un bien de ce secteur
-// (un pays qui produit mal le bien le paie plus cher).
-const FOREIGN_SECTORS = {
-  agriculture:   { name: 'Agriculture', weight: 0.24 },
-  livestock:     { name: 'Élevage', weight: 0.07 },
-  fishery:       { name: 'Pêche', weight: 0.06 },
-  forestry:      { name: 'Forêts', weight: 0.12 },
-  mining:        { name: 'Mines', weight: 0.17 },
-  manufacturing: { name: 'Industrie', weight: 0.22 },
-  cashCrops:     { name: 'Cultures d’exportation', weight: 0.12 },
-};
-const PRODUCTIVITY = {
-  advanced: { name: 'avancée', factor: 1.5, price: 0.9 },
-  medium:   { name: 'moyenne', factor: 1, price: 1 },
-  low:      { name: 'faible', factor: 0.6, price: 1.15 },
-};
-// Familles de biens du profil. Bœufs et charbon minéral n'existent pas encore dans le jeu (lot R5) : leurs chiffres sont écrits, sans effet.
+// Les biens que les pays s'échangent
 const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'hides', 'dairy', 'salt', 'saltFish', 'cotton', 'cloth', 'clothes', 'fineClothes', 'leather', 'furniture', 'appliances'];
-const FUTURE_GOODS = {}; // lot R5b : les bœufs s'échangent
-const GOOD_SECTOR = { food: 'agriculture', cattle: 'livestock', fish: 'fishery', hides: 'livestock', dairy: 'livestock', salt: 'mining', saltFish: 'fishery', rawWood: 'forestry', sawnWood: 'forestry', charcoal: 'forestry', coal: 'mining',
-  limestone: 'mining', ironOre: 'mining', bricks: 'manufacturing', iron: 'manufacturing', tools: 'manufacturing', soap: 'manufacturing', palmOil: 'cashCrops', cotton: 'cashCrops', cloth: 'manufacturing', clothes: 'manufacturing', fineClothes: 'manufacturing', leather: 'manufacturing', furniture: 'manufacturing', appliances: 'manufacturing' };
-// Le profil de chaque pays : son texte (décision de l'auteur, 21 novembre 2026), sa productivité par secteur, et pour chaque famille
-// deux nombres : consume (propension à consommer, 1 = consommation de référence par habitant) et import (part du besoin achetée à
-// l'étranger, 0 = il produit tout ou il exporte). Mots en chiffres : consommation forte 1,4, moyenne 1, faible 0,6 ; importation
-// massive 0,9, forte 0,7, moyenne 0,5, faible 0,3 à 0,2, nulle 0. Les familles sans importation sont ses exportations.
+// Le portrait de chaque pays (l'auteur, 21 novembre 2026). Ses chiffres sont dans WORLD
 const FOREIGN_PROFILE = {
   visiwani: {
     text: 'Nation insulaire en face de Rasi, île de plantations, grosse exportatrice d’huile de palme. Elle achète à l’étranger presque tout le reste. Sans vivres en trop, elle ne fait pas d’élevage : elle importe ses bœufs sur pied et les abat.',
-    gdpPerCapita1860: 330, productivityGrowth: 0.006, serviceShare: 0.04, livestockPerCapita: 0.005, consume: 1,
-    productivity: { agriculture: 'low', livestock: 'low', fishery: 'low', forestry: 'low', mining: 'low', manufacturing: 'low', cashCrops: 'advanced' },
-    import: { food: 0.6, cattle: 1, dairy: 0.95, salt: 0, saltFish: 0.1, fish: 0.2, rawWood: 0.9, sawnWood: 0.8, charcoal: 0.9, coal: 0.9, limestone: 0.8, bricks: 0.9, ironOre: 0, iron: 1, tools: 1, soap: 0.8, palmOil: 0, cotton: 0, cloth: 1, clothes: 0.9, fineClothes: 0.9, leather: 0.9, furniture: 0.95, appliances: 1 },
-    sellScale: { palmOil: 20 },
   },
   agba: {
     text: 'Ancien État de l’Ouest, tourné vers l’armée et les mines ; un pays minier pauvre, sans être au fond du panier. Il achète un peu de vivres, de matières premières et d’habits, presque tous ses appareils, et fabrique une bonne partie de ses outils. Ses principales exportations sont le fer et le charbon minéral ; il n’exporte pas d’outils. Il élève des bœufs mais en achète un peu : il en est importateur net, dans la mesure de ce qu’un pays pauvre mange de viande.',
-    gdpPerCapita1860: 220, productivityGrowth: 0.003, serviceShare: 0.06, livestockPerCapita: 0.15, consume: 0.8, ironExportRatio: 0.8,
-    productivity: { agriculture: 'low', livestock: 'low', fishery: 'low', forestry: 'low', mining: 'medium', manufacturing: 'low', cashCrops: 'low' },
-    import: { food: 0.3, cattle: 0.2, dairy: 0.2, salt: 0.4, saltFish: 0.5, fish: 0.1, rawWood: 0.3, sawnWood: 0.5, charcoal: 0.1, coal: 0, limestone: 0.3, bricks: 0.1, ironOre: 0, iron: 0, tools: 0.3, soap: 0.3, palmOil: 0.5, cotton: 0, cloth: 0.3, clothes: 0.3, fineClothes: 0.3, leather: 0, furniture: 0.5, appliances: 0.95 },
   },
   miji: {
     text: 'Nation commerciale de l’Est, sur une longue bande côtière. Son industrie de transformation, trop grande pour ses ressources, ne fait pour commencer que l’alimentaire, le tissu, les habits et le savon. Elle achète la moitié de ses vivres et de son huile de palme, une bonne part de son bois, massivement du charbon minéral, et du fer en barres pour fabriquer ses outils, dont elle achète encore un peu.',
-    gdpPerCapita1860: 400, productivityGrowth: 0.005, serviceShare: 0.18, livestockPerCapita: 0.08, consume: 1,
-    productivity: { agriculture: 'low', livestock: 'low', fishery: 'medium', forestry: 'low', mining: 'low', manufacturing: 'medium', cashCrops: 'low' },
-    import: { food: 0.5, cattle: 0.3, dairy: 0.5, salt: 0, saltFish: 0, fish: 0, rawWood: 0.4, sawnWood: 0.4, charcoal: 0, coal: 0.9, limestone: 0.3, bricks: 0.3, ironOre: 0, iron: 0.7, tools: 0.2, soap: 0, palmOil: 0.5, cotton: 0.8, cloth: 0, clothes: 0, fineClothes: 0, leather: 0.3, furniture: 0.6, appliances: 0.9 },
   },
   aarin: {
     text: 'Pays du milieu, coupé en deux et en guerre, sur la plaine ; peu productif. Il produit tous ses vivres et vit de l’élevage : les bœufs sont sa principale exportation. Pays de plaine intérieure, il vend du bois brut mais achète ses planches. Presque sans industrie, il achète presque tous ses outils ses meubles et ses appareils, et la moitié de ses habits ; il exporte peu. Une petite savonnerie fait 10 % de ses besoins en savon, il importe les 90 % restants ; il achète à l’étranger l’huile de palme de cette savonnerie (il n’a pas de palmiers).',
-    gdpPerCapita1860: 150, productivityGrowth: 0.002, serviceShare: 0.03, livestockPerCapita: 0.6, consume: 0.6,
-    productivity: { agriculture: 'low', livestock: 'medium', fishery: 'low', forestry: 'low', mining: 'low', manufacturing: 'low', cashCrops: 'low' },
-    import: { food: 0, cattle: 0, dairy: 0, salt: 1, saltFish: 0.9, fish: 0.7, rawWood: 0, sawnWood: 0.7, charcoal: 0.5, coal: 0.5, limestone: 0.5, bricks: 0.5, ironOre: 0, iron: 0.9, tools: 0.9, soap: 0.9, palmOil: 1, cotton: 0, cloth: 0.5, clothes: 0.5, fineClothes: 0.9, leather: 0, furniture: 0.9, appliances: 1 },
   },
   irin: {
     text: 'Grande puissance du continent, très peuplée, sans accès à la mer ; industrielle, minière et riche. Elle achète ses vivres et ses matières premières, car sa population dépasse ses ressources ; elle exporte du fer, des outils, des meubles et des appareils. Avancée dans l’industrie et dans ce qui la touche directement, moyenne ailleurs (agriculture, coupe du bois, matières premières). Elle élève des bœufs, mais en achète un peu.',
-    gdpPerCapita1860: 1900, productivityGrowth: 0.010, serviceShare: 0.22, livestockPerCapita: 0.2, consume: 1.4, ironExportRatio: 0.3,
-    productivity: { agriculture: 'medium', livestock: 'medium', fishery: 'medium', forestry: 'medium', mining: 'medium', manufacturing: 'advanced', cashCrops: 'medium' },
-    import: { food: 0.6, cattle: 0.2, dairy: 0.2, salt: 0.6, saltFish: 0.7, fish: 0.5, rawWood: 0.5, sawnWood: 0.4, charcoal: 0.5, coal: 0.4, limestone: 0.4, bricks: 0.2, ironOre: 0.3, iron: 0, tools: 0, soap: 0.4, palmOil: 0.7, cotton: 0.8, cloth: 0.3, clothes: 0.2, fineClothes: 0, leather: 0.2, furniture: 0, appliances: 0 },
   },
   bahari: {
     text: 'Puissance maritime, commerciale et financière, tutelle de Rasi. Performante partout : aucun secteur n’est en retard. Riche et très peuplée, elle consomme de tout ; elle achète ses vivres et ses matières premières et vend des produits finis.',
-    gdpPerCapita1860: 2350, productivityGrowth: 0.009, serviceShare: 0.42, livestockPerCapita: 0.15, consume: 1.4, ironExportRatio: 0.3,
-    productivity: { agriculture: 'advanced', livestock: 'advanced', fishery: 'advanced', forestry: 'advanced', mining: 'advanced', manufacturing: 'advanced', cashCrops: 'advanced' },
-    import: { food: 0.5, cattle: 0.3, dairy: 0.3, salt: 0, saltFish: 0, fish: 0, rawWood: 0.5, sawnWood: 0.3, charcoal: 0.3, coal: 0, limestone: 0.2, bricks: 0.2, ironOre: 0.3, iron: 0, tools: 0, soap: 0, palmOil: 0.9, cotton: 1, cloth: 0, clothes: 0, fineClothes: 0, leather: 0.5, furniture: 0, appliances: 0 },
   },
 };
-// Chaque famille reçoit sa propension à consommer (celle du pays, sauf exception) : fait une fois au chargement
-for (const c in FOREIGN_PROFILE) {
-  const P = FOREIGN_PROFILE[c];
-  P.goods = {};
-  for (const g of FOREIGN_FAMILIES) P.goods[g] = { consume: P.consume, import: P.import[g] };
-  // Lot R5 : les peaux suivent le bétail : un pays qui élève tout son bétail n'importe pas de peaux (une peau par bête abattue)
-  P.goods.hides = { consume: P.goods.cattle.consume, import: P.goods.cattle.import };
-}
-// Évolution : la population suit le PIB par habitant (tranches), le PIB par habitant suit la productivité
-const FOREIGN_GROWTH = {
-  populationByGdp: [[250, 0.018], [500, 0.014], [1000, 0.011], [1800, 0.008], [Infinity, 0.006]], // [PIB par habitant au plus, croissance annuelle]
-};
+// Ce que Rasi peut prendre chez un voisin : une part de ce qu'il achète dehors, une part de ce qu'il vend
 const DEMAND = {
-  // Consommation de référence par habitant et par an (t ; briques en milliers, outils en caisses, habits en tenues, meubles et appareils en pièces ; bœufs en têtes)
-  perCapitaYear: { food: 0.2, rawWood: 0.5, sawnWood: 0.02, fish: 0.008, limestone: 0.03, bricks: 0.01, soap: 0.002, charcoal: 0.03, palmOil: 0.003, tools: 0.05,
-    cotton: 0.0012, cloth: 0.0011, clothes: 2.5, fineClothes: 0.15, leather: 0.0003, furniture: 0.1, appliances: 0.06, cattle: 0.02, coal: 0.02, hides: 0.02, dairy: 0.003, salt: 0.0022, saltFish: 0.0012 }, // peaux : 0,02 par habitant et par an = les bêtes que l'on mange (une peau par bête, comme le bœuf)
   countedInUnits: ['bricks', 'tools', 'clothes', 'fineClothes', 'furniture', 'appliances', 'hides', 'cattle'],
-  // Effet de la richesse : (PIB par habitant ÷ celui de 1860) à la puissance 0,35 ; la viande est un produit de luxe (1,5)
-  wealthExponent: 0.35, wealthExponentBy: { cattle: 1.5, hides: 1.5, dairy: 1 },
-  // Produits laitiers (22 décembre 2026) : 3 kg par habitant et par an ; chaque pays fait ce qu'il n'importe pas, avec le lait de son cheptel (litres par kg)
-  dairyMilkPerKg: 8,
-  // Lot R5b : le cheptel d'un pays = habitants × têtes par habitant (profil de 1860) × (viande consommée aujourd'hui ÷ en 1860) ; il mange la ration
-  // du ranch de Rasi (RANCH.feed). Son élevage pèse dans le PIB : les bêtes vendues ou abattues (12 % du cheptel par an, un troupeau d'éleveurs donne
-  // moins que le ranch de Rasi, qui en tire 30 %) et le lait (autant par tête que le ranch), au prix du bœuf dans le pays
-  herdOfftake: 0.12, herdMilkRatio: 1, livestockMaxShare: 0.6, // herdMilkRatio : autant de lait par tête que le ranch de Rasi (l'auteur, 28 novembre) ; livestockMaxShare : l'élevage ne dépasse jamais cette part du PIB hors services
-  // Besoin de construction : grandit avec la richesse (PIB par habitant ÷ la moyenne de 1860 des six pays, puissance 0,3)
-  wealthNeed: { goods: ['rawWood', 'sawnWood', 'limestone', 'bricks'], exponent: 0.3 },
-  // Fer : consommé par habitant (t par an) ; une industrie du fer (Irin, Bahari, Agba) produit aussi ce qu'elle exporte (ironExportRatio du profil)
-  ironPerCapitaYear: 0.002,
-  // Ce que ses forges demandent par tonne de fer (t) ; le charbon minéral viendra avec lui
-  ironPerT: { charcoal: 6, limestone: 0.5, ironOre: 0.5, rawWood: 0.3 },
-  ironPerToolCase: 0.025,   // fer en barres par caisse d'outils fabriquée sur place (Miji, Aarin)
-  soapOilPerT: 0.4,         // huile de palme par tonne de savon fabriquée sur place
-  irinIndustryShare: 0.10,  // part de base de Rasi dans la demande industrielle d'Irin (forges)
   baseShare: { visiwani: 0.20, miji: 0.10, aarin: 0.10, agba: 0.05, irin: 0.02, bahari: 0.02 }, // part captable de base
   shareCapMult: 3,          // la part est plafonnée à 3 fois la part de base
   minOfferShare: 0.02,      // une offre propose au moins 2 % du débouché
   unlimited: 100000,        // le marché lointain : sans limite pratique (le quai de Rasi limite)
   unlimitedGoods: ['palmOil', 'soap'], // lot R5 : plus de poisson (ni importé ni exporté)
-  sellFactor: [0.9, 1],     // prix de vente par défaut, en part du prix mondial (les prix de vente ne changent pas dans le lot R4)
 };
-// Le prix d'achat d'un pays pour un bien : prix de référence (prix mondial) × productivité du secteur du bien × demande × niveau de vie,
-// borné entre 0,7 et 1,5 fois la référence ; la fourchette de négociation va de 0,9 à 1,1 fois ce prix (coefficients à calibrer)
-const BUY_PRICE = { demandBase: 0.9, demandSlope: 0.2, livingExponent: 0.2, min: 0.7, max: 1.5, range: [0.9, 1.1] };
-// Prix de vente des pays (facteur sur le prix mondial) : ils ne changent pas dans le lot R4, ce sont ceux de la table d'avant
-const SELL_FACTORS = {
-  visiwani: { cotton: [0.9, 1], palmOil: [0.95, 1.05] },
-  bahari:   { tools: [0.85, 0.95], cloth: [0.9, 1], clothes: [0.9, 1], furniture: [0.9, 1], appliances: [0.9, 1], iron: [0.9, 1] },
-  irin:     { iron: [0.75, 0.85], tools: [0.75, 0.85], furniture: [0.85, 0.95], appliances: [0.8, 0.9] },
-  miji:     { cloth: [0.9, 1], clothes: [0.95, 1.05], tools: [0.9, 1] },
-  agba:     { food: [0.8, 0.9] },
-  aarin:    { food: [0.8, 0.95], cotton: [0.8, 0.95] },
+// ================= Les pays voisins : une économie complète, un pas par an (sim_pays.js, 25 décembre 2026) =================
+// Chaque pays a ses familles, qui vivent du même panier que les nôtres (BASKET), ses terres, ses ouvriers et sa technique. Ce qu'il fait mal ou cher, il l'achète au
+// voisin le moins cher, rendu chez lui ; ce qu'il fait bien, il le vend. Son salaire, son chômage et son niveau de vie en sortent, et nos échanges y comptent.
+const WORLD = {
+  margin: 1.08,             // ce que le vendeur ajoute à son coût
+  spread: 6,                // plus il est haut, plus le moins cher prend tout le marché
+  abroad: 1.15,             // un acheteur préfère un peu ce qui est fait chez lui
+  sells: 1.5,               // un pays vend à Rasi ce qu'il fait au plus moitié plus cher que le meilleur
+  scarce: ['food', 'cattle', 'palmOil'], // le vendeur le moins cher n'en a pas pour tout le monde : l'acheteur compte au prix moyen qu'il paie
+  terms: { buy: [0.88, 1], sell: [0.92, 1] }, // la fourchette d'une négociation : sous le prix de son autre fournisseur ; sous son prix du jour
+  meatPerHead: 110, prudence: 0.9, uc: 0.7,   // un dixième du revenu reste de côté ; unités de consommation par habitant
+  // Un bien : part des salaires dans son coût, combien de fois il coûte moins cher du palier 1 au palier 10, métier. Au palier et au salaire du meilleur vendeur de 1860, il vaut le prix d'import du jeu
+  goods: {
+    food: [0.6, 2.5, 'farm'], cattle: [0.6, 1.8, 'herd'], fish: [0.7, 3.5, 'fish'], saltFish: [0.6, 2.5, 'fish'], dairy: [0.5, 1.8, 'herd'], palmOil: [0.75, 2.85, 'cash'], cotton: [0.75, 2.2, 'cash'],
+    salt: [0.7, 2.5, 'mine'], soap: [0.3, 4, 'fab'], rawWood: [0.8, 3, 'wood'], charcoal: [0.45, 1.9, 'wood'], sawnWood: [0.4, 3, 'fab'], limestone: [0.8, 2.5, 'mine'], bricks: [0.4, 2.7, 'fab'],
+    clothes: [0.5, 5, 'fab'], fineClothes: [0.5, 4, 'fab'], furniture: [0.45, 4, 'fab'], appliances: [0.4, 5, 'fab'], tools: [0.45, 4, 'fab'], cloth: [0.4, 6, 'fab'], leather: [0.4, 3, 'herd'], iron: [0.3, 3, 'mine'], coal: [0.7, 2.5, 'mine'], ironOre: [0.7, 2.5, 'mine'],
+  },
+  // Ce qu'un bien fabriqué demande, par unité : les recettes de nos ateliers
+  parts: { saltFish: { salt: 0.2 }, soap: { palmOil: 0.4 }, clothes: { cloth: 0.4 }, fineClothes: { cloth: 0.4, leather: 0.3 }, furniture: { sawnWood: 0.06 }, appliances: { iron: 0.04 }, tools: { iron: 0.025 }, cloth: { cotton: 1.1 }, iron: { coal: 1.2, ironOre: 0.5 } },
+  // Ce que le pays consomme hors des familles, par an, au niveau 5, et comment cela monte avec le niveau : par habitant
+  works: { tools: [0.0175, 0.5], bricks: [0.006, 1.5], sawnWood: [0.02, 1.2], limestone: [0.03, 1.2], iron: [0.002, 1] },
+  never: { palmOil: ['irin', 'bahari', 'aarin'], cotton: ['bahari', 'miji'], fish: ['irin', 'aarin'], saltFish: ['irin', 'aarin'], salt: ['irin', 'aarin'], ironOre: ['visiwani', 'aarin'], coal: ['visiwani', 'aarin', 'miji'], iron: ['visiwani'], cattle: ['visiwani'], leather: ['visiwani'] },
+  stays: ['fish', 'dairy'], // ne voyagent pas
+  // La ferme : ce que coûte un sac, puis ce que donne un hectare (tonnes), du palier 1 au palier 10
+  farm: { cost: [100, 90.3, 81.6, 73.7, 66.5, 60.1, 54.3, 49, 44.3, 40], yield: [0.6, 0.75, 0.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.5, 2.8] },
+  // pop : habitants en 1860 ; grow : croissance ; act : part d'actifs ; w : salaire d'un N ; un : sans travail ; t : palier par métier, qui monte de learn par an ; land : terres à vivres (ha), qui
+  // s'étendent de clear par an jusqu'à landMax ; duty : douane, strat : droit en plus sur ce qu'il protège ; road : tonnes de grain que ses routes et ses ports font entrer ; palm, herd : tonnes d'huile et têtes qu'il peut vendre
+  land: {
+    visiwani: { pop: 224000, grow: 0.012, act: 0.5, w: 100, un: 0.05, t: { farm: 2, herd: 2, fish: 2, cash: 8, wood: 2, fab: 2, mine: 2 }, learn: 0.03, land: 27000, farmers: 0.12, palm: 92000, duty: 0.05, road: 250000 },
+    bahari:   { pop: 3500000, grow: 0.012, act: 0.44, w: 171, un: 0.05, t: { farm: 6, herd: 8, fish: 8, cash: 2, wood: 6, fab: 8.5, mine: 7 }, learn: 0.08, land: 400000, farmers: 0.08, duty: 0, road: 4000000 },
+    irin:     { pop: 4500000, grow: 0.012, act: 0.5, w: 144, un: 0.05, t: { farm: 4, herd: 5, fish: 3, cash: 1, wood: 5, fab: 8, mine: 6 }, learn: 0.09, land: 900000, fallow: 0.7, farmers: 0.11, duty: 0.1, strat: { iron: 0.25, tools: 0.25, clothes: 0.25, cloth: 0.25, soap: 0.25 }, road: 200000 },
+    miji:     { pop: 830000, grow: 0.012, act: 0.5, w: 140, un: 0.06, t: { farm: 5, herd: 2, fish: 5, cash: 2, wood: 2, fab: 6, mine: 2 }, learn: 0.05, land: 67000, farmers: 0.1, duty: 0.05, road: 800000 },
+    agba:     { pop: 1800000, grow: 0.008, act: 0.5, w: 121, un: 0.15, t: { farm: 3, herd: 3, fish: 2, cash: 2, wood: 2, fab: 2, mine: 5 }, learn: 0.02, land: 200000, clear: 14000, landMax: 560000, farmers: 0.12, duty: 0.2, strat: { iron: 0.4, tools: 0.4, coal: 0.4, food: 0.3 }, road: 600000 },
+    aarin:    { pop: 1500000, grow: 0.018, act: 0.47, w: 54, un: 0.05, t: { farm: 2, herd: 5, fish: 1, cash: 3, wood: 3, fab: 1.5, mine: 2 }, learn: 0.02, land: 616000, clear: 14000, landMax: 1300000, farmers: 0.5, herd: 135000, duty: 0.1, road: 210000 },
+  },
+  shut: [['bahari', 'agba']], // ne se vendent rien
+  // Le fret d'une tonne entre deux pays, en 1860
+  freight: { visiwani: { bahari: 68, miji: 14, agba: 18, aarin: 75, irin: 110 }, agba: { bahari: 999, miji: 20, aarin: 110, irin: 140 }, miji: { bahari: 70, aarin: 120, irin: 95 }, aarin: { bahari: 130, irin: 100 }, irin: { bahari: 150 } },
+  own: 0.05,                // ce qu'un pays fait pour lui-même et peut nous céder
+  spare: 0.45,              // part au plus de son besoin d'huile ou de bœufs qu'un pays prend dans ce que le voisin peut vendre
 };
 // Accord de transit (nécessaire pour Irin) : poste frontière, puis accord avec un pays de passage
 const TRANSIT = {
@@ -176,13 +131,13 @@ const MISSIONS = {
 const LENDERS = {
   // Lot R4 : le plafond d'un prêt dépend de la capacité du prêteur (une petite part de son PIB, moins ce qu'il a déjà prêté à Rasi), de la taille
   // de Rasi (une part de son PIB, au moins minAmount) et d'un plafond nominal max. Le marché lointain garde son plafond fixe.
-  bahari:   { max: 350000, minAmount: 30000, borrowerShareCap: 0.28, creditCapacityShare: 0.0010, rate: 0.05, years: [5, 10] },
-  irin:     { max: 300000, minAmount: 30000, borrowerShareCap: 0.26, creditCapacityShare: 0.0008, rate: 0.055, years: [4, 8] },
+  bahari:   { max: 350000, minAmount: 30000, borrowerShareCap: 0.28, creditCapacityShare: 0.0017, rate: 0.05, years: [5, 10] },
+  irin:     { max: 300000, minAmount: 30000, borrowerShareCap: 0.26, creditCapacityShare: 0.001648, rate: 0.055, years: [4, 8] },
   far:      { max: 30000, rate: 0.06, years: [3, 6] },
-  visiwani: { max: 50000, minAmount: 15000, borrowerShareCap: 0.12, creditCapacityShare: 0.0008, rate: 0.07, years: [2, 5] },
-  miji:     { max: 65000, minAmount: 18000, borrowerShareCap: 0.14, creditCapacityShare: 0.0003, rate: 0.08, years: [2, 4] },
-  agba:     { max: 60000, minAmount: 15000, borrowerShareCap: 0.12, creditCapacityShare: 0.00015, rate: 0.09, years: [2, 3] },
-  aarin:    { max: 45000, minAmount: 12000, borrowerShareCap: 0.10, creditCapacityShare: 0.00010, rate: 0.09, years: [2, 3] },
+  visiwani: { max: 50000, minAmount: 15000, borrowerShareCap: 0.12, creditCapacityShare: 0.000259, rate: 0.07, years: [2, 5] },
+  miji:     { max: 65000, minAmount: 18000, borrowerShareCap: 0.14, creditCapacityShare: 0.000106, rate: 0.08, years: [2, 4] },
+  agba:     { max: 60000, minAmount: 15000, borrowerShareCap: 0.12, creditCapacityShare: 0.000037, rate: 0.09, years: [2, 3] },
+  aarin:    { max: 45000, minAmount: 12000, borrowerShareCap: 0.10, creditCapacityShare: 0.000038, rate: 0.09, years: [2, 3] },
 };
 const LOANS = {
   customsShare: [0.15, 0.3],   // part des droits de douane affectée au prêteur si la garantie est activée

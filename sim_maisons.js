@@ -184,7 +184,7 @@ function houseOrder(h, z, g) {
   const room = Math.max(0, freeSpace(d) - state.ships.reduce((t, s) => t + (s.owner === key && s.status !== 'done' ? s.qty * GOODS[s.good].tons : 0), 0)) / GOODS[g].tons;
   const q = Math.floor(Math.min(want, line[1], room, Math.max(0, a.cash - HOUSES.reserve) * HOUSES.perOrder / landed)); if (q < 1 || q * landed < HOUSES.minOrder) return;
   const P = state.port, value = q * houseValue(h.c, g), freight = q * way.freight * GOODS[g].tons, duty = (value + freight) * houseDuty(h.c, g), kept = duty * customsKept(P.depotId), cost = value + freight + kept;
-  entCost(a, 'inputs', cost); flow('customs', kept); if (duty > kept) flow('customsLost', duty - kept); flow('goldOutPrivate', value + freight); extOut('imports', value + freight); gflow(g, 'importPrivate', q);
+  entCost(a, 'inputs', cost); flow('customs', kept); if (duty > kept) flow('customsLost', duty - kept); flow('goldOutPrivate', value + freight); extOut('imports', value + freight); worldTrade(h.c, g, -q); gflow(g, 'importPrivate', q);
   h.cur.in = (h.cur.in || 0) + cost; h.cur.state = (h.cur.state || 0) + kept;
   for (let left = q; left > 0.5;) { const n = Math.min(left, Math.floor(IMPORT.shipCapacityT / GOODS[g].tons)); left -= n; state.ships.push({ id: state.nextId++, name: IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length], good: g, qty: n, orderDay: state.day, arriveDay: state.day + way.weeks * 7, status: 'sea', orderUntil: state.day, route: baseOf(h.c), owner: key, land: false, forDepot: null, portId: P.depotId, unitCost: cost / q }); }
 }

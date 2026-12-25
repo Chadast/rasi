@@ -9,6 +9,7 @@
 const salesOf = g => { const S = state.sales = state.sales || {}; return S[g] = S[g] || { week: {}, month: {}, lastWeek: {}, lastMonth: {}, unsoldHist: [] }; };
 function recordSale(g, qty, amount, kind, partner = null) {
   if (!(qty > 1e-9)) return;
+  if (kind === 'export' && partner) worldTrade(partner, g, qty); // elle compte dans la vie du pays qui achète (sim_pays.js)
   const x = salesOf(g);
   for (const r of [x.week, x.month]) {
     r[kind + 'Q'] = (r[kind + 'Q'] || 0) + qty;

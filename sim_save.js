@@ -132,16 +132,10 @@ function migrateFinanceR3() {
   if (n) addLog(`Financement privé : les prêts des ${fmtP(n)} société${n > 1 ? 's' : ''} privée${n > 1 ? 's' : ''} s’amortissent désormais sur ${fmt(PRIVATE.loanTermMonths)} mois, à mensualité fixe, à partir d’aujourd’hui ; les investisseurs déposent un dossier que l’épargne décide ${fmt(PRIVATE.requestDelayMonths)} mois plus tard.`);
 }
 
-// Lot R4 (économies étrangères), une seule fois : chaque pays reçoit son profil et son économie à la date du chargement, comme si elle avait
-// commencé en 1860 (population et PIB avancés par la croissance) ; les contrats, accords, prêts, relations et missions en cours ne changent
-// pas ; la nouvelle demande et les nouveaux prix valent dès le mois suivant.
-function migrateForeignR4() {
-  if (state.foreignR4) return;
-  state.foreignR4 = true;
-  delete state.foreignEconomies; // d'une copie de l'archive de ChatGPT, par exemple : on repart des chiffres de la consigne
-  ensureForeignEconomies();
-  refreshMarkets();
-  addLog('Relations extérieures : chaque pays a désormais son profil (ce qu’il consomme, ce qu’il importe, sa productivité), sa population et son PIB à la date de la partie ; la demande étrangère et les prix d’achat en découlent dès le mois prochain. Les contrats, accords et prêts en cours ne changent pas.');
+// Les pays voisins (25 décembre 2026) : leur vie se rejoue depuis 1860, avec nos contrats en cours ; les contrats gardent leur prix
+function migrateWorld() {
+  delete state.foreignEconomies; delete state.foreignR4; delete state.world; worldState(); refreshMarkets();
+  addLog('Les pays voisins ont désormais leur propre vie : des familles, des champs, des ateliers, des salaires. Les prix du dehors viennent de ce que chaque bien leur coûte, et changent chaque année. Nos contrats signés gardent leur prix.');
 }
 
 // Lot R2e, une seule fois : les invendus devenus NaN (ou null après une sauvegarde) repartent de zéro ; le quota de techniciens T de
@@ -529,7 +523,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 105; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 106; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -599,7 +593,6 @@ function applyState(s) {
   migrateIndustryMines();
   migrateCommerceR2();
   migrateFinanceR3();
-  migrateForeignR4();
   migrateFarmsR2e();
   migrateLivestockR5();
   migrateDemographyR6();
@@ -661,6 +654,7 @@ function applyState(s) {
   if (fromVersion < 93) migrateFilieres(); // la prospection par région, le personnel des ministères
   if (fromVersion < 98) migrateDistrictsE(); // chaque chef fixe son taux, une priorité par district, les bureaux commandés en double annulés
   if (fromVersion < 98 && state.wageIndex) migrateWages98();
+  if (fromVersion < 106) migrateWorld(); // la vie des pays voisins et les prix du dehors
   if (fromVersion < 104) migrateOrdre(); // police, gendarmerie, armée de terre et loi sur l'armée
   if (fromVersion < 103) migrateNiveau(); // le niveau de vie, et deux travailleurs par famille
   if (fromVersion < 102) migratePostes(); // nos postes à l'étranger

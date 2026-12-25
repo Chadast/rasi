@@ -105,40 +105,6 @@ function enterpriseSheetHtml(only) {
 const countryKnown = c => !!((state.marketFiles || {})[c] || (state.reports || []).some(r => r.country === c) || (state.contracts || []).some(x => x.partner === c)
   || ((state.suppliers || {})[c] && Object.keys(state.suppliers[c]).length) || (state.agreements || []).some(a => a.country === c) || (state.offers || []).some(o => o.country === c)
   || (state.loans || []).some(l => l.lender === c));
-// Une page par pays (lot R4) : son profil, sa productivité par secteur, sa population et son PIB, sa capacité de prêt ; puis, une fois
-// le pays connu, un tableau par famille de biens (consommation, part importée, demande du mois, ce que Rasi en capte, prix d'achat)
-function countriesHtml() {
-  const at = FOREIGN_PROFILE[baseOf(ui.extC || '')] ? baseOf(ui.extC) : 'visiwani'; let html = extTabs(Object.keys(FOREIGN_PROFILE), at, 'Tous les chiffres');
-  for (const c of [at]) {
-    const C = COUNTRIES[c], P = FOREIGN_PROFILE[c], m = foreignMetrics(c), cap = captureShare(c), M = MARKETS[c], known = countryKnown(c);
-    html += `<div class="card"><h4>${M.name}<small>${C.position} ; ${C.role}${C.areaKm2 ? ` ; ${fmt(C.areaKm2)} km²` : ''} · route ${routeOpen(c) ? 'ouverte' : '<span class="warn">fermée</span>'}${c === 'aarin' && !aarinOpen() ? ' (guerre)' : ''}${c === 'irin' ? ' (par la terre, avec un accord de transit)' : ''}</small></h4>`;
-    html += `<p>${P.text}</p>`;
-    html += `<table>${row('Population', `${fmtP(m.population)} <small>(+${fmt(m.growth * 100)} % par an)</small>`)}`
-      + `${row('Départs vers Rasi', (() => { ensureChannels(); const O = IMMIGRATION.origin[c], om = originModel(c), blk = pathBlock(c); return `${fmtP(m.population * O.rate)} candidats au départ par an avant la poussée, ${fmtP(om.year)} que Rasi capte aujourd’hui (${fmt(om.share * 100)} % des candidats)${blk ? ` <small class="warn">(${blk})</small>` : ''} <small>${goBtn('Immigration', 'interior', 'Immigration')}</small>`; })())}`
-      + `${row('PIB', `${fmt(m.gdp)} <small>(${fmt(m.gdpPerCapita)} par habitant ; la productivité croît de ${fmt(m.productivityGrowth * 100)} % par an)</small>`)}`
-      + `${row('Cheptel', `${fmtP(m.herd)} têtes <small>(${fmt(P.livestockPerCapita * 100)} têtes pour 100 habitants en 1860, grandit avec la viande consommée ; mange ${fmt(m.herdFoodT)} t de vivres par an, soit ${fmt(m.herdFoodT / Math.max(1, countryDemandParts(c, 'food').need) * 100)} % de sa demande de vivres)</small>`)}`
-      + `${row('Part captable par Rasi', `${fmt(cap.share * 100)} % <small>(base ${fmt(cap.base * 100)} %)</small>`)}</table>`;
-    html += '<table class="grid"><tr><th>Secteur</th><th>Productivité</th><th>PIB du secteur</th><th>Part</th></tr>'
-      + Object.keys(FOREIGN_SECTORS).map(s => `<tr><td>${FOREIGN_SECTORS[s].name}</td><td>${PRODUCTIVITY[P.productivity[s]].name}</td><td>${fmt(m.sectors[s])}${s === 'livestock' ? `<br><small>bêtes ${fmt(m.livestock.beef)} + lait ${fmt(m.livestock.milk)} + produits laitiers ${fmt(m.livestock.dairy)}</small>` : ''}</td><td>${fmt(m.sectors[s] / m.gdp * 100)} %</td></tr>`).join('')
-      + `<tr><td>Services</td><td>—</td><td>${fmt(m.sectors.services)}</td><td>${fmt(m.sectors.services / m.gdp * 100)} %</td></tr></table>`;
-    const L = LENDERS[c], room = loanRoom(c);
-    if (L) html += `<p><b>Capacité de prêt</b> : ${room ? `au plus ${fmt(room.ceiling)} par prêt (capacité du prêteur ${fmt(room.capacity)} — ${fmt(L.creditCapacityShare * 1000)} ‰ de son PIB —, dont ${fmt(room.outstanding)} déjà prêtés à Rasi ; taille de Rasi ${fmt(room.borrowerCeiling)}, soit ${fmt(L.borrowerShareCap * 100)} % de son PIB au moins ${fmt(L.minAmount)} ; plafond nominal ${fmt(L.max)})` : `au plus ${fmt(L.max)}`}.</p>`;
-    if (!known) { html += note('Ce que ce pays consomme, ce qu’il importe et les prix qu’il paie sont inconnus : une mission (étude de marché, ou n’importe quelle mission) ou un contrat les révèle.'); html += '</div>'; continue; }
-    html += '<table class="grid"><tr><th>Bien</th><th>Consomme</th><th>Importe</th><th>Demande du mois</th><th>Rasi en capte</th><th>Prix d’achat (départ Rasi)</th></tr>';
-    for (const g of FOREIGN_FAMILIES) {
-      const G = P.goods[g], future = !GOODS[g] || GOODS[g].noTrade, imp = countryImports(c, g);
-      const dem = future ? `${fmt(imp)} t <small>(${!GOODS[g] ? 'sans effet, pas encore dans le jeu' : 'sans effet : ne s’exporte pas, pas de froid en 1860'})</small>` : DEMAND.countedInUnits.includes(g) ? qtyLabel(g, imp) : `${fmt(imp)} t`;
-      const buy = M.buys[g];
-      let price = '—';
-      if (!future && G.import > 0 && rasiMakes(g)) { const q = foreignBuyPrice(c, g); price = `${fmt(q.price)} <small>(réf. ${fmt(q.reference)} × ${fmt(q.coef)} : productivité ${fmt(q.prod)}, demande ${fmt(q.demand)}, niveau de vie ${fmt(q.living)})</small>`; }
-      html += `<tr><td>${FUTURE_GOODS[g] || (g === 'cattle' ? 'Bœufs sur pied' : GOODS[g].name)}</td><td>${fmt(G.consume)}</td><td>${G.import > 0 ? fmt(G.import * 100) + ' %' : '<small>exporte ou produit tout</small>'}</td><td>${G.import > 0 ? dem : '—'}</td><td>${buy ? cargo(g, buy[1]) : '—'}</td><td>${price}</td></tr>`;
-    }
-    html += '</table></div>';
-  }
-  html += `<div class="card"><h4>Marché lointain<small>hors carte (mer) ; débouché lointain · route ouverte</small></h4><p>Huile de palme, poisson et savon : sans limite pratique (le quai de Rasi limite). Il vend des habits.</p></div>`;
-  html += note('Rasi, 10 000 km² au bout d’un cap, est le plus petit pays. Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines s’étendent à l’intérieur. Demande d’un pays pour un bien = population × consommation de référence par habitant × propension à consommer × effet de la richesse (PIB par habitant ÷ celui de 1860, puissance 0,35 ; 1,5 pour la viande) × part importée ÷ 12, plus ce que demandent ses forges, ses outils et sa savonnerie. Ce que Rasi en capte = demande × part captable (relation, régularité des livraisons, route ; au plus 3 fois la part de base). Le prix d’achat = prix de référence × productivité du secteur du bien × demande × niveau de vie, entre 0,7 et 1,5 fois la référence.');
-  return html;
-}
 // Dossiers de marché rapportés par les missions « étude de marché »
 function marketFilesHtml() {
   const F = state.marketFiles || {};
@@ -148,9 +114,9 @@ function marketFilesHtml() {
   for (const [c, f] of [[at, F[at]]]) {
     const age = (state.day - f.day) / 30.44;
     html += `<div class="card"><h4>${MARKETS[c].name} ${age > MARKET_STUDY.staleMonths ? '<span class="stamp amber">Dossier ancien</span>' : ''}<small>étude du ${shortDate(f.day)} (il y a ${fmt(Math.round(age))} mois) · population ${fmtP(f.pop)} · part de Rasi ${fmt(f.share * 100)} % (base ${fmt(f.base * 100)} %)</small></h4>`;
-    html += '<table class="grid"><tr><th>Il achète</th><th>Importation par mois</th><th>Débouché pour Rasi</th><th>Prix départ Rasi</th><th>Coefficients du prix</th></tr>'
-      + f.buys.map(b => `<tr><td>${GOODS[b.good].name}</td><td>${DEMAND.countedInUnits.includes(b.good) ? qtyLabel(b.good, b.importsT) : fmt(b.importsT) + ' t'}</td><td>${b.outlet ? cargo(b.good, b.outlet) : '—'}</td><td>${fmt(b.price[0])} à ${fmt(b.price[1])}</td><td>${b.coefs ? `réf. ${fmt(b.reference)} × ${fmt(b.coefs.coef)} <small>(productivité ${fmt(b.coefs.prod)}, demande ${fmt(b.coefs.demand)}, niveau de vie ${fmt(b.coefs.living)})</small>` : '—'}</td></tr>`).join('') + '</table>';
-    html += `<p>Il vend : ${f.sells.length ? f.sells.map(s => `${GOODS[s.good].name.toLowerCase()} (${Array.isArray(s.factor) ? `${fmt(s.factor[0] * 100)} à ${fmt(s.factor[1] * 100)} %` : fmt(s.factor * 100) + ' %'} du prix mondial)`).join(', ') : 'rien à Rasi'}. Concurrents en place : ${f.competitors.join(', ')}.</p>`;
+    html += '<table class="grid"><tr><th>Il achète</th><th>Importation par mois</th><th>Débouché pour Rasi</th><th>Prix départ Rasi</th><th>Son autre fournisseur</th></tr>'
+      + f.buys.map(b => `<tr><td>${GOODS[b.good].name}</td><td>${qtyLabel(b.good, b.importsT)}</td><td>${b.outlet ? cargo(b.good, b.outlet) : '—'}</td><td>${fmt(b.price[0])} à ${fmt(b.price[1])}</td><td>${b.rival ? `${MARKETS[b.rival.by].name}${b.rival.by === c ? ' même' : ''}, à ${fmt(b.rival.price)} rendu` : '—'}</td></tr>`).join('') + '</table>';
+    html += `<p>Il vend : ${f.sells.length ? f.sells.map(s => `${GOODS[s.good].name.toLowerCase()} (${fmt((Array.isArray(s.factor) ? s.factor[0] : s.factor) * GOODS[s.good].importPrice)}${Array.isArray(s.factor) ? ' à ' + fmt(s.factor[1] * GOODS[s.good].importPrice) : ''})`).join(', ') : 'rien à Rasi'}. Concurrents en place : ${f.competitors.join(', ')}.</p>`;
     html += '<table>' + f.levers.map(([l, t]) => row(l, t)).join('') + '</table></div>';
   }
   return html + note(`Un dossier vieillit : au-delà de ${fmt(MARKET_STUDY.staleMonths)} mois, une nouvelle mission le met à jour.`);

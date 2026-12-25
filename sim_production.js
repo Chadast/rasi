@@ -313,9 +313,8 @@ function outputDestination(f, g = siteGood(f)) { return depotById(f.depotId); }
 function cattleRoute() {
   let best = null;
   for (const r in ROUTES) {
-    const P = FOREIGN_PROFILE[r];
-    if (!P || !(P.livestockPerCapita >= 0.05) || !routeOpen(r)) continue;
-    const cost = (GOODS.cattle.importPrice + routeFreight(r) * GOODS.cattle.tons) * (1 + customsFor(r, 'cattle'));
+    if (!sellsAt(r, 'cattle') || !routeOpen(r)) continue;
+    const cost = (GOODS.cattle.importPrice * sellsAt(r, 'cattle') + routeFreight(r) * GOODS.cattle.tons) * (1 + customsFor(r, 'cattle'));
     if (!best || cost < best.cost) best = { r, cost };
   }
   return best ? best.r : 'bahari';

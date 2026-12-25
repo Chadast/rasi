@@ -73,7 +73,7 @@ function newGame(seed = MAP.seed) {
     offers: [],          // offres rapportées par les missions, en attente
     suppliers: {},       // fournisseurs trouvés : pays → bien → { factor, endDay, exclusive }
     relations: Object.fromEntries(Object.keys(MARKETS).map(k => [k, DIPLOMACY.relationStart])),
-    foreignR4: true, foreignEconomies: {}, // lot R4 : l'économie de chaque pays (population, productivité), créée à 1860
+    world: null,         // la vie des pays voisins, créée à 1860 (sim_pays.js)
     labor: null,         // postes de l'administration et taux de pourvoi
     vacancyWeeks: 0,
     debt: { reserve: 0, open: false, bonds: [] },

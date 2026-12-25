@@ -62,7 +62,7 @@ function renewalDelegations() {
     else if (sreg < R.badShare) monthly *= 1 - R.lessVolume;
     const o = clampToLimits({ id: state.nextId++, country, kind: 'supplier', good: g, factor: s.factor, monthly: Math.max(1, Math.round(monthly)), months: 24, condition: s.exclusive ? 'exclusivité' : null,
       day: state.day, expiresDay: s.endDay, renewal: true, renewStart: s.endDay, regularity: sreg });
-    send(o, `renouvellement de la fourniture de ${GOODS[g].name.toLowerCase()} : ${cargo(g, o.monthly)} par mois (aujourd’hui ${cargo(g, s.monthly || 0)}) à ${fmt(o.factor * 100)} % du prix mondial (aujourd’hui ${fmt(s.factor * 100)} %), ${fmt(o.months)} mois ; ${fmt(sreg * 100)} % des livraisons à l’heure`);
+    send(o, `renouvellement de la fourniture de ${GOODS[g].name.toLowerCase()} : ${cargo(g, o.monthly)} par mois (aujourd’hui ${cargo(g, s.monthly || 0)}) à ${fmt(o.factor * GOODS[o.good].importPrice)} (aujourd’hui ${fmt(s.factor * GOODS[g].importPrice)}), ${fmt(o.months)} mois ; ${fmt(sreg * 100)} % des livraisons à l’heure`);
   }
   for (const a of state.agreements || []) {
     if (a.renewalOffered || a.ended || !renewalDue(a.endDay)) continue;
@@ -125,7 +125,7 @@ function makeOffers(country) {
 }
 const mandateText = m => m && m.kind === 'coop' ? 'des professeurs pour nos écoles' : m && m.kind === 'study' ? 'étude de marché' : m && m.kind === 'transit' ? 'accord de transit vers Irin' : m && m.kind === 'agreement' ? 'négocier un accord commercial' : m && m.kind === 'credit' ? `obtenir un crédit de ${fmt(m.amount)}` : !m || m.kind === 'explore' ? 'prospection libre'
   : m.kind === 'sell' ? `vendre ${cargo(m.good, m.monthly)} par mois à ${fmt(m.price)} l’unité`
-  : `acheter ${m.monthly ? `${cargo(m.good, m.monthly)} par mois de ` : ''}${GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * 100)} % du prix mondial`;
+  : `acheter ${m.monthly ? `${cargo(m.good, m.monthly)} par mois de ` : ''}${GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * GOODS[m.good].importPrice)}`;
 // Mission avec mandat : le pays répond à notre proposition. Il accepte, fait une contre-offre (volume, prix),
 // ou refuse en disant pourquoi ; l'envoyé peut aussi rapporter une autre offre trouvée sur place.
 function negotiate(country, M) {
@@ -180,8 +180,8 @@ function negotiate(country, M) {
       const o = { ...base, id: state.nextId++, kind: 'supplier', good: M.good, factor, monthly: vol, counter: factor > M.price + 0.005 || vol < (M.monthly || vol) };
       state.offers.push(o); made.push(o);
       report = o.counter
-        ? `${name} fait une contre-offre : ${cargo(M.good, vol)} par mois à ${fmt(factor * 100)} % du prix mondial (demandé : ${M.monthly ? `${cargo(M.good, M.monthly)} à ` : ''}${fmt(M.price * 100)} %).`
-        : `${name} accepte de vendre ${cargo(M.good, vol)} par mois à ${fmt(factor * 100)} % du prix mondial.`;
+        ? `${name} fait une contre-offre : ${cargo(M.good, vol)} par mois à ${fmt(factor * GOODS[M.good].importPrice)} (demandé : ${M.monthly ? `${cargo(M.good, M.monthly)} à ` : ''}${fmt(M.price * GOODS[M.good].importPrice)}).`
+        : `${name} accepte de vendre ${cargo(M.good, vol)} par mois à ${fmt(factor * GOODS[M.good].importPrice)}.`;
     }
   }
   // Sur place, l'envoyé repère parfois une autre affaire (plus souvent si la relation est bonne)
@@ -220,7 +220,7 @@ function agreementOffer(country, r) {
 }
 const agreementText = o => o.lines.map(l => l.side === 'buy'
   ? `${MARKETS[o.country].name} achète ${GOODS[l.good].name.toLowerCase()} à ${fmt(l.price)}${l.monthly ? ` (au plus ${cargo(l.good, l.monthly)} / mois)` : ' (sans plafond)'}`
-  : `vend ${GOODS[l.good].name.toLowerCase()} à ${fmt(l.factor * 100)} % du prix mondial${l.monthly ? ` (au plus ${cargo(l.good, l.monthly)} / mois)` : ''}`).join(' ; ')
+  : `vend ${GOODS[l.good].name.toLowerCase()} à ${fmt(l.factor * GOODS[l.good].importPrice)}${l.monthly ? ` (au plus ${cargo(l.good, l.monthly)} / mois)` : ''}`).join(' ; ')
   + (o.customsCut ? ` ; droits de douane réduits de ${fmt(o.customsCut * 100)} % sur ces produits (≈ −${fmt(o.estLoss)} par mois de douane)` : '');
 // Ce qu'un prêteur peut prêter à Rasi (lot R4) : capacité du prêteur = une petite part de son PIB, moins ce qu'il a déjà prêté et qui reste dû ;
 // taille de Rasi = une part de son PIB annuel (au moins le montant minimal) ; plafond nominal. Le marché lointain n'a que son plafond fixe.
@@ -528,7 +528,7 @@ function acceptOffer(id) {
     state.suppliers[o.country][o.good] = { factor: o.factor, monthly: Math.max(1, Math.round(o.monthly || 1)),
       endDay: o.renewal ? Math.max(o.renewStart, state.day) + Math.round(o.months * 30.44) : endDay, exclusive: o.condition === 'exclusivité',
       delayHist: o.renewal && old ? old.delayHist || [] : [] };
-    addLog(`Fournisseur trouvé à ${name} : ${cargo(o.good, o.monthly)} par mois de ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial, pendant ${fmt(o.months)} mois.`);
+    addLog(`Fournisseur trouvé à ${name} : ${cargo(o.good, o.monthly)} par mois de ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * GOODS[o.good].importPrice)}, pendant ${fmt(o.months)} mois.`);
   }
   if (o.condition === 'préférence') changeRelation(o.country, 3);
   state.offers = state.offers.filter(x => x !== o);
@@ -556,13 +556,13 @@ function stateContracts() {
   for (const country in state.suppliers) for (const g in state.suppliers[country]) {
     const x = state.suppliers[country][g], reg = supplierRegularity(x), lastLate = (x.delayHist || [])[0] > RENEWAL.supplierDelayOkDays;
     out.push({ kind: 'Achat', partner: country, object: `${MARKETS[country].name} vend ${GOODS[g].name.toLowerCase()} à Rasi`, notice: '—', start: null, end: x.endDay,
-      renegotiation: renewalText(x.renewalOffered, x.endDay) + (reg !== null ? ` · ${fmt(reg * 100)} % des cargaisons déchargées à l’heure` : ''), price: `${fmt(x.factor * 100)} % du prix mondial`,
+      renegotiation: renewalText(x.renewalOffered, x.endDay) + (reg !== null ? ` · ${fmt(reg * 100)} % des cargaisons déchargées à l’heure` : ''), price: `${fmt(x.factor * GOODS[g].importPrice)}`,
       volumes: `${cargo(g, x.monthly || 0)} par mois`, goods: GOODS[g].name,
       guarantees: x.exclusive ? 'exclusivité' : '—', penalties: '—', state: x.endDay <= day ? 'expired' : lastLate ? 'late' : 'active', raw: x, good: g, key: country + '|' + g });
   }
   for (const a of state.agreements || []) {
     out.push({ kind: 'Accord commercial', partner: a.country, object: `accord sur ${a.lines.length} produit${a.lines.length > 1 ? 's' : ''}`, notice: '—', start: a.startDay, end: a.endDay,
-      renegotiation: renewalText(a.renewalOffered, a.endDay), price: a.lines.map(l => l.side === 'buy' ? `${GOODS[l.good].name.toLowerCase()} ${fmt(l.price)}` : `${GOODS[l.good].name.toLowerCase()} ${fmt(l.factor * 100)} %`).join(' · '),
+      renegotiation: renewalText(a.renewalOffered, a.endDay), price: a.lines.map(l => l.side === 'buy' ? `${GOODS[l.good].name.toLowerCase()} ${fmt(l.price)}` : `${GOODS[l.good].name.toLowerCase()} ${fmt(l.factor * GOODS[l.good].importPrice)}`).join(' · '),
       volumes: a.lines.map(l => l.monthly ? `${GOODS[l.good].name.toLowerCase()} ≤ ${fmt(l.monthly)} / mois` : `${GOODS[l.good].name.toLowerCase()} sans plafond`).join(' · '),
       goods: a.lines.map(l => GOODS[l.good].name).join(', '), guarantees: a.customsCut ? `douane réduite de ${fmt(a.customsCut * 100)} %` : '—', penalties: 'aucune', state: a.endDay <= day ? 'expired' : 'active', raw: a });
   }
@@ -589,7 +589,7 @@ function stateContractsHtml() {
 function archivedContractsHtml(expired) {
   const A = state.archive || {}, rows = [];
   for (const c of A.contracts || []) rows.push([c.archivedDay, 'Livraison', MARKETS[c.partner].name, `${cargo(c.good, c.monthly)} par mois à ${fmt(c.price)}`, c.outcome]);
-  for (const x of A.suppliers || []) rows.push([x.archivedDay, 'Achat', MARKETS[x.country].name, `${GOODS[x.good].name.toLowerCase()} à ${fmt(x.factor * 100)} % du prix mondial`, x.outcome]);
+  for (const x of A.suppliers || []) rows.push([x.archivedDay, 'Achat', MARKETS[x.country].name, `${GOODS[x.good].name.toLowerCase()} à ${fmt(x.factor * GOODS[x.good].importPrice)}`, x.outcome]);
   for (const x of expired) rows.push([x.end, x.kind, MARKETS[x.partner].name, x.object, 'arrivé à terme']);
   if (!rows.length) return '';
   return '<h3>Archive des contrats</h3><table class="grid"><tr><th>Fin</th><th>Type</th><th>Partie</th><th>Objet</th><th>Issue</th></tr>'
@@ -652,7 +652,7 @@ function partnerAnswer(o, ask) {
     terms.price = Math.min(ask.price, L.maxPrice); terms.monthly = Math.max(1, Math.min(ask.monthly, Math.floor(L.maxVol)));
     terms.notice = o.renewal ? 0 : clamp(ask.notice, nMin, nMax); terms.months = clamp(ask.months, mMin, mMax);
   } else if (o.kind === 'supplier') {
-    gap((L.minFactor - ask.factor) / L.minFactor, `prix : au moins ${fmt(L.minFactor * 100)} % du prix mondial`);
+    gap((L.minFactor - ask.factor) / L.minFactor, `prix : au moins ${fmt(L.minFactor * GOODS[o.good].importPrice)}`);
     gap((ask.monthly - L.maxVol) / L.maxVol, `volume : au plus ${cargo(o.good, L.maxVol)} par mois`);
     gap(ask.months > mMax || ask.months < mMin ? 0.1 : 0, `durée : entre ${mMin} et ${mMax} mois`);
     terms.factor = Math.max(ask.factor, L.minFactor); terms.monthly = Math.max(1, Math.min(ask.monthly, Math.floor(L.maxVol))); terms.months = clamp(ask.months, mMin, mMax);
@@ -695,7 +695,7 @@ function applyTerms(o, t) {
 function askText(o, a) {
   if (!a) return '';
   if (o.kind === 'buyer') return `${cargo(o.good, a.monthly)} par mois à ${fmt(a.price)}, ${fmt(a.months)} mois, préavis ${fmt(a.notice)} mois`;
-  if (o.kind === 'supplier') return `${cargo(o.good, a.monthly)} par mois à ${fmt(a.factor * 100)} % du prix mondial, ${fmt(a.months)} mois`;
+  if (o.kind === 'supplier') return `${cargo(o.good, a.monthly)} par mois à ${fmt(a.factor * GOODS[o.good].importPrice)}, ${fmt(a.months)} mois`;
   if (o.kind === 'loan') return `${fmt(a.amount)} à ${pct1(a.rate)} % sur ${fmt(a.years)} ans`;
   if (o.kind === 'agreement') return `accord sur ${fmt(a.years)} ans`;
   if (o.kind === 'transit') return `transit à ${fmt(a.fee * 100)} % sur ${fmt(a.years)} ans${a.cap ? `, au plus ${fmt(a.cap)} t par mois` : ''}`;
@@ -772,7 +772,7 @@ function counterFormHtml(o) {
   const t = offerTerms(o), f = (k, v, step = 1, extra = '') => `<input type="number" step="${step}" value="${v}" data-cf="${k}" class="small" ${extra}>`;
   let html = '';
   if (o.kind === 'buyer') html = `Prix ${f('price', Math.round(t.price))} · volume ${f('monthly', Math.round(t.monthly))} ${GOODS[o.good].unit} / mois · durée ${f('months', t.months)} mois · préavis ${f('notice', t.notice)} mois`;
-  else if (o.kind === 'supplier') html = `Prix ${f('factor', Math.round(t.factor * 100))} % du prix mondial · volume ${f('monthly', Math.round(t.monthly || 1))} ${GOODS[o.good].unit} / mois · durée ${f('months', t.months)} mois`;
+  else if (o.kind === 'supplier') html = `Prix ${f('factor', Math.round(t.factor * 100))} % du prix de référence (${fmt(GOODS[o.good].importPrice)}) · volume ${f('monthly', Math.round(t.monthly || 1))} ${GOODS[o.good].unit} / mois · durée ${f('months', t.months)} mois`;
   else if (o.kind === 'loan') html = `Montant ${f('amount', t.amount, 500)} · taux ${f('rate', Math.round(t.rate * 1000) / 10, 0.1)} % · durée ${f('years', t.years)} ans · garantie <select data-cf="guarantee">${[['customs', 'part de la douane'], ['export', 'contrat d’exportation à prix réduit'], ['inKind', 'remboursement en nature']].map(([k, l]) => `<option value="${k}" ${k === t.guarantee ? 'selected' : ''}>${l}</option>`).join('')}</select> en <select data-cf="good">${Object.keys(MARKETS[o.country].buys).concat(['palmOil']).filter((g, i, a) => a.indexOf(g) === i).map(g => `<option value="${g}" ${g === t.good ? 'selected' : ''}>${GOODS[g].name.toLowerCase()}</option>`).join('')}</select>`;
   else if (o.kind === 'agreement') html = `Durée ${f('years', t.years)} ans`;
   else if (o.kind === 'transit') html = `Droit de transit ${f('fee', Math.round(t.fee * 1000) / 10, 0.5)} % · durée ${f('years', t.years)} ans · plafond ${f('cap', t.cap || 0, 10)} t par mois (0 : sans plafond)`;
@@ -865,145 +865,39 @@ function endContract(id) {
   addLog(`Contrat avec ${MARKETS[c.partner].name} résilié (${GOODS[c.good].name.toLowerCase()}) : la relation se dégrade.`);
 }
 // ================= Pays voisins, demande extérieure et transit (v2 finale, lot 8 ; lot R4 : profils des pays) =================
-// L'économie de chaque pays (population, productivité) est gardée dans state.foreignEconomies ; tout le reste (PIB, secteurs, demande, prix)
-// se calcule à partir du profil (FOREIGN_PROFILE) et de ces deux nombres. Une partie antérieure la reçoit au chargement (migrateForeignR4).
-const foreignElapsedYears = () => Math.max(0, Math.floor(state.day / 365.25));
-const foreignPopGrowth = gdpPerCapita => (FOREIGN_GROWTH.populationByGdp.find(([max]) => gdpPerCapita <= max) || FOREIGN_GROWTH.populationByGdp.at(-1))[1];
-// Un an de l'économie d'un pays : sa population croît selon son PIB par habitant, sa productivité selon son profil
-function foreignYearStep(E, P) {
-  const gdpPc = P.gdpPerCapita1860 * E.productivityIndex;
-  E.population *= 1 + foreignPopGrowth(gdpPc);
-  E.productivityIndex *= 1 + P.productivityGrowth;
-  E.year += 1;
-  E.candidatePool = E.population * IMMIGRATION.origin[Object.keys(FOREIGN_PROFILE).find(k => FOREIGN_PROFILE[k] === P)].rate; // lot BV4-7 : les candidats au départ de base, avant la poussée
-}
-// L'économie de chaque pays à la date du jeu : créée comme si elle avait commencé en 1860
-function ensureForeignEconomies() {
-  state.foreignEconomies = state.foreignEconomies || {};
-  for (const c in FOREIGN_PROFILE) {
-    if (state.foreignEconomies[c]) continue;
-    const P = FOREIGN_PROFILE[c];
-    const E = { population: COUNTRIES[c].pop1860, productivityIndex: 1, year: START.year, candidatePool: COUNTRIES[c].pop1860 * IMMIGRATION.origin[c].rate };
-    for (let i = 0; i < foreignElapsedYears(); i++) foreignYearStep(E, P);
-    state.foreignEconomies[c] = E;
-  }
-  return state.foreignEconomies;
-}
-// Chaque 1er janvier (et au rattrapage d'une année manquée)
-function foreignEconomyAnnual() {
-  const all = ensureForeignEconomies(), year = gameDate().getUTCFullYear();
-  for (const c in all) while (all[c].year < year) foreignYearStep(all[c], FOREIGN_PROFILE[c]);
-}
-const countryPop = c => FOREIGN_PROFILE[c] ? ensureForeignEconomies()[c].population : 0;
-const meanGdpPc1860 = () => Object.values(FOREIGN_PROFILE).reduce((t, P) => t + P.gdpPerCapita1860, 0) / Object.keys(FOREIGN_PROFILE).length;
-// Le PIB d'un pays : par habitant, total, par secteur (poids × facteur de productivité du niveau du secteur), plus les services
-// Lot R5b : le niveau de vie d'un pays (productivité et PIB par habitant) se lit sans passer par foreignMetrics, que le prix du bœuf appelle
-const foreignWealth = c => ensureForeignEconomies()[c].productivityIndex;
-const foreignGdpPc = c => FOREIGN_PROFILE[c].gdpPerCapita1860 * foreignWealth(c);
-// Cheptel d'un pays : habitants × têtes par habitant (1860) × (viande consommée par habitant aujourd'hui ÷ en 1860) : il grandit comme la viande
-const countryHerd = c => countryPop(c) * FOREIGN_PROFILE[c].livestockPerCapita * Math.pow(foreignWealth(c), DEMAND.wealthExponentBy.cattle);
-// Les vivres que mange son cheptel, par an (t) : la ration du ranch de Rasi
-const herdFoodT = c => countryHerd(c) * RANCH.feed.perHeadMonth * 12 * GOODS[RANCH.feed.good].tons;
-// Ce que l'élevage d'un pays donne dans l'année : les bêtes vendues ou abattues et le lait, au prix du bœuf dans le pays
-function livestockOutput(c) {
-  const herd = countryHerd(c), coef = buyCoefs(c, 'cattle').coef;
-  const beef = herd * DEMAND.herdOfftake * GOODS.cattle.importPrice * coef;
-  const milk = herd * DEMAND.herdMilkRatio * RANCH.milkPerHeadMonth * 12 * GOODS.milk.importPrice * coef;
-  // Les laiteries du pays : ce qu'il mange sans l'importer, au plus ce que donne le lait de son cheptel ; le lait est déjà compté, on n'ajoute que la transformation
-  const dairyKg = Math.min(qOf('dairy', madeOnSite(c, 'dairy')), herd * DEMAND.herdMilkRatio * RANCH.milkPerHeadMonth * 12 / DEMAND.dairyMilkPerKg);
-  const dairy = dairyKg * Math.max(0, GOODS.dairy.importPrice - DEMAND.dairyMilkPerKg * GOODS.milk.importPrice) * coef;
-  return { herd, beef, milk, dairyKg, dairy, total: beef + milk + dairy };
-}
+// La vie de chaque pays (ses familles, son travail, ses prix) se calcule dans sim_pays.js ; ici, ce que le reste du jeu en lit
+const countryPop = c => WORLD.land[c] ? worldState().a[c].pop : 0;
 function foreignMetrics(c) {
-  const P = FOREIGN_PROFILE[c], E = P && ensureForeignEconomies()[c];
-  if (!E) return { population: 0, gdp: 0, gdpPerCapita: 0, sectors: {}, growth: 0, wealth: 1 };
-  const gdpPerCapita = P.gdpPerCapita1860 * E.productivityIndex, gdp = E.population * gdpPerCapita;
-  const base = gdp * (1 - P.serviceShare);
-  // L'élevage vaut ce que le cheptel donne (borné) ; les autres secteurs se partagent le reste (poids × productivité), le PIB total ne change pas
-  const L = livestockOutput(c), livestock = Math.min(L.total, base * DEMAND.livestockMaxShare);
-  const raw = {}; let total = 0;
-  for (const s in FOREIGN_SECTORS) { if (s === 'livestock') continue; raw[s] = FOREIGN_SECTORS[s].weight * PRODUCTIVITY[P.productivity[s]].factor; total += raw[s]; }
-  const sectors = { livestock };
-  for (const s in raw) sectors[s] = (base - livestock) * raw[s] / total;
-  sectors.services = gdp * P.serviceShare;
-  return { population: E.population, gdp, gdpPerCapita, sectors, growth: foreignPopGrowth(gdpPerCapita), wealth: E.productivityIndex, candidatePool: E.candidatePool, productivityGrowth: P.productivityGrowth,
-    herd: L.herd, herdFoodT: herdFoodT(c), livestock: { ...L, value: livestock } };
+  if (!WORLD.land[c]) return { population: 0, gdp: 0, gdpPerCapita: 0, growth: 0 };
+  const E = worldState().a[c], O = worldNow().a[c];
+  return { population: E.pop, gdp: O.gdp, gdpPerCapita: O.gdp / E.pop, growth: WORLD.land[c].grow * Math.min(1.15, 0.6 + O.L / 12) };
 }
 // Régularité : part des mois de contrat bien livrés sur les 12 derniers mois
 const regularity = c => { const h = (state.deliveryHist || {})[c] || []; return h.length ? h.filter(Boolean).length / h.length : 0.5; };
 // La part captable par Rasi, et ses quatre facteurs
-function captureShare(c, industry = false) {
-  const base = industry && c === 'irin' ? DEMAND.irinIndustryShare : DEMAND.baseShare[c] || 0;
+function captureShare(c) {
+  const base = DEMAND.baseShare[c] || 0;
   const rel = state.relations[c] ?? DIPLOMACY.relationStart;
   const f = { relation: 0.5 + rel / 100, regularity: 0.7 + 0.3 * regularity(c), price: 1, route: routeOpen(c) ? 1 : 0 };
   return { base, f, share: Math.min(base * DEMAND.shareCapMult, base * f.relation * f.regularity * f.price * f.route) };
 }
-// Effet de la richesse sur la consommation : (PIB par habitant ÷ celui de 1860) à la puissance 0,35 (1,5 pour la viande) ;
-// le besoin de construction grandit en plus avec le niveau de vie du pays face à la moyenne de 1860 des six pays
-function wealthEffect(c, g) {
-  let w = Math.pow(foreignWealth(c), DEMAND.wealthExponentBy[g] ?? DEMAND.wealthExponent);
-  if (DEMAND.wealthNeed.goods.includes(g)) w *= Math.pow(foreignGdpPc(c) / meanGdpPc1860(), DEMAND.wealthNeed.exponent);
-  return w;
-}
-// Besoin annuel d'un pays pour une famille : de ses habitants, et de son industrie (fer, outils, savon fabriqués sur place)
-const consumptionYear = (c, g) => countryPop(c) * (DEMAND.perCapitaYear[g] || 0) * FOREIGN_PROFILE[c].goods[g].consume * wealthEffect(c, g);
-// Fer produit par an : ce que le pays consomme, plus ce qu'il exporte (Irin, Bahari, Agba)
-function ironProduction(c) {
-  const P = FOREIGN_PROFILE[c];
-  if (!P.ironExportRatio) return 0;
-  return countryPop(c) * DEMAND.ironPerCapitaYear * P.consume * wealthEffect(c, 'iron') * (1 + P.ironExportRatio);
-}
-const madeOnSite = (c, g) => consumptionYear(c, g) * (1 - FOREIGN_PROFILE[c].goods[g].import); // ce qui est fabriqué dans le pays pour son propre usage
-function countryDemandParts(c, g) {
-  const P = FOREIGN_PROFILE[c], G = P && P.goods[g];
-  if (!G) return { need: 0, industry: 0, general: 0, industrial: 0, imports: 0 };
-  let need = consumptionYear(c, g);
-  if (g === 'food') need += herdFoodT(c); // les vivres que mange le cheptel (lot R5b : il grandit avec la richesse)
-  let industry = ironProduction(c) * (DEMAND.ironPerT[g] || 0);                                 // les forges
-  if (g === 'iron') industry += madeOnSite(c, 'tools') * DEMAND.ironPerToolCase;                 // les outils fabriqués sur place
-  if (g === 'palmOil') industry += madeOnSite(c, 'soap') * DEMAND.soapOilPerT;                  // la savonnerie
-  const general = need * G.import / 12, industrial = industry * G.import / 12;
-  return { need, industry, general, industrial, imports: general + industrial };
-}
-// Importation mensuelle d'un pays pour un bien (t, ou unités pour les briques, les outils, les habits et les objets)
-const countryImports = (c, g) => countryDemandParts(c, g).imports;
-const toUnits = (g, v) => DEMAND.countedInUnits.includes(g) ? v : qOf(g, v);
+// Importation mensuelle d'un pays pour un bien (dans l'unité du bien) : ce qu'il achète à ses voisins et à nous
+const countryImports = (c, g) => landImports(c, g) / 12;
 // Les pays ne s'achètent que ce que Rasi peut fabriquer : le reste n'est pas un débouché
 // Lot R5 : ni le poisson, ni la viande, ni le lait, ni le bétail (noTrade) ne sont un débouché étranger
 const rasiMakes = g => !!GOODS[g] && !GOODS[g].noTrade && typesOf(g).length > 0;
-// Prix d'achat d'un pays : prix de référence × productivité du secteur du bien × demande × niveau de vie, entre 0,7 et 1,5
-function buyCoefs(c, g) {
-  const P = FOREIGN_PROFILE[c], B = BUY_PRICE;
-  const prod = PRODUCTIVITY[P.productivity[GOOD_SECTOR[g]]].price;
-  const demand = B.demandBase + B.demandSlope * P.goods[g].import;
-  const living = Math.pow(foreignGdpPc(c) / meanGdpPc1860(), B.livingExponent);
-  return { prod, demand, living, coef: clamp(prod * demand * living, B.min, B.max) };
-}
-// Le prix que paie le pays, départ Rasi : le prix de référence × le coefficient, avec le même ajustement du fret que partout
-function foreignBuyPrice(c, g) {
-  const k = buyCoefs(c, g), E = exportPrice(g, c);
-  return { ...k, reference: GOODS[g].importPrice, price: E + GOODS[g].importPrice * (k.coef - 1), exportPrice: E };
-}
-// Chaque mois : les volumes que chaque pays achète à Rasi (débouché = importation × part captable) et vend à Rasi (ses familles sans
-// importation : capacité productive × la même part de base que Rasi capte chez lui), avec leurs prix, remplacent les tables fixes
+// Chaque mois : ce que chaque pays achète à Rasi (ce qu'il importe × la part que Rasi peut prendre) et lui vend (ce qu'il exporte × la même part de base), avec leurs prix du jour
 function refreshMarkets() {
-  for (const c in FOREIGN_PROFILE) {
-    const M = MARKETS[c], P = FOREIGN_PROFILE[c];
-    if (!M) continue;
+  for (const c of LANDS) {
+    const M = MARKETS[c], { share } = captureShare(c), O = worldNow().a[c];
     M.buys = {}; M.sells = {};
-    const { share } = captureShare(c), ind = captureShare(c, true).share;
     for (const g of FOREIGN_FAMILIES) {
-      if (!GOODS[g]) continue;
-      const G = P.goods[g];
-      if (G.import > 0 && rasiMakes(g)) {
-        const d = countryDemandParts(c, g), outlet = toUnits(g, d.general * share + d.industrial * ind);
-        const q = foreignBuyPrice(c, g);
-        if (outlet >= 1 && q.exportPrice > 0) M.buys[g] = [Math.max(1, Math.round(outlet * DEMAND.minOfferShare)), Math.max(1, Math.round(outlet)), q.price * BUY_PRICE.range[0] / q.exportPrice, q.price * BUY_PRICE.range[1] / q.exportPrice];
-      }
-      if (G.import === 0 && !(GOODS[g] || {}).noTrade) { // ce que le pays vend : une petite part de ce qu'il consomme (fer : de ce qu'il exporte)
-        const flow = g === 'iron' ? ironProduction(c) * (P.ironExportRatio || 0) / (1 + (P.ironExportRatio || 0)) : consumptionYear(c, g) * ((P.sellScale || {})[g] || 1);
-        const vol = toUnits(g, flow * (DEMAND.baseShare[c] || 0) / 12); // miroir : la part que Rasi capte chez eux, appliquée à leur capacité productive
-        if (vol >= 1) M.sells[g] = [Math.max(1, Math.round(vol * DEMAND.minOfferShare)), Math.round(vol), ...((SELL_FACTORS[c] || {})[g] || DEMAND.sellFactor)];
+      if (!GOODS[g] || !WORLD.goods[g]) continue;
+      const outlet = countryImports(c, g) * share;
+      if (rasiMakes(g) && outlet >= 1 && landImportShare(c, g) > 0.05 && exportPrice(g, c) > 0) M.buys[g] = [Math.max(1, Math.round(outlet * DEMAND.minOfferShare)), Math.round(outlet), ...WORLD.terms.buy];
+      if (wCan(c, g) && landSells(c, g)) {
+        const vol = ((O.out[g] || 0) + (O.src[g][c] || 0) * WORLD.own) * (DEMAND.baseShare[c] || 0) / 12; // la part que Rasi prend chez lui, appliquée à ce qu'il vend dehors et à un peu de ce qu'il fait pour lui
+        if (vol >= 1) M.sells[g] = [Math.max(1, Math.round(vol * DEMAND.minOfferShare)), Math.round(vol), ...WORLD.terms.sell.map(x => x * landFactor(c, g))];
       }
     }
   }
@@ -1030,7 +924,7 @@ function foreignMonth() {
   else if (!aarinOpen() && r() < TRANSIT.aarinReopenChance) { state.aarinWarClosed = false; addLog('Aarin : la route de terre rouvre.'); }
   if (state.transit && state.transit.endDay <= state.day) { archive('transit', state.transit, 'arrivé à terme'); addLog(`L’accord de transit avec ${MARKETS[state.transit.via].name} arrive à terme : Irin n’est plus joignable.`); state.transit = null; }
   refreshTransitRoute();
-  foreignEconomyAnnual();
+  worldMonth();
   refreshMarkets();
 }
 // Étude de marché : le dossier du pays visité (biens achetés et vendus, volumes, prix, concurrents, part de Rasi, leviers chiffrés)
@@ -1040,11 +934,12 @@ function marketStudy(c) {
   for (const g of FOREIGN_FAMILIES) {
     const imp = GOODS[g] && !GOODS[g].noTrade ? countryImports(c, g) : 0;
     if (imp <= 0) continue;
-    const q = foreignBuyPrice(c, g), buy = M.buys[g];
-    buys.push({ good: g, importsT: imp, outlet: buy ? buy[1] : 0, coefs: { prod: q.prod, demand: q.demand, living: q.living, coef: q.coef }, reference: q.reference, price: [q.price * BUY_PRICE.range[0], q.price * BUY_PRICE.range[1]] });
+    const price = exportPrice(g, c), rival = landRival(c, g), buy = M.buys[g];
+    buys.push({ good: g, importsT: imp, outlet: buy ? buy[1] : 0, rival, price: WORLD.terms.buy.map(x => x * price) });
   }
   for (const [g, f] of Object.entries(M.sells || {})) sells.push({ good: g, factor: f.slice(2) });
-  const competitors = ['Bahari (tout, au prix mondial)', ...Object.keys(COUNTRIES).filter(k => k !== c && k !== 'bahari' && FOREIGN_PROFILE[k].goods.food.import === 0).map(k => `${MARKETS[k].name} (vivres)`), ...(c !== 'miji' ? ['Miji (tissu, habits, savon)'] : [])];
+  const riv = {}; for (const b of buys) if (b.rival && b.rival.by !== c) (riv[b.rival.by] = riv[b.rival.by] || []).push(GOODS[b.good].name.toLowerCase()); // qui lui vend le moins cher aujourd'hui
+  const competitors = Object.entries(riv).map(([k, L]) => `${MARKETS[k].name} (${L.slice(0, 5).join(', ')})`);
   const rel = state.relations[c] ?? DIPLOMACY.relationStart;
   const levers = [
     ['Relation', `${fmt(rel)} → facteur ${fmt(cap.f.relation)} ; +10 points de relation : part × ${fmt((0.5 + (rel + 10) / 100) / cap.f.relation)}`],

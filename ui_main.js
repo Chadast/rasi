@@ -139,9 +139,9 @@ function setupUi() {
       if (k === 'monthly') ui.mission.monthly = Math.max(1, Math.floor(Number(v) || 1));
       else if (k === 'amount') ui.mission.amount = Math.max(500, Math.floor(Number(String(v).replace(/\s/g, '')) || 0));
       else if (k === 'price') ui.mission.price = Math.max(0, Number(v) || 0);
-      else if (k === 'factor') ui.mission.factor = clamp(Number(v) || 90, 50, 150) / 100;
+      else if (k === 'factor') ui.mission.factor = Number(v) > 0 ? Number(v) / GOODS[ui.mission.good].importPrice : null; // un prix, gardé en part du prix de référence
       else { ui.mission[k] = v; if (k !== 'kind' || v !== 'sell') ui.mission.price = 0; }
-      if (k === 'good' || k === 'country') ui.mission.price = 0;
+      if (k === 'good' || k === 'country') { ui.mission.price = 0; ui.mission.factor = 0; }
       e.target.blur();
       render();
       return;

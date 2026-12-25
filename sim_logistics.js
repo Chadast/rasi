@@ -442,7 +442,8 @@ function portTransit(held) {
 
 // 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
 // Prix FOB : ce que l'acheteur paierait ailleurs (prix mondial et son fret habituel), moins le fret depuis Rasi
-const exportPrice = (g, partner) => (GOODS[g].importPrice + (EXPORT.refFreightPerTon - ROUTES[partner].freightPerTon) * GOODS[g].tons) * (ROUTES[partner].transit ? 1 - transitFee() : 1);
+// Un voisin paie ce que lui coûterait son meilleur autre fournisseur (landPays, sim_pays.js)
+const exportPrice = (g, partner) => (WORLD.land[partner] && WORLD.goods[g] ? landPays(partner, g) : GOODS[g].importPrice + (EXPORT.refFreightPerTon - ROUTES[partner].freightPerTon) * GOODS[g].tons) * (ROUTES[partner].transit ? 1 - transitFee() : 1);
 // Les ports d'où part un export par mer : tous (ports modulaires). Il n'y a pas de port attitré : un contrat ou un accord part de chacun
 // d'eux, dans la limite de son quai ; le volume du mois va au port le plus proche du stock qui a de la place (exportPort).
 function exportPorts(g) {
