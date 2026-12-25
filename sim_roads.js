@@ -108,6 +108,26 @@ function startRoadWork(id, work) {
   state.projects.push(p); const e = launchProject(p); if (e) { state.projects = state.projects.filter(x => x !== p); return e; } return null;
 }
 
+// ---------- La piste d'un bon de commande (25 décembre 2026, demande de l'auteur) ----------
+// Elle se trace sur le bon du bâtiment, part de la voie la plus proche déjà reliée à un entrepôt ou à un port, et se bâtit la première ; le bâtiment attend qu'elle arrive (p.waitRoad).
+// Un brouillon de route ordinaire (forOrder : le bon qui la porte), pour garder les mêmes cases relais et le même chiffrage
+const orderRoads = p => state.projects.filter(r => r.type === 'road' && r.status === 'draft' && r.forOrder === p.id);
+const orderRoadAt = (p, l) => orderRoads(p).find(r => r.dest.x === l.x && r.dest.y === l.y) || null;
+function roadHeadFor(c) { // la case de voie (ou l'entrepôt) d'où partir : la plus proche à pied
+  const seen = new Set(), open = [...warehouses(), portDepot()].filter(Boolean).map(cellOf); for (const s of open) seen.add(s);
+  while (open.length) { const a = open.pop(); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const b = (dx || dy) && cellAt(a.x + dx, a.y + dy); if (b && !seen.has(b) && (b.road || b.paved)) { seen.add(b); open.push(b); } } }
+  return seen.has(c) ? null : [...seen].filter(a => isFinite(travelDays(a, c))).sort((a, b) => travelDays(a, c) - travelDays(b, c))[0] || null;
+}
+function orderRoadAdd(p, l) {
+  if (orderRoadAt(p, l)) return null; const c = cellAt(l.x, l.y), from = roadHeadFor(c); if (!from) return 'Une piste mène déjà ici.';
+  const r = createProject('road'); r.forOrder = p.id; r.name = `Piste vers ${cellName(c)}`; r.from = { x: from.x, y: from.y }; r.dest = { x: c.x, y: c.y }; planRoad(r);
+  if (!r.plan.length) { state.projects = state.projects.filter(x => x !== r); return 'Aucun tracé possible jusqu’à cette case.'; } return null;
+}
+// Une case changée ou retirée emporte sa piste
+const orderRoadSync = p => { const L = orderLines(p); state.projects = state.projects.filter(r => r.forOrder !== p.id || r.status !== 'draft' || L.some(l => l.x === r.dest.x && l.y === r.dest.y)); };
+// Le bâtiment attend-il encore sa piste ? Finie ou abandonnée, elle ne le retient plus
+function waitsRoad(p) { if (!p.waitRoad) return false; const r = projectById(p.waitRoad); if (r && !['done', 'stopped'].includes(r.status)) return true; delete p.waitRoad; return false; }
+
 // Tracé le plus rapide du port à la destination, coupé en segments d'environ une journée de marche
 function planRoad(p) {
   if (p.fixed) return cutRoad(p, p.fixed); // des travaux sur une voie qui existe suivent son tracé

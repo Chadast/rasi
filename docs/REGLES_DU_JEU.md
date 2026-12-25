@@ -1667,9 +1667,11 @@ Code : `sim_groupes.js` ; valeurs `PATRONS` (`data_groupes.js`) ; écrans dans `
 
 - Une seule à la fois : production par mois ou emplois, avec une échéance. L'entreprise embauche et s'agrandit vers elle, et s'arrête si un ouvrier de plus lui ferait perdre de l'argent ou si ses stocks s'accumulent. Le Trésor ne paie rien.
 
-### La piste d'abord (`roadAdvice`, `sim_construction.js`)
+### La piste sur le bon de commande (25 décembre 2026, version 20261456 ; `orderRoadAdd`, `roadHeadFor`, `waitsRoad`, `sim_roads.js` ; `orderRoadHtml`, `ui_sheets.js`)
 
-- Le bon de commande d'un chantier loin de toute piste montre le transport de ses matériaux, aujourd'hui et avec une piste, le prix de cette piste, et un bouton pour la tracer d'abord. Il ne s'affiche que si le transport dépasse le quart du coût.
+- Sur le bon d'un bâtiment public, chaque case sans voie propose « La tracer » : la piste part de la voie (ou de l'entrepôt) la plus proche déjà reliée. Le départ, les cases relais et le revêtement se changent sur le même bon ; le tracé se voit sur la carte ; son prix entre dans le total. Le transport des matériaux, avec et sans piste, s'affiche s'il pèse plus du quart du coût (`roadAdvice`).
+- C'est un brouillon de route ordinaire (`forOrder` : le bon qui la porte), absent de la liste des chantiers ; il part avec le bon, change ou disparaît avec sa case.
+- À la commande, la piste entre en file la première et se bâtit segment par segment, de la voie vers le bâtiment. Le bâtiment (`waitRoad`) reste en attente et hors des appels d'offres jusqu'à son arrivée ; une piste arrêtée ou retirée le libère.
 
 ## Transports, voies, districts, logement et participations (24 décembre 2026, revue des écrans 81 à 100, version 20261418)
 

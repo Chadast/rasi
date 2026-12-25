@@ -29,6 +29,7 @@ function startQueued() {
   let openRoom = tresOpenRoom(); const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
+    if (waitsRoad(p)) { const r = projectById(p.waitRoad); p.blockers = [`attend sa piste (${fmtP((r.progress || 0) * 100)} %) : il démarre quand elle arrive`]; continue; }
     if (worksLaw() === 'entreprises' && !(p.noBid > state.day)) { if (!p.tender) p.blockers = ['attend une cellule de marchés publics dans sa région']; continue; } // la loi : tout en appel d'offres ; la régie reprend ce que personne ne veut
     if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
@@ -115,7 +116,7 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 const projectById = id => byId(state.projects, id);
 const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
 const ownerName = p => p.btp ? `${bureauName(btpTop(p).ministry)} (bâti par ${(btpBySite(p) || { name: 'une entreprise' }).name})` : p.agency ? (agencyById(p.agency) || { name: 'Agence' }).name : p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
-const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
+const topProjects = () => state.projects.filter(p => p.type !== 'segment' && !(p.forOrder && p.status === 'draft')); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
 const isCoast = c => isLandCell(c) && neighbors4(c).some(n => n.terrain === 'sea');
@@ -275,6 +276,7 @@ function launchOrder(p) {
   const units = [];
   for (const l of lines) for (let i = 0; i < l.qty; i++) units.push(l);
   const failed = {}, tmpl = JSON.stringify(p); // le brouillon d'origine, avant tout lancement
+  const roads = p.type === 'road' ? [] : orderRoads(p); // leurs pistes partent d'abord, chacune au premier chantier de sa case
   const fail = (c, why) => { const k = `${cellName(c)} : ${String(why).replace(/\.$/, '')}`; failed[k] = (failed[k] || 0) + 1; };
   let done = 0, used = false;
   for (const l of units) {
@@ -284,6 +286,8 @@ function launchOrder(p) {
     let u = p;
     if (used) { u = JSON.parse(tmpl); u.id = state.nextId++; u.status = 'draft'; delete u.order; u.history = []; state.projects.push(u); }
     u.x = c.x; u.y = c.y;
+    const r = roads.find(r => r.dest.x === c.x && r.dest.y === c.y); if (r && r.status === 'draft') { const e = siteError(PROJECTS[u.type], c, u) || launchProject(r); if (e) fail(c, `la piste ne part pas (${lowerFirst(String(e))})`); else delete r.forOrder; }
+    if (r && r.status !== 'draft') u.waitRoad = r.id;
     const err = launchProject(u);
     if (err) {
       fail(c, err);
@@ -293,6 +297,7 @@ function launchOrder(p) {
     done++;
     if (!used) { used = true; delete p.order; }
   }
+  if (used) state.projects = state.projects.filter(x => !roads.includes(x) || x.status !== 'draft');
   if (!used) { p.x = lines[0] ? lines[0].x : p.x; p.y = lines[0] ? lines[0].y : p.y; }
   return { done, fails: Object.entries(failed).map(([k, n]) => n > 1 ? `${k} (${fmt(n)} chantiers)` : k) };
 }

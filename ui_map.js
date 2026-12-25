@@ -147,7 +147,7 @@ function renderMap() {
         }
       } else line(p.path, 0, front, '#6b4423', []);
       if (p.status !== 'done') line(p.path, front, last, 'rgba(107, 68, 35, 0.7)', [k * 0.2, k * 0.15]);
-    } else if (p.type === 'road' && p.status === 'draft' && (ui.project === p.id || (pick && pick.projectId === p.id))) {
+    } else if (p.type === 'road' && p.status === 'draft' && (ui.project === p.id || p.forOrder && ui.project === p.forOrder || (pick && pick.projectId === p.id))) {
       line(p.route, 0, p.route.length - 1, '#d9a400', [k * 0.25, k * 0.15]);
     }
   }

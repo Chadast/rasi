@@ -125,9 +125,10 @@ function onAction(btn, ev) {
     case 'wh-cat': ui.whCat = btn.dataset.cat; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id, line: btn.dataset.line !== undefined ? Number(btn.dataset.line) : 0 });
     case 'order-add': return startPick({ kind: 'site', projectId: id, line: 'new' }); // une case de plus au bon de commande
-    case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); break; }
+    case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); orderRoadSync(p); break; }
+    case 'order-road': { const p = projectById(id); toast(orderRoadAdd(p, orderLines(p)[Number(btn.dataset.line)]) || 'Piste tracée sur le bon'); break; }
+    case 'order-road-off': state.projects = state.projects.filter(p => p.id !== id); break;
     case 'catalog-pick': ui.cardOpen = null; return startPick({ kind: 'catalog' });
-    case 'road-first': { const p = projectById(id), R = roadAdvice(p.materials, cellAt(p.x, p.y)); if (!R) { toast('Une piste mène déjà ici.'); break; } const r = createProject('road'); r.from = R.from; r.dest = { x: p.x, y: p.y }; planRoad(r); ui.project = r.id; toast('Le bon de commande du chantier reste aux Chantiers, en préparation'); break; }
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'pick-road-via': return startPick({ kind: 'roadVia', projectId: id, line: btn.dataset.line });
     case 'road-via-remove': { const p = projectById(id); if (p && p.via) { p.via.splice(Number(btn.dataset.line), 1); planRoad(p); } break; }
@@ -169,7 +170,7 @@ function onAction(btn, ev) {
     case 'founder-see': ui.founderSee = btn.dataset.id; ui.bureau = 'industry'; ui.secs.industry = 'Ateliers et Chantiers'; (ui.subs = ui.subs || {})['industry|Ateliers et Chantiers'] = 'Fondateurs'; break;
     case 'transport-decree': { const k = +btn.dataset.k; state.transportDecree = k || null; toast(k ? `Ordre public : ${TRANSPORT_CLASSES[k].toLowerCase()} d’abord` : 'Pas d’ordre public de priorité'); break; }
     case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type, !!btn.dataset.loan); toast(err || (btn.dataset.loan ? 'Argent prêté' : 'Entreprise recapitalisée')); break; }
-    case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
+    case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id && !(p.forOrder === id && p.status === 'draft')); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'dossier-accept': { const err = parapheurDecide('dossier', id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': parapheurDecide('dossier', id, 'postpone'); break;
     case 'region-map': { const err = startRegion(btn.dataset.r); toast(err || 'Mission en route'); break; }
@@ -334,6 +335,7 @@ function onMapClick(c) {
     }
     orderSync(p);
     placeStone(p);
+    orderRoadSync(p);
     cancelPick();
   } else { selected = c; ui.cellView = { x: c.x, y: c.y }; } // un clic : le rapport de la case
   render();

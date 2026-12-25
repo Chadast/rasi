@@ -91,16 +91,15 @@ function orderSheetHtml(p) {
     const qty = single || room.max <= 1 ? '1' : `<input type="number" class="small" min="1" max="${room.max}" step="1" value="${l.qty}" data-order-qty="1" data-id="${p.id}" data-line="${i}">`;
     html += `<div class="order-site"><div class="order-site-top"><b>${cellName(c)}</b><span>${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}</span><span class="order-btns">${button('pick-site', 'Changer', `data-id="${p.id}" data-line="${i}" title="Choisir une autre case sur la carte"`)}${lines.length > 1 ? button('order-remove', 'Retirer', `data-id="${p.id}" data-line="${i}"`) : ''}</span></div>`
       + cardRows([['Accès', `${formatTravel(homeDays(c))} depuis les logements ; ${camp ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'}`],
-        ['Possible', room.err ? `<span class="warn">${room.err}</span>` : `jusqu’à ${fmt(room.max)}`], ['Quantité', `${qty} · coût ${fmt(pl.total * (single ? 1 : l.qty))}`]]) + '</div>';
+        ['Possible', room.err ? `<span class="warn">${room.err}</span>` : `jusqu’à ${fmt(room.max)}`], ['Quantité', `${qty} · coût ${fmt(pl.total * (single ? 1 : l.qty))}`]]) + (publicWork(p) ? orderRoadHtml(p, l, i, i === 0 ? tot : null) : '') + '</div>';
   });
   if (!single) html += button('order-add', 'Ajouter une case', `data-id="${p.id}"`);
-  { const R = p.district || p.agency ? null : roadAdvice({ ...tot.materials, ...Object.fromEntries(Object.entries(tot.camp).map(([g, q]) => [g, q + (tot.materials[g] || 0)])) }, c0), sure = R && R.now > tot.cost * 0.25; // le transport ne se dit que s'il pèse
-    if (sure) html += `<div class="order-site"><div class="order-site-top"><b>Aucune piste jusqu’ici</b></div>${cardRows([['Transport aujourd’hui', `<span class="warn">${fmt(Math.round(R.now))}</span> · ${fmt(R.days)} jours d’aller`], ['Transport avec une piste', fmt(Math.round(R.after))], ['La piste', `${fmt(Math.round(R.km))} km, environ ${fmt(Math.round(R.cost))}${R.pays ? ' : ce chantier la rembourse à lui seul' : ''}`]])}<p>${button('road-first', 'Tracer la piste d’abord', `data-id="${p.id}"`)}</p></div>`; }
   html += '</div>';
-  const off = own ? null : offProgramImpact(tot.cost); // objectifs annuels : une commande hors programme
+  const tracks = orderRoads(p), trackCost = tracks.reduce((t, r) => t + projectPlan(r).total, 0);
+  const off = own ? null : offProgramImpact(tot.cost + trackCost); // objectifs annuels : une commande hors programme
   const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
   const label = own ? 'Lancer' + (tot.n > 1 ? ` ${fmt(tot.n)} chantiers` : ' le chantier') : `${off ? 'Commander hors programme' : 'Commander'} ${fmt(tot.n)} chantier${tot.n > 1 ? 's' : ''}`;
-  html += `<div class="order-box order-tot"><h4>Totaux</h4>${cardRows([['Chantiers', fmt(tot.n)], ['Coût estimé', fmt(tot.cost)], ['Matériaux', matsText(tot.materials)]]
+  html += `<div class="order-box order-tot"><h4>Totaux</h4>${cardRows([['Chantiers', fmt(tot.n)], ['Coût estimé', trackCost ? `${fmt(tot.cost + trackCost)}, dont ${fmt(trackCost)} de piste` : fmt(tot.cost)], ['Matériaux', matsText(tot.materials)]]
       .concat(Object.keys(tot.camp).length ? [['Matériel des camps', `en plus : ${matsText(tot.camp)}`]] : []))}${machinesLine(p)}`
     + (off ? `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
       + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>' : '')
@@ -108,6 +107,18 @@ function orderSheetHtml(p) {
   return html + '</div></div>';
 }
 
+// La piste d'une case du bon (25 décembre 2026) : tracée ici, bâtie la première, de la voie la plus proche jusqu'au bâtiment
+function orderRoadHtml(p, l, i, tot) {
+  const c = cellAt(l.x, l.y), r = orderRoadAt(p, l), from = r ? cellAt(r.from.x, r.from.y) : roadHeadFor(c);
+  if (!r && !from) return cardRows([['Piste', 'elle mène déjà ici']]);
+  const R = tot ? roadAdvice({ ...tot.materials, ...Object.fromEntries(Object.entries(tot.camp).map(([g, q]) => [g, q + (tot.materials[g] || 0)])) }, c) : null, haul = R ? [['Transport des matériaux', `${fmt(Math.round(R.now))} aujourd’hui, ${fmt(Math.round(R.after))} avec une piste`]] : [];
+  if (!r) return cardRows([['Piste', `<span class="warn">aucune</span>, la voie la plus proche est en ${cellName(from)} ${button('order-road', 'La tracer', `data-id="${p.id}" data-line="${i}"`)}`], ...haul]);
+  const km = r.plan.reduce((t, s) => t + s.km, 0), P = projectPlan(r), via = r.via || [];
+  return `<div class="order-track">${cardRows([['Piste', `de ${cellName(from)} à ${cellName(c)}, ${fmt(Math.round(km))} km, ${fmt(Math.round(P.total))} ${button('order-road-off', 'Retirer', `data-id="${r.id}"`)}`],
+    ['Départ', `${cellName(from)} ${button('pick-road-start', 'Changer sur la carte', `data-id="${r.id}"`)}`],
+    ['Passe par', `${via.map((v, k) => `${cellName(cellAt(v.x, v.y))} ${button('road-via-remove', '✕', `data-id="${r.id}" data-line="${k}" title="Retirer cette case"`)}`).join(' ')}${via.length ? ' ' : 'le chemin le plus rapide '}${button('pick-road-via', 'Ajouter une case', `data-id="${r.id}" data-line="new"`)}`],
+    ['Voie', `<select data-road="paved" data-id="${r.id}"><option value="0" ${r.paved ? '' : 'selected'}>piste</option><option value="1" ${r.paved ? 'selected' : ''}>route empierrée</option></select>`], ...haul])}<p class="pc-sent"><small>Bâtie la première, en ${fmt(r.plan.length)} segment${r.plan.length > 1 ? 's' : ''}, de ${cellName(from)} vers ${cellName(c)}. Le bâtiment démarre quand elle arrive.</small></p></div>`;
+}
 // La carte de la piste (colonne de gauche du bon de commande et de la fiche de suivi)
 function roadCardHtml(name) {
   const T = CART_SURFACE.track, P = CART_SURFACE.paved;
