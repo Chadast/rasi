@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 112; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 113; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -692,6 +692,10 @@ function applyState(s) {
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   if (fromVersion < 111) migrateMandate(); // le calendrier de la Commission, une demande à la fois (après la justice, les postes et l'Institut)
   if (fromVersion < 112) { state.endowBase = null; addLog(`Dotation de la Commission : sa base double, ${fmt(ENDOWMENT.base)} par an, plus ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant. Cette année en profite dès maintenant : ${fmt(Math.round(currentEndowment()))}.`); }
+  if (fromVersion < 113) { // l'école et le tribunal ne tiennent plus lieu de ministère : ceux qui sont déjà fondés le restent, sans rien perdre
+    const F = state.foundings || {}, L = ['school', 'justice'].filter(id => F[id]); state.hqGranted = [...new Set([...(state.hqGranted || []), ...L])];
+    addLog(`Ministères : une école ou un tribunal n’en tient plus lieu. L’Instruction publique et la Justice ont leur propre bureau à bâtir${L.length ? ` (${L.map(bureauName).join(' et ')} : déjà en place, rien ne change)` : ''}. Une ville peut avoir plusieurs écoles.`);
+  }
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)
   hover = selected = null;
   ui.project = null;

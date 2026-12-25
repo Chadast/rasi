@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Une ville peut avoir plusieurs écoles, et la page dit où des enfants n'ont pas de place ; l'école et le tribunal ne tiennent plus lieu de ministère, l'Instruction publique et la Justice ont leur propre bureau ; au budget, les objectifs et leur marche à suivre tiennent sur un seul écran.
 - 25/12/2026 · Quand la loi réserve les chantiers aux entreprises, la page Corps des ouvriers disparaît, et les techniciens de chantier de l'État sans travail redeviennent libres.
 - 25/12/2026 · Une entreprise publique réorganisée par district garde ses droits : en doctrine mixte, elle reçoit de nouveau une cible de l'État, s'agrandit seule, emprunte à l'Épargne populaire et paie elle-même ses chantiers.
 - 25/12/2026 · La base de la dotation de la Commission double : 240 000 par an au lieu de 120 000, toujours avec 20 % du PIB de l'année d'avant en plus ; les parties en cours en profitent tout de suite.

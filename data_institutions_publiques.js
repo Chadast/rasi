@@ -322,7 +322,7 @@ const MINISTRY_HQ = {
   overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
-  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'tribunal', school: 'primarySchool' }, // la Justice siège dans le premier tribunal, l'Instruction publique dans la première école
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'hqJustice', school: 'hqSchool' }, // chaque ministère a son bâtiment : une école, un tribunal ou un dispensaire n'en tiennent plus lieu (25 décembre 2026)
   light: ['justice', 'school'], // un portefeuille qui ne charge pas son hôte
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances).
   // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Mines, Veille économique, Recherche,
@@ -490,9 +490,9 @@ const FOUNDING_STORY = {
     'Loin d’un dispensaire, un malade n’a toujours personne vers qui se tourner.'],
   defense: ['La frontière est longue et ceux qui la gardent sont peu nombreux.',
     'Il faudra tenir la douane, la côte et les forêts avec les hommes qu’on voudra bien donner à ce ministère.'],
-  justice: ['Jusqu’ici, un litige se réglait chez le préfet, ou pas du tout. Le premier tribunal ouvre ses portes.',
+  justice: ['Jusqu’ici, un litige se réglait chez le préfet, ou pas du tout. Le pays a désormais un ministère pour s’en occuper.',
     'Il faut dire qui juge, où l’on juge, et si un habitant peut se plaindre de l’État.'],
-  school: ['La première école ouvre. Chaque enfant assis en classe manque aux champs ou à l’atelier.',
+  school: ['L’école a désormais son ministère. Chaque enfant assis en classe manque aux champs ou à l’atelier.',
     'C’est pourtant de là que sortiront les ouvriers qualifiés du pays. Il faut dire qui doit venir, et qui paie.'],
 };
 // Choix fondateurs : pour chaque ministère, ses choix ; pour chaque choix, ses options. default : le fonctionnement d'avant la v3.
@@ -653,7 +653,7 @@ const FOUNDING_CHOICES = {
   },
 };
 
-// Justice : la loi sur la justice se choisit à l'ouverture du premier tribunal ; la loi pénale (quiet) part de ses usages de 1860, sans être demandée à la cérémonie
+// Justice : la loi sur la justice se choisit à la fondation du ministère ; la loi pénale (quiet) part de ses usages de 1860, sans être demandée à la cérémonie
 FOUNDING_CHOICES.school = {
   obligation: { name: 'Qui doit aller à l’école', default: 'aucune', options: {
     aucune: { name: 'Qui veut', text: 'Aucune obligation : la moitié des familles qui vivent près d’une école y envoient leurs enfants.' },
@@ -917,7 +917,7 @@ const MANDATE = [
     say: 'un pays que personne ne représente est représenté par ses retards. Ouvrez un comptoir, où vous voudrez.' },
   { id: 'reserve', by: [1866, 12], build: [['reserveAgency'], ['reserveStore_food']], want: 'Une réserve de vivres', opens: 'De quoi tenir une mauvaise récolte, ou la guerre d’un voisin',
     say: 'une mauvaise récolte, une guerre chez un voisin, et vos greniers seraient vides. Remplissez-en un avant d’en avoir besoin.' },
-  { id: 'court', by: [1871, 12], build: [['tribunal']], want: 'Un tribunal', opens: 'Le ministère de la Justice et la prison',
+  { id: 'court', by: [1871, 12], build: [['tribunal']], want: 'Un tribunal', opens: 'Des juges à la place du préfet ; la prison, avec un ministère de la Justice',
     say: 'un préfet qui juge seul juge vite, et rarement bien. Il faut un tribunal à ce pays.' },
 ];
 // Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)

@@ -14,6 +14,7 @@ const arrestIn = d => arrests().find(o => (districtOf(cellAt(o.x, o.y)) || null)
 const heldRoom = () => policeCells() + arrests().length * JUSTICE.arrestPlaces; // ceux qui attendent : cellules de police et maisons d'arrêt
 const justiceOpt = k => chosenOption('justice', k);
 const justiceFounded = () => courts().length > 0 && !!((state.foundings || {}).justice || {}).done;
+const justiceWant = () => courts().length ? 'Il faut d’abord un ministère de la Justice (Bureau de la justice).' : 'Il faut d’abord un tribunal, puis un ministère de la Justice.';
 const judgeBy = () => justiceFounded() ? justiceOpt('juge') : 'gouverneur'; // sans ministère, le préfet juge au nom du Gouverneur
 const judgesTour = () => justiceFounded() && justiceOpt('acces') === 'itinerants';
 const justiceScandal = () => { const s = justiceState().scandal; return s != null && state.day - s < JUSTICE.scandalDays; };
@@ -24,8 +25,8 @@ const justiceWork = qs => funded('justice') * Math.min(1, Math.min(...qs.map(q =
 // Pourquoi un tribunal ou une justice de paix ne se bâtit pas ici (texte), ou ''
 function courtSiteError(type, c) {
   const law = justiceFounded() ? justiceOpt('acces') : null;
-  if (type === 'tribunal') return isCapital(c) ? '' : !law ? 'Le premier tribunal se bâtit à la capitale.' : law === 'capitale' ? 'La loi sur la justice n’ouvre de tribunal qu’à la capitale (Conseil › Lois).' : districtSeat(c) ? '' : 'Un tribunal de district se bâtit à la capitale d’un district.';
-  if (!law) return 'Il faut d’abord un tribunal.';
+  if (type === 'tribunal') return isCapital(c) ? '' : !law ? 'Le premier tribunal se bâtit à la capitale ; les suivants demandent un ministère de la Justice.' : law === 'capitale' ? 'La loi sur la justice n’ouvre de tribunal qu’à la capitale (Conseil › Lois).' : districtSeat(c) ? '' : 'Un tribunal de district se bâtit à la capitale d’un district.';
+  if (!law) return justiceWant();
   if (law !== 'paix') return 'La loi sur la justice ne prévoit pas de justice de paix (Conseil › Lois).';
   if ((c.pop || 0) < JUSTICE.peace.minPop) return `Il faut une case habitée (${fmtP(JUSTICE.peace.minPop)} habitants au moins).`;
   if (peaces().some(o => o.x === c.x && o.y === c.y)) return 'Il y a déjà une justice de paix sur cette case.';
@@ -113,7 +114,7 @@ const RIGHT_STEPS = ['Absent', 'Écrit', 'Appliqué', 'Garanti'];
 function justiceRights() {
   const J = justiceState(), fair = justiceFounded() && J.share >= 0.5, sure = fair && judgeBy() === 'vie' && ['moitie', 'entiere'].includes(justiceOpt('recours')) && !justiceScandal();
   const land = chosenOption('interior', 'foncier') !== 'domaine', person = justiceFounded() && justiceOpt('detention') !== 'libre', soft = justiceOpt('peines') !== 'chatiments';
-  const why = (written, law, applied) => !written ? law : !fair ? justiceFounded() ? 'Trop de gens sont jugés trop tard, ou trop loin.' : 'Aucun tribunal ne le fait respecter.' : applied ? applied : !sure ? 'Il manque des juges à vie et un recours au tribunal contre l’État.' : 'On peut gagner contre l’État.';
+  const why = (written, law, applied) => !written ? law : !fair ? justiceFounded() ? 'Trop de gens sont jugés trop tard, ou trop loin.' : courts().length ? 'Il manque un ministère de la Justice pour le faire respecter.' : 'Aucun tribunal ne le fait respecter.' : applied ? applied : !sure ? 'Il manque des juges à vie et un recours au tribunal contre l’État.' : 'On peut gagner contre l’État.';
   const work = labour('contrat') !== 'libre' || labour('duree') !== 'aucune', held = labourApplied() >= 0.5;
   return [
     { name: 'Biens et contrats', step: !land ? 0 : !fair ? 1 : !sure ? 2 : 3, why: why(land, 'La terre est à l’État : la loi foncière ne protège personne.') },
@@ -221,20 +222,30 @@ Object.assign(AFFAIRS, {
     openOf: (a, i) => (a.d.far ? ['environ {f} personnes vivent trop loin d’un juge pour en voir un.', 'dans les hameaux, on règle les querelles à coups de bâton. {f} personnes n’ont pas de juge à portée.', 'la loi s’arrête là où s’arrête la route du tribunal : {f} personnes sont au-delà.'] : a.v < 2 ? ['nous n’avons toujours pas de tribunal, et la Commission en attend un {m}.', 'le préfet juge encore entre deux tournées. La Commission veut des juges {m}.', 'un pays qui a des lois et pas de tribunal n’a que du papier. La Commission en demande un {m}.'] : AFFAIRS.court.open)[i % 3],
     open: ['une affaire portée aujourd’hui sera jugée dans {d} mois. {p} dossiers attendent.', '{p} dossiers dorment au greffe. Il faut {d} mois pour voir un juge.', 'les gens ne viennent plus se plaindre : à quoi bon, quand il faut {d} mois ?'],
     cause() {
-      const C = courts(), need = OFFICE_TYPES.tribunal.staff.D * C.length + MINISTRY_OPEX.justice.staff.D;
+      const C = courts(), need = OFFICE_TYPES.tribunal.staff.D * C.length + (justiceFounded() ? MINISTRY_OPEX.justice.staff.D : 0);
       if (!C.length) return 'Sans tribunal, le préfet tranche ce qu’il peut, près de la préfecture. Le pays a grandi, ses journées non.';
-      return (state.labor && state.labor.fill.D < 0.95 ? `Il manque des diplômés : le ministère en demande ${fmtP(need)}, et le pays n’en a pas assez. ` : `${C.length > 1 ? `Nos ${fmtP(C.length)} tribunaux jugent` : 'Notre tribunal juge'} ${fmtP(courtCapacity())} affaires par mois ; il en arrive ${fmtP(justiceState().brought || 0)}. `) + (justiceOpt('acces') === 'capitale' ? 'La loi n’ouvre de tribunal qu’à la capitale.' : '');
+      return (state.labor && state.labor.fill.D < 0.95 ? `Il manque des diplômés : le ministère en demande ${fmtP(need)}, et le pays n’en a pas assez. ` : `${C.length > 1 ? `Nos ${fmtP(C.length)} tribunaux jugent` : 'Notre tribunal juge'} ${fmtP(courtCapacity())} affaires par mois ; il en arrive ${fmtP(justiceState().brought || 0)}. `) + (justiceFounded() && justiceOpt('acces') === 'capitale' ? 'La loi n’ouvre de tribunal qu’à la capitale.' : '');
     },
     worse: true,
     after: () => [['Cette année', 'le privé ouvre moins d’entreprises : un contrat ne se défend plus'], ['Ensuite', 'le mécontentement monte dans tous les groupes'], ['Devant la commission', 'des droits écrits, mais pas appliqués']],
     options() {
       const b = budgetShare('justice') < 0.95 && justiceFounded(), far = state.cells.filter(c => (c.pop || 0) >= JUSTICE.peace.minPop).sort((x, y) => y.pop * (1.2 - (y.court || 0)) - x.pop * (1.2 - (x.court || 0))), n = clamp(Math.ceil(Math.max(0, (justiceState().brought || 0) - courtCapacity() - peaceCapacity()) / JUSTICE.peace.cases), 1, 3);
-      return [affBuild('tribunal', 1, { near: courtTowns(), on: !courts().length, text: courts().length ? `Environ ${fmtP(JUSTICE.casesMonth)} affaires de plus par mois. ${gradsText(1)}` : `Le premier fonde le ministère de la Justice et ouvre deux lois : la justice, les peines. ${gradsText(2)}` }),
+      return [affBuild('tribunal', 1, { near: courtTowns(), on: !courts().length, text: courts().length ? `Environ ${fmtP(JUSTICE.casesMonth)} affaires de plus par mois. ${gradsText(1)}` : `Il juge à la place du préfet. ${gradsText(1)}` }),
+        courts().length > 0 && !founded('justice') && affBuild('hqJustice', 1, { on: true, text: `Il fonde le ministère de la Justice et ouvre deux lois : la justice, les peines. ${gradsText(1)}` }),
         affBuild('peace', n, { near: far, on: true, text: `Les petites affaires jugées sur place, jusqu’à ${fmtP(JUSTICE.peace.zeroKm)} km. Il y faut un technicien (T) par lieu, pas de diplômé.` }),
         justiceFounded() && justiceOpt('acces') !== 'paix' && lawLever('justice', { 'justice.acces': 'paix' }, 'Permettre des justices de paix', 'La loi ouvre un tribunal par district et, dans les villages, des juges sans diplôme pour les petites affaires.'),
-        freeGrads() < (courts().length ? 1 : 2) && gradsLever(!courts().length),
+        freeGrads() < 1 && gradsLever(!courts().length),
         b && { id: 'budget', label: 'Budget complet : Justice', when: 'Tout de suite', month: opexNeed('justice') * (1 - budgetShare('justice')), on: true, text: `Financée à ${fmtP(funded('justice') * 100)} % aujourd’hui.`, run: () => { setBudgetFull('justice'); computeCoverage(); return null; } }];
     },
+  },
+  courtDesk: {
+    subject: 'justice', ministry: 'interior', sort: () => 'pros',
+    check() { return courts().length && !founded('justice') && !officeAhead('hqJustice') ? [{ prio: 49, v: courts().length, d: { n: fmtP(justiceState().judged || 0) } }] : []; },
+    title: () => 'Un ministère pour la justice',
+    open: ['notre tribunal juge, et c’est encore ma police qui le nourrit. Un juge ne devrait pas dépendre de celui qui arrête.', 'le tribunal est ouvert, et aucune loi ne dit qui y siège.', 'je tiens la police et le greffe. C’est trop pour un seul homme.'],
+    cause: () => 'Le tribunal juge sans ministère. Mais sans lui, il n’y a ni loi sur la justice, ni loi pénale, ni prison, ni tribunal dans les districts.',
+    after: () => [['D’ici là', 'vous jugez au nom de tous, et peu de gens s’y fient']],
+    options: () => [affBuild('hqJustice', 1, { on: true, text: `Il fonde le ministère de la Justice et ouvre deux lois : la justice, les peines. ${gradsText(1)}` }), freeGrads() < 1 && gradsLever(false)],
   },
   jail: {
     subject: 'justice', ministry: 'justice', sort: () => 'pros',
@@ -308,7 +319,7 @@ function migrateJustice() {
   const J = justiceState(), y = gameDate().getUTCFullYear();
   if (y >= 1870) J.dueYear = y + 3;
   computeCoverage();
-  addLog(`Justice : ${courts().length ? '' : 'le préfet juge encore les affaires du pays. '}Un tribunal peut se bâtir à la capitale ; il fonde le ministère de la Justice. La Commission en attend un pour la fin de ${J.dueYear || 1871}.`);
+  addLog(`Justice : ${courts().length ? '' : 'le préfet juge encore les affaires du pays. '}Un tribunal peut se bâtir à la capitale. La Commission en attend un pour la fin de ${J.dueYear || 1871}.`);
 }
 
 // ================= Les deux inspections : la générale (corruption des ministères), et celle du travail (un bureau par district) =================
@@ -348,7 +359,7 @@ function labourToggle(id, open) {
   if (!d) return 'Ce district n’existe plus.';
   if (!open) { state.offices = state.offices.filter(o => !(o.type === 'labour' && o.dist === d.id)); }
   else {
-    if (!justiceFounded()) return 'Il faut d’abord un ministère de la Justice, donc un tribunal.';
+    if (!justiceFounded()) return justiceWant();
     if (labourOffice(d)) return 'Ce district a déjà son inspection du travail.';
     state.offices.push({ type: 'labour', dist: d.id, x: d.x, y: d.y });
   }
@@ -359,7 +370,7 @@ function labourToggle(id, open) {
 function inspectOffice(open) {
   if (!open) { state.offices = state.offices.filter(o => o.type !== 'inspection'); }
   else {
-    if (!justiceFounded()) return 'Il faut d’abord un ministère de la Justice, donc un tribunal.';
+    if (!justiceFounded()) return justiceWant();
     if (inspectors()) return 'L’inspection générale existe déjà.';
     const at = state.offices.find(o => o.type === 'prefecture') || homeCell();
     state.offices.push({ type: 'inspection', x: at.x, y: at.y });

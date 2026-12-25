@@ -118,7 +118,7 @@ function councilSituation(seat) {
   const pc = v => fmtP(v * 100) + ' %', lines = [], add = (label, value, lvl, say) => lines.push({ label, value, lvl, say });
   const hh = (state.hh && state.hh.groups) || {}, firms = (state.firms || []).filter(x => !x.closed), step = (v, a, b) => v >= b ? 2 : v >= a ? 1 : 0;
   // Les institutions nouvelles entrent dans la situation des sièges qu'elles touchent (22 décembre 2026), une fois qu'elles existent
-  const judge = () => { if (justiceFounded()) { const d = justiceState().delay; add('Attente d’un jugement', `${fmtP(d)} mois`, step(d, JUSTICE.fairMonths * 2, JUSTICE.lostMonths), `Une affaire portée au tribunal attend ${fmtP(d)} mois.`); } };
+  const judge = () => { if (courts().length) { const d = justiceState().delay; add('Attente d’un jugement', `${fmtP(d)} mois`, step(d, JUSTICE.fairMonths * 2, JUSTICE.lostMonths), `Une affaire portée au tribunal attend ${fmtP(d)} mois.`); } };
   if (seat === 'terre') {
     let n = 0, inc = 0;
     for (const k in hh) { n += hh[k].indep || 0; inc += (hh[k].independent || 0) * WEEKS_PER_MONTH; }
@@ -153,7 +153,7 @@ function councilSituation(seat) {
     const u = Math.max(unemploymentOf('T'), unemploymentOf('D')), c = coverageShare();
     add('Techniciens et diplômés sans poste', pc(u), step(u, 0.2, 0.4), `${pc(u)} des nôtres n’ont pas de poste.`);
     add('Territoire administré', pc(c), 0, '');
-    if (schoolFounded()) { const s = state.school ? state.school.share : 0, w = schoolWork(SCHOOL.primary); add('Enfants à l’école primaire', pc(s), w < 0.6 ? 2 : w < 0.9 || s < 0.15 ? 1 : 0, w < 0.9 ? 'Des écoles sont ouvertes, et il leur manque un maître ou un directeur.' : `${pc(s)} des enfants seulement vont à l’école.`); }
+    if (schoolOpen()) { const s = state.school ? state.school.share : 0, w = schoolWork(SCHOOL.primary); add('Enfants à l’école primaire', pc(s), w < 0.6 ? 2 : w < 0.9 || s < 0.15 ? 1 : 0, w < 0.9 ? 'Des écoles sont ouvertes, et il leur manque un maître ou un directeur.' : `${pc(s)} des enfants seulement vont à l’école.`); }
     judge();
   } else if (seat === 'foi') {
     const d = Math.max(state.discontent.migrants || 0, state.discontent.contract || 0), u = ['migrants', 'contract'].reduce((t, k) => t + ((hh[k] || {}).unemployed || 0), 0);

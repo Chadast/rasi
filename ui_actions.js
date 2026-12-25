@@ -81,9 +81,12 @@ function onAction(btn, ev) {
     }
     // Objectifs annuels : l'écran du 1er octobre
     case 'plan-page': if (state.planning) { computePlanSteps(state.planning); state.planning.page = clamp(Number(btn.dataset.page), 0, PLAN_PAGES.length - 1); } refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return;
+    case 'obj-tab': ui.objTab = btn.dataset.k; ui.objSel = null; ui.objPage = undefined; refreshPlanDialog(); return;
+    case 'obj-sel': ui.objSel = id; refreshPlanDialog(); return;
+    case 'obj-page': ui.objPage = Number(btn.dataset.n) || 0; refreshPlanDialog(); return;
     case 'plan-obj': { const err = planToggleObjective(id); if (err) toast(err); refreshPlanDialog(); return; }
     case 'plan-step': planToggleStep(id, btn.dataset.key); refreshPlanDialog(); return;
-    case 'plan-add': { const v = document.getElementById('planAdd')?.value, err = v ? planAddObjective(v) : null; if (err) toast(err); refreshPlanDialog(); return; }
+    case 'plan-add': { const v = document.getElementById('planAdd')?.value, err = v ? planAddObjective(v) : null; if (err) toast(err); else if (v) { const o = state.planning.objectives.find(x => x.key === v && x.keep); if (o) { ui.objTab = objTab(o); ui.objSel = o.id; ui.objPage = undefined; } } refreshPlanDialog(); return; }
     case 'call-accept': { const err = entCallAccept(btn.dataset.t); toast(err || 'Crédit accordé, les chantiers partent'); break; }
     case 'defense-name': { const err = defenseName(btn.dataset.corps, Number(btn.dataset.i)); toast(err || 'Commandant nommé'); break; }
     case 'page-build': { const c = cellAt(Number(btn.dataset.x), Number(btn.dataset.y)), d = affBuild(btn.dataset.type, 1, { near: [c], on: true, text: '' }), err = d ? d.run() : 'Ce lieu n’est plus libre.'; toast(typeof err === 'string' ? err : `${PROJECTS[btn.dataset.type].name} : chantier lancé`); break; } // bâtir depuis une page (école, prison)

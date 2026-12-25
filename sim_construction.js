@@ -190,14 +190,15 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
   if (tpl.site === 'town' && !townAt(c) && !isCapital(c) && !(state.districts || []).some(d => d.x === c.x && d.y === c.y)) return 'Il faut un bourg officiel, la capitale ou le siège d’un district.';
   if (tpl.effect && ['tribunal', 'peace'].includes(tpl.effect.office)) { const e = courtSiteError(tpl.effect.office, c); if (e) return e; }
+  const manyHere = tpl.effect && ['primarySchool', 'lycee'].includes(tpl.effect.office); // une ville a autant d'écoles qu'il lui en faut
   if (tpl.effect && SCHOOL.level[tpl.effect.office]) { const e = schoolSiteError(tpl.effect.office, c); if (e) return e; }
-  if (tpl.effect && ['prison', 'arrest'].includes(tpl.effect.office) && !justiceFounded()) return 'Il faut d’abord un tribunal.';
+  if (tpl.effect && ['prison', 'arrest'].includes(tpl.effect.office) && !justiceFounded()) return courts().length ? 'Il faut d’abord un ministère de la Justice (Bureau de la justice).' : 'Il faut d’abord un tribunal, puis un ministère de la Justice.';
   if (tpl.effect && tpl.effect.office === 'arrest' && arrestIn(districtOf(c))) return 'Ce district a déjà sa maison d’arrêt.';
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued', 'planned'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
   const dist = !!(self && self.district); // lot B : un service du district se bâtit même si l'État a déjà son bureau (un seul par case)
   if (tpl.effect && tpl.effect.office && !tpl.repeatable && !dist && state.offices.some(o => !o.district && o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
-  if (tpl.effect && tpl.effect.office && (tpl.repeatable || dist) && !(dist && OFFICE_TYPES[tpl.effect.office].capacity) && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
+  if (tpl.effect && tpl.effect.office && (tpl.repeatable || dist) && !manyHere && !(dist && OFFICE_TYPES[tpl.effect.office].capacity) && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
   // Public et privé bâtissent côte à côte sur une case, dans la limite de la terre libre ; une palmeraie
   // naturelle n'a qu'un site par case ; un gisement a ses niveaux, partagés entre ses exploitants
   const kind = tpl.effect && tpl.effect.facility;
@@ -239,7 +240,7 @@ function orderCap(type, c) {
   const tpl = PROJECTS[type], err = siteError(tpl, c);
   if (err) return { max: 0, err };
   const e = tpl.effect || {};
-  if (orderSingle(type) || e.office || e.quay || e.facility && ONE_PER_CELL.includes(e.facility) || tpl.site === 'palm') return { max: 1, err: null };
+  if (orderSingle(type) || e.office && !['primarySchool', 'lycee'].includes(e.office) || e.quay || e.facility && ONE_PER_CELL.includes(e.facility) || tpl.site === 'palm') return { max: 1, err: null };
   const ha = projectHa({ type });
   let max = ha > 0 ? Math.floor((freeHa(c) + 1e-9) / ha) : 99;
   if (tpl.site === 'fishing') max = Math.min(max, Math.floor(shoreFreeM(c) / SPACE.fisheryShoreM + 1e-9));

@@ -8,6 +8,7 @@
 // tech : les Q en formation de T ; abroad : les T à l'étranger ; wanted : départs voulus par an vers l'établissement spécialisé ; made : promotions ; people : la liste des T et des D
 const schoolState = () => state.school || (state.school = { in: {}, done: {}, read: {}, tech: [], abroad: [], wanted: SCHOOL.wanted, made: { Q: 0, T: 0, D: 0, lost: 0 }, years: [], people: [], no: 1, share: 0, seat: 0, reach: 0 });
 const schoolsOf = type => state.offices.filter(o => o.type === type);
+const schoolOpen = () => schoolsOf('primarySchool').length > 0; // une école tourne sans ministère : l'Intérieur la porte
 const schoolFounded = () => !!((state.foundings || {}).school || {}).done;
 const schoolLaw = k => chosenOption('school', k);
 const schoolRow = (S, k, g) => (S[k][g] = S[k][g] || new Array(AGES).fill(0));
@@ -144,7 +145,7 @@ const abroadYear = c => SCHOOL.abroad.fee[c] * 12;
 const abroadStart = c => SCHOOL.abroad.trip[c] + abroadYear(c);                                                   // payé le jour du départ : l'aller et la première année
 const abroadTotal = c => { const A = SCHOOL.abroad; return 2 * A.trip[c] + A.years * (abroadYear(c) + 12 * studyGrant('D')); }; // un diplômé, du départ au retour, au salaire d'aujourd'hui
 const abroadLeft = () => { const y = dateOf(state.day).getUTCFullYear(); return SCHOOL.abroad.perYear - schoolState().abroad.filter(b => dateOf(b.start).getUTCFullYear() === y).length; }; // départs encore possibles cette année
-const abroadBlocked = c => { const A = SCHOOL.abroad; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique, donc une école.' : abroadLeft() <= 0 ? `Déjà ${fmtP(A.perYear)} départs cette année ; les suivants à partir de janvier.` : relationOf(c) < A.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${A.relMin}.` : !DEMOGRAPHY.groups.some(k => state.groups[k].actives.T >= 1) ? 'Aucun technicien à envoyer.' : ''; };
+const abroadBlocked = c => { const A = SCHOOL.abroad; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique (Bureau de l’instruction publique).' : abroadLeft() <= 0 ? `Déjà ${fmtP(A.perYear)} départs cette année ; les suivants à partir de janvier.` : relationOf(c) < A.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${A.relMin}.` : !DEMOGRAPHY.groups.some(k => state.groups[k].actives.T >= 1) ? 'Aucun technicien à envoyer.' : ''; };
 function abroadSend(c) {
   const e = abroadBlocked(c); if (e) return e;
   if (abroadStart(c) + studyGrant('D') + (state.pendingForeign || 0) > spendable()) return NO_MONEY;
@@ -171,7 +172,7 @@ function coopNeed() {
 }
 const coopSend = pay => { const N = coopNeed(), s = SCHOOL.coop.pay[pay].share; return { D: Math.ceil(N.D * s), T: Math.ceil(N.T * s) }; };
 const coopText = k => [k.D ? `${fmtP(k.D)} diplômé${k.D > 1 ? 's' : ''} (D)` : '', k.T ? `${fmtP(k.T)} technicien${k.T > 1 ? 's' : ''} (T)` : ''].filter(Boolean).join(' et ');
-const coopBlocked = (c, pay) => { const N = coopNeed(), P = SCHOOL.coop.pay[pay]; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique, donc une école.' : !(N.D + N.T) ? 'Aucune chaire n’est vide.' : state.missions.some(m => m.mandate && m.mandate.kind === 'coop') ? 'Une mission en parle déjà.' : coops().some(k => k.c === c) ? 'Ce pays a déjà des professeurs chez nous.' : relationOf(c) < P.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${P.relMin}.` : ''; };
+const coopBlocked = (c, pay) => { const N = coopNeed(), P = SCHOOL.coop.pay[pay]; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique (Bureau de l’instruction publique).' : !(N.D + N.T) ? 'Aucune chaire n’est vide.' : state.missions.some(m => m.mandate && m.mandate.kind === 'coop') ? 'Une mission en parle déjà.' : coops().some(k => k.c === c) ? 'Ce pays a déjà des professeurs chez nous.' : relationOf(c) < P.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${P.relMin}.` : ''; };
 function coopAsk(c, pay) { return coopBlocked(c, pay) || launchMission(c, { kind: 'coop', pay }); }
 // Le retour de l'envoyé (negotiate, sim_diplomacy.js)
 function coopAnswer(c, pay) {
@@ -267,7 +268,19 @@ function schoolSiteError(type, c) {
 PARA_SUBJECTS.school = 'École';
 const schoolFar = () => Math.max(0, kidsPrimary() - (state.school ? state.school.near || 0 : 0));
 const schoolTowns = () => state.cells.filter(c => urbanCell(c) || districtSeat(c) || isCapital(c)).sort((a, b) => (b.pop || 0) - (a.pop || 0));
-const schoolSpots = () => { const P = schoolsOf('primarySchool'); return state.cells.filter(c => isLandCell(c) && (c.pop || 0) >= SCHOOL.minPop).map(c => ({ c, v: c.pop * (1 - Math.max(0, ...P.map(o => officeReach(SCHOOL.primary.fullKm, SCHOOL.primary.zeroKm, o, c, ROAD.coverageKm)))) + c.pop * 0.1 })).sort((a, b) => b.v - a.v).map(x => x.c); };
+const schoolGoing = type => state.projects.filter(p => p.type === type && ['planned', 'queued', 'active'].includes(p.status) && p.x !== undefined && p.x !== null);
+// Les enfants sans place, case par case : ceux dont la famille est prête, moins les places des écoles à portée, bâties ou en chantier. Plusieurs écoles peuvent tenir sur une case
+function schoolLeft() {
+  const S = SCHOOL.primary, all = totalPopulation(), rate = all > 0 ? kidsPrimary() / all * schoolWill() : 0, P = [...schoolsOf('primarySchool'), ...schoolGoing('primarySchool')].map(o => ({ o, room: SCHOOL.size * (S.to - S.from + 1) })), out = [];
+  for (const { c, L } of state.cells.filter(c => c.pop > 0).map(c => ({ c, L: P.map(p => ({ p, r: officeReach(S.fullKm, S.zeroKm, p.o, c, ROAD.coverageKm) })).filter(x => x.r > 0).sort((a, b) => b.r - a.r) })).sort((a, b) => (b.L[0] || { r: 0 }).r - (a.L[0] || { r: 0 }).r)) {
+    const kids = c.pop * rate; let near = kids * (L[0] ? L[0].r : 0), left = kids - near;
+    for (const x of L) { const k = Math.min(near, x.p.room); x.p.room -= k; near -= k; if (near < 1e-9) break; }
+    out.push({ c, v: left + near });
+  }
+  return out;
+}
+const schoolGaps = () => schoolLeft().filter(x => isLandCell(x.c) && x.c.pop >= SCHOOL.minPop).sort((a, b) => b.v - a.v);
+const schoolSpots = () => schoolGaps().map(x => x.c);
 const primaryCost = () => 6 * WAGES[SCHOOL.primary.prof] + WAGES.T + 6 * SCHOOL.primary.gear;
 Object.assign(AFFAIRS, {
   schoolFirst: {
@@ -283,19 +296,28 @@ Object.assign(AFFAIRS, {
     after: () => [['Dans dix ans', 'nos qualifiés viendront toujours d’ailleurs, au prix des autres']],
     options(a) {
       const free = Math.floor(postPool('T') - ((state.labor && state.labor.total.T) || 0) + 1e-6);
-      return [affBuild('primarySchool', 1, { near: schoolSpots(), on: true, text: `${fmtP(SCHOOL.size * 6)} places, ${fmt(primaryCost())} par mois quand les six classes sont pleines. ${free >= 1 ? 'Un technicien (T) libre peut la diriger.' : 'Il y faut un directeur technicien (T), et aucun n’est libre.'}${a.d.none ? ' Elle fonde le ministère de l’Instruction publique et ouvre la loi sur l’école.' : ''}` }),
+      return [affBuild('primarySchool', 1, { near: schoolSpots(), on: true, text: `${fmtP(SCHOOL.size * 6)} places, ${fmt(primaryCost())} par mois quand les six classes sont pleines. ${free >= 1 ? 'Un technicien (T) libre peut la diriger.' : 'Il y faut un directeur technicien (T), et aucun n’est libre.'}${a.d.none ? ' Elle ouvre le chemin du lycée.' : ''}` }),
         schoolFounded() && schoolLaw('payeur') === 'familles' && !a.d.none && lawLever('ecole', { 'school.payeur': 'etat' }, 'L’école payée par l’État', 'Plus de familles enverront leurs enfants. La note passe au Trésor.', false)];
     },
   },
+  schoolDesk: {
+    subject: 'school', ministry: 'interior', sort: () => 'pros',
+    check() { return schoolOpen() && !founded('school') && !officeAhead('hqSchool') ? [{ prio: 48, v: schoolsOf('primarySchool').length, d: { n: fmtP(schoolsOf('primarySchool').length), s: fmtP(pupilsIn(SCHOOL.primary)) } }] : []; },
+    title: () => 'Un ministère pour l’école',
+    open: ['mes agents tiennent l’école entre deux affaires de police. {s} enfants méritent mieux.', 'personne, chez moi, ne sait dire ce qu’on doit enseigner. {s} enfants attendent la réponse.', 'je signe pour des maîtres que je n’ai jamais vus. L’école a besoin de sa propre maison.'],
+    cause: () => 'Les écoles tournent sans ministère. Mais sans lui, il n’y a pas de loi sur l’école, pas de professeurs étrangers et pas d’études au-dehors.',
+    after: () => [['D’ici là', 'l’Intérieur porte l’école, avec ses propres charges']],
+    options: () => [affBuild('hqSchool', 1, { on: true, text: 'Il fonde le ministère de l’Instruction publique, et ouvre la loi sur l’école.' })],
+  },
   schoolLycee: {
-    subject: 'school', ministry: 'school', sort: () => 'pros',
-    check() { const S = state.school; if (!S || !schoolFounded() || officeAhead('lycee')) return []; const n = pupilsAged(11) + pupilsAged(12) + pupilsAged(13, 'done'), L = schoolsOf('lycee').length; return n >= 10 && (!L || pupilsAged(SCHOOL.lycee.from) >= L * SCHOOL.size && n > L * SCHOOL.size * 4) ? [{ prio: 49, v: n, d: { n: fmtP(n) } }] : []; },
+    subject: 'school', ministry: () => schoolFounded() ? 'school' : 'interior', sort: () => 'pros',
+    check() { const S = state.school; if (!S || !schoolOpen() || officeAhead('lycee')) return []; const n = pupilsAged(11) + pupilsAged(12) + pupilsAged(13, 'done'), L = schoolsOf('lycee').length; return n >= 10 && (!L || pupilsAged(SCHOOL.lycee.from) >= L * SCHOOL.size && n > L * SCHOOL.size * 4) ? [{ prio: 49, v: n, d: { n: fmtP(n) } }] : []; },
     title: () => schoolsOf('lycee').length ? 'Le lycée est plein' : 'Et après le primaire ?',
     open: ['{n} enfants ont fini le primaire, ou vont le finir. Rien ne les attend.', 'mes meilleurs élèves demandent ce qu’il y a après. {n} vont sortir, et je n’ai pas de réponse.', 'nous leur avons appris à lire. {n} d’entre eux pourraient apprendre un métier.'],
     cause: () => `Le lycée prend les enfants à ${SCHOOL.lycee.from} ans et rend des ouvriers qualifiés (Q) à ${SCHOOL.lycee.to + 1}. C’est la seule manière d’en former ici.`,
     after: () => [['Dès janvier', 'ils quittent l’école pour les champs, et deviennent manœuvres']],
     options: () => [affBuild('lycee', 1, { near: schoolTowns(), on: true, text: `Une classe de ${SCHOOL.size} par âge. Chaque classe demande un professeur technicien (T), et le lycée un directeur T. Chaque lycéen reçoit une bourse de ${fmt(studyGrant('Q'))} par mois.` }),
-      schoolLaw('programme') !== 'metier' && lawLever('ecole', { 'school.programme': 'metier' }, 'Apprendre aussi un métier', 'Deux fois plus d’enfants continueront au lycée.', false)],
+      schoolFounded() && schoolLaw('programme') !== 'metier' && lawLever('ecole', { 'school.programme': 'metier' }, 'Apprendre aussi un métier', 'Deux fois plus d’enfants continueront au lycée.', false)],
   },
   schoolTech: {
     subject: 'school', ministry: 'school', with: 'economy', sort: () => 'pros',

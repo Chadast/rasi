@@ -54,7 +54,7 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
 function ministryHtml(host) {
   for (const k in viewCache) delete viewCache[k];
   // Grand ministère fusionné : ses portefeuilles (le sien, puis ceux des ministères sans siège qu'il porte), chacun avec ses pages
-  const ports = portfoliosOf(host);
+  const ports = [...portfoliosOf(host), ...MINISTRY_HQ.light.filter(m => ministryHost(m) === host && state.offices.some(o => OFFICE_TYPES[o.type].ministry === m))]; // une école ou un tribunal ouverts sans ministère : leurs pages sont chez leur hôte
   ui.portfolio = ui.portfolio || {};
   const id = ports.includes(ui.portfolio[host]) ? ui.portfolio[host] : host;
   const b = BUREAUS.find(x => x.id === host), secs = SECRETARIATS[id].filter(([n]) => n !== 'Corps des ouvriers' || !corpsGone()); // les entreprises seules : plus de corps à régler

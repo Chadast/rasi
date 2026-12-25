@@ -58,7 +58,7 @@ function affImport(g, qty, on = true, text = '') {
 // Des chantiers identiques sur les meilleures cases, les plus proches du port d'abord ; near : les cases à servir d'abord
 function affSites(type, n, near = null) {
   const tpl = PROJECTS[type], port = cellOf(portDepot()), out = [];
-  const office = (tpl.effect || {}).office, has = c => office && (state.offices.some(o => o.type === office && o.x === c.x && o.y === c.y) || state.projects.some(p => p.type === type && p.x === c.x && p.y === c.y && ['planned', 'queued', 'active'].includes(p.status))); // un bureau de plus ne va pas là où il y en a déjà un, bâti ou commandé
+  const office = (tpl.effect || {}).office, has = c => office && !['primarySchool', 'lycee'].includes(office) && (state.offices.some(o => o.type === office && o.x === c.x && o.y === c.y) || state.projects.some(p => p.type === type && p.x === c.x && p.y === c.y && ['planned', 'queued', 'active'].includes(p.status))); // un bureau de plus ne va pas là où il y en a déjà un, bâti ou commandé
   const cells = (near || state.cells.filter(isLandCell)).filter(c => !siteError(tpl, c) && !has(c)).sort((a, b) => near ? 0 : travelDays(port, a) - travelDays(port, b));
   let left = n;
   for (const c of cells) { if (left < 1) break; const q = Math.min(left, orderCap(type, c).max, near ? 1 : 2); if (q > 0) { out.push({ x: c.x, y: c.y, qty: q }); left -= q; } }

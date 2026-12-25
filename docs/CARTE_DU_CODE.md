@@ -385,7 +385,7 @@ Déclarations : `speed`, `setSpeed`, `frame`, `canvas`, `ctx`, `view`, `ZOOM`, `
 
 ### `ui_dialogs.js` (348 lignes)
 
-Sections : Objectifs annuels : l'écran du 1er octobre, en trois pages (objectifs, marche à suivre, programme) ; Rapport d'une case (un clic sur la case) : tout ce qu'elle contient, en grand.
+Sections : Objectifs annuels : l'écran du 1er octobre, en six pages (`PLAN_PAGES`) ; chaque objectif porte sa marche à suivre ; Rapport d'une case (un clic sur la case) : tout ce qu'elle contient, en grand.
 
 Déclarations : `renderDistrictDialog`, `renderFoundingDialog`, `PLAN_PAGES`, `renderPlanDialog`, `refreshPlanDialog`, `planUnit`, `planStepOf`, `matsText`, `deskTitle`, `planObjectivesHtml`, `planStepsHtml`, `planProgramHtml`, `plannedLine`, … (23 au total).
 

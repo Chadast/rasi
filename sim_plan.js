@@ -480,7 +480,9 @@ function planToggleStep(oid, key) {
   const pl = state.planning;
   if (!pl) return;
   const k = oid + '|' + key;
-  if (pl.removed[k]) delete pl.removed[k]; else pl.removed[k] = true;
+  const s = (pl.steps[oid] || []).find(x => x.key === key);
+  if (s && s.cut && !s.keep) { delete pl.removed[k]; (pl.rescue = pl.rescue || {})[k] = true; } // écarté par une orientation de septembre : on le reprend
+  else if (pl.removed[k]) delete pl.removed[k]; else pl.removed[k] = true;
   computePlanSteps(pl);
 }
 function planMove(key, dir) {

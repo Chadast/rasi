@@ -147,9 +147,9 @@ function drawFoundingWizard() {
   }
   document.getElementById('foundingBody').innerHTML = html + wizNav(w.step, steps.length - 1, 'Fonder et inscrire au registre');
 }
-// ---------- Objectifs annuels : l'écran du 1er octobre, en quatre pages (objectifs, marche à suivre, programme, districts) ----------
+// ---------- Objectifs annuels : l'écran du 1er octobre, les pages PLAN_PAGES ; chaque objectif porte sa marche à suivre ----------
 // La partie est en pause tant que le programme n'est pas validé ; l'écran attend la fin d'une cérémonie de fondation.
-const PLAN_PAGES = ['Bilans', 'Propositions', 'Arbitrage', 'Objectifs', 'Marche à suivre', 'Chantiers payés', 'Districts'];
+const PLAN_PAGES = ['Bilans', 'Propositions', 'Arbitrage', 'Objectifs', 'Chantiers payés', 'Districts'];
 function renderPlanDialog() {
   const dlg = document.getElementById('planDialog');
   if (!dlg || !state.planning || !state.planning.show || dlg.open || state.founding || document.getElementById('foundingDialog')?.open || document.getElementById('districtDialog')?.open) return;
@@ -160,15 +160,15 @@ function renderPlanDialog() {
 function refreshPlanDialog() {
   const pl = state.planning, dlg = document.getElementById('planDialog');
   if (!pl || !dlg) return;
+  pl.page = clamp(pl.page || 0, 0, PLAN_PAGES.length - 1);
   document.getElementById('planTitle').textContent = `Budget et chantiers de l’année ${pl.year}`;
-  const tabs = '<p class="plan-tabs">' + PLAN_PAGES.map((t, i) => i === pl.page ? `<b>${i + 1}. ${t}</b>` : button('plan-page', `${i + 1}. ${t}`, `data-page="${i}" class="small"`)).join(' · ') + '</p>';
-  const body = [bilansHtml, propsHtml, sessionHtml, planObjectivesHtml, planStepsHtml, planProgramHtml, planDistrictsHtml][pl.page](pl);
+  const tabs = '<p class="plan-tabs">' + PLAN_PAGES.map((t, i) => button('plan-page', `${i + 1}. ${t}`, `data-page="${i}" class="${i === pl.page ? 'on' : ''}"`)).join('') + '</p>';
+  const body = [bilansHtml, propsHtml, sessionHtml, planObjectivesHtml, planProgramHtml, planDistrictsHtml][pl.page](pl);
   const nav = `<p class="plan-nav">${button('plan-later', 'Fermer, y revenir plus tard')}<span style="flex:1"></span>${pl.page > 0 ? button('plan-page', '← Précédent', `data-page="${pl.page - 1}"`) : ''} `
     + (pl.page < PLAN_PAGES.length - 1 ? button('plan-page', 'Suivant →', `data-page="${pl.page + 1}"`) : button('plan-ok', `Arrêter le budget ${pl.year}`)) + (pl.page === 2 ? button('plan-ok', `Arrêter le budget ${pl.year}`, 'class="act"') : '') + '</p>';
   document.getElementById('planBody').innerHTML = tabs + body + (pl.page <= 1 ? '' : nav); // les bilans et les propositions ont leur propre bas de page
 }
 // La cible se règle dans l'unité de l'objectif (celle du bien pour une production)
-const planUnit = o => { const u = objDef(o).unit; return u === 'good' ? `${GOODS[o.arg].unit} par mois` : u === 'money' ? 'par mois' : u; };
 const planStepOf = o => objDef(o).step || Math.max(1, roundTarget((o.target || 0) / 10));
 const matsText = m => Object.entries(m || {}).filter(([, q]) => q > 0).map(([g, q]) => `${qtyLabel(g, q)} ${GOODS[g].name.toLowerCase()}`).join(', ');
 const deskTitle = d => d === 'commission' ? 'Échéances de la commission' : d === 'governor' ? 'Gouverneur' : bureauName(d);
@@ -238,7 +238,7 @@ function groupDetailHtml(pl, X, Z, k) {
   const adv = r => { const g = Z.advice.grant[r.m] || { opex: 0, capex: 0 }, a = r.opex + r.capex, q = a > 0 ? (g.opex + g.capex) / a : 1; return q > 0.98 ? '<b class="st-pour">favorable</b>' : q > 0.5 ? '<b class="st-reserve">à réduire</b>' : '<b class="st-contre">à reporter</b>'; };
   return `<p class="sess-back">${button('session-group', '← Les quatre groupes', 'data-k="" class="small"')} <b>${SECRETARIES[k].name}</b> <span>${n(N.given)} proposés sur ${n(N.ask)} demandés</span>${ok ? '<span class="stamp flat blue">Validé</span>' : button('session-ok', 'Valider ce groupe', `data-k="${k}" class="act"`)}</p>
     <div class="sess-talk">${T.map((t, i) => `<div class="t${i}"><b>${esc(t.name)}</b> <small>${esc(t.role)}</small><p>${esc(t.text)}</p>${t.key ? button('session-pay', 'Lui accorder', `data-key="${esc(t.key)}" data-on="1" class="small"`) : ''}</div>`).join('')}</div>
-    <table class="grid plan"><tr><th>Ministère</th><th>Fonctionnement demandé</th><th>Proposé</th><th>Chantiers demandés</th><th>Proposé</th><th>Finances</th></tr>${N.rows.sort((a, b) => b.opex + b.capex - a.opex - a.capex).map(r => `<tr><td class="sess-m"><b>${bureauName(r.m)}</b></td><td>${r.opex >= 1 ? n(r.opex) : '—'}</td><td>${r.opex >= 1 ? sessInput(r.m, 'opex', Z.grant[r.m].opex, r.opex) : ''}</td><td>${r.capex >= 1 ? n(r.capex) : '—'}</td><td>${r.capex >= 1 ? sessInput(r.m, 'capex', Z.grant[r.m].capex, r.capex) : ''}</td><td>${adv(r)}</td></tr>`).join('')}${N.dAsk >= 1 ? `<tr><td><b>Districts</b></td><td colspan="2">${n(N.dAsk)} de dotations demandées</td><td colspan="2">${n(N.d)} proposés</td><td><a href="#" class="lk" data-action="plan-page" data-page="4">Un par un</a></td></tr>` : ''}</table>
+    <table class="grid plan"><tr><th>Ministère</th><th>Fonctionnement demandé</th><th>Proposé</th><th>Chantiers demandés</th><th>Proposé</th><th>Finances</th></tr>${N.rows.sort((a, b) => b.opex + b.capex - a.opex - a.capex).map(r => `<tr><td class="sess-m"><b>${bureauName(r.m)}</b></td><td>${r.opex >= 1 ? n(r.opex) : '—'}</td><td>${r.opex >= 1 ? sessInput(r.m, 'opex', Z.grant[r.m].opex, r.opex) : ''}</td><td>${r.capex >= 1 ? n(r.capex) : '—'}</td><td>${r.capex >= 1 ? sessInput(r.m, 'capex', Z.grant[r.m].capex, r.capex) : ''}</td><td>${adv(r)}</td></tr>`).join('')}${N.dAsk >= 1 ? `<tr><td><b>Districts</b></td><td colspan="2">${n(N.dAsk)} de dotations demandées</td><td colspan="2">${n(N.d)} proposés</td><td><a href="#" class="lk" data-action="plan-page" data-page="5">Un par un</a></td></tr>` : ''}</table>
     ${N.lines.length ? sessionLinesHtml({ ...X, lines: Object.fromEntries(N.lines.map(l => [l, X.lines[l]])) }, Z) : ''}${W.length ? `<h4>Ce qui attend l’an prochain</h4><ul class="sess-wait two">${W.map(waitRow).join('')}</ul>${N.wait.length > 4 ? `<small>et ${fmt(N.wait.length - 4)} autre${N.wait.length > 5 ? "s" : ""}, à la page Chantiers payés</small>` : ''}` : ''}`;
 }
 // Cabinet › Secrétaires : qui porte chaque groupe, ses ministères, et ce que le budget de l'année lui a donné
@@ -255,49 +255,31 @@ function sessionLinesHtml(X, Z) {
   if (X.lines.reserve) html += `<details class="sess-res" ${ui.sessRes ? 'open' : ''} ontoggle="ui.sessRes = this.open"><summary>Réserve stratégique : choisir les produits (${fmt(Object.keys(Z.pick).length)} sur ${fmt(X.lines.reserve.items.length)})</summary><div>${X.lines.reserve.items.map(x => `<label title="${esc(x.why)}"><input type="checkbox" data-pick="${x.g}"${Z.pick[x.g] ? ' checked' : ''}> <b>${GOODS[x.g].name}</b> <small>${x.had ? '' : 'à créer, '}${fmt(x.weeks)} semaines${x.storeCost ? ', entrepôt compris' : ''}</small> <span>${n(x.cost + x.storeCost)}</span></label>`).join('')}</div></details>`;
   return html;
 }
+// Objectifs et marche à suivre, sur un écran : les groupes en onglets, la liste à gauche, l'objectif ouvert à droite (pourquoi, cible, étapes)
+const OBJ_ROWS = 13;
+const objTab = o => groupOf(o.desk) && o.desk !== 'commission' && o.desk !== 'governor' ? groupOf(o.desk) : 'state';
+const objNum = (o, v) => { const u = objDef(o).unit; if (objDef(o).sense === 'done') return v >= 1 ? 'fait' : 'pas encore'; if (u === 'mois' && v === Infinity) return 'sans limite'; const n = Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10; return u === 'money' ? fmtSigned(n) : `${fmt(n)} ${u === 'good' ? objGood(o.arg, n) : u === '%' ? '%' : u.replace(' par semaine', '/sem.')}`; };
+const objGood = (g, n) => { const u = GOODS[g].unit; return u.length > 2 && Math.abs(n) < 2 ? u.replace(/s$/, '') : u; };
 function planObjectivesHtml(pl) {
-  let html = `<p>Chaque ministre propose ses objectifs pour ${pl.year}, tirés de ses recommandations du moment. Gardez, retirez, changez la cible, ou ajoutez un objectif. Les échéances de la commission entrent d’office.</p>`;
-  for (const d of [...new Set(pl.objectives.map(o => o.desk))]) {
-    const xs = pl.objectives.filter(o => o.desk === d), L = d === 'commission' ? null : ministerOf(d);
-    html += `<h4>${deskTitle(d)}${L ? ` : ${esc(L.name)} <small>(compétence ${fmt(L.competence)}/5)</small>` : ''}</h4>`;
-    html += '<table class="grid plan"><tr><th>Objectif</th><th>Aujourd’hui</th><th>Cible</th><th>Pourquoi</th><th></th></tr>';
-    for (const o of xs) {
-      const def = objDef(o);
-      const target = def.sense === 'done' ? objTargetText(o)
-        : `${def.sense === 'max' ? 'au plus' : 'au moins'} <input type="number" class="small" step="${planStepOf(o)}" value="${Math.round(o.target * 100) / 100}" data-plan-target="${o.id}"${o.keep ? '' : ' disabled'}> ${planUnit(o)}`;
-      const by = d !== 'commission' && deskOf(o.ministry) !== d ? `<br><small>porté par ${deskTitle(o.ministry)}</small>` : '';
-      html += `<tr class="${o.keep ? '' : 'plan-off'}"><td><b>${objTitle(o)}</b>${by}</td><td>${objFmt(o, objValue(o))}</td><td>${target}</td><td><small>${esc(o.why)}</small></td>`
-        + `<td>${o.mandatory ? '<small>d’office</small>' : button('plan-obj', o.keep ? 'Retirer' : 'Reprendre', `data-id="${o.id}" class="small"`)}</td></tr>`;
-    }
-    html += '</table>';
-  }
-  if (!pl.objectives.length) html += '<p>Aucune proposition : les ministres n’ont rien de mesurable à proposer cette année.</p>';
-  const dc = defensePlanCap(pl), cur = state.defense ? state.defense.cap : { Q: 0, N: 0 };
-  html += `<h4>Défense</h4><table class="grid plan"><tr><th>Objectif</th><th>Aujourd’hui</th><th>Cible</th><th>Pourquoi</th></tr><tr><td><b>Plafond d’effectifs de la Défense</b></td><td>${fmtP(cur.Q)} Q, ${fmtP(cur.N)} N</td>`
-    + `<td><input type="number" class="small" min="0" step="1" value="${dc.Q}" data-plan-defcap="Q"> Q · <input type="number" class="small" min="0" step="1" value="${dc.N}" data-plan-defcap="N"> N</td>`
-    + `<td><small>${pl.defenseCapEdited ? 'fixé par vous' : 'besoins actuels des corps, plus ceux des chantiers du programme (ports, postes)'}</small></td></tr></table>`;
+  const tabs = [['state', 'Commission et Finances'], ...Object.keys(SECRETARIES).map(k => [k, k === 'security' ? 'Sécurité et extérieur' : SECRETARIES[k].name])], of = k => pl.objectives.filter(o => objTab(o) === k), cur = tabs.some(([k]) => k === ui.objTab) ? ui.objTab : 'state';
+  const xs = of(cur), sel = ui.objSel === 'cap' && cur === 'security' ? null : xs.find(o => o.id === ui.objSel) || xs[0] || null, max = OBJ_ROWS, at = Math.max(0, xs.indexOf(sel)), pages = Math.ceil(xs.length / max), page = clamp(ui.objPage ?? Math.floor(at / max), 0, Math.max(0, pages - 1));
+  const dc = defensePlanCap(pl), D = state.defense ? state.defense.cap : { Q: 0, N: 0 }, cap = cur === 'security';
+  const input = o => `<input type="number" step="${planStepOf(o)}" value="${Math.round(o.target * 100) / 100}" data-plan-target="${o.id}"${o.keep ? '' : ' disabled'}>`, unit = o => objDef(o).unit === 'good' ? GOODS[o.arg].unit : objDef(o).unit === 'money' ? '' : objDef(o).unit.replace(' par semaine', '/sem.');
+  const row = o => { const def = objDef(o), v = objValue(o), ok = !!objMet(o, v), n = (pl.steps[o.id] || []).filter(s => s.kind === 'project' && s.keep).length;
+    return `<tr class="${o.keep ? '' : 'off'}${o === sel ? ' now' : ''}"><td><button data-action="plan-obj" data-id="${o.id}" class="ck${o.keep ? ' on' : ''}" ${o.mandatory ? 'disabled title="Demandé par la Commission : ne se retire pas"' : `title="${o.keep ? 'Retirer' : 'Reprendre'}"`}></button><a href="#" class="lk" data-action="obj-sel" data-id="${o.id}" title="${esc(objTitle(o))}">${esc(objTitle(o))}</a></td><td>${o.desk === 'commission' ? 'Commission' : deskTitle(o.ministry)}</td><td class="${ok ? 'pos' : ''}">${objNum(o, v)}</td><td>${def.sense === 'done' ? 'au 31 décembre' : `<small>${def.sense === 'max' ? 'au plus' : 'au moins'}</small> ${input(o)} <i>${unit(o)}</i>`}</td><td>${o.keep && n ? `${fmt(n)}` : ''}</td></tr>`; };
+  const list = xs.length || cap ? `<table><tr><th>Objectif</th><th>Ministère</th><th>Aujourd’hui</th><th>Cible</th><th>Chantiers</th></tr>${xs.slice(page * max, page * max + max).map(row).join('')}${cap ? `<tr><td><button class="ck on" disabled title="Fixé chaque année"></button>Plafond d’effectifs</td><td>Défense</td><td>${fmtP(D.Q)} Q, ${fmtP(D.N)} N</td><td><input type="number" min="0" step="1" value="${dc.Q}" data-plan-defcap="Q" title="${pl.defenseCapEdited ? 'Fixé par vous' : 'Les besoins des corps, et ceux des chantiers du programme'}"> <i>Q</i> <input type="number" min="0" step="1" value="${dc.N}" data-plan-defcap="N"> <i>N</i></td><td></td></tr>` : ''}</table>` : '<p>Aucun objectif proposé dans ce groupe.</p>';
   const add = addableObjectives().filter(([k]) => !pl.objectives.some(o => o.key === k && o.keep));
-  if (add.length) html += `<p>Ajouter un objectif : <select id="planAdd">${add.map(([k, l]) => `<option value="${esc(k)}">${l}</option>`).join('')}</select> ${button('plan-add', 'Ajouter', 'class="small"')}</p>`;
-  return html;
+  return `<div class="bil-tabs">${tabs.map(([k, l]) => { const n = of(k).filter(o => o.keep).length; return button('obj-tab', `${l}${n ? ` <small>${fmt(n)}</small>` : ''}`, `data-k="${k}" class="${k === cur ? 'on' : ''}"`); }).join('')}</div>
+    <div class="bil props-pj objs"><div>${list}${pages > 1 ? `<p class="prop-pages">${Array.from({ length: pages }, (_, i) => button('obj-page', fmt(i + 1), `data-n="${i}" class="small${i === page ? ' active' : ''}"`)).join(' ')}</p>` : ''}${add.length ? `<p class="obj-add"><select id="planAdd"><option value="">Un autre objectif…</option>${add.map(([k, l]) => `<option value="${esc(k)}">${l}</option>`).join('')}</select> ${button('plan-add', 'Ajouter', 'class="small"')}</p>` : ''}</div>
+    <aside>${sel ? objCardHtml(pl, sel) : '<h4>Aucun objectif ouvert</h4>'}</aside></div>`;
 }
-function planStepsHtml(pl) {
-  let html = '<p>Pour chaque objectif gardé, la marche à suivre que propose son ministère : les chantiers (lieu, coût, matériaux, durée) et les autres étapes. Retirez les lignes dont vous ne voulez pas. Le lieu d’un chantier se change sur sa fiche, tant qu’il n’a pas démarré.</p>';
-  const kept = pl.objectives.filter(x => x.keep);
-  if (!kept.length) return html + '<p>Aucun objectif gardé.</p>';
-  for (const o of kept) {
-    const xs = pl.steps[o.id] || [];
-    html += `<h4>${objTitle(o)} : ${objTargetText(o)} <small>(aujourd’hui ${objFmt(o, objValue(o))})</small></h4>`;
-    if (!xs.length) { html += '<p><small>Rien à bâtir ni à faire de plus : l’objectif dépend de la marche courante du pays.</small></p>'; continue; }
-    html += '<table class="grid plan"><tr><th>Étape</th><th>Lieu</th><th>Coût</th><th>Matériaux</th><th>Durée minimale</th><th></th></tr>';
-    for (const s of xs) {
-      const tog = s.kind === 'existing' ? '' : button('plan-step', s.keep ? 'Retirer' : 'Reprendre', `data-id="${o.id}" data-key="${esc(s.key)}" class="small"`);
-      if (s.kind === 'project') html += `<tr class="${s.keep ? '' : 'plan-off'}"><td>Chantier : <b>${s.name}</b><br><small>porteur : ${deskTitle(s.ministry)}</small></td><td>${cellName(cellAt(s.x, s.y))}</td><td>${fmt(s.cost)}</td><td><small>${matsText(s.materials)}</small></td><td>${fmt(s.minWeeks)} sem.</td><td>${tog}</td></tr>`;
-      else if (s.kind === 'existing') { const p = projectById(s.projectId); html += `<tr><td colspan="5">${s.text}${p ? ` (${statusText(p)})` : ''}</td><td></td></tr>`; }
-      else html += `<tr class="${s.keep ? '' : 'plan-off'}"><td colspan="4">${s.text}</td><td><small>${s.where}</small></td><td>${tog}</td></tr>`;
-    }
-    html += '</table>';
-  }
-  return html;
+function objCardHtml(pl, o) {
+  const L = o.desk === 'commission' ? null : ministerOf(o.desk), S = pl.steps[o.id] || [], ck = s => `<button data-action="plan-step" data-id="${o.id}" data-key="${esc(s.key)}" class="ck${s.keep ? ' on' : ''}" title="${s.keep ? 'Retirer' : 'Reprendre'}"></button>`;
+  const step = s => { if (s.kind === 'existing') { const p = projectById(s.projectId); return `<li><span>${esc(s.text)}${p ? `<small>${statusText(p)}</small>` : ''}</span></li>`; }
+    if (s.kind !== 'project') return `<li class="${s.keep ? '' : 'off'}">${ck(s)}<span>${esc(s.text)}<small>${esc(s.where)}</small></span></li>`;
+    return `<li class="${s.keep ? '' : 'off'}">${ck(s)}<span><b>${esc(s.name)}</b>, ${esc(cityName(cellAt(s.x, s.y)))} <small>${cellName(cellAt(s.x, s.y))}, ${fmt(Math.round(s.cost))}, ${fmt(Math.ceil(s.minWeeks))} semaines au moins</small><small>${s.cut && !s.keep ? 'Écarté par vos orientations de septembre : cochez pour le reprendre.' : matsText(s.materials)}</small></span></li>`; };
+  return `<h3>${esc(objTitle(o))}</h3><p>${o.desk === 'commission' ? 'La Commission' : L ? `${esc(L.name)}, ${bureauName(o.desk)}` : deskTitle(o.desk)}</p><div class="obj-nums"><div><small>Aujourd’hui</small><b>${objNum(o, objValue(o))}</b></div><div><small>Au 31 décembre</small><b>${objDef(o).sense === 'done' ? 'fait' : `${objDef(o).sense === 'max' ? 'au plus' : 'au moins'} ${objNum(o, o.target)}`}</b></div></div>${o.why ? `<p class="why">${esc(bCap(o.why))}.</p>` : ''}
+    <h4>La marche à suivre</h4>${!o.keep ? '<p>Objectif retiré.</p>' : S.length ? `<ul class="obj-steps">${S.slice(0, 5).map(step).join('')}</ul>` : '<p>Rien à bâtir : il dépend de la marche courante du pays.</p>'}`;
 }
 function planProgramHtml(pl) {
   sessionState(pl);
