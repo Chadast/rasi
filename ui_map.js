@@ -242,7 +242,7 @@ function renderMap() {
   // Calque Défense (lot R13b) : les cases couvertes par chaque corps (deux cases autour d'une base de gardes-pêche ou de gardes forestiers,
   // diagonales comprises ; la case elle-même pour une douane ou une garnison), un contour rouge pour un besoin non couvert
   if (layersOn.defense && state.defense && state.defense.view) {
-    const hue = { customs: '184, 134, 11', fishing: '47, 122, 138', forest: '61, 122, 61', troops: '122, 62, 92' };
+    const hue = { customs: '184, 134, 11', fishing: '47, 122, 138', forest: '61, 122, 61', troops: '122, 62, 92', gendarmes: '58, 74, 110' };
     for (const n of state.defense.view.needs) {
       const reach = DEFENSE.corps[n.corps].reach || 0;
       if (n.auth) {
@@ -253,7 +253,7 @@ function renderMap() {
         ctx.strokeRect(n.x * k + 2, n.y * k + 2, k - 4, k - 4); ctx.setLineDash([]);
       }
       ctx.fillStyle = `rgb(${hue[n.corps]})`; ctx.font = `bold ${Math.max(9, k * 0.3)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText({ customs: 'D', fishing: 'P', forest: 'F', troops: 'T' }[n.corps], n.x * k + k * 0.5, n.y * k + k * 0.5);
+      ctx.fillText({ customs: 'D', fishing: 'P', forest: 'F', troops: 'T', gendarmes: 'G' }[n.corps], n.x * k + k * 0.5, n.y * k + k * 0.5);
     }
   }
 

@@ -32,36 +32,43 @@ function defenseNeeds() {
   for (const P of allPorts()) {
     const d = depotById(P.depotId), arrival = P === state.port, nq = portQuays(P);
     if (!d || (!arrival && nq === 0)) continue; // le port d'arrivée a sa douane dès 1860, même sur la plage
-    const units = nq >= 3 ? DEFENSE.extendedBrigades : 1;
+    const units = Math.max(1, Math.ceil(nq / DEFENSE.quaysPerBrigade));
     for (let i = 1; i <= units; i++) add({ key: `customs:port:${P.depotId}:${i}`, corps: 'customs', kind: 'port', rankId: arrival ? 'customsArrival' : 'customsPort', depotId: P.depotId, x: d.x, y: d.y,
       label: `Douane de ${d.name}${units > 1 ? ` (brigade ${i})` : ''}` });
   }
+  const posts = []; // les postes frontière ouverts, un par pays : une section de l'armée devant chacun (armyNeeds, sim_ordre.js)
   if (state.border) {
     const d = depotById(state.border.depotId);
     if (d) {
       const country = borderCountryOf(d);
       add({ key: 'customs:border', corps: 'customs', kind: 'border', rankId: 'customsBorder', depotId: d.id, x: d.x, y: d.y, country, label: `Douane de ${d.name}` });
-      add({ key: 'troops:border', corps: 'troops', kind: 'garrison', rankId: 'garrison', depotId: d.id, x: d.x, y: d.y, country, label: `Garnison de ${d.name}` });
+      posts.push({ key: 'troops:border', depotId: d.id, x: d.x, y: d.y, country, at: d.name });
     }
   }
   // Lot R13b : un poste frontière de plus par pays frontalier, avec sa garnison et sa brigade des Douanes
   for (const o of state.offices) if (o.type === 'borderPost') {
     const country = borderCountryOf(o), nm = `${cellName(o)} (face à ${BORDER_COUNTRIES[country].name})`;
     add({ key: `customs:post:${country}`, corps: 'customs', kind: 'post', rankId: 'customsBorder', x: o.x, y: o.y, country, label: `Douane du poste frontière ${nm}` });
-    add({ key: `troops:post:${country}`, corps: 'troops', kind: 'garrison', rankId: 'garrison', x: o.x, y: o.y, country, label: `Garnison du poste frontière ${nm}` });
+    posts.push({ key: `troops:post:${country}`, x: o.x, y: o.y, country, at: `${cellName(o)}, face à ${BORDER_COUNTRIES[country].name}` });
+  }
+  armyNeeds(add, posts);
+  gendarmeNeeds(add);
+  { // les plages habitées loin des ports : une brigade des Douanes
+    const near = c => out.some(n => n.corps === 'customs' && Math.max(Math.abs(n.x - c.x), Math.abs(n.y - c.y)) <= ORDER.coast.reach), cells = state.cells.filter(c => c.pop >= ORDER.coast.minPop && isCoast(c) && !near(c));
+    if (cells.length) for (const b of coverBases(cells, cells.map(c => ({ x: c.x, y: c.y, name: cityName(c) })), ORDER.coast.reach)) add({ key: `customs:coast:${b.x},${b.y}`, corps: 'customs', kind: 'coast', rankId: 'customsPort', x: b.x, y: b.y, label: `Douane des plages de ${b.name}` });
   }
   const byYX = (a, b) => a.y - b.y || a.x - b.x;
   if (fxA('fishQuota') > 0) {
     const cells = fishedCells().slice().sort(byYX);
     const cands = [...allPorts().map(P => depotById(P.depotId)).filter(Boolean).map(d => ({ x: d.x, y: d.y, name: d.name })),
       ...cells.map(c => ({ x: c.x, y: c.y, name: `la plage de ${cellName(c)}` }))];
-    for (const b of coverBases(cells, cands, DEFENSE.corps.fishing.reach)) add({ key: `fishing:${b.x},${b.y}`, corps: 'fishing', kind: 'fishBase', rankId: 'fishing', x: b.x, y: b.y, cells: b.cells, label: `Gardes-pêche de ${b.name}` });
+    for (const b of coverBases(cells, cands, DEFENSE.corps.fishing.reach)) add({ key: `fishing:${b.x},${b.y}`, corps: 'fishing', kind: 'fishBase', rankId: 'fishing', x: b.x, y: b.y, cells: b.cells, staff: { Q: 1, N: DEFENSE.corps.fishing.staff.N + Math.floor(state.facilities.filter(f => f.type === 'fishery' && !f.ruin && b.cells.includes(defenseCellKey(f))).length / DEFENSE.fisheriesPerGuard) }, label: `Gardes-pêche de ${b.name}` });
   }
   if (chosenOption('agriculture', 'forets') !== 'libre') {
     const seen = new Set(), cells = [];
     for (const f of state.facilities) if (f.type === 'logging' && !f.ruin) { const c = cellOf(f); if (!seen.has(c)) { seen.add(c); cells.push(c); } }
     cells.sort(byYX);
-    for (const b of coverBases(cells, cells.map(c => ({ x: c.x, y: c.y, name: cellName(c) })), DEFENSE.corps.forest.reach)) add({ key: `forest:${b.x},${b.y}`, corps: 'forest', kind: 'forestPost', rankId: 'forest', x: b.x, y: b.y, cells: b.cells, label: `Gardes forestiers de ${b.name}` });
+    for (const b of coverBases(cells, cells.map(c => ({ x: c.x, y: c.y, name: cellName(c) })), DEFENSE.corps.forest.reach)) add({ key: `forest:${b.x},${b.y}`, corps: 'forest', kind: 'forestPost', rankId: 'forest', x: b.x, y: b.y, cells: b.cells, staff: { Q: 1, N: DEFENSE.corps.forest.staff.N + Math.floor(cells.filter(c => b.cells.includes(defenseCellKey(c))).reduce((t, c) => t + forestHa(c), 0) / DEFENSE.forestHaPerGuard) }, label: `Gardes forestiers de ${b.name}` });
   }
   return out;
 }
@@ -77,8 +84,9 @@ function defenseWeek() {
   const left = { Q: D.cap.Q, N: D.cap.N }, target = {};
   for (const c of defenseCorpsIds()) target[c] = { Q: 0, N: 0 };
   for (const n of needs) {
-    n.auth = DEF_QS.every(q => (n.staff[q] || 0) <= left[q] + 1e-9);
-    if (n.auth) for (const q of DEF_QS) { left[q] -= n.staff[q] || 0; target[n.corps][q] += n.staff[q] || 0; }
+    const law = n.corps === 'troops'; // l'armée : la loi dit combien, pas le plafond
+    n.auth = law || DEF_QS.every(q => (n.staff[q] || 0) <= left[q] + 1e-9);
+    if (n.auth) for (const q of DEF_QS) { if (!law) left[q] -= n.staff[q] || 0; target[n.corps][q] += n.staff[q] || 0; }
   }
   const wait = {};
   for (const n of needs) { n.wait = n.auth ? 0 : (D.wait[n.key] || 0) + 1; if (n.wait) wait[n.key] = n.wait; }
@@ -100,7 +108,7 @@ function defenseWeek() {
     const S = D.staff[c][q] || 0, t = target[c][q];
     D.staff[c][q] = S > t ? t : S + Math.min(t - S, Math.max(WORKS.recruitMin, Math.ceil((t - S) * WORKS.recruitShare)));
   }
-  D.view = { needs, target, demand: defenseSum(needs), left, week: state.week };
+  D.view = { needs, target, demand: defenseSum(needs, n => n.corps !== 'troops'), left, week: state.week }; // demand : ce que le plafond doit couvrir, l'armée à part
 }
 
 // Après le marché du travail : les agents présents (embauchés × postes pourvus × budget). Lot R13b : ils sont suivis par détachement —
@@ -172,13 +180,13 @@ function defenseAssign() {
     n.covered = n.fill >= 1 - 1e-9;
   }
   v.present = present;
-  defenseCampsWeek();
+  defenseCampsWeek(); armyStoresWeek();
   defenseOffice();
 }
 
 // Au départ d'une partie, ou au chargement d'une partie d'avant R13a : le plafond vaut les besoins du moment, tous les postes sont pourvus
 function initDefense() {
-  const demand = defenseSum(defenseNeeds());
+  const demand = defenseSum(defenseNeeds(), n => n.corps !== 'troops');
   const D = state.defense = { cap: { Q: demand.Q, N: demand.N }, staff: {}, order: Object.keys(DEFENSE.ranks), wait: {}, boats: {}, boatMonth: 0, view: null };
   for (const c of defenseCorpsIds()) D.staff[c] = { Q: 0, N: 0 };
   for (const n of defenseNeeds()) if (n.corps === 'fishing') D.boats[n.key] = true; // les chaloupes d'avant sont déjà à l'eau
@@ -187,6 +195,7 @@ function initDefense() {
   initDefenseR13b();
   updateLabor();
   defenseAssign();
+  armyState().arms = D.staff.troops.Q + D.staff.troops.N;
 }
 // Lot R13b : suivi des détachements, commandants, parapheur (partie neuve, ou partie d'avant R13b)
 function initDefenseR13b() {
@@ -241,8 +250,8 @@ function defenseOpexParts() {
   const D = state.defense, out = {};
   for (const c of defenseCorpsIds()) out[c] = 0;
   if (!D) return out;
-  for (const c of defenseCorpsIds()) for (const q of DEF_QS) out[c] += (D.staff[c][q] || 0) * WAGES[q];
-  out.troops += state.offices.filter(o => o.type === 'outpost' || o.type === 'borderPost').length * OFFICE_TYPES.outpost.opexMonth * fxM('officeOpex');
+  for (const c of defenseCorpsIds()) if (c === 'troops') out[c] += armyPay(); else for (const q of DEF_QS) out[c] += (D.staff[c][q] || 0) * WAGES[q];
+  out.troops += state.offices.filter(o => ['outpost', 'borderPost', 'barracks'].includes(o.type)).reduce((t, o) => t + OFFICE_TYPES[o.type].opexMonth, 0) * fxM('officeOpex');
   out.fishing += Object.keys(D.boats).length * (D.boatMonth || 0);
   return out;
 }
@@ -350,9 +359,9 @@ function defenseLoyaltyHit(corpsList, amount) {
     const before = L.loyalty ?? LOYALTY.commander;
     L.loyalty = clamp(before - amount, 0, 100);
     if (L.loyalty <= 0) {
-      addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, démissionne : il ne vous fait plus confiance.`);
+      addLog(`Défense : ${L.name}, commandant ${DEFENSE.corps[c].of}, démissionne : il ne vous fait plus confiance.`);
       D.cmd[c] = null;
-    } else if (L.loyalty < LOYALTY.warnBelow && before >= LOYALTY.warnBelow) addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, ne vous fait presque plus confiance.`);
+    } else if (L.loyalty < LOYALTY.warnBelow && before >= LOYALTY.warnBelow) addLog(`Défense : ${L.name}, commandant ${DEFENSE.corps[c].of}, ne vous fait presque plus confiance.`);
   }
 }
 const defenseCommanderText = c => { const L = commanderOf(c); return L ? `${L.name}, ${fmt(L.age)} ans, ${L.ethnicity} · compétence ${fmt(commanderCompetence(L))}/5 (${fmtSigned(FOUNDING.ministerEffect * (commanderCompetence(L) - 3) * 100)} % sur l’effet du corps) · ${fmt(commanderYears(L))} an${commanderYears(L) >= 2 ? 's' : ''} de commandement · confiance ${TRUST_WORDS.find(([v]) => (L.loyalty ?? LOYALTY.commander) >= v)[1]}` : 'aucun commandant nommé (le corps travaille à la compétence 3)'; };
@@ -395,7 +404,7 @@ function defenseOffice() {
 function defenseName(corps, i, auto = false) {
   const D = state.defense, N = D && D.noms[corps], c = N && N.L[i]; if (!c) return 'Ce candidat n’est plus libre.';
   D.cmd[corps] = { name: c.name, age: c.age, ethnicity: c.ethnicity, competence: c.competence, fortune: c.fortune, loyalty: LOYALTY.commander, since: state.day }; delete D.noms[corps];
-  addLog(`Défense : ${c.name} est nommé commandant des ${DEFENSE.corps[corps].name}${auto ? ' par le ministre' : ''} (compétence ${fmt(c.competence)}/5).`); return null;
+  addLog(`Défense : ${c.name} est nommé commandant ${DEFENSE.corps[corps].of}${auto ? ' par le ministre' : ''} (compétence ${fmt(c.competence)}/5).`); return null;
 }
 // Le Gouverneur refuse : les commandants des corps concernés le prennent mal, une nouvelle demande attend 8 semaines
 function defenseCapRefuse() {

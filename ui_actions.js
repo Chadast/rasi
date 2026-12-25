@@ -199,6 +199,8 @@ function onAction(btn, ev) {
     case 'bourse-good': ui.bourseKey = btn.dataset.key; ui.bourseGood = btn.dataset.good || null; break; // lot V4A-1a : page Bourse
     case 'ext-go': ui.extC = btn.dataset.c; { const p = btn.dataset.page, d = btn.dataset.dir || 'Les pays'; ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'foreign'; ui.secs.foreign = d; ui.subs = ui.subs || {}; ui.subs['foreign|' + d] = p; } break; // Relations extérieures : un pays, un poste (ui_exterieur.js)
     case 'fam-go': ui.famT = btn.dataset.v; ui.secs.economy = 'Ménages'; ui.subs = ui.subs || {}; ui.subs['economy|Ménages'] = 'Panier d’une famille'; break; // le panier d'une sorte de famille
+    case 'army-buy': toast(armyBuy(Number(btn.dataset.n), btn.dataset.c) || 'Fusils commandés'); break;
+    case 'army-mob': { const k = Number(btn.dataset.k); if (k && !confirm('Appeler ces hommes sous les drapeaux ? Ils quitteront leur travail, et les voisins le sauront.')) break; toast(armyMobilise(k) || (k ? 'L’ordre est parti' : 'Ils rentrent chez eux')); break; }
     case 'emb-open': toast(embOpen(btn.dataset.c) || 'Le délégué est en route'); break;
     case 'emb-seg': toast(embSeg(id, btn.dataset.k, !!btn.dataset.on) || (btn.dataset.on ? 'Service ouvert' : 'Service fermé')); break;
     case 'emb-up': toast(embUpgrade(id) || 'L’ambassade est ouverte'); break;

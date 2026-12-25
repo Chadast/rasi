@@ -65,7 +65,7 @@ const BOP_LINES = [
   ['Exportations', r => bopK(r, ['exports'])], ['Importations', r => bopK(r, [], ['imports'])], ['<b>Solde commercial</b>', r => bopK(r, ['exports'], ['imports']), 1],
   ['Dotation de la Commission', r => bopK(r, ['endowment'])], ['Épargne des immigrants', r => bopK(r, ['immigrants'], ['departures'])], ['Envois des travailleurs sous contrat', r => bopK(r, [], ['remittances'])],
   ['Prêts étrangers reçus', r => bopK(r, ['loans'])], ['Prêts étrangers payés', r => bopK(r, [], ['loanPaid', 'loanInterest'])], ['Maisons et capitaux étrangers', r => bopK(r, ['investment'], ['houseProfit'])],
-  ['Pénalités, garanties, attente au port', r => bopK(r, [], ['penalties', 'guarantee', 'demurrage'])], ['Missions et études à l’étranger', r => bopK(r, [], ['foreign'])],
+  ['Pénalités, garanties, attente au port', r => bopK(r, [], ['penalties', 'guarantee', 'demurrage'])], ['Missions et études à l’étranger', r => bopK(r, [], ['foreign'])], ['Fusils et pillages', r => bopK(r, [], ['arms', 'raids'])],
 ];
 function finBopHtml() {
   const Y = finPer() === 'y', C = (Y ? state.bopYears || [] : ((state.audit || {}).rows || []).filter(r => r.inK)).slice(0, 6), acc = moneyAccounts();

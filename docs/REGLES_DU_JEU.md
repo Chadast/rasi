@@ -1863,3 +1863,18 @@ Première vague des industries de la V4 ; chaînes de l’auteur du 16 décembre
 - **Recherche** : `SEL-01` (les marais salants remplacent le bois au palier 2 ; environ 4 t par ouvrier au palier 10) et `PEC-02` (une technique de conservation par palier : séchage, salaison, fumage fermé… le vinaigre au palier 7, l’huile au palier 9 ; environ 400 kg au palier 10).
 - **Prix d’import de référence** : sel 1,4 le kg, poisson salé 9 : la première saline du pays doit pouvoir vivre dès 1860.
 - **Commerce** : une famille à part dans la politique commerciale (`TRADE_FAMILIES.salt`), donc un pays fermé aux vivres importés peut encore acheter du sel. Aarin achète tout son sel, Irin et Agba une partie ; Visiwani, Bahari et Miji en vendent.
+
+## Police, gendarmerie, armée de terre et réserve militaire (25 décembre 2026, version 20261433)
+
+Décisions de l’auteur du 25 décembre ; camps, besoins logistiques et réserves militaires : sa consigne du 21 novembre (`docs/V3_DEFENSE.md`) et ses chaînes du 16 décembre. Cette section l’emporte sur les lignes plus anciennes où une garnison n’a pas d’effet. Constantes : `ORDER` (`data_institutions_publiques.js`) ; moteur : `sim_ordre.js`.
+
+- **Affaires** (`orderMonth`, après la justice du mois) : chaque crime compté dans une case devient une affaire (vol, rixe, fraude, contrebande) avec un lieu, une victime et une valeur. La chance de la résoudre suit la présence sur place et la **priorité** du district (`d.police`). Un vol chez un commerçant prend son argent, qui se dépense dans le pays. Plus on résout, moins il y a de crimes (`orderDeter`).
+- **Gendarmerie** : une brigade par groupe d’au moins 150 habitants hors de tout district ; sa présence vaut 80 % d’un poste de police.
+- **Troubles** : au-dessus de 45 de colère moyenne, un district peut descendre dans la rue. Un agent tient dix personnes ; sinon, une pièce au parapheur : la réserve de l’armée, ou payer. Sans réponse, des boutiques sont vidées.
+- **Armée** (`armyPlan`) : noyau de 10 pour 1 000 habitants, 180 au plus, quoi que dise la loi ; la **loi sur l’armée** fixe la sorte (métier, conscription, mixte) et le nombre (10, 20 ou 30 pour 1 000). Un appelé sert deux ans à demi-paie, puis passe réserviste. L’armée est hors du plafond d’effectifs. **Mobilisation** en trois étapes, au plus huit hommes par soldat de métier.
+- **Force** (`armyForce`) : métier 1, appelé 0,6, mobilisé 0,4 ; puis les fusils et 50 cartouches par homme, le logement en camp, l’exercice, et les vivres en campagne.
+- **Camp de garnison** (projet `barracks`) : 180 places, un dépôt de 800 sacs et 150 000 cartouches. Un poste frontière garde 45 sacs et 10 000 cartouches (`armyRoom`).
+- **Réserve militaire** (`armyDepot`, `armyStoresWeek`), à part de la réserve nationale. Vivres : achetés à la centrale publique, un douzième du manque par semaine, jamais quand la couverture des vivres est sous 95 %. Cartouches : importées, recommandées sous 70 % de la cible. Fusils : importés à la main, gardés quinze ans. Cibles réglables ; par défaut, ce que la tutelle attend (`stores`). Elle sert à la mobilisation et aux camps mal ravitaillés. Uniformes et cuir : à l’étape du tissu. Canons et chevaux : pas encore.
+- **Frontière** (`raidsMonth`) : une bande peut piller un lieu habité près de la frontière ; une section complète et armée l’arrête presque toujours. L’argent sort du pays (`extOut('raids')`).
+- **Douanes** : une brigade pour les plages habitées loin d’un port. L’État des forces dit ce que chaque corps laisse perdre.
+- Partie antérieure : `migrateOrdre`, SAVE_VERSION 104.

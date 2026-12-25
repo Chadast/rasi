@@ -50,7 +50,7 @@ function placeInterest(c) {
 // Le rapport de force : qui a le plus besoin de l'autre
 function placeForce(c) {
   const b = baseOf(c), E = state.contracts.filter(k => k.endDay > state.day), val = L => L.reduce((t, k) => t + k.monthly * k.price, 0), mine = val(E) > 0 ? val(E.filter(k => k.partner === b)) / val(E) : 0, sup = Object.keys((state.suppliers || {})[b] || {}).length, owed = activeLoans().filter(l => l.lender === b).reduce((t, l) => t + l.principal, 0) / Math.max(1, gdpYear()), big = ['bahari', 'irin'].includes(b), tutor = b === HOUSES.tutor;
-  const us = mine * 0.8 + Math.min(0.3, sup * 0.15) + Math.min(0.4, owed * 4) + (big ? 0.5 : 0) + (tutor ? 0.4 : 0), I = placeInterest(c), them = I.v / 5 * 0.8, d = us - them, v = d > 0.25 ? -1 : d < -0.25 ? 1 : 0;
+  const us = mine * 0.8 + Math.min(0.3, sup * 0.15) + Math.min(0.4, owed * 4) + (big ? 0.5 : 0) + (tutor ? 0.4 : 0), I = placeInterest(c), them = I.v / 5 * 0.8 + Math.min(0.2, armyForce().force / Math.max(1, foreignArmy(b)) * 0.2), d = us - them, v = d > 0.25 ? -1 : d < -0.25 ? 1 : 0;
   const why = tutor && v < 0 ? 'Il préside la Commission qui nous juge' : owed > 0.02 && v < 0 ? 'Nous lui devons de l’argent' : big && v < 0 ? 'Il est riche, et peut se passer de nous' : v < 0 ? 'Nos ventes dépendent de lui' : v > 0 ? 'Il a plus besoin de nous que nous de lui' : mine > 0.3 ? 'Il tient nos ventes, nous tenons ses achats' : 'Chacun peut se passer de l’autre';
   return { v, label: v < 0 ? 'à lui' : v > 0 ? 'à nous' : 'à égalité', why };
 }

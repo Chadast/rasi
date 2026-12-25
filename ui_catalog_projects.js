@@ -123,7 +123,7 @@ function projectSections(type, info) {
   if (eff.office && OFFICE_TYPES[eff.office]) {
     const O = OFFICE_TYPES[eff.office];
     run.push(['Fonctionnement', `${fmt(O.opexMonth)} par mois${SCHOOL.level[eff.office] ? ', toutes classes ouvertes' : ''} (${bureauName(O.ministry)})`]);
-    run.push(['Équipe', eff.office === 'outpost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} (Défense)` : eff.office === 'borderPost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} et douaniers ${crewText(DEFENSE.corps.customs.staff)} (Défense)` : crewText(O.staff)]);
+    run.push(['Équipe', eff.office === 'outpost' ? 'une section de l’armée de terre (Défense)' : eff.office === 'borderPost' ? `une section de l’armée et des douaniers, ${crewText(DEFENSE.corps.customs.staff)} (Défense)` : crewText(O.staff)]);
     if (eff.office === 'dispensary') run.push(['Consommables', `${fmt(HEALTH.dispensarySoapKgMonth)} kg de savon par mois`]);
   }
   if (eff.warehouse) run.push(['Charrettes', 'sa propre flotte, louée à la Société des charrettes de Rasi']);

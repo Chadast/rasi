@@ -113,6 +113,8 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_justice.js` | 479 | justice (deux niveaux de tribunal), inspection générale (corruption) et inspection du travail par district : tribunaux et préfet, affaires et délai, crimes, prison, procès contre l'État, litiges, leurs pièces au parapheur (après `sim_affaires.js`) |
 | `sim_refugies.js` | 262 | réfugiés d'Aarin : office des étrangers et guichets, camps, terres, travail au noir, troupeaux, aide de la Commission, pièces du parapheur. |
 | `sim_maisons.js` | 327 | maisons de commerce étrangères : prix, installation et départ, offres et achats à la bourse, commandes chez elles, chargement sur le quai, canal discret, pièces du parapheur. |
+| `sim_ordre.js` | 230 | ordre public et armée de terre : faits du mois et affaires, priorité de la police, brigades de gendarmerie, troubles, pillages à la frontière ; noyau, loi, appelés, réservistes, mobilisation, fusils, camps de garnison et réserve militaire ; pièces du parapheur. |
+| `ui_ordre.js` | 125 | pages Police (pays et district), Armée de terre, Camps et réserves, Frontière, État des forces, et une page par corps de la Défense. |
 | `sim_postes.js` | 210 | nos postes à l'étranger (comptoir, ambassade, services, délégué, lettre), les principautés miji, l'intérêt et le rapport de force, les comptoirs étrangers chez nous. |
 | `sim_ecole.js` | 239 | école : classes par âge, lycée (Q), établissement spécialisé (T), études à l'étranger (D), liste des T et des D, pièces du parapheur. |
 | `sim_commission.js` | 238 | Commission de tutelle : cinq axes, demandes, rapport de novembre, avis de décembre et dotation, loi exigée, pièces du parapheur. |

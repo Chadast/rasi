@@ -1,8 +1,8 @@
 'use strict';
 // Rasi – les Districts, une institution (24 décembre 2026) : une direction par district, cinq pages chacune (résumé, habitants, économie, services, finances) ;
 // le vote de leur dotation et la dotation de premier établissement. Le moteur est dans sim_districts.js.
-const dTitle = d => d.name.replace(/^District d(e la |e |’|u )/, (m, a) => a === 'e la ' ? 'La ' : a === 'u ' ? 'Le ' : '').replace(/^./, c => c.toUpperCase());
-const DISTRICT_PAGES = ['Résumé', 'Habitants', 'Économie', 'Services', 'Finances'];
+const dTitle = dTitleOf; // sim_ordre.js
+const DISTRICT_PAGES = ['Résumé', 'Habitants', 'Économie', 'Services', 'Police', 'Finances'];
 Object.defineProperty(MINISTRIES, 'districts', { get: () => [['Tous les districts', [['Tous les districts', ['@fn:districts']]]], ...(state.districts || []).map(d => [dTitle(d), DISTRICT_PAGES.map((p, i) => [p, [`@fn:district:${d.id}:${i}`]])])] });
 // Un mois moyen de sa caisse, sur les douze derniers mois clos (moins, si le district est jeune)
 function districtMonths(d) {
@@ -26,7 +26,7 @@ function districtsPageHtml() {
 // La page d'un district
 function districtPageHtml(id, i) {
   const d = districtById(Number(id)); if (!d) return note('Ce district n’existe plus.'); ensureDistrictFinance(d);
-  return [districtSumHtml, districtPeopleHtml, districtEcoHtml, districtSvcHtml, districtMoneyHtml][Number(i) || 0](d);
+  return [districtSumHtml, districtPeopleHtml, districtEcoHtml, districtSvcHtml, districtPoliceHtml, districtMoneyHtml][Number(i) || 0](d);
 }
 const dWait = (w, l) => w ? w.kind === 'cash' ? `<span class="warn">${l} : attend l’argent, ${eN(w.have)} sur ${eN(w.need)}</span>` : w.kind === 'rev' ? `<span class="warn">${l} : attend des recettes, ${eN(w.have)} par mois sur ${eN(w.need)}</span>` : `<span class="warn">${l} : ${w.why || 'attend'}</span>` : '';
 // Ce que chaque métier du district attend, un par ligne

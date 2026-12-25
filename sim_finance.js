@@ -39,6 +39,7 @@ function computeCoverage() {
         const v = officeReach(t.fullKm * reach, t.zeroKm * reach, o, c, ROAD.coverageKm) * eff(o) * (t.capacity ? policeCap(c) : 1); // la police et la préfecture : × le facteur de capacité de la case
         best = Math.max(best, v);
       }
+      best = Math.max(best, gendCover(c)); // hors des districts, la gendarmerie
     }
     c.coverage = best;
     // Soins : les dispensaires, pleins à 5 km, rien au-delà de 10 km (le budget et les postes de la Santé), × le facteur de capacité de la case
@@ -831,7 +832,7 @@ const EXT_LABELS = {
   demurrage: 'Surestaries des navires au mouillage',
   penalties: 'Pénalités commerciales', guarantee: 'Douane saisie par un prêteur', foreign: 'Missions, passages et études à l’étranger',
   investment: 'Capitaux étrangers investis', houseProfit: 'Bénéfices renvoyés par les maisons de commerce',
-  departures: 'Épargne emportée au départ', remittances: 'Envois des travailleurs sous contrat',
+  arms: 'Armes achetées à l’étranger', raids: 'Pillages de bandes venues de la frontière', departures: 'Épargne emportée au départ', remittances: 'Envois des travailleurs sous contrat',
 };
 const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',

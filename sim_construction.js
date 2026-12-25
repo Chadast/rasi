@@ -793,7 +793,7 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.office === 'borderPost') {
     const d = depotById(p.depotId), k = borderCountryOf(p);
     if (d && !d.warehouse) d.name = `Poste frontière ${cellName(d)}`;
-    addLog(`Poste frontière ${cellName(p)} ouvert, face à ${BORDER_COUNTRIES[k].name} : une garnison et une brigade des Douanes de la Défense s’y affectent (selon le plafond d’effectifs). Il n’ouvre aucune route.`);
+    addLog(`Poste frontière ${cellName(p)} ouvert, face à ${BORDER_COUNTRIES[k].name} : une section de l’armée et une brigade des Douanes s’y affectent. Il n’ouvre aucune route.`);
   }
   // L'avant-poste nord est aussi le poste frontière : les routes de terre (Agba, Aarin, Miji) s'ouvrent, son dépôt devient un entrepôt
   if (tpl && tpl.effect && tpl.effect.office === 'outpost' && !state.border) {

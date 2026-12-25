@@ -223,7 +223,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
     state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: q.orderWeeks > 0 && !land ? 'order' : 'sea', orderUntil: state.day + q.orderWeeks * 7, route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });
   }
   flow('customs', q.customs);
-  if (q.customsLost > 0) flow('customsLost', q.customsLost);
+  if (q.customsLost > 0) { flow('customsLost', q.customsLost); if (state.defense) state.defense.leak = (state.defense.leak || 0) + q.customsLost; }
   if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
   if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
   else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); txn(state.snd, 'import', -q.cost, good, qty, ROUTES[q.route].name); }

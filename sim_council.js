@@ -170,7 +170,7 @@ function councilSituation(seat) {
       if (ask > 0) add('Dotations accordées cette année', pc(got / ask), step(1 - got / ask, 0.3, 0.7), `Vous nous avez accordé ${pc(got / ask)} de ce que nous demandions.`); }
   } else {
     const V = (state.defense && state.defense.view && state.defense.view.needs || []).filter(n => n.corps === 'troops'), f = V.length ? V.reduce((t, n) => t + (n.fill || 0), 0) / V.length : 1;
-    add('Garnisons au complet', V.length ? pc(f) : '—', step(1 - f, 0.25, 0.5), `Les garnisons ne sont remplies qu’à ${pc(f)}.`);
+    add('Sections au complet', V.length ? pc(f) : '—', step(1 - f, 0.25, 0.5), `Les sections ne sont remplies qu’à ${pc(f)}.`);
     add('Confiance de la Défense', trustWord('defense'), step(100 - loyaltyOf('defense'), 62, 78), 'Le corps se sent oublié.');
   }
   const lvl = Math.max(...lines.map(l => l.lvl)), worst = lines.find(l => l.lvl === lvl && l.lvl > 0);

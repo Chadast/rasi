@@ -492,11 +492,16 @@ const PROJECTS = {
     cat: 'administration',
     name: 'Poste frontière',
     ministry: 'defense',
-    description: 'Poste fortifié sur la frontière nord, face à un des trois pays voisins (Agba à l’ouest, Aarin au milieu, Miji à l’est) : une garnison des Troupes et une brigade des Douanes. Un seul poste par pays ; l’avant-poste nord tient déjà le sien. Il n’ouvre ni ne ferme aucune route.',
+    description: 'Poste fortifié sur la frontière nord, face à un des trois pays voisins (Agba à l’ouest, Aarin au milieu, Miji à l’est) : une section de l’armée et une brigade des Douanes. Un seul poste par pays ; l’avant-poste nord tient déjà le sien. Il n’ouvre ni ne ferme aucune route.',
     site: 'border', repeatable: true,
     materials: { sawnWood: 30, limestone: 20, bricks: 10, tools: 6 },
     labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 2 } },
     effect: { office: 'borderPost' },
+  },
+  barracks: {
+    cat: 'administration', name: 'Camp de garnison', ministry: 'defense', site: 'land', repeatable: true,
+    description: 'Des places pour deux compagnies, une cour d’exercice et un dépôt militaire : 800 sacs de vivres et 150 000 cartouches. Sans camp, la réserve loge chez l’habitant, vaut un peu moins, et n’a pas où garder ses stocks.',
+    materials: { bricks: 30, sawnWood: 20, limestone: 15, tools: 6 }, labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 5, max: 3 } }, effect: { office: 'barracks' },
   },
   town: {
     cat: 'urbanisme',

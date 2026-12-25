@@ -882,7 +882,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261432';
+    const VERSION = '20261433';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -933,7 +933,7 @@
       'sim_institut.js',
       'sim_participations.js',
       'sim_filieres.js',
-      'sim_sante.js', 'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_postes.js', 'sim_ecole.js',
+      'sim_sante.js', 'sim_justice.js', 'sim_ordre.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_postes.js', 'sim_ecole.js',
       'sim_parapheur.js',
       'sim_plan.js',
       'sim_session.js', 'sim_bilan.js', 'sim_propos.js',
@@ -946,7 +946,7 @@
       'ui_panels.js',
       'ui_directions_research.js',
       'ui_secretariats.js',
-      'ui_districts.js',
+      'ui_districts.js', 'ui_ordre.js',
       'ui_bourse.js',
       'ui_bureaux.js',
       'ui_parapheur.js',

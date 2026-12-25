@@ -20,19 +20,23 @@ const WORKS = {
 // (defenseNeeds, sim_defense.js), jamais saisis. Le plafond d'effectifs (Q, N) est autorisé par le Gouverneur.
 const DEFENSE = {
   corps: {
-    customs: { name: 'Douanes', unit: 'brigade', staff: { Q: 1, N: 4 }, ministry: 'finance' },
-    fishing: { name: 'Gardes-pêche', unit: 'détachement', staff: { Q: 1, N: 4 }, ministry: 'agriculture', reach: 2,
+    customs: { name: 'Douanes', of: 'des Douanes', unit: 'brigade', staff: { Q: 1, N: 4 }, ministry: 'finance' },
+    fishing: { name: 'Gardes-pêche', of: 'des Gardes-pêche', unit: 'détachement', staff: { Q: 1, N: 4 }, ministry: 'agriculture', reach: 2,
       boat: { sawnWood: 2, tools: 2 }, boatUpkeepT: 0.05 }, // la chaloupe en bois : à la construction, puis 0,05 t de planches par mois
-    forest: { name: 'Gardes forestiers', unit: 'poste', staff: { Q: 1, N: 2 }, ministry: 'agriculture', reach: 2 },
-    troops: { name: 'Troupes', unit: 'garnison', staff: { Q: 1, N: 6 }, ministry: 'defense' },
+    forest: { name: 'Gardes forestiers', of: 'des Gardes forestiers', unit: 'poste', staff: { Q: 1, N: 2 }, ministry: 'agriculture', reach: 2 },
+    gendarmes: { name: 'Gendarmerie', of: 'de la Gendarmerie', unit: 'brigade', staff: { Q: 1, N: 5 }, ministry: 'interior', reach: 2 }, // commandée par la Défense, aux ordres de l'Intérieur en temps de paix (25 décembre 2026)
+    troops: { name: 'Armée de terre', of: 'de l’Armée de terre', unit: 'section', staff: { Q: 1, N: 6 }, ministry: 'defense' }, // sa taille : le noyau et la loi (ORDER.army, sim_ordre.js), jamais le plafond
   },
-  extendedBrigades: 2,  // un port agrandi (400 t par semaine) demande deux brigades
+  quaysPerBrigade: 2,   // une brigade des Douanes pour deux quais (300 t par semaine), une au moins par port
+  fisheriesPerGuard: 3, forestHaPerGuard: 1500, // un garde de plus par trois pêcheries ; un par 1 500 ha de forêt au-delà des deux premiers
   // Rangs de priorité, du premier servi au dernier ; le joueur change l'ordre (↑ ↓)
   ranks: {
-    garrison: { name: 'Garnisons des postes frontière', corps: 'troops' },
+    garrison: { name: 'Sections de la frontière', corps: 'troops' },
+    reserve: { name: 'Compagnies de réserve', corps: 'troops' },
     customsArrival: { name: 'Douane du port d’arrivée', corps: 'customs' },
     customsBorder: { name: 'Douane des postes frontière', corps: 'customs' },
-    customsPort: { name: 'Douane des autres ports', corps: 'customs' },
+    customsPort: { name: 'Douane des autres ports et des plages', corps: 'customs' },
+    gendarmes: { name: 'Brigades de gendarmerie', corps: 'gendarmes' },
     fishing: { name: 'Gardes-pêche', corps: 'fishing' },
     forest: { name: 'Gardes forestiers', corps: 'forest' },
   },
@@ -43,6 +47,29 @@ const DEFENSE = {
   campWaterTPerAgentWeek: 0.1,  // eau d'un agent en camp, quand la case n'a pas d'eau douce (CAMP.waterTPerWorkerWeek)
   commander: { yearsPerPoint: 5, maxCompetence: 5 }, // un point de compétence tous les 5 ans de commandement, au plus 5
   rejectWaitDays: 56, nameDays: 60, notesKeep: 12, // après un refus, 8 semaines ; un commandant non choisi en deux mois : le ministre le nomme ; notes annuelles gardées
+};
+// ---------- Ordre public et armée (25 décembre 2026, sim_ordre.js). Structure validée par l'auteur ; chiffres de départ, à caler en jouant ----------
+const ORDER = {
+  kinds: { vol: 0.5, rixe: 0.3, fraude: 0.12, contre: 0.08 }, // la part de chaque sorte parmi les faits du mois ; contrebande : sur la côte et à la frontière, le double là où aucun douanier ne passe
+  names: { vol: 'Vol', rixe: 'Rixe', fraude: 'Fraude', contre: 'Contrebande', raid: 'Pillage', trouble: 'Trouble' },
+  prio: { egal: 'Tout traiter pareil', vol: 'Les vols d’abord', rixe: 'Les rixes d’abord', fraude: 'La fraude d’abord', contre: 'La contrebande d’abord' },
+  solve: { base: 0.12, reach: 0.45, prio: 1.35, other: 0.88, max: 0.85 }, // la chance de résoudre : un fond, la présence, la priorité
+  gend: { minPop: 150, perAgent: 400, presence: 0.8 },     // une brigade pour les campagnes hors district ; un gendarme de plus par 400 habitants ; sa présence vaut 80 % d'un poste
+  coast: { minPop: 80, reach: 2 },                         // une brigade des Douanes pour les plages habitées, loin des ports
+  raid: { odds: 0.05, depth: 4, minPop: 20, take: [150, 600] },
+  trouble: { from: 45, share: 0.08, perMan: 10, pay: 5, loot: 0.25 }, // colère moyenne à partir de laquelle la rue bouge ; un agent en tient dix
+  army: {
+    core: 180, corePer1000: 10, section: 30, company: 90,  // le noyau : 10 pour 1 000 habitants, 180 au plus (décision de l'auteur) : une section devant chaque pays, le reste en réserve
+    per1000: { noyau: 0, dix: 10, vingt: 20, trente: 30 },
+    draftPay: 0.5, draftMonths: 24, careerMonths: 72, fade: 0.08, griefPer1000: 0.2,
+    worth: { career: 1, drafted: 0.6, mob: 0.4 }, rifle: { irin: 15, bahari: 18 },
+    camp: 180,                                             // les places d'un camp de garnison (consigne de l'auteur, 21 novembre 2026)
+    room: { camp: { food: 800, cart: 150000 }, post: { food: 45, cart: 10000 } }, // ce que gardent le dépôt d'un camp et le magasin d'un poste frontière
+    sacksYear: 4.5, drillYear: 200, pouch: 50, cartPrice: { irin: 18, bahari: 22 }, spoil: 0.01, rifleYears: 15, // par soldat et par an : 4,5 sacs, 200 cartouches d'exercice (chaînes, 16 décembre) ; giberne : 50 cartouches ; prix du millier
+    stores: [[1866, 1, 50], [1871, 2, 100], [1877, 3, 200], [1881, 4, 200], [9999, 6, 300]], // ce que la tutelle attend : jusqu'à l'année, mois de vivres, cartouches par homme
+    lead: 8, call: [0.02, 0.04], mobAnger: 4,              // un soldat de métier encadre huit mobilisés ; les classes d'âge appelées, en part des habitants
+  },
+  armies: { visiwani: 1, miji: 6, aarin: 8, irin: 10, bahari: 10, agba: 15 }, // soldats pour 1 000 habitants chez les voisins
 };
 // Les trois pays de la frontière nord (rangée y = 0), décidé le 28 novembre : Agba l'ouest (A1 à E1), Aarin le milieu (F1 à M1, le col J–K),
 // Miji de la case du fleuve à l'est (N1 à T1). Un poste frontière fait face au pays de sa case ; un seul poste par pays.
@@ -514,6 +541,19 @@ const FOUNDING_CHOICES = {
       terrain: { name: 'Terrain gratuit', text: `Elles ne versent plus les ${HOUSES.rent} de loyer par mois.` },
     } },
   },
+  defense: {
+    type: { name: 'De qui est faite l’armée', default: 'metier', quiet: true, options: {
+      metier: { name: 'Une armée de métier', text: 'Des volontaires payés plein salaire, qui restent. Ils valent le plus, et coûtent le plus.' },
+      conscription: { name: 'La conscription', text: 'Au-delà du noyau, des hommes tirés au sort pour deux ans, à demi-paie. Ils manquent aux champs et aux ateliers, leurs familles grognent, et ils deviennent des réservistes.' },
+      mixte: { name: 'Une armée mixte', text: 'Au-delà du noyau, la moitié de métier, la moitié d’appelés.' },
+    } },
+    nombre: { name: 'Combien d’hommes', default: 'noyau', quiet: true, options: {
+      noyau: { name: 'Le noyau seul', text: 'Le noyau de métier : 10 hommes pour 1 000 habitants, 180 au plus. Il tient la frontière en temps de paix, et rien de plus.' },
+      dix: { name: '10 pour 1 000', text: 'Dix hommes sous les drapeaux pour mille habitants, noyau compris.' },
+      vingt: { name: '20 pour 1 000', text: 'Vingt hommes pour mille habitants, noyau compris : plus qu’Agba.' },
+      trente: { name: '30 pour 1 000', text: 'Trente hommes pour mille habitants, noyau compris : un pays en armes.' },
+    } },
+  },
   interior: {
     refugies: { name: 'Les réfugiés', default: 'cas', quiet: true, options: {
       cas: { name: 'Vague par vague', text: 'Aucune règle : le Gouverneur choisit à chaque grande arrivée. Sans choix, les réfugiés vont où ils peuvent.' },
@@ -762,6 +802,8 @@ const OFFICE_TYPES = {
   outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 440, staff: {}, fullKm: 5, zeroKm: 10 },
   // Poste frontière (R13b) : un par pays frontalier, comme l'avant-poste (le premier) ; garnison et brigade des Douanes sont des corps de la Défense
   borderPost: { name: 'Poste frontière', short: 'F', ministry: 'defense', opexMonth: 440, staff: {}, fullKm: 5, zeroKm: 10 },
+  // La caserne (25 décembre 2026) : le toit de deux compagnies de réserve ; sans elle, elles logent en ville et valent moins
+  barracks: { name: 'Camp de garnison', short: 'C', ministry: 'defense', opexMonth: 120, staff: {}, noCoverage: true },
   // Services sans portée de couverture (administration minimale du cahier des charges)
   cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
   civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
@@ -875,7 +917,7 @@ const MINISTRY_OPEX = {
   justice:  { label: 'Ministère, tribunaux, inspections et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
   school:   { label: 'Ministère, écoles et bourses', staff: { Q: 1, N: 1 }, offices: true, training: true, effect: 'Classes tenues', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
-  defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
+  defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, gendarmerie, armée de terre', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
   agriculture: { label: 'Ministère (les gardes-pêche et les gardes forestiers sont des corps de la Défense)', effect: 'Notes et rapports', floor: 0 },
   economy:  { label: 'Ministère, et Institut des statistiques', staff: { Q: 2 }, offices: true, effect: 'Relevés de l’Institut', floor: 0 },
@@ -1146,6 +1188,7 @@ const MINISTRIES = {
     ['Logement', [['Logement', ['@fn:housingStats']]]],
     ['Office du logement', [['Office du logement', ['@fn:housingOffice']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Camps', ['@fn:camps']]]],
+    ['Police', [['Les faits et les agents', ['@fn:policePage']], ['Affaire par affaire', ['@fn:policeCases']]]],
     ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']]]],
     ['Réfugiés', [['Où ils vivent', ['@fn:refugeesWhere']], ['Office des étrangers', ['@fn:refugeesOffice']], ['Camps de réfugiés', ['@fn:refugeesCamps']], ['Arrivées', ['@fn:refugeesYears']]]],
   ],
@@ -1190,7 +1233,8 @@ const MINISTRIES = {
     ['Douanes', [['Douanes', ['@fn:defenseCorps:customs']]]],
     ['Gardes-pêche', [['Gardes-pêche', ['@fn:defenseCorps:fishing']]]],
     ['Gardes forestiers', [['Gardes forestiers', ['@fn:defenseCorps:forest']]]],
-    ['Troupes', [['Troupes', ['@fn:defenseCorps:troops']]]],
+    ['Gendarmerie', [['Gendarmerie', ['@fn:defenseCorps:gendarmes']]]],
+    ['Armée de terre', [['L’armée', ['@fn:army']], ['Camps et réserves', ['@fn:armyStores']], ['Où elle est', ['@fn:defenseCorps:troops']], ['Frontière', ['@fn:borderPage']]]],
   ],
 };
 
@@ -1248,6 +1292,7 @@ const COUNCIL_LAWS = [
   { id: 'soins', name: 'Loi sur les soins', ministry: 'health', volets: [['health.payeur', 'Qui paie les soins']] },
   { id: 'societes', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Quand un groupe est trop gros'], ['economy.faillite', 'Qui paie une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
   { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Qui bâtit pour l’État']] },
+  { id: 'armee', name: 'Loi sur l’armée', ministry: 'defense', volets: [['defense.type', 'De qui est faite l’armée'], ['defense.nombre', 'Combien d’hommes']] },
   { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Qui peut s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
   { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
 ];
@@ -1268,6 +1313,8 @@ const COUNCIL_SHORT = {
   'works.construction': { regie: 'Nos ouvriers, nos techniciens.', mixte: 'La tête de la file à l’État, le reste en appel d’offres.', entreprises: 'Tout en appel d’offres.' },
   'foreign.presence': { passage: 'Ils négocient et repartent.', maisons: 'Trois maisons au plus, au port.' },
   'foreign.privileges': { aucun: 'Douane, quai et loyer.', douane: 'La moitié de la douane.', terrain: 'Plus de loyer à payer.' },
+  'defense.type': { metier: 'Des volontaires, plein salaire.', conscription: 'Deux ans, à demi-paie.', mixte: 'Moitié métier, moitié appelés.' },
+  'defense.nombre': { noyau: '180 hommes au plus.', dix: 'Le noyau, et un peu plus.', vingt: 'Plus qu’Agba.', trente: 'Un pays en armes.' },
   'interior.statut': { preference: 'Les fondateurs, puis les autres.', egalite: 'Chaque groupe à sa proportion.' },
   'economy.sousSol': { etat: 'Aucune mine privée.', mixte: 'Le fer à l’État, le reste ouvert.', concessions: 'Tout ouvert, contre 10 % des ventes.' },
   'agriculture.forets': { libre: 'On coupe ce qu’il faut.', reglees: '15 % de bois en moins, avec des gardes.', reserves: 'Un tiers jamais coupé, avec des gardes.' },
@@ -1405,6 +1452,15 @@ const COUNCIL_STAKES = {
     aucun: { commerce: [-4, 'Personne ne sait où passe l’argent.'], capital: [-3], travail: [-2], savoir: [-7, 'Un État sans contrôle se sert.'], districts: [4] },
     inspection: { commerce: [4, 'On compte enfin l’argent public.'], capital: [3], savoir: [6, 'Quelqu’un regarde.'], districts: [-2] },
     public: { terre: [3], commerce: [6, 'On saura où passe l’impôt.'], capital: [2], travail: [6, 'Ce que l’État fait se lit sur la place.'], savoir: [11, 'Ce qui se sait se corrige.'], foi: [4], districts: [-7, 'Les comptes des chefs seront sur la place.'], armee: [-7, 'Les comptes de l’armée n’ont pas à être lus.'] } },
+  'defense.type': {
+    metier: { terre: [3, 'Nos fils restent aux champs.'], travail: [2], armee: [6, 'Des soldats qui savent leur métier.'], commerce: [-2] },
+    conscription: { terre: [-11, 'On prend nos fils à la récolte.'], travail: [-8, 'Deux ans de moitié de paie.'], atelier: [-5, 'L’apprenti part au moment où il sert.'], capital: [-4], foi: [-4, 'Les arrivants seront tirés les premiers.'], armee: [5, 'Des rangs pleins, enfin.'], commerce: [2, 'Une armée qui coûte moins d’impôt.'] },
+    mixte: { terre: [-4, 'On prend encore la moitié des nôtres.'], travail: [-3], armee: [8, 'Des cadres, et des rangs à remplir.'] } },
+  'defense.nombre': {
+    noyau: { commerce: [4, 'Une petite armée, un petit impôt.'], capital: [3], armee: [-7, 'Cent quatre-vingts hommes pour cent kilomètres.'], savoir: [2] },
+    dix: { armee: [3], commerce: [-1] },
+    vingt: { armee: [10, 'De quoi se faire respecter.'], commerce: [-6, 'C’est l’impôt qui paiera les uniformes.'], capital: [-5, 'Des bras de moins dans les ateliers.'], terre: [-4], travail: [-4], savoir: [-5, 'Des casernes avant des écoles.'] },
+    trente: { armee: [13, 'Plus personne ne passera.'], commerce: [-12, 'Le pays entier nourrira des soldats.'], capital: [-10, 'Un homme sur vingt sous les drapeaux.'], terre: [-9, 'Qui rentrera la récolte ?'], travail: [-7], savoir: [-9, 'Des casernes avant des écoles.'], foi: [-5] } },
   'economy.contrat': {
     libre: { capital: [4, 'On embauche et on renvoie selon la saison.'], terre: [2], travail: [-9, 'On nous renvoie la veille de la paie.'], foi: [-3] },
     ecrit: { travail: [7, 'Un renvoi se paie.'], savoir: [4, 'Une parole écrite engage les deux.'], foi: [3], capital: [-5, 'Chaque renvoi coûtera un mois.'], atelier: [-2] },
