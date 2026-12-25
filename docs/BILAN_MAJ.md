@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · La page « Fournisseurs et dossiers de marché » disparaît : la fiche de chaque pays et la liste des contrats la remplacent.
 - 25/12/2026 · Un Atelier sans argent revend ce qu'on lui doit, puis sa maison mère l'aide, sinon il fait faillite ; un bouton « Mettre à jour le jeu » dans le menu Partie garde la partie en cours ; les titres ne sont plus des questions.
 - 25/12/2026 · Les contrats se lisent en une liste, et leur fiche dit en une phrase pourquoi rien ne part, avec l'étape qui bloque en rouge ; une société de plusieurs métiers montre ce que gagne chacun d'eux.
 - 25/12/2026 · Douane et politique commerciale : les vivres, l'élevage, les cultures pour l'industrie, les aliments intermédiaires et les aliments finis ont chacun leur ligne ; on protège les éleveurs sans taxer les vivres.

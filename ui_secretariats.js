@@ -92,7 +92,6 @@ const SEC_FN = {
   accounts: () => accountsHtml(),
   residence: () => residenceHtml(),
   capitalPolicy: () => capitalPolicyHtml(),
-  marketFiles: () => marketFilesHtml(),
   transit: () => transitHtml(),
   districtsTrade: () => districtsTradeHtml(),
   specialOrder: () => specialOrderHtml(),

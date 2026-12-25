@@ -107,22 +107,6 @@ function enterpriseSheetHtml(only) {
 const countryKnown = c => !!((state.marketFiles || {})[c] || (state.reports || []).some(r => r.country === c) || (state.contracts || []).some(x => x.partner === c)
   || ((state.suppliers || {})[c] && Object.keys(state.suppliers[c]).length) || (state.agreements || []).some(a => a.country === c) || (state.offers || []).some(o => o.country === c)
   || (state.loans || []).some(l => l.lender === c));
-// Dossiers de marché rapportés par les missions « étude de marché »
-function marketFilesHtml() {
-  const F = state.marketFiles || {};
-  let html = '<h3>Dossiers de marché</h3>';
-  if (!Object.keys(F).length) return html + note('Aucun dossier. Une mission « étude de marché » rapporte celui du pays visité : tous les biens qu’il achète et vend, les volumes, les prix, les concurrents, la part de Rasi et les leviers pour la monter.');
-  const at = F[baseOf(ui.extC || '')] ? baseOf(ui.extC) : Object.keys(F)[0]; html = extTabs(Object.keys(F), at, 'Fournisseurs et dossiers de marché');
-  for (const [c, f] of [[at, F[at]]]) {
-    const age = (state.day - f.day) / 30.44;
-    html += `<div class="card"><h4>${MARKETS[c].name} ${age > MARKET_STUDY.staleMonths ? '<span class="stamp amber">Dossier ancien</span>' : ''}<small>étude du ${shortDate(f.day)} (il y a ${fmt(Math.round(age))} mois) · population ${fmtP(f.pop)} · part de Rasi ${fmt(f.share * 100)} % (base ${fmt(f.base * 100)} %)</small></h4>`;
-    html += '<table class="grid"><tr><th>Il achète</th><th>Importation par mois</th><th>Débouché pour Rasi</th><th>Prix départ Rasi</th><th>Son autre fournisseur</th></tr>'
-      + f.buys.map(b => `<tr><td>${GOODS[b.good].name}</td><td>${qtyLabel(b.good, b.importsT)}</td><td>${b.outlet ? cargo(b.good, b.outlet) : '—'}</td><td>${fmt(b.price[0])} à ${fmt(b.price[1])}</td><td>${b.rival ? `${MARKETS[b.rival.by].name}${b.rival.by === c ? ' même' : ''}, à ${fmt(b.rival.price)} rendu` : '—'}</td></tr>`).join('') + '</table>';
-    html += `<p>Il vend : ${f.sells.length ? f.sells.map(s => `${GOODS[s.good].name.toLowerCase()} (${fmt((Array.isArray(s.factor) ? s.factor[0] : s.factor) * GOODS[s.good].importPrice)}${Array.isArray(s.factor) ? ' à ' + fmt(s.factor[1] * GOODS[s.good].importPrice) : ''})`).join(', ') : 'rien à Rasi'}. Concurrents en place : ${f.competitors.join(', ')}.</p>`;
-    html += '<table>' + f.levers.map(([l, t]) => row(l, t)).join('') + '</table></div>';
-  }
-  return html + note(`Un dossier vieillit : au-delà de ${fmt(MARKET_STUDY.staleMonths)} mois, une nouvelle mission le met à jour.`);
-}
 // Transit vers Irin
 function transitHtml() {
   const t = activeTransit();

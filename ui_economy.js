@@ -106,7 +106,7 @@ function seekBuyers(g) {
   if (!P.countries.length) { // aucun dossier de marché n'achète ce bien : une étude de marché d'abord
     ui.mission.kind = 'study';
     if (ministryShown('foreign')) { ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'foreign'; ui.tab = 0; ui.portfolio = ui.portfolio || {}; ui.portfolio.foreign = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; }
-    return 'Aucun dossier de marché n’achète ' + GOODS[g].name.toLowerCase() + ' : lancez une étude de marché (Relations extérieures › Missions).';
+    return 'Aucun pays connu n’achète ' + GOODS[g].name.toLowerCase() + ' : lancez une étude de marché (Relations extérieures › Missions).';
   }
   const sent = [], stayed = [];
   for (const c of P.countries) {

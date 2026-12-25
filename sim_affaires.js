@@ -315,7 +315,7 @@ const AFFAIRS = {
     options(a) {
       const g = a.key.split(':')[1], P = buyerSearchPlan(g), known = P.countries.slice(0, 3);
       if (known.length) return known.map((c, i) => ({ ...affMission(c, 'sell', i === 0, `Il propose ${affQ(g, P.monthly)} par mois, à ${fmt(Math.round(P.price))} l’unité.`), label: `Un vendeur vers ${MARKETS[c].name}`, run: () => launchMission(c, { kind: 'sell', good: g, monthly: P.monthly, price: Math.round(P.price) }) }));
-      return Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k]).slice(0, 2).map((k, i) => affMission(k, 'study', i === 0, 'Aucun dossier de marché n’achète ce bien : il faut d’abord aller voir.'));
+      return Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k]).slice(0, 2).map((k, i) => affMission(k, 'study', i === 0, 'Aucune étude n’achète ce bien : il faut d’abord aller voir.'));
     },
   },
   tech: {

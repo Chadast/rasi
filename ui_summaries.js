@@ -276,11 +276,9 @@ function foreignSummary() {
       + `<td>${busy ? `<small>en mission (${mandateText(busy.mandate)}), retour le ${shortDate(busy.endDay)}</small><br>` : ''}${button('pick-mission', 'Préparer', `data-country="${c}"`)}</td></tr>`;
   }
   html += '</table>' + note(`Une mission : un envoyé (D, ${fmt(WAGES.D)} par mois, déjà payé par le corps diplomatique), deux assistants Q, le voyage et les frais de représentation. Le nombre d’envoyés limite les missions : en recruter un autre coûte un salaire D permanent.`) + button('recruit-diplomat', `Recruter un envoyé (${fmt(WAGES.D)} par mois)`) + '</div>';
-  // Missions en cours et fournisseurs
+  // Missions en cours
   html += '<div><h3>Missions en cours</h3>' + (state.missions.length ? '<ul class="list">' + state.missions.map(m => `<li><b>${MARKETS[m.country].name}</b>${m.canal ? ' (par sa maison de commerce)' : m.post ? ' (par notre poste)' : ''} · partie le ${shortDate(m.startDay)}, retour le ${shortDate(m.endDay)} · ${fmt(m.spent)} dépensés</li>`).join('') + '</ul>' : note('Aucune.'));
-  html += '<h3>Fournisseurs trouvés</h3>';
-  const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${cargo(g, s.monthly || 0)} par mois de ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * GOODS[g].importPrice)}${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
-  html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : sans contrat, on n’achète qu’à Bahari, la tutelle, à son prix du jour. Les prix du dehors disent où ce serait moins cher.')) + '</div></div>';
+  html += '</div></div>';
   return html;
 }
 

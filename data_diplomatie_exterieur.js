@@ -129,7 +129,6 @@ const TRANSIT = {
   aarinReopenChance: 0.4,
 };
 // Étude de marché : un dossier du pays, qui vieillit (une nouvelle mission le met à jour)
-const MARKET_STUDY = { staleMonths: 12 };
 // Durée (mois) et coût total (envoyé D, deux assistants Q, voyage, frais de représentation) selon la destination
 const MISSIONS = {
   visiwani: { months: [1, 2], cost: [1500, 2500] },

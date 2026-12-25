@@ -1226,7 +1226,7 @@ const MINISTRIES = {
   foreign: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
     ['Nos postes', [['Nos postes', ['@fn:postList']], ['Un poste', ['@fn:postPage']]]],
-    ['Les pays', [['La fiche', ['@fn:placePage']], ['Sa vie', ['@fn:lifePage']], ['Côte à côte', ['@fn:sideBySide']], ['Les prix du dehors', ['@fn:outsidePrices']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Transit vers Irin', ['@fn:transit']]]],
+    ['Les pays', [['La fiche', ['@fn:placePage']], ['Sa vie', ['@fn:lifePage']], ['Côte à côte', ['@fn:sideBySide']], ['Les prix du dehors', ['@fn:outsidePrices']], ['Transit vers Irin', ['@fn:transit']]]],
     ['Ceux qui s’installent chez nous', [['Demandes et comptoirs', ['@fn:guestPage']], ['Maisons de commerce', ['@fn:houses']]]],
     ['Missions', [['Préparer une mission', ['Préparer une mission', 'Destinations']], ['Missions', ['Missions en cours', '@fn:archiveMissions']]]],
     ['Offres', [['Offres', ['Offres rapportées par les missions', '@fn:archiveOffers']]]],
