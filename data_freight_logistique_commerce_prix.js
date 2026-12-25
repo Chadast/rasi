@@ -36,6 +36,7 @@ const ROUTES = {
   far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { clothes: 0.9 } },
   baraka:   { name: 'Baraka',          mode: 'sea',  weeks: 2, freightPerTon: 14, sells: { food: 1, saltFish: 1 } },
   ugwu:     { name: 'Ugwu',            mode: 'sea',  weeks: 2, freightPerTon: 14, sells: { sawnWood: 1, ironOre: 1, furniture: 1 } },
+  mashakiri: { name: 'Mashakiri',      mode: 'sea',  weeks: 5, freightPerTon: 27, sells: { tools: 1, furniture: 1, iron: 1, appliances: 1 } },
   agba:     { name: 'Agba',            mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
   aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1, cotton: 0.9 } },
   miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { cloth: 1, clothes: 1, tools: 1 } },

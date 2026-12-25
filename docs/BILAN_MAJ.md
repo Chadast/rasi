@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Mashakiri entre dans le jeu : une seconde puissance d’outre-mer, petite et très riche. Elle vend meubles, appareils, outils et habits, achète poisson salé et cuir, prête moins cher que Bahari et place son argent dans nos sociétés. Le prendre refroidit Bahari, et cet argent repart au bout de deux ans, ou dès que les salaires montent vite.
 - 25/12/2026 · Les entreprises de travaux ont leur argent : bons sur un marché signé, obligations, associés d’ici, sociétés communes de matériaux et entrepôts de chantier. Un ouvrage de plus de 50 000 part en lot unique et l’État signe. Chaque client public a sa règle d’attribution : le prix, la capacité, le carnet, ou les trois.
 - 25/12/2026 · Les lois sont rangées par type : l’État, les personnes, la justice, l’économie, l’argent, services et force. Chaque loi montre d’un coup ce qu’elle dit aujourd’hui.
 - 25/12/2026 · Au-dessus de 5 000, tout chantier du pays, public ou privé, passe par un appel d’offres : lots, consortiums, trois entreprises de Miji, stocks importés, archives par trimestre ; l’État bloque 80 % du montant dès le lancement.

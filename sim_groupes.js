@@ -244,7 +244,7 @@ const sellerMin = (p, x, hurry) => { const v = firmWorth(x); return (p ? Math.ma
 const justBought = x => state.day - (x.bought ?? -1e9) < PATRONS.fixYears * 365; // une société rachetée ne se revend pas avant trois ans, sauf si l'argent manque
 const buyMoney = p => p.country ? foreignPurse(p) : (['val', 'fin', 'bat'].includes(p.amb) ? Math.max(0, p.purse) * 0.9 : groupCash(p));
 // Transférer une part : l'argent va au vendeur, la part à l'acheteur (sa maison mère si elle paie, sinon lui)
-function moveShare(x, from, to, s) { const a = x.sh.find(h => h.k === from); if (!a) return 0; const q = Math.min(s, a.s); a.s -= q; if (a.cost) a.cost *= a.s / Math.max(1e-9, a.s + q); if (a.s < 1e-6) x.sh = x.sh.filter(h => h !== a); const b = x.sh.find(h => h.k === to); if (b) b.s += q; else x.sh.push({ k: to, s: q }); return q; }
+function moveShare(x, from, to, s) { const a = x.sh.find(h => h.k === from); if (!a) return 0; const q = Math.min(s, a.s); a.s -= q; if (a.cost) a.cost *= a.s / Math.max(1e-9, a.s + q); if (a.s < 1e-6) x.sh = x.sh.filter(h => h !== a); const b = x.sh.find(h => h.k === to); if (b) b.s += q; else x.sh.push({ k: to, s: q, since: state.day }); return q; }
 function buyShare(p, x, from, s, price) {
   const T = !p.country && ['conq', 'int', 'flux'].includes(p.amb) ? firmsOf(p).filter(z => z.whole && z !== x && freeCashOf(z) >= price * 0.4).sort((a, b) => freeCashOf(b) - freeCashOf(a))[0] : null; let paid = 0;
   if (T) { const own = Math.min(price, freeCashOf(T)), lend = Math.min(price - own, price * PATRONS.buyLoan, epRoom(p)); if (own + lend + Math.max(0, p.purse) < price - 0.5) return false;
@@ -254,11 +254,11 @@ function buyShare(p, x, from, s, price) {
   moveShare(x, from, T ? 'f:' + T.id : 'p:' + p.id, s); return true;
 }
 function sellNote(x, s, why, hurry, k) { const G = groupState(); if (!G.sales.some(z => z.x === x.id)) G.sales.push({ x: x.id, s, why, hurry, k, day: state.day }); }
-const dealWhy = { argent: 'il lui faut de l’argent', metier: 'ce n’est pas son métier', revente: 'il l’a remise sur pied', allie: 'pour sceller un contrat', partage: 'après un héritage', ordre: 'sur ordre du tribunal', trop: 'il ne peut plus tout tenir', decoupe: 'il se recentre sur son métier' };
+const dealWhy = { argent: 'il lui faut de l’argent', metier: 'ce n’est pas son métier', revente: 'il l’a remise sur pied', allie: 'pour sceller un contrat', partage: 'après un héritage', ordre: 'sur ordre du tribunal', trop: 'il ne peut plus tout tenir', decoupe: 'il se recentre sur son métier', depart: 'son argent repart ailleurs' };
 const packOf = x => 1 + liveFirms().filter(z => shareOfK(z, 'f:' + x.id) > 0.5).length; // les maisons qui viennent avec elle
 function marketMonth() {
   const G = groupState(), live = x => x && !x.closed && siteOfFirm(x), P = patrons().filter(p => !p.atelier && !p.admin);
-  talksMonth();
+  hotMonth(); talksMonth();
   // Les vendeurs actifs
   for (const p of P) { const F = firmsOf(p); if (!F.length || p.country) continue; const T = {}; for (const x of F) T[x.type] = (T[x.type] || 0) + 1; const main = Object.keys(T).sort((a, b) => T[b] - T[a])[0];
     if (cutOut(p, F, main)) continue;
@@ -267,7 +267,7 @@ function marketMonth() {
       else if (!justBought(x) && ['int', 'flux', 'conq'].includes(p.amb) && F.length > 2 && x.type !== main && !F.some(z => z !== x && (feeds(x.type, z.type) || feeds(z.type, x.type)))) sellNote(x, top.s, 'metier', 0.95, top.k); } }
   G.sales = G.sales.filter(z => live(firmById(z.x)) && firmById(z.x).sh.some(h => h.k === z.k) && state.day - z.day < PATRONS.saleDays);
   for (const z of G.sales.slice()) { const x = firmById(z.x), seller = patronById(x.boss); let best = null;
-    for (const p of P) { if (p.id === x.boss || p.id === z.not || p.country && !foreignMay(p, z.s) || z.s > 0.5 && mgmtRoom(p) < packOf(x)) continue; const max = buyerMax(p, x) * z.s; if (max <= 0) continue; if (!best || max > best.max) best = { p, max }; }
+    for (const p of P) { if (p.id === x.boss || p.id === z.not || 'p:' + p.id === z.k || p.country && !foreignMay(p, z.s) || z.s > 0.5 && mgmtRoom(p) < packOf(x)) continue; const max = buyerMax(p, x) * z.s; if (max <= 0) continue; if (!best || max > best.max) best = { p, max }; }
     if (best) tryDeal(best.p, x, z.k, z.s, z.hurry, z.why, best.max); }
   // Les acheteurs actifs : chacun cherche sa cible, deux affaires par an au plus
   for (const p of P) { if ((p.nextBuy || 0) > state.day || !firmsOf(p).length && !p.country && !['val', 'fin'].includes(p.amb) || mgmtRoom(p) <= 0 && p.amb !== 'fin') continue; const money = buyMoney(p); if (money < PATRONS.minDeal) continue;
@@ -402,12 +402,21 @@ function payRank(x) { epLost(x); for (const n of x.notes || []) { const q = Math
 const ownLaw = k => chosenOption('economy', k) || FOUNDING_CHOICES.economy[k].default;
 const foreignCap = () => ({ ferme: 0.05, minoritaire: 0.49, ouvert: 1 })[ownLaw('etrangers')];
 const foreignMay = (p, s) => !p.country || s <= foreignCap() + 1e-9 && relationOf(p.country) >= PATRONS.foreign.rel;
-const foreignPurse = p => PATRONS.foreign.purse * clamp((relationOf(p.country) - 30) / 40, 0, 1.5) * Math.max(1, gdpYear() / 1e6);
-function foreignMoney(p, v) { p.purse += v; flow('goldIn', v); extIn('investment', v); p.brought = (p.brought || 0) + v; }
+const foreignPurse = p => PATRONS.foreign.purse * (PATRONS.foreign.rich[p.country] || 1) * clamp((relationOf(p.country) - 30) / 40, 0, 1.5) * Math.max(1, gdpYear() / 1e6);
+function foreignMoney(p, v) { p.purse += v; flow('goldIn', v); extIn('investment', v); p.brought = (p.brought || 0) + v; rivalChill(p.country, v); }
+// Prendre l'argent de Mashakiri refroidit Bahari, d'autant plus que la somme est grosse (décisions de l'auteur, 17 et 25 décembre 2026)
+function rivalChill(c, v) { const H = PATRONS.foreign.hot; if (c !== H.country || !(v > 0)) return; const n = clamp(v / H.per, 0.2, H.chill); changeRelation(H.rival, -n); if (n >= 1) addLog(`${MARKETS[H.rival].name} voit d’un mauvais œil les ${fmt(Math.round(v))} venus ${affDe(MARKETS[c].name)}.`); }
+const rivalSay = c => c === PATRONS.foreign.hot.country ? ` ${MARKETS[PATRONS.foreign.hot.rival].name} le verra d’un mauvais œil.` : '';
+// Son argent ne reste pas : une part se revend au bout de deux ans, ou tout de suite si les salaires montent vite
+function hotMonth() {
+  const H = PATRONS.foreign.hot, G = groupState(), w = usualWage('N'); G.wageN = [...(G.wageN || []), w].slice(-13); const up = G.wageN.length > 12 && w > G.wageN[0] * (1 + H.wageUp);
+  for (const p of patrons()) if (p.country === H.country && !p.atelier) for (const x of liveFirms()) { const h = (x.sh || []).find(z => z.k === 'p:' + p.id); if (!h || !siteOfFirm(x)) continue; if (h.since === undefined) h.since = state.day; if (up || state.day - h.since > H.years * 365) { p.nextBuy = Math.max(p.nextBuy || 0, state.day + 180); sellNote(x, h.s, 'depart', H.hurry, h.k); } }
+}
 function abroadMonth() {
   const G = groupState(); G.asks = (G.asks || []).filter(a => state.day - a.day < 90 && firmById(a.x) && !firmById(a.x).closed && patronById(a.p));
   for (const c of PATRONS.foreign.countries) if (gameDate().getUTCFullYear() >= PATRONS.foreign.from && ownLaw('etrangers') !== 'ferme' && relationOf(c) >= PATRONS.foreign.rel + 5 && !patrons().some(p => p.country === c && !p.atelier) && makeRng(state.seed * 29 + state.day + c.length)() < 1 / 18) { const p = newPatron({ country: c, amb: PATRONS.countryAmb[c] || 'bat', style: 'siege', from: 'étranger' }); noteDeal(p, `${p.L.name}, investisseur venu ${affDe(MARKETS[c].name)}, cherche des affaires à Rasi.`); }
 }
+const patronLand = id => { const a = (groupState().asks || []).find(z => z.id === Number(id)), p = a && patronById(a.p); return p ? p.country : null; };
 function foreignAnswer(id, yes) {
   const G = groupState(), a = (G.asks || []).find(z => z.id === Number(id)); if (!a) return 'Cette offre n’est plus d’actualité.'; G.asks = G.asks.filter(z => z !== a); const p = patronById(a.p), x = firmById(a.x); if (!p || !x) return 'Cette offre n’est plus d’actualité.';
   if (!yes) { changeRelation(p.country, -2); p.nextBuy = state.day + 365; noteDeal(p, `Les Finances refusent que ${p.L.name} prenne ${fmtP(a.s * 100)} % de ${x.name}.`); return null; }
@@ -529,7 +538,7 @@ Object.assign(AFFAIRS, {
     title: a => `Un étranger veut ${a.d.s} % de ${a.d.x}`,
     open: ['{n}, investisseur {c}, offre {v} pour {s} % de {x}. Au-delà de cinq pour cent, il lui faut notre accord.'],
     cause: () => 'Son argent entre en or. Chaque année ensuite, une part des bénéfices repartira chez lui.', after: () => [['Sans réponse', 'l’offre tombe dans trois mois']],
-    options: a => [{ id: 'yes', x: 'r', label: 'Accepter', when: 'Tout de suite', on: true, text: `${a.d.v} entrent dans le pays.`, run: () => foreignAnswer(a.d.id, true) }, { id: 'no', x: 'r', label: 'Refuser', when: 'Tout de suite', text: 'Son pays s’en souviendra un peu.', run: () => foreignAnswer(a.d.id, false) }],
+    options: a => [{ id: 'yes', x: 'r', label: 'Accepter', when: 'Tout de suite', on: true, text: `${a.d.v} entrent dans le pays.${rivalSay(patronLand(a.d.id))}`, run: () => foreignAnswer(a.d.id, true) }, { id: 'no', x: 'r', label: 'Refuser', when: 'Tout de suite', text: 'Son pays s’en souviendra un peu.', run: () => foreignAnswer(a.d.id, false) }],
   },
   groupFall: {
     subject: 'output', ministry: 'economy', with: 'finance', sort: () => 'urgent',

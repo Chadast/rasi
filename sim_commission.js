@@ -117,7 +117,7 @@ const tutorMark = v => v >= TUTOR.pass ? ['tenu', 'st-pour'] : v >= TUTOR.fail ?
 
 // ---------- La réunion du 15 décembre ----------
 const tutorSeat = y => (TUTOR.fifth.find(x => y <= x[0]) || TUTOR.fifth[TUTOR.fifth.length - 1])[1];
-const tutorMembers = y => [['Bahari', 'finance', 2, 'bahari'], ['Irin', 'defense', 1, 'irin'], ['Mashakiri', 'finance', 1, null], [tutorSeat(y), 'rights', 1, Object.keys(MARKETS).find(k => MARKETS[k].name === tutorSeat(y)) || null]];
+const tutorMembers = y => [['Bahari', 'finance', 2, 'bahari'], ['Irin', 'defense', 1, 'irin'], ['Mashakiri', 'finance', 1, 'mashakiri'], [tutorSeat(y), 'rights', 1, Object.keys(MARKETS).find(k => MARKETS[k].name === tutorSeat(y)) || null]];
 function tutorVotes(axes, y, ask = 0) {
   const all = axes.reduce((t, a) => t + a.score, 0) / axes.length;
   return tutorMembers(y).map(([who, look, n, rel]) => {

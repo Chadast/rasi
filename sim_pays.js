@@ -21,12 +21,12 @@ function wCost(E, g) {
   const [ls, k, job] = WORLD.goods[g], pay = ls * E.w / 100 + 1 - ls;
   const own = E.edge && E.edge[g] || 1; // ce qu'il fait mieux que son palier
   if (g === 'food') return wStep(WORLD.farm.cost, E.t.farm) * pay * own;
-  if (!wBase) { wBase = {}; for (const x of WGOODS) if (x !== 'food') { const [l, kx, j] = WORLD.goods[x], raw = LANDS.filter(c => wCan(c, x) || WORLD.stays.includes(x)).map(c => { const L = WORLD.land[c]; return Math.pow(kx, -(L.t[j] - 1) / 9) * (l * L.w / 100 + 1 - l); }); wBase[x] = GOODS[x].importPrice / WORLD.margin / Math.min(...raw); } }
+  if (!wBase) { wBase = {}; for (const x of WGOODS) if (x !== 'food') { const [l, kx, j] = WORLD.goods[x], raw = LANDS.filter(c => WORLD.land[c].ref !== false).filter(c => wCan(c, x) || WORLD.stays.includes(x)).map(c => { const L = WORLD.land[c]; return Math.pow(kx, -(L.t[j] - 1) / 9) * (l * L.w / 100 + 1 - l); }); wBase[x] = GOODS[x].importPrice / WORLD.margin / Math.min(...raw); } }
   return wBase[g] * Math.pow(k, -(E.t[job] - 1) / 9) * pay * own;
 }
 const wCosts = W => Object.fromEntries(LANDS.map(c => [c, Object.fromEntries(WGOODS.map(g => [g, wCost(W[c], g)]))]));
 // Rendu chez l'acheteur c, du pays j : coût, marge, voyage, douane
-const wLanded = (P, j, c, g) => (P[j][g] * WORLD.margin + wFreight(j, c) * GOODS[g].tons) * (1 + (j === c ? 0 : wDuty(c, g)));
+const wLanded = (P, j, c, g) => (P[j][g] * WORLD.margin + wFreight(j, c) * GOODS[g].tons) * (1 + (j === c ? 0 : wDuty(c, g) + ((WORLD.rivals[c] || {})[j] || 0)));
 
 // ---------- L'année ----------
 const worldStart = () => Object.fromEntries(LANDS.map(c => { const L = WORLD.land[c]; return [c, { pop: L.pop, w: L.w, un: L.un, t: { ...L.t }, land: L.land, ...(L.edge ? { edge: L.edge } : {}) }]; }));

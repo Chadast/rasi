@@ -70,7 +70,7 @@ const ORDER = {
     stores: [[1866, 1, 50], [1871, 2, 100], [1877, 3, 200], [1881, 4, 200], [9999, 6, 300]], // ce que la tutelle attend : jusqu'à l'année, mois de vivres, cartouches par homme
     lead: 8, call: [0.02, 0.04], mobAnger: 4,              // un soldat de métier encadre huit mobilisés ; les classes d'âge appelées, en part des habitants
   },
-  armies: { visiwani: 1, miji: 6, aarin: 8, irin: 10, bahari: 10, agba: 15, baraka: 8, ugwu: 7 }, // soldats pour 1 000 habitants chez les voisins
+  armies: { visiwani: 1, miji: 6, aarin: 8, irin: 10, bahari: 10, agba: 15, baraka: 8, ugwu: 7, mashakiri: 6 }, // soldats pour 1 000 habitants chez les voisins
 };
 // Les trois pays de la frontière nord (rangée y = 0), décidé le 28 novembre : Agba l'ouest (A1 à E1), Aarin le milieu (F1 à M1, le col J–K),
 // Miji de la case du fleuve à l'est (N1 à T1). Un poste frontière fait face au pays de sa case ; un seul poste par pays.
@@ -392,10 +392,10 @@ const ACCESS = { places: 12, nearKm: 5, farKm: 25 }; // 12 places pour mille hab
 SCHOOL.level = { primarySchool: SCHOOL.primary, lycee: SCHOOL.lycee, techSchool: SCHOOL.tech };
 // Maisons de commerce étrangères (22 décembre 2026, sim_maisons.js). Valeurs de départ, à caler en jouant
 const HOUSES = {
-  countries: ['visiwani', 'bahari', 'irin', 'aarin', 'miji-nord', 'agba', 'miji-centre', 'miji-sud', 'baraka', 'ugwu'], // une maison par pays, une par principauté miji (24 décembre 2026)
+  countries: ['visiwani', 'bahari', 'irin', 'aarin', 'miji-nord', 'agba', 'miji-centre', 'miji-sud', 'baraka', 'ugwu', 'mashakiri'], // une maison par pays, une par principauté miji (24 décembre 2026)
   via: { irin: 'miji', aarin: 'agba' },  // un pays sans côte passe par le port de son voisin
   tutor: 'bahari',                       // préside la tutelle : sa maison ne porte pas de question discrète
-  from: 1867, max: 10, interest: 2, relMin: 50, relClose: 35, // première année ; maisons au plus ; relation pour venir, et pour rester
+  from: 1867, max: 11, interest: 2, relMin: 50, relClose: 35, // première année ; maisons au plus ; relation pour venir, et pour rester
   openDays: 56, capital: 15000, keep: 25000, reserve: 1500, // ouverture ; capital apporté ; caisse gardée, le reste repart ; fonds pour ses frais
   rent: 300, staff: { N: 2, Q: 1 },      // loyer du terrain par mois ; ses commis
   margin: 0.10, minMargin: 0.03,         // marge sur ce qu'elle vend et sur ce qu'elle exporte ; au moins, pour passer sous le prix de la Société
@@ -410,7 +410,7 @@ const HOUSES = {
 // La concession de la Société de distribution (25 décembre 2026, décision de l'auteur) : un groupe du pays ou une maison étrangère la gère dix ans, avec son argent
 const CONC = {
   years: 10, askDays: 42, openDays: 60, noticeDays: 180, // durée ; réponses après six semaines, valables deux mois ; préavis de fin
-  capital: 100000, size: { bahari: 1, irin: 0.9, agba: 0.6, miji: 0.6, aarin: 0.5, visiwani: 0.5, ugwu: 0.6, baraka: 0.3 }, relMin: 45, relClose: 35, // ce qu'un pays peut y mettre ; la confiance qu'il faut pour venir, et pour rester
+  capital: 100000, size: { mashakiri: 1.2, bahari: 1, irin: 0.9, agba: 0.6, miji: 0.6, aarin: 0.5, visiwani: 0.5, ugwu: 0.6, baraka: 0.3 }, relMin: 45, relClose: 35, // ce qu'un pays peut y mettre ; la confiance qu'il faut pour venir, et pour rester
   patronMin: 40000, patronShare: 0.6,      // un patron du pays : sa poche, et ce qu'il en met
   margin: [0.08, 0.14], marginMax: 0.12,   // la marge demandée selon la confiance, et le prix plafond du cahier des charges
   fee: [0.05, 0.25],                       // la part du bénéfice laissée à l'État

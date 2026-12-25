@@ -8,7 +8,7 @@ const PATRONS = {
   birth: { bat: 4, int: 1.2, flux: 1.2, conq: 1, val: 0.5, fin: 0.3 }, tradePull: 3, firstStyle: { seul: 7, famille: 3 },
   // Le métier rend une ambition plus probable : le périssable appelle la chaîne, ce qui se vend partout appelle les régions, peu de sites appelle la conquête
   trades: { int: ['palm', 'oilMill', 'dairyWorks', 'curing', 'slaughterhouse', 'ranch', 'charcoal', 'bloomery', 'cottonField', 'weaving', 'tannery'], flux: ['farm', 'soapworks', 'toolworks', 'fishery', 'tailor', 'pottery', 'furnitureWorks', 'applianceWorks'], conq: ['saltworks', 'quarry', 'clayPit', 'brickworks', 'ironMine', 'coalMine', 'sawpit'] },
-  countryAmb: { bahari: 'flux', irin: 'int', miji: 'bat' }, atelierAmb: { visiwani: ['bat', 'famille'], bahari: ['flux', 'chiffres'], irin: ['int', 'siege'] },
+  countryAmb: { mashakiri: 'fin', bahari: 'flux', irin: 'int', miji: 'bat' }, atelierAmb: { visiwani: ['bat', 'famille'], bahari: ['flux', 'chiffres'], irin: ['int', 'siege'] },
   amb: { // payout : la part du bénéfice qu'il sort ; likes : la façon de gérer qu'il prend quand il déborde
     bat: { name: 'Bâtisseur', payout: 0.25, likes: 'famille', text: 'ouvre des sites là où il manque quelque chose' },
     int: { name: 'Intégrateur', payout: 0.2, likes: 'siege', text: 'veut toute la chaîne chez lui, au coût le plus bas' },
@@ -33,7 +33,8 @@ const PATRONS = {
     callMonth: 2, share: 0.4, callMin: 10000, themes: 4, themeBoost: 1.2, office: { rate: 0.05, years: 20, grace: 12, houses: 12, perWeek: 3 }, // un crédit à l'Office du logement : un an d'intérêts seuls, puis 19 ans d'annuités ; de quoi mener 12 projets de maisons à la fois (PROG.minProject au moins chacun), 3 nouveaux par semaine au plus
     ent: { rate: 0.05, years: 5, margin: 1.1 } }, // un crédit à une entreprise publique : tout son chantier, avec 10 % de marge, rendu en cinq ans
   notes: { rate: 0.07, years: 6 },
-  foreign: { countries: ['bahari', 'irin', 'miji'], from: 1868, rel: 50, purse: 12000 },
+  foreign: { countries: ['bahari', 'irin', 'miji', 'mashakiri'], from: 1868, rel: 50, purse: 12000, rich: { mashakiri: 2.5 },
+    hot: { country: 'mashakiri', rival: 'bahari', years: 2, wageUp: 0.08, hurry: 0.9, per: 15000, chill: 5 } }, // l'argent de Mashakiri : deux fois et demie celui des autres, revendu au bout de deux ans, ou tout de suite si les salaires montent de 8 % en un an ; ce que Bahari en pense : un point de relation par 15 000, cinq au plus
   vc: { min: 12, share: 0.06, keep: 6, pays: 0.6, stake: 0.4, searchYears: 2, earn: 0.2 }, // le fonds naît à douze techniciens et diplômés ; ils y mettent 6 % de leur paie
   pub: { cell: 0.025, max: 0.12 }, // une entreprise publique sans directeur au siège : 2,5 % de production en moins par case de plus, 12 % au plus
   talk: { from: 0.88, step: 0.04, rounds: 3 }, // une négociation : l'acheteur offre au moins 88 % de ce que le vendeur attend ; il cède 4 % par mois, trois mois au plus

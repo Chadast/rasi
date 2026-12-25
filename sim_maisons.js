@@ -366,7 +366,7 @@ function concSign(i) {
   const back = Math.max(0, snd.cash), owed = Math.min(back, snd.advance || 0); snd.cash -= back; snd.advance = (snd.advance || 0) - owed; state.treasury += back; if (back > 0) txn(snd, 'div', -back, '', 0, 'Trésor');
   const w = { ...o.who, first: o.capital, put: 0, home: 0 };
   state.conc = { on: true, who: w, mates: [], margin: o.margin, fee: o.fee, start: state.day, end: state.day + Math.round(CONC.years * 365.25), stock0: sndStockValue(), low: 0, loss: 0, y: gameDate().getUTCFullYear(), year: 0, foodLow: 0, sums: { fee: 0, tax: 0 } };
-  concMoney(w, o.capital); snd.capital = o.capital; for (const c in CONC.size) if (MARKETS[c] && c in state.relations) { if (w.c === c) changeRelation(c, 5); else if ((S.offers || []).some(x => x.who.c === c)) changeRelation(c, -2); }
+  concMoney(w, o.capital); if (w.k === 'land') rivalChill(w.c, o.capital); snd.capital = o.capital; for (const c in CONC.size) if (MARKETS[c] && c in state.relations) { if (w.c === c) changeRelation(c, 5); else if ((S.offers || []).some(x => x.who.c === c)) changeRelation(c, -2); }
   journalOfficiel('commerce', (ministerOf('commerce') || {}).name || '—', 'Société de distribution', `En concession à ${concName(w)} jusqu’au ${shortDate(state.conc.end)}`);
   addLog(`La Société de distribution passe en concession : ${concName(w)} y met ${fmt(o.capital)} pour ${fmt(CONC.years)} ans.${back >= 1 ? ` L’État reprend les ${fmt(back)} de sa caisse.` : ''}`); return null;
 }
@@ -410,7 +410,7 @@ function concMonth(profit) {
   if (snd.cash >= need * CONC.lowMonths) { C.low = 0; C.fail = 0; } else if (!C.fail) { C.fail = state.day; addLog(`${cap1(concName(C.who))} n’arrive plus à remplir la caisse de la Société de distribution. Au Gouverneur de décider.`); }
   return share;
 }
-const concTerms = o => `${fmt(o.capital)} d’argent frais. Marge de ${fmt(o.margin * 100)} % au plus sur ce qu’elle vend, et ${fmt(o.fee * 100)} % du bénéfice pour l’État, en plus de l’impôt.${o.who.k === 'land' && o.who.c !== 'bahari' ? ` Ce que ${MARKETS[o.who.c].name} fabrique entre par lui, sans autre contrat.` : ''}${o.who.k === 'land' ? ' Si nous nous brouillons, il part.' : ''}`;
+const concTerms = o => `${fmt(o.capital)} d’argent frais. Marge de ${fmt(o.margin * 100)} % au plus sur ce qu’elle vend, et ${fmt(o.fee * 100)} % du bénéfice pour l’État, en plus de l’impôt.${o.who.k === 'land' && o.who.c !== 'bahari' ? ` Ce que ${MARKETS[o.who.c].name} fabrique entre par lui, sans autre contrat.` : ''}${o.who.k === 'land' ? ' Si nous nous brouillons, il part.' + rivalSay(o.who.c) : ''}`;
 Object.assign(AFFAIRS, {
   concAsk: {
     subject: 'trade', ministry: 'commerce', sort: () => 'pros',

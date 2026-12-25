@@ -5,13 +5,13 @@
 // Miji est une confédération : trois principautés, chacune avec son intérêt et sa part de confiance ; leur confiance commune reste celle de Miji.
 
 const ABROAD = {
-  places: ['visiwani', 'bahari', 'irin', 'miji-nord', 'miji-centre', 'miji-sud', 'agba', 'aarin', 'baraka', 'ugwu'],
+  places: ['visiwani', 'bahari', 'irin', 'miji-nord', 'miji-centre', 'miji-sud', 'agba', 'aarin', 'baraka', 'ugwu', 'mashakiri'],
   parts: {
     'miji-nord': { of: 'miji', name: 'Miji du nord', what: 'le fer et les machines', buys: ['iron', 'coal', 'rawWood', 'limestone', 'charcoal', 'ironOre'], sells: ['tools', 'iron'] },
     'miji-centre': { of: 'miji', name: 'Miji du centre', what: 'la transformation', buys: ['food', 'palmOil', 'hides', 'dairy', 'cattle', 'cotton'], sells: ['cloth', 'clothes', 'soap', 'dairy'] },
     'miji-sud': { of: 'miji', name: 'Miji du sud', what: 'les navires et le négoce', buys: ['sawnWood', 'rawWood', 'bricks'], sells: ['clothes', 'soap', 'tools', 'salt', 'saltFish'] },
   },
-  open: { near: 4000, far: 10000 }, farAway: ['bahari', 'irin'], openDays: 28, // création : maison louée, voyage, cadeaux ; le trajet s'ajoute au délai
+  open: { near: 4000, far: 10000 }, farAway: ['bahari', 'irin', 'mashakiri'], openDays: 28, // création : maison louée, voyage, cadeaux ; le trajet s'ajoute au délai
   base: { D: 1, N: 1 }, crew: { T: 1, Q: 1, N: 2 },                             // le délégué arrive avec un seul N ; un service, une équipe
   gain: { comptoir: 0.5, embassy: 1 }, cap: { comptoir: 70, embassy: 90 },      // confiance regagnée par mois, et jusqu'où
   soften: 0.75,            // une livraison manquée s'explique sur place : un quart de confiance perdue en moins

@@ -2066,3 +2066,12 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Entrepôt de chantier** (`storeTry`, `state.worksStores`) : dans une région à un jour ou plus du port, dès quatre ouvrages en un an. Payé au prorata des chantiers ; chacun y garde son propre stock (`storeSite`) et l'achète au pays, au prix du marché, pour un mois et demi (`storeWeek`).
 - **Faillite d'un fondateur** (`worksDebtEnd`) : les bons, les obligations, puis les associés. Ses parts de sociétés communes passent aux autres associés.
 - Pages : Travaux publics › Entreprises › Règles, Financement.
+
+## Mashakiri (25 décembre 2026, version 20261460, SAVE_VERSION 117)
+
+- **Le pays** (`WORLD.land.mashakiri`, `MARKETS`, `COUNTRIES`) : hors carte, 2,5 millions d'habitants, 2,75 milliards de PIB en 1860 et environ 5 milliards en 1890 (document des chaînes). Il compte dans le modèle des neuf pays comme les autres, mais ne sert pas de référence de salaire (`ref: false`).
+- **Commerce** (`ROUTES.mashakiri`, `edge`) : par mer, cinq semaines, 27 la tonne. Il vend surtout meubles, appareils du foyer, habits et outils ; il achète habits, vivres, poisson salé, charbon de bois et cuir. Bahari et lui se taxent de 15 % de plus (`WORLD.rivals`).
+- **Prêts** (`LENDERS.mashakiri`) : 4,5 %, 400 000 au plus, trois à six ans.
+- **Investisseurs** (`PATRONS.foreign`) : un investisseur de Mashakiri a 2,5 fois la bourse des autres (`rich`). Au-delà de 5 % d'une société, les Finances répondent d'abord, comme pour les autres étrangers.
+- **Argent chaud** (`hotMonth`, `PATRONS.foreign.hot`) : il met ses parts en vente au bout de deux ans, ou dès que le salaire N a monté de 8 % en un an, 10 % sous leur prix.
+- **Bahari** (`rivalChill`) : chaque somme prise à Mashakiri (parts, prêt, titres levés au dehors, Société de distribution) baisse sa relation d'un point par 15 000, cinq au plus par opération. La pièce le dit avant la signature (`rivalSay`).

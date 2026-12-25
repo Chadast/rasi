@@ -192,7 +192,7 @@ function closeLevy(L) {
   for (const x of h) {
     const v = got * x.s, [k, id] = x.w.split(':');
     L.by[k] = (L.by[k] || 0) + v;
-    if (k === 'pool') state.debt.reserve -= v; else if (k === 'firm') firmById(Number(id)).cash -= v; else if (k === 'ent') state.enterprises[id].cash -= v; else extIn('loans', v);
+    if (k === 'pool') state.debt.reserve -= v; else if (k === 'firm') firmById(Number(id)).cash -= v; else if (k === 'ent') state.enterprises[id].cash -= v; else { extIn('loans', v); rivalChill(id, v); }
   }
   state.debt.bonds.push({ id: state.nextId++, principal: got, rate: L.rate, kind: 'obligation', issueDay: state.day, maturityDay: state.day + Math.round(L.years * 365.25), h, use: L.use });
   const ag = L.use.startsWith('agency:') && typeof agencyById === 'function' && agencyById(Number(L.use.slice(7)));

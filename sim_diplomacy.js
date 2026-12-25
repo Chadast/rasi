@@ -285,7 +285,7 @@ function acceptLoan(o) {
   state.loans.push(loan);
   state.treasury += o.amount;
   state.wk.loanIn = (state.wk.loanIn || 0) + o.amount;
-  extIn('loans', o.amount);
+  extIn('loans', o.amount); rivalChill(o.country, o.amount);
   if (o.guarantee.kind === 'export') {
     const startDay = state.day + Math.round(DIPLOMACY.noticeMonths * 30.44);
     state.contracts.push({ id: state.nextId++, partner: o.country, good: o.guarantee.good, monthly: o.guarantee.monthly, price: o.guarantee.price, since: state.day, startDay,
@@ -407,7 +407,7 @@ function foreignVisits() {
     if (!o) continue;
     o.day = state.day;
     o.expiresDay = state.day + DIPLOMACY.offerValidWeeks * 7;
-    const detail = o.kind === 'loan' ? `Garantie : ${guaranteeText(o.guarantee)}.`
+    const detail = o.kind === 'loan' ? `Garantie : ${guaranteeText(o.guarantee)}.${rivalSay(o.country)}`
       : o.kind === 'buyer' ? `Préavis de ${fmt(DIPLOMACY.noticeMonths)} mois avant la première livraison exigée ; ${needsText(o.good, o.monthly)}.`
       : `Prix rendu à Rasi : ${fmt((GOODS[o.good].importPrice * o.factor + ROUTES[c].freightPerTon * GOODS[o.good].tons) * (1 + customsGood(o.good)))}, contre ${fmt(marketPrice(o.good))} aujourd’hui.`;
     state.dossiers.push({ id: state.nextId++, type: 'visit', ministry: 'foreign', day: state.day, until: 0,
