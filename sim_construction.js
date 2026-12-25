@@ -571,7 +571,7 @@ function workSites() {
       continue;
     }
     // Lot A1 : un chantier de district ne travaille que si la caisse du district peut payer sa semaine (la caisse ne descend jamais sous zéro)
-    if (p.district && !districtCanPay(p) || p.agency && !p.btp && !agencyCanPay(p)) {
+    if (p.district && !p.btp && !districtCanPay(p) || p.agency && !p.btp && !agencyCanPay(p)) {
       for (const q in p.workers) p.workers[q] = 0;
       p.working = false;
       p.blockers = [`la caisse ${p.agency ? 'de l’agence' : 'du district'} ne couvre pas la semaine`];

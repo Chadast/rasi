@@ -139,6 +139,7 @@ function payDividends() {
   justiceMonth();        // affaires, crimes, cellules et prison
   orderMonth();          // les faits du mois un par un, la frontière, les troubles, l'armée (sim_ordre.js)
   embsMonth();          // nos postes à l'étranger, et les comptoirs étrangers chez nous
+  botMonth();            // les marchés en concession qui finissent, ou que leur payeur abandonne
   urbanMonth();          // les services de la ville : qui s'installe, qui s'en va (sim_services.js)
   livingMonth();         // le niveau de vie de chaque groupe, gardé deux ans
   housesMonth();         // maisons de commerce : bénéfices renvoyés, relations, départs

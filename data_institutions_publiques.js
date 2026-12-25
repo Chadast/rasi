@@ -855,7 +855,7 @@ const ADMIN_SCHEDULE = [
 // La priorité que le Gouverneur donne au chef d'un district (24 décembre 2026) : elle passe la première sur la caisse, et le reste attend qu'elle soit payée
 const DISTRICT_PRIORITY = { equilibre: 'Équilibre', marches: 'Marchés', logement: 'Logement', services: 'Services', routes: 'Routes', caisse: 'Garder la caisse' };
 const DISTRICT = { cashMonths: 60, rateCap: 0.05, rateStep: 0.005, // le chef fixe son taux chaque janvier, sous le plafond du Gouverneur
-  bot: { min: 5, max: 15, yield: 0.15, margin: 1.3, keep: 1.5 }, // halles en concession : durée, rendement voulu par le commerçant, ce qu'il verse au moins pour un devis, ce qu'il garde d'épargne
+  bot: { min: 5, max: 15, yield: 0.15, poolYield: 0.08, margin: 1.3, over: 1.15, btpKeep: 2, keep: 1.5 }, // marchés en concession : ce qu'un commerçant aisé paie d'avance (années), durée au plus, rendement voulu (commerçant, entreprise ; Épargne), ce qui se verse au moins pour un devis (et 15 % de plus que ce que coûtent vraiment les chantiers), la caisse qu'une entreprise doit avoir face au chantier, ce qu'un commerçant garde d'épargne
   minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
   serviceMargin: 1.1, serviceMinUnserved: 1000, serviceMaxPerKind: 10, // choix des lieux des postes de police et dispensaires (districtServiceNeeds) : au moins 1 000 habitants non servis dans une case, 10 postes de chaque sorte au plus dans le programme
    landTaxRate: 0.1, cadastrePop: 2500, cadastreStep: 250, // lot C : impôt foncier = 10 % des loyers ; un bureau du cadastre pour 2 500 habitants, il enregistre 250 habitants par mois

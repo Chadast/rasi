@@ -17,7 +17,7 @@ const poolBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * bond
 const foreignBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * (b.h || []).filter(x => x.w.startsWith('ext:')).reduce((s, x) => s + x.s, 0), 0);
 const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0) + (state.ateliers || []).filter(a => a.lender === 'ep').reduce((t, a) => t + Math.max(0, a.loan || 0), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0), office: ((housingOffice() || {}).loans || []).reduce((t, l) => t + l.bal, 0), ents: Object.values(state.enterprises).reduce((t, e) => t + epOwes(e), 0) });
 const epOwes = e => (e.epLoans || []).reduce((t, l) => t + l.bal, 0); // ce qu'une entreprise publique doit à l'Épargne
-const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + L.office + L.ents + epShares(); };
+const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + L.office + L.ents + epShares() + poolBots(); };
 const poolOwed = () => Object.values(state.groups).reduce((t, g) => t + (g.savings || 0), 0) + (state.merchants || []).reduce((t, x) => t + (x.savings || 0), 0);
 // Ce que l'État peut demander au lot aujourd'hui : sa part (loi) de ce qui reste à prêter ; le reste attend les sociétés et les districts
 const poolStateShare = () => fxS('poolStateShare', POOL.stateShare);

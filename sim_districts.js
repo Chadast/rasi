@@ -98,7 +98,7 @@ function districtPay(p, cost) {
 }
 // Ce que les chantiers en cours du district doivent encore dépenser (devis moins dépensé) : l'argent déjà promis
 const districtProjects = d => state.projects.filter(p => p.district === d.id && ['active', 'queued'].includes(p.status));
-const districtCommitted = d => districtProjects(d).filter(p => p.type !== 'road').reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0);
+const districtCommitted = d => districtProjects(d).filter(p => p.type !== 'road' && !p.btp).reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0); // un marché bâti par une entreprise ne coûte rien à la caisse
 // La caisse peut-elle payer la semaine de ce chantier ? (sinon il attend, la caisse ne descend jamais sous zéro)
 function districtCanPay(p) {
   const d = districtById(p.district);
@@ -213,46 +213,75 @@ function zoneTranches(m, z, pops = marketPops(), growth = 1) {
 // Un chantier d'extension de ce marché, de n'importe quel maître d'ouvrage (le district ou l'État), déjà prévu ou en cours
 const marketWork = (m, type) => state.projects.find(p => p.type === type && p.x === m.x && p.y === m.y && ['planned', 'queued', 'active'].includes(p.status));
 const MARKET_EXT = { marketBase: '30 places', marketShops: '10 boutiques de vivres', marketHomes: '10 boutiques de la maison', marketDepots: '10 dépôts' };
-// ---------- Les halles en concession (24 décembre 2026, décision de l'auteur) ----------
-// Quand la dotation votée dépasse ses recettes propres, un district ne bâtit plus ses boutiques seul : un commerçant qui a de l'épargne paie d'avance les loyers
-// de plusieurs années de la nouvelle halle, le district bâtit, garde le reste en caisse, et la halle lui revient à la fin.
+// ---------- Les marchés en concession, ou BOT (24 et 25 décembre 2026, décisions de l'auteur) ----------
+// Un district dont la caisse ne suffit pas, ou qui vit surtout de sa dotation, fait payer un marché neuf (les 30 premières places, ou une tranche) par un autre, qui en touche les loyers
+// quelques années ; puis le marché revient au district. Trois payeurs, dans cet ordre : un commerçant qui a de l'épargne (il verse, le district bâtit et garde le reste) ;
+// une entreprise de travaux (elle bâtit elle-même, sur sa caisse) ; l'Épargne populaire (elle verse, comme un placement).
 const districtGranted = (d, y = districtYearNow()) => { const b = districtBudgetFor(d, y); return b && b.voted ? (b.granted || 0) + (b.opGranted || 0) : 0; };
 const districtNeedsPartner = d => { const g = districtGranted(d); return g > 0.5 && districtRev12(d) < g; };
 const annuity = (years, r) => (1 - Math.pow(1 + r, -years)) / r;
-const botPlaces = m => (m.bot || []).filter(b => b.from !== null && state.day < b.until).reduce((t, b) => t + b.n, 0);
-function botOffer(m, quote) {
-  const B = DISTRICT.bot, busy = clamp((m.shops || 0) > 0 ? placesUsedShops(m) / m.shops : 1, 0.3, 1), year = 10 * MARKET.placeRentWeek * 52 * busy;
-  let n = B.min; while (n < B.max && year * annuity(n, B.yield) < quote * B.margin) n++;
-  const v = Math.round(year * annuity(n, B.yield)); if (v < quote * B.margin) return null;
-  const x = (state.merchants || []).filter(x => (x.savings || 0) >= v * B.keep).sort((a, b) => b.savings - a.savings)[0];
-  return x && state.debt.reserve - v >= 0 ? { x, v, n } : null;
+const botZones = type => type === 'marketBase' ? Object.keys(MARKET.zones) : Object.keys(MARKET.zones).filter(z => MARKET.zones[z].type === type);
+const botLive = b => b.from !== null && state.day < b.until;
+// Les loyers d'une année pleine de ces places : occupées comme la zone l'est aujourd'hui ; pour un premier marché, selon les habitants qu'il servira
+const botYear = (m, type) => { const pop = marketPops()[m.key] || cellAt(m.x, m.y).pop || 0; return botZones(type).reduce((t, z) => t + 10 * MARKET.placeRentWeek * WEEKS_PER_YEAR * clamp((m[z] || 0) > 0 ? zoneUsed(m, z) / m[z] : pop / MARKET.zones[z].per / 10, 0.3, 1), 0); };
+// Combien d'années de loyers valent la somme versée, par demi-année ; rien au-delà du plafond
+const botYears = (v, year, r) => { for (let n = 1; n <= DISTRICT.bot.max; n += 0.5) if (year * annuity(n, r) >= v - 1) return n; return null; };
+function botOffer(m, type, p, quote) {
+  const B = DISTRICT.bot, year = botYear(m, type), least = quote * Math.max(B.margin, worksRatio() * B.over), full = Math.max(least, year * annuity(B.min, B.yield)), out = (k, w, v, r) => { const n = botYears(v, year, r); return n ? { k, ...w, v: Math.round(v), n } : null; };
+  // Un commerçant : il garde une part de son épargne ; plus il verse, plus il garde le marché longtemps
+  const x = (state.merchants || []).filter(x => (x.savings || 0) >= least * B.keep).sort((a, b) => b.savings - a.savings)[0], vx = x ? Math.min(full, x.savings / B.keep) : 0;
+  if (x && state.debt.reserve >= vx) { const o = out('m', { id: x.id, name: x.name }, vx, B.yield); if (o) return o; }
+  // Une entreprise de travaux : elle avance tout le chantier, au coût réel, avec sa marge
+  if (worksOpen()) { const P0 = projectPlan(p), plan = { ...P0, total: P0.total * worksRatio(), base: P0.total }, R = projectRegion(p), L = btpAll().filter(a => a.cash - btpHeld(a) >= plan.total * B.btpKeep).map(a => btpBid(a, p, plan, R, 1, 0)).filter(Boolean).sort((a, b) => a.price - b.price)[0], o = L && out('btp', { id: L.a.id, name: L.a.name, plan, R }, L.price, B.yield); if (o) return o; }
+  return poolFree() >= least ? out('pool', { id: 0, name: 'L’Épargne populaire' }, least, B.poolYield) : null;
 }
-// Le loyer de la semaine d'une boutique : la part des halles en concession va à ceux qui les ont payées ; rend ce qui revient au district
-function botRent(m, shopRent) {
-  const n = botPlaces(m); if (!(n > 0) || !(shopRent > 0) || !(m.shops > 0)) return shopRent;
-  let left = shopRent;
-  for (const b of m.bot) { if (b.from === null || state.day >= b.until) continue; const x = (state.merchants || []).find(y => y.id === b.id), v = shopRent * Math.min(1, b.n / m.shops); if (x) x.cash += v; else state.ownersCash = (state.ownersCash || 0) + v; b.got += v; left -= v; } // le commerçant parti, sa famille garde la halle jusqu'au bout
-  return Math.max(0, left);
+// Le loyer de la semaine d'un commerçant, zone par zone : la part des places en concession va à ceux qui les ont payées ; rend ce qui revient au district
+function botRent(m, x) {
+  let left = 0;
+  for (const z in MARKET.zones) {
+    const rent = (x[z] || 0) * MARKET.placeRentWeek; if (!(rent > 0)) continue; left += rent;
+    for (const b of m.bot || []) if (botLive(b) && botZones(b.type || 'marketShops').includes(z)) { const v = Math.min(left, rent * Math.min(1, 10 / Math.max(1, m[z] || 0))); left -= v; botPay(b, v); }
+  }
+  return left;
 }
-function botOpen(p, m) { for (const b of m.bot || []) if (b.p === p.id && b.from === null) { b.from = state.day; b.until = state.day + Math.round(b.years * 365); addLog(`${marketName(m)} : la halle de ${b.name} ouvre ; ses loyers sont à lui jusqu’au ${shortDate(b.until)}, puis elle revient au district.`); } }
+function botPay(b, v) {
+  b.got += v; const x = !b.k || b.k === 'm' ? (state.merchants || []).find(y => y.id === b.id) : b.k === 'btp' ? ateliers().find(a => a.id === b.id) : null;
+  if (b.k === 'pool') { state.debt.reserve += v; const back = Math.min(b.bal, v * b.paid / Math.max(1, b.due)); b.bal -= back; poolEarn('districts', v - back); } // une part rend la somme versée, le reste est un gain
+  else if (x) x.cash += v; else state.ownersCash = (state.ownersCash || 0) + v; // le payeur parti, sa famille garde le marché jusqu'au bout
+}
+const poolBots = () => Object.values(state.markets || {}).reduce((t, m) => t + (m.bot || []).reduce((s, b) => s + (b.k === 'pool' ? b.bal || 0 : 0), 0), 0);
+function botOpen(p, m) { for (const b of m.bot || []) if (b.p === p.id && b.from === null) { if (b.k === 'btp') b.paid = Math.round(p.btpSpent || b.paid); b.from = state.day; b.until = state.day + Math.round(b.years * 365); addLog(`${marketName(m)} : les ${fmt(b.n)} places payées par ${b.name} ouvrent ; ses loyers sont à ${b.k === 'btp' || b.k === 'pool' ? 'elle' : 'lui'} jusqu’au ${shortDate(b.until)}, puis elles reviennent au district.`); } }
+// Chaque mois : une concession finie rend ses places ; ce que l'Épargne n'a pas récupéré est perdu. Un chantier abandonné ferme la sienne
+function botMonth() {
+  for (const m of Object.values(state.markets || {})) for (const b of (m.bot || []).slice()) {
+    if (b.from === null) { const p = projectById(b.p), d = p && districtById(p.district);
+      if (b.k === 'pool' && p && d && p.status === 'active' && !districtCanPay(p)) { // le chantier coûte plus que prévu : l'Épargne complète, et garde les places plus longtemps
+        const v = Math.min(poolFree(), Math.max(projectPlan(p).total * 0.3, b.paid * 0.2)), n = botYears(b.paid + v, botYear(m, b.type), DISTRICT.bot.poolYield); if (v > 0 && n) { state.debt.reserve -= v; d.cash += v; districtBook(d, 'bot', v); b.paid += v; b.bal += v; b.years = n; b.due = botYear(m, b.type) * n; addLog(`${marketName(m)} : l’Épargne populaire ajoute ${fmt(Math.round(v))} pour finir le chantier.`); }
+      }
+      if (b.k === 'btp' && p && p.status !== 'done' && p.btp !== b.id || !p) { if (b.k === 'pool' && b.bal > 0) { poolBook().lost += b.bal; b.bal = 0; } m.bot = m.bot.filter(y => y !== b); } }
+    else if (!botLive(b) && b.k === 'pool' && b.bal > 0) { poolBook().lost += b.bal; b.bal = 0; }
+  }
+}
 
 // Lance l'extension : si la caisse couvre le devis (avec une marge pour les prix), sinon le district attend
 function districtLaunch(d, m, type) {
   const tpl = PROJECTS[type];
   const p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: m.x, y: m.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
-  const stop = districtStop(d);
-  if (stop) { d.stop = stop; return false; } // lot A2 : arriéré ou mensualités non couvertes : plus de nouveau chantier
+  const stop = districtStop(d); if (stop) d.stop = stop; // lot A2 : arriéré ou mensualités non couvertes : plus de chantier sur sa caisse ; un marché payé par un autre reste possible (25 décembre 2026)
   const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   const wait = why => { if (!d.wait) d.wait = { market: marketName(m), ext: MARKET_EXT[type], need, have: Math.max(0, free), why: why || null }; };
-  const bot = type === 'marketShops' && districtNeedsPartner(d) ? botOffer(m, need) : null;
-  if (free + (bot ? bot.v : 0) < need) { wait(); return false; }
+  const bot = stop || free < need || districtNeedsPartner(d) ? botOffer(m, type, p, quote) : null, btp = bot && bot.k === 'btp';
+  if (!btp && (bot ? Math.max(0, free) + bot.v : stop ? 0 : free) < need) { wait(bot ? null : 'personne ne peut encore le payer d’avance'); return false; }
   state.projects.push(p);
-  const err = launchProject(p);
+  if (btp) p.btp = bot.id; // elle bâtit et paie : la caisse du district n'y touche pas
+  const err = launchProject(p, btp);
   if (err) { state.projects = state.projects.filter(x => x !== p); wait(err); return false; }
   if (bot) {
-    bot.x.savings -= bot.v; state.debt.reserve -= bot.v; d.cash += bot.v; districtBook(d, 'bot', bot.v);
-    (m.bot = m.bot || []).push({ id: bot.x.id, name: bot.x.name, p: p.id, n: 10, paid: bot.v, years: bot.n, day: state.day, from: null, until: null, got: 0 });
-    addLog(`${d.name} : ${bot.x.name} verse ${fmt(bot.v)} pour une halle de 10 boutiques au ${marketName(m)} ; il en touche les loyers pendant ${fmt(bot.n)} ans, puis elle revient au district.`);
+    if (bot.k === 'm') { const x = state.merchants.find(y => y.id === bot.id); x.savings -= bot.v; } // l'épargne d'un commerçant est déposée à l'Épargne populaire
+    if (btp) { const A = btpBySite(p), days = Math.ceil(bot.plan.minWeeks * BTP.slack + BTP.startWeeks) * 7; if (!A.btp.regions.includes(bot.R)) A.btp.regions.push(bot.R); Object.assign(p, { btpPrice: 0, btpEst: bot.plan.total, btpPlan: bot.plan.base, btpPaid: 0, btpSpent: 0, btpStep: 0, btpDue: state.day + days }); }
+    else { state.debt.reserve -= bot.v; d.cash += bot.v; districtBook(d, 'bot', bot.v); }
+    const M = ensureMarket(cellAt(m.x, m.y)); (M.bot = M.bot || []).push({ k: bot.k, id: bot.id, name: bot.name, p: p.id, type, n: botZones(type).length * 10, paid: bot.v, bal: bot.k === 'pool' ? bot.v : 0, due: botYear(M, type) * bot.n, years: bot.n, day: state.day, from: null, until: null, got: 0 });
+    addLog(`${d.name} : ${bot.name} ${btp ? 'bâtit à ses frais' : `verse ${fmt(bot.v)} pour`} ${MARKET_EXT[type]} au ${marketName(m)} ; ${bot.k === 'm' ? 'il' : 'elle'} en touche les loyers pendant ${fmt(bot.n)} ans, puis tout revient au district.`);
   }
   d.launched.push({ day: state.day, type });
   d.launched = d.launched.filter(l => state.day - l.day <= 730);

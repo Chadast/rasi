@@ -269,7 +269,7 @@ function merchantWeek(x, m) {
   if (x.cash >= rent) {
     x.cash -= rent;
     const dist = districtOf(marketCell(m)); // lot A1 : la place est louée au district dont le territoire contient le marché ; hors district, au Trésor
-    if (dist) districtCredit(dist, 'rents', botRent(m, x.shops * MARKET.placeRentWeek) + ((x.homes || 0) + (x.depots || 0)) * MARKET.placeRentWeek); else { state.treasury += rent; state.wk.marketRent = (state.wk.marketRent || 0) + rent; }
+    if (dist) districtCredit(dist, 'rents', botRent(m, x)); else { state.treasury += rent; state.wk.marketRent = (state.wk.marketRent || 0) + rent; }
     x.unpaid = 0;
   }
   else x.unpaid = (x.unpaid || 0) + 1;

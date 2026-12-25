@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Un district sans argent peut faire payer son marché, dès les 30 premières places, par un commerçant, une entreprise de travaux ou l'Épargne populaire ; le payeur touche les loyers quelques années, puis le marché revient au district.
 - 25/12/2026 · Les villes ont leurs services en trois gammes (petits services, métiers, services de savoir) : ils n'existent que si des familles ou des sociétés les paient, achètent leurs fournitures au marché, et accueillent ceux qui n'ont pas de poste ; le sous-emploi s'affiche à côté du chômage.
 - 25/12/2026 · Sans contrat, seule Bahari nous vend ; les autres pays passent de nouveau par un contrat, un accord ou leur maison de commerce, et la page Les prix du dehors montre en ocre ce qui serait moins cher en signant.
 - 25/12/2026 · Les six pays voisins ont leur propre vie (familles, champs, ateliers, salaires, chômage), et nos échanges la changent ; les prix du dehors viennent de ce que chaque bien leur coûte et bougent chaque année ; trois pages nouvelles : Sa vie, Côte à côte, Les prix du dehors.

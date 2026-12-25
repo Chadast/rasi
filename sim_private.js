@@ -28,8 +28,8 @@ function refundProject(p, amount) {
   flow('stateBuys', -amount);
 }
 function payProject(p, cost) {
+  if (p.btp) return btpPay(p, cost); // une entreprise de travaux d'abord : un marché en concession est au district, mais c'est elle qui paie
   if (p.district) return districtPay(p, cost); // lot A1 : la caisse du district
-  if (p.btp) return btpPay(p, cost);
   if (p.agency) return agencyPay(p, cost); // un grand programme : la caisse de son agence
   if (p.private) {
     const firm = firmById(p.firmId);
