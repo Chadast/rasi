@@ -567,7 +567,7 @@ function workSites() {
   const pfree = {};
   for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsAtWork(q) - districtJobs(q)); // les inscrits du corps sans chantier sont libres ; le personnel des services de district est pris
   state.privateBuilders = {};
-  const crews = {}; for (const a of btpAll()) { const M = guestsOf(a); M.want = M.used = 0; crews[a.id] = M.here; } // les Q venus du dehors avec une entreprise de travaux
+  const crews = {}; for (const a of [...btpAll(), ...ateliers().filter(z => z.btp && z.btp.shop)]) { const M = guestsOf(a); M.want = M.used = 0; crews[a.id] = M.here; } // les Q venus du dehors avec une entreprise de travaux
   // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
   const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
   for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b))) {
@@ -600,7 +600,7 @@ function workSites() {
     const present = {};
     for (const q in p.labor) {
       const needed = p.laborDone[q] < p.labor[q].monthMen - 1e-9;
-      p.workers[q] = needed ? Math.floor(Math.min(p.labor[q].max, Math.max(0, pool[q] || 0)) + 1e-9) : 0;
+      p.workers[q] = needed ? Math.floor(Math.min(p.btp ? Math.max(1, p.labor[q].max * worksPace(p)) : p.labor[q].max, Math.max(0, pool[q] || 0)) + 1e-9) : 0;
       pool[q] = (pool[q] || 0) - p.workers[q];
       if (selfBuilt(p)) state.privateBuilders[q] = (state.privateBuilders[q] || 0) + p.workers[q];
       if (q === 'Q') { // l'entreprise complète avec les siens, payés par le chantier ; ce qui manque encore, elle le fera venir

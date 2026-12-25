@@ -775,7 +775,7 @@ function ateliersInit() {
   addLog(`Trois Ateliers et Chantiers s'installent au port, chacun avec ${fmt(ATELIERS.capital)} venus de l'étranger : ${state.ateliers.map(a => `${a.name} (${a.origin})`).join(', ')}.`);
 }
 const hallQOf = a => a.local ? ATELIERS.local.levelQ : ATELIERS.levelQ, hallNOf = a => a.local ? ATELIERS.local.levelN : ATELIERS.levelN, levelsOf = a => a.local ? ATELIERS.local.maxLevel : ATELIERS.maxLevel;
-const atelierCapQ = a => (a.level + (a.sites || []).reduce((t, s) => t + s.level, 0)) * hallQOf(a) * a.productivity; // semaines de Q par semaine, tous ses Ateliers
+const atelierCapQ = a => (a.level + (a.sites || []).reduce((t, s) => t + s.level, 0)) * hallQOf(a) * a.productivity * dirPace(a, 'shop'); // semaines de Q par semaine, tous ses Ateliers
 // Un chaland se construit sur une cale au bord du fleuve : seul un conglomérat qui y a un Atelier peut répondre
 const atelierRiver = a => { const d = depotById(a.depotId); return (d && (d.riverPort || cellAt(d.x, d.y).terrain === 'river')) || (a.sites || []).some(s => s.river); };
 // Les limites d'un Atelier (13 décembre 2026, validées par l'auteur) : deux commandes en cours par hall ; une commande n'occupe jamais plus d'un hall ;
@@ -860,14 +860,15 @@ function placeOrder(client, product, qty, wantWeeks) {
   ateliersInit();
   const C = orderClient(client), Pj = orderProject(client);
   if ((!C && !Pj) || !(qty >= 1)) return null;
-  const able = ateliers().filter(a => canMake(a, product) && atelierBacklogWeeks(a) <= ATELIERS.maxBacklogWeeks); // carnet de plus de 6 mois : il ne répond plus
+  const only = Pj && Pj.btp && Pj.btpMaker ? ateliers().find(a => a.id === Pj.btpMaker) : null, self = only && (only.id === Pj.btp || only.ei && only.ei === Pj.btp); // un marché d'équipement ou clé en main : son atelier est déjà choisi, et sa marge déjà dans le prix du marché
+  const able = only ? [only] : ateliers().filter(a => canMake(a, product) && atelierBacklogWeeks(a) <= ATELIERS.maxBacklogWeeks); // carnet de plus de 6 mois : il ne répond plus
   for (const a of ateliers()) if (!canMake(a, product)) a.lostLoc[product] = (a.lostLoc[product] || 0) + 1; // un marché perdu faute d'être au bon endroit
   if (!able.length) return null;
   // La date promise (13 décembre 2026) : l'attente des matières, le carnet devant elle, le travail sur un seul hall, et le retard moyen de ses
   // dernières livraisons (a.slip, appris : un Atelier qui promet trop tôt allonge ses dates)
   // Un atelier local ne prend que ce qu'il peut finir en trois mois : le client lui confie une part, et le reste part à un autre la semaine suivante
-  const partOf = a => a.local ? clamp(Math.floor(ATELIERS.local.maxOrderWeeks * atelierCapQ(a) / Math.max(0.1, prodDef(product).Q)), 1, qty) : qty;
-  const bids = able.map(a => { const n = partOf(a); return { a, n, price: n * atelierUnitCost(a, product) * (1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + n * prodDef(product).Q / (a.local ? atelierCapQ(a) : Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity)) + (a.slip || 0)) * 7 }; });
+  const partOf = a => a.local && !only ? clamp(Math.floor(ATELIERS.local.maxOrderWeeks * atelierCapQ(a) / Math.max(0.1, prodDef(product).Q)), 1, qty) : qty;
+  const bids = able.map(a => { const n = partOf(a); return { a, n, price: n * atelierUnitCost(a, product) * (self ? 1 : 1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + n * prodDef(product).Q / (a.local ? atelierCapQ(a) : Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity)) + (a.slip || 0)) * 7 }; });
   const inTime = bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price / x.n - y.price / y.n);
   const win = inTime[0] || bids.sort((x, y) => x.due - y.due)[0];
   qty = win.n;
@@ -1081,11 +1082,11 @@ function localMonth(a, wages) {
     const i = Math.min(a.loan * rate / 12, Math.max(0, a.cash)); if (i > 0) { a.cash -= i; payHolder(a.lender, i, a.lender !== 'ep'); if (a.lender === 'ep') poolEarn('firms', i); }
     const back = Math.min(a.loan, a.loan0 / K.loanMonths, Math.max(0, a.cash - reserve)); if (back > 0) { give(back); a.loan -= back; } if (a.loan < 1) { a.loan = 0; addLog(`${a.name} a remboursé son prêt.`); }
   }
-  else if (a.cash > reserve * 3 + K.levelCost) { const v = (a.cash - reserve * 3 - K.levelCost) * 0.25, p = patronById(a.boss); a.cash -= v; if (p) { p.purse += v; p.got = (p.got || 0) + v; } }
+  else if (a.cash > reserve * 3 + K.levelCost) { const v = (a.cash - reserve * 3 - K.levelCost) * 0.25, p = patronById(a.boss), q = engShare(a, v), w = v - q; a.cash -= w; if (p) { p.purse += w; p.got = (p.got || 0) + w; } }
   { const p = patronById(a.boss); if (p) patronLiving(p); }
   const open = state.orders.some(o => o.atelier === a.id && o.status === 'open'); a.badMonths = a.cash < 0 || !open && a.idleWeeks > 8 ? (a.badMonths || 0) + 1 : 0;
   if (a.badMonths < K.closeMonths || a.building) return true;
-  localClose(a); return false;
+  worksQuit(a); localClose(a); return false;
 }
 // Il ferme : ses matières sont rachetées par la Société, ses commandes retournent aux clients, ce qui reste rembourse son prêt
 function localClose(a) {
@@ -1135,8 +1136,7 @@ function founderMonth(a) {
 // Il ferme : l'argent versé pour ses chantiers revient à qui l'a versé, ses usines deviennent des friches, puis la fin ordinaire d'un atelier
 function founderClose(a) {
   worksStockSell(a);
-  for (const p of btpSites(a)) { groupSettle(p); p.btpBon = 0; const v = Math.min(Math.max(0, a.cash), Math.max(0, (p.btpPaid || 0) - (p.btpSpent || 0))); if (!(v > 0)) continue; a.cash -= v; p.btpPaid -= v; p.spent = Math.max(0, (p.spent || 0) - v); if (tenderClient(p) === 'etat') payHolder('etat', v); else { const b = p.btp; p.btp = null; refundProject(p, v); p.btp = b; } }
-  for (const p of state.projects) if (p.btp === a.id) { if (p.type !== 'segment' && !p.btpClosed) { const L = lotOf(p); if (L) L.why = `${a.name} a fait faillite`; p.btpClosed = true; lotEnd(p); } p.btp = null; if (p.status === 'active') { p.btpStill = 0; if (p.camp) p.camp.occupants = 0; p.history.unshift({ day: state.day, msg: `${a.name} a fait faillite : ${tenderClient(p) === 'etat' ? 'les Travaux publics reprennent' : 'son client reprend'} le chantier.` }); } }
+  worksQuit(a);
   for (const id of a.plants || []) { const f = facilityById(id); if (f && !f.ruin) f.ruin = { since: state.day, firmName: a.name }; }
   for (const p of state.projects) if (p.private && p.firmId === a.firmId && !['done', 'stopped'].includes(p.status)) { p.status = 'stopped'; for (const z in p.workers) p.workers[z] = 0; if (p.camp) p.camp.status = 'dismantled'; p.endDay = state.day; }
   const k = atelierPark(a), n = k ? Math.floor(k.ready + 1e-9) : 0, u = n > 0 ? k.readyCost / k.ready * 0.7 : 0, m = state.snt && u > 0 ? Math.min(n, Math.floor(Math.max(0, state.snt.cash) / u)) : 0;

@@ -105,6 +105,9 @@ const BTP = {
   // Une société commune de matériaux : use, la part de sa production de départ que ses associés consomment ; own, la part du projet mise en argent propre ; works, la part de cet argent mise par les entreprises de travaux
   jv: { every: 182, use: 0.4, own: 0.5, works: 0.6, members: 3, small: 0.1, goods: { limestone: 'quarry', sawnWood: 'sawpit', bricks: 'brickworks', tools: 'toolworks', iron: 'bloomery' } },
   // Un entrepôt de chantier : works, les ouvrages d'une région en un an ; days, la distance au port ; months, le stock visé ; cash, la part de sa caisse libre qu'elle y met
+  // Trois sortes de marchés, et qui peut les prendre (décision de l'auteur, 25 décembre 2026) : les travaux aux entreprises de travaux, l'équipement aux ateliers, l'usine clé en main à une entreprise d'ingénierie
+  // ou à un consortium travaux + atelier. equip, turnkey : la part des machines dans le prix. fit : semaines de pose. merge : marchés livrés ensemble avant une fusion ; quit : chance par an qu'un directeur parte ; seek : semaines pour le remplacer ; slow : le rythme de sa branche entre-temps
+  eng: { kinds: { works: 'Travaux', equip: 'Équipement', turnkey: 'Clé en main' }, equip: 0.5, turnkey: 0.01, fit: 3, merge: 2, rel: 40, quit: 0.07, seek: [13, 26], slow: 0.6, keep: 3000, full: { halls: 6, stock: 2000, sites: 3, plants: 3 } },
   store: { every: 182, works: 4, days: 1, months: 1.5, cash: 0.3, members: 3 },
   margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
   sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus

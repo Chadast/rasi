@@ -2075,3 +2075,15 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Investisseurs** (`PATRONS.foreign`) : un investisseur de Mashakiri a 2,5 fois la bourse des autres (`rich`). Au-delà de 5 % d'une société, les Finances répondent d'abord, comme pour les autres étrangers.
 - **Argent chaud** (`hotMonth`, `PATRONS.foreign.hot`) : il met ses parts en vente au bout de deux ans, ou dès que le salaire N a monté de 8 % en un an, 10 % sous leur prix.
 - **Bahari** (`rivalChill`) : chaque somme prise à Mashakiri (parts, prêt, titres levés au dehors, Société de distribution) baisse sa relation d'un point par 15 000, cinq au plus par opération. La pièce le dit avant la signature (`rivalSay`).
+
+## Travaux, équipement, clé en main (25 décembre 2026, version 20261461, SAVE_VERSION 118 ; `sim_btp.js`, valeurs `BTP.eng`)
+
+- **La sorte d'un marché** (`workKind`, `r.kind`, `p.btpKind`) : *travaux* (aucune machine), *équipement* (une amélioration dont la machine fait au moins la moitié du prix), *clé en main* (un site neuf ou un agrandissement avec ses machines). Une amélioration où la machine compte peu (les bœufs d'une charrue) reste commandée sans appel d'offres.
+- **Le devis** (`tenderPlan`, `machLow`) compte chaque machine au prix de l'atelier le moins cher qui sait la faire, plus au prix moyen des machines.
+- **Équipement** (`shopBids`) : tous les ateliers répondent, locaux compris, au-dessus de 5 000. Leur marge d'atelier porte sur la machine, leur marge simple sur la pose. Pas de technicien de région.
+- **Clé en main** (`turnkeyBids`) : une entreprise d'ingénierie répond seule, avec une marge sur le tout. Une entreprise de travaux n'a pas d'atelier : elle s'entend avec l'atelier le moins cher, et chacun met sa marge sur sa part (1 % de plus pour l'entente). Le chef de file affiché est celui qui a la plus grosse part (`bidTeam`).
+- **La commande des machines** (`placeOrder`, `p.btpMaker`) va à l'atelier du marché. Au sein d'une même maison, elle se paie au coût : la marge est déjà dans le prix du marché.
+- **Entreprises d'ingénierie** (`isEng`, `makerOf`) : les trois fondateurs, et les maisons nées d'une fusion. Les entreprises de Miji et d'Irin du nord sont des entreprises de travaux seules ; les ateliers locaux, des ateliers seuls.
+- **Fusion** (`engMerge`, `state.duos`) : après deux clés en main livrées ensemble, une entreprise de travaux et un atelier local s'unissent. Parts selon ce que vaut chacun (`g.eiPart`) ; caisse commune (`engWeek`) ; ce qui sort de la caisse se partage selon les parts (`engShare`).
+- **Deux directeurs** (`a.dirs`, `engMonth`) : un aux travaux, un aux ateliers. Chacun a 7 chances sur 100 de partir dans l'année, trois fois plus après 65 ans. Sans lui, sa branche tourne à 60 % pendant treize à vingt-six semaines (`dirPace`).
+- Pages : Travaux publics › Entreprises › Règles, Entreprises de travaux.
