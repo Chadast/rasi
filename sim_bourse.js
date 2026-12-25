@@ -497,11 +497,12 @@ function bourseWeek() {
 }
 // Pour chaque offre, de la moins chère à la plus chère, les demandes de la plus offrante à la moins offrante (prix maximal moins transport) ;
 // contrats partiels des deux côtés ; la bourse ne vérifie rien et valide tout ce qui se recoupe.
-// Le lait frais d'abord (22 décembre 2026) : une laiterie ne prend que le lait que les villes ne demandent pas. Ce qui lui reste = le lait offert,
-// moins ce que veulent les centrales de ville qu'un ranch peut servir à leur prix
-function milkForDairies(offers, demands) {
-  const O = offers.filter(o => o.good === 'milk' && o.res > 0.01);
-  const fresh = demands.filter(d => d.good === 'milk' && d.f.kind === 'ville' && d.res > 0.01 && O.some(o => d.price + 1e-9 >= o.price + landCost('milk', o.depot, d.depot))).reduce((t, d) => t + d.res, 0);
+// Le frais d'abord (22 décembre 2026) : une laiterie ne prend que le lait que les villes ne demandent pas, un saloir que le poisson dont elles ne veulent pas (25 décembre).
+// Ce qui leur reste = ce qui est offert, moins ce que veulent les centrales de ville qu'un producteur peut servir à leur prix
+const FRESH_TO = { milk: 'dairyWorks', fish: 'curing' };
+function freshLeft(g, offers, demands) {
+  const O = offers.filter(o => o.good === g && o.res > 0.01);
+  const fresh = demands.filter(d => d.good === g && d.f.kind === 'ville' && d.res > 0.01 && O.some(o => d.price + 1e-9 >= o.price + landCost(g, o.depot, d.depot))).reduce((t, d) => t + d.res, 0);
   return Math.max(0, O.reduce((t, o) => t + o.res, 0) - fresh);
 }
 function bourseMatch(offers, demands, scope) {
@@ -530,7 +531,7 @@ function bourseMatch(offers, demands, scope) {
       // Contrat d'enlèvement : l'huilerie prend toute la récolte de la palmeraie (jusqu'à une fois et demie sa demande)
       const offtake = fs && fbs && fs.type === 'palm' && fbs.type === 'oilMill' && o.good === 'palmFruit';
       if (offtake) raw = Math.min(o.res, x.dm.res * 1.5);
-      if (o.good === 'milk' && fbs && fbs.type === 'dairyWorks') raw = Math.min(raw, milkForDairies(offers, demands));
+      if (fbs && FRESH_TO[o.good] === fbs.type) raw = Math.min(raw, freshLeft(o.good, offers, demands));
       let q = raw;
       if (isWholeGood(o.good)) { q = Math.ceil(raw - 1e-6); if (q > o.res + 1e-6) q = Math.floor(raw + 1e-6); if (q < 1) continue; }
       if (q <= 0.01) continue;
@@ -580,7 +581,7 @@ function bourseShipSite(f) {
   const mine = activeContracts().filter(c => c.siteFrom === f.id && c.status !== 'done' && !(c.startDay > state.day)); // un contrat vendu à l'avance (S-2) ne livre qu'à partir de sa date
   if (!mine.length) return;
   const ent = sellerOf(f), ds = depotById(f.depotId), O = f.snd || f.house ? null : siteOwn(f);
-  const late = c => c.good === 'milk' && (siteById(c.siteTo) || {}).type === 'dairyWorks' ? 1 : 0; // le lait frais des villes part avant celui des laiteries
+  const late = c => FRESH_TO[c.good] && (siteById(c.siteTo) || {}).type === FRESH_TO[c.good] ? 1 : 0; // le lait et le poisson frais des villes partent avant ceux des ateliers
   for (const c of mine.sort((a, b) => late(a) - late(b) || a.id - b.id)) {
     const fb = siteById(c.siteTo);
     if (!fb || !ent) continue;

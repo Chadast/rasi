@@ -7,7 +7,7 @@ const PATRONS = {
   living: 60, livingShare: 0.01, // ce qu'il dépense par mois : une base, et 1 % de sa poche
   birth: { bat: 4, int: 1.2, flux: 1.2, conq: 1, val: 0.5, fin: 0.3 }, tradePull: 3, firstStyle: { seul: 7, famille: 3 },
   // Le métier rend une ambition plus probable : le périssable appelle la chaîne, ce qui se vend partout appelle les régions, peu de sites appelle la conquête
-  trades: { int: ['palm', 'oilMill', 'dairyWorks', 'slaughterhouse', 'ranch', 'charcoal', 'bloomery'], flux: ['farm', 'soapworks', 'toolworks', 'fishery'], conq: ['quarry', 'clayPit', 'brickworks', 'ironMine', 'coalMine', 'sawpit'] },
+  trades: { int: ['palm', 'oilMill', 'dairyWorks', 'curing', 'slaughterhouse', 'ranch', 'charcoal', 'bloomery'], flux: ['farm', 'soapworks', 'toolworks', 'fishery'], conq: ['saltworks', 'quarry', 'clayPit', 'brickworks', 'ironMine', 'coalMine', 'sawpit'] },
   countryAmb: { bahari: 'flux', irin: 'int', miji: 'bat' }, atelierAmb: { visiwani: ['bat', 'famille'], bahari: ['flux', 'chiffres'], irin: ['int', 'siege'] },
   amb: { // payout : la part du bénéfice qu'il sort ; likes : la façon de gérer qu'il prend quand il déborde
     bat: { name: 'Bâtisseur', payout: 0.25, likes: 'famille', text: 'ouvre des sites là où il manque quelque chose' },

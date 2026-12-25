@@ -646,7 +646,7 @@ function privateSignalParts() {
     P.marché = o.marketUnmet;
     const cd = o.construction; // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
     if (cd) P.construction = Math.max(0, cd.total - cd.cap - o.stock) / 12 * marketPrice(g);
-    if (['fish', 'meat', 'milk', 'dairy', 'palmOil'].includes(g)) P.vivres = o.foodForecast;
+    if (['fish', 'saltFish', 'meat', 'milk', 'dairy', 'palmOil'].includes(g)) P.vivres = o.foodForecast;
     // Contrats d'export à venir : le plus haut volume exigé d'ici l'horizon, moins la capacité déjà en place
     const peak = o.exportPeak;
     if (peak > 1e-9) P.pic = Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - o.stock / 12) * marketPrice(g);

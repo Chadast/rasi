@@ -195,12 +195,12 @@ const groupsActives = () => Object.values(state.groups).reduce((t, g) => t + gro
 const servedShare = kind => { const p = totalPopulation(); return p > 0 ? state.cells.reduce((t, c) => t + (c[kind] ? c.pop : 0), 0) / p : 0; };
 
 // ---------- Les ensembles par région : ce que les cases permettent, trié par les clients et le gain ----------
-const REGION_MAKES = { farm: 'food', logging: 'rawWood', palm: 'palmFruit', oilMill: 'palmOil', soapworks: 'soap', sawpit: 'sawnWood', quarry: 'limestone', clayPit: 'clay', brickworks: 'bricks', ironMine: 'ironOre', coalMine: 'coal', dairyWorks: 'dairy', charcoal: 'charcoal' };
+const REGION_MAKES = { farm: 'food', logging: 'rawWood', palm: 'palmFruit', oilMill: 'palmOil', soapworks: 'soap', sawpit: 'sawnWood', quarry: 'limestone', clayPit: 'clay', brickworks: 'bricks', ironMine: 'ironOre', coalMine: 'coal', dairyWorks: 'dairy', charcoal: 'charcoal', saltworks: 'salt', curing: 'saltFish' };
 function regionMix(R) {
   const ok = c => regionOf(c) === R, out = [];
   for (const [t, g] of Object.entries(REGION_MAKES)) {
     const b = goodMonth(g), want = Math.max(0, b.imp) + Math.max(0, ...Object.keys(MARKETS).map(c => ((MARKETS[c].buys || {})[g] || [])[1] || 0)); if (!(want > siteOutM(t) * 0.5)) continue;
-    if (t !== 'farm' && !localCostOk(g)) continue; if (['oilMill', 'soapworks'].includes(t) && !['front'].includes(R)) continue; if (t === 'dairyWorks' && !liveSites('ranch').some(f => ok(cellOf(f)))) continue;
+    if (t !== 'farm' && !localCostOk(g)) continue; if (['oilMill', 'soapworks'].includes(t) && !['front'].includes(R)) continue; if (t === 'curing' && !liveSites('fishery').some(f => ok(cellOf(f)))) continue; if (t === 'dairyWorks' && !liveSites('ranch').some(f => ok(cellOf(f)))) continue;
     const n = clamp(Math.ceil(want * 0.4 / siteOutM(t)), 1, 5), S = progChain(t, n, null, 0, ok); if (!S.some(s => s.type === facilityTemplate(t))) continue; if (t === 'oilMill' && !S.some(s => s.type === 'palm') && goodMonth('palmFruit').prod < 5) continue;
     const gain = siteOutM(t) * (marketPrice(g) - Object.entries(inputsOf(FACILITIES[t])).reduce((u, [i, q]) => u + q * marketPrice(i), 0)) / (FACILITIES[t].start.N || 1); if (gain > WAGES.N * 1.05) out.push({ t, g, S, gain });
   }

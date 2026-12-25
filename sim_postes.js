@@ -9,7 +9,7 @@ const ABROAD = {
   parts: {
     'miji-nord': { of: 'miji', name: 'Miji du nord', what: 'le fer et les machines', buys: ['iron', 'coal', 'rawWood', 'limestone', 'charcoal', 'ironOre'], sells: ['tools', 'iron'] },
     'miji-centre': { of: 'miji', name: 'Miji du centre', what: 'la transformation', buys: ['food', 'palmOil', 'hides', 'dairy', 'cattle'], sells: ['consumerGoods', 'soap', 'dairy'] },
-    'miji-sud': { of: 'miji', name: 'Miji du sud', what: 'les navires et le négoce', buys: ['sawnWood', 'rawWood', 'bricks'], sells: ['consumerGoods', 'soap', 'tools'] },
+    'miji-sud': { of: 'miji', name: 'Miji du sud', what: 'les navires et le négoce', buys: ['sawnWood', 'rawWood', 'bricks'], sells: ['consumerGoods', 'soap', 'tools', 'salt', 'saltFish'] },
   },
   open: { near: 4000, far: 10000 }, farAway: ['bahari', 'irin'], openDays: 28, // création : maison louée, voyage, cadeaux ; le trajet s'ajoute au délai
   base: { D: 1, N: 1 }, crew: { T: 1, Q: 1, N: 2 },                             // le délégué arrive avec un seul N ; un service, une équipe

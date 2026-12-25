@@ -1853,3 +1853,13 @@ Remplace le panier unique (parts fixes de nourriture, puis 30/20/35/15 %) partou
 - **La couverture des vivres** ne compte plus que les vivres : ce qui est mangé face à la ration.
 - **La colère** (`livingGrief`) : 10 points visés par niveau perdu en un an, 25 au plus. Le niveau de chaque groupe est relevé chaque mois (`livingMonth`).
 - **L’indice des prix** (`basketCost`) : ce que coûte le niveau 4 à une famille de quatre. Une partie antérieure garde son indice (`migrateNiveau`, SAVE_VERSION 103).
+
+## Sel et poisson salé ou fumé (25 décembre 2026, version 20261432)
+
+Première vague des industries de la V4 ; chaînes de l’auteur du 16 décembre (`docs/livrables/fonctionnement-des-chaines.md`, branche `conception-refonte`).
+
+- **Saline** (`saltworks`, bord de mer, 2 ha) : 150 kg de sel par ouvrier et par mois, 1 kg de bois par kg. **Saloir-fumoir** (`curing`, bord de mer) : 60 kg par ouvrier et par mois ; 3 kg de poisson frais, 0,125 kg de sel et 1,5 kg de bois par kg, soit une moitié salée et une moitié fumée. Un seul bien (`saltFish`).
+- **Le frais d’abord** (`FRESH_TO`, `freshLeft`, `sim_bourse.js`) : un saloir n’achète que le poisson que les villes ne demandent pas, comme la laiterie pour le lait. Tant que la pêche manque, il attend.
+- **Recherche** : `SEL-01` (les marais salants remplacent le bois au palier 2 ; environ 4 t par ouvrier au palier 10) et `PEC-02` (une technique de conservation par palier : séchage, salaison, fumage fermé… le vinaigre au palier 7, l’huile au palier 9 ; environ 400 kg au palier 10).
+- **Prix d’import de référence** : sel 1,4 le kg, poisson salé 9 : la première saline du pays doit pouvoir vivre dès 1860.
+- **Commerce** : une famille à part dans la politique commerciale (`TRADE_FAMILIES.salt`), donc un pays fermé aux vivres importés peut encore acheter du sel. Aarin achète tout son sel, Irin et Agba une partie ; Visiwani, Bahari et Miji en vendent.

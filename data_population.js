@@ -42,12 +42,12 @@ const HOUSEHOLDS = {
 const BASKET = {
   food:      { name: 'Vivres', unit: 'kg', fam: 'food', good: 'food', per: 0.01, price: 1.34, q: [300, 300, 290, 276, 256], eat: true }, // ration doublée (14 décembre)
   fish:      { name: 'Poisson frais', unit: 'kg', fam: 'protein', good: 'fish', per: 1, price: 2, q: [22, 22, 25, 28, 30], inland: { x: 0.3 }, eat: true },
-  saltFish:  { name: 'Poisson salé ou fumé', unit: 'kg', fam: 'protein', price: 6, q: [0, 0, 0.5, 1, 1], inland: { add: 3 }, eat: true },
+  saltFish:  { name: 'Poisson salé ou fumé', unit: 'kg', fam: 'protein', good: 'saltFish', per: 1, price: 6, q: [0, 0, 0.5, 1, 1], inland: { add: 3 }, eat: true },
   meat:      { name: 'Viande', unit: 'kg', fam: 'protein', good: 'meat', per: 1, price: 3.5, q: [0, 4, 8, 13, 20], inland: { add: 2 }, eat: true },
   milk:      { name: 'Lait', unit: 'L', fam: 'protein', good: 'milk', per: 1, price: 0.67, q: [0, 1, 5, 12, 30], eat: true },
   dairy:     { name: 'Produits laitiers', unit: 'kg', fam: 'protein', good: 'dairy', per: 1, price: 8, q: [0, 0, 0, 0.5, 1.5], eat: true },
   palmOil:   { name: 'Huile de palme', unit: 'kg', fam: 'food', good: 'palmOil', per: 0.001, price: 1.7, q: [7, 7, 8.5, 10, 11], eat: true },
-  salt:      { name: 'Sel', unit: 'kg', fam: 'food', price: 0.8, q: [3, 3, 3, 3.5, 3.5] },
+  salt:      { name: 'Sel', unit: 'kg', fam: 'food', good: 'salt', per: 1, price: 0.8, q: [3, 3, 3, 3.5, 3.5] },
   sugar:     { name: 'Sucre', unit: 'kg', fam: 'drink', price: 3, q: [0, 0.5, 2, 5, 10] },
   palmWine:  { name: 'Vin de palme', unit: 'L', fam: 'drink', price: 0.2, q: [0, 15, 25, 30, 20], inland: { x: 0.6 } },
   beer:      { name: 'Bière', unit: 'L', fam: 'drink', price: 0.4, q: [0, 0, 5, 15, 25] },

@@ -36,6 +36,9 @@ const GOODS = {
   meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 (décision du 10 décembre) : périssable, vendue en S-2 comme le poisson
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.01,  importPrice: 15, localOnly: true, fp: true },
   // Produits laitiers (22 décembre 2026 ; conception de l'auteur du 23 novembre) : un seul bien ; 8 litres de lait pour 1 kg, il se garde et s'échange, contrairement au lait
+  // Sel et poisson salé ou fumé (25 décembre 2026, chaînes de l'auteur du 16 décembre) : deux biens qui se gardent et voyagent, contrairement au poisson frais
+  salt:      { name: 'Sel',                unit: 'kg',         tons: 0.001, importPrice: 1.4 }, // 0,85 le kg à la première saline du pays, bouilli au bois ; importé, en petits lots, il revient plus cher : une saline vit dès 1860
+  saltFish:  { name: 'Poisson salé ou fumé', unit: 'kg',       tons: 0.001, importPrice: 9 }, // 3 kg de poisson frais en donnent 1
   dairy:     { name: 'Produits laitiers',  unit: 'kg',         tons: 0.001, importPrice: 8 }, // le lait à son plafond (0,67) en coûte déjà 5,4 : une laiterie pleine vit encore, et peut exporter après le fret, le quai et la maison de commerce
   palmFruit: { name: 'Noix de palme',      unit: 't',          tons: 1,     importPrice: 222, localOnly: true, noTrade: true, perishable: true, fp: true }, // premier rang : la palmeraie est rentable (0,55 t par cueilleur, 122 %) ; l'huilerie, de deuxième rang, est limite rentable même à ce plafond (110 %)
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
@@ -79,6 +82,8 @@ const ENTERPRISES = {
   ranch:     { name: 'Ranchs publics' },
   slaughterhouse: { name: 'Abattoirs publics' },
   dairyWorks: { name: 'Laiteries publiques' },
+  saltworks: { name: 'Salines publiques' },
+  curing:    { name: 'Saloirs publics' },
   oilMill:   { name: 'Huileries publiques' },
   cartwright: { name: 'Charronneries publiques' },
 };
@@ -168,7 +173,7 @@ const FRICHE = {
 // sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
 const EXPAND = { maxLevel: 10,
   maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10, coalMine: 10,
-    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, oilMill: 10 },
+    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, saltworks: 10, curing: 10, oilMill: 10 },
   forestMinYears: 1,
   mineLevel: 1,               // une mine ou une carrière : dix ouvriers par niveau (auteur, 23 décembre 2026)
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
@@ -250,7 +255,7 @@ const SHARES = {
   opposeDays: 60,      // sans réponse, l'ordre tombe
   hurtYears: 3,        // passer outre se paie : pendant trois ans…
   hurt: 0.12,          // … les acheteurs offrent 12 % de moins
-  per: { farm: 3, fishery: 3, logging: 3, charcoal: 3, sawpit: 3, palm: 4, ranch: 4, slaughterhouse: 4, dairyWorks: 4, quarry: 5, clayPit: 5, ironMine: 5, coalMine: 5, other: 5 }, // bénéfice d'un an × ce nombre
+  per: { farm: 3, fishery: 3, logging: 3, charcoal: 3, sawpit: 3, palm: 4, ranch: 4, slaughterhouse: 4, dairyWorks: 4, saltworks: 4, curing: 4, quarry: 5, clayPit: 5, ironMine: 5, coalMine: 5, other: 5 }, // bénéfice d'un an × ce nombre
 };
 
 // Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;
@@ -308,6 +313,12 @@ const FACILITIES = {
   // Laiterie (22 décembre 2026) : 2 ouvriers passent 5 000 litres de lait par mois (le lait d'un ranch de 140 têtes) en 625 kg de produits laitiers
   dairyWorks: { name: 'Laiterie', short: 'L', color: '#c9b26a', output: 'dairy', inputs: { milk: 8 },
              crew: { N: 2 }, crewOutputMonth: 625, max: { N: 4 }, start: { N: 2 } },
+  // Saline (25 décembre 2026) : la saumure se fait bouillir au bois, 1 kg de bois par kg de sel ; 150 kg par ouvrier et par mois, puis les marais salants (SEL-01)
+  saltworks: { name: 'Saline', short: 'Z', color: '#9fb4c0', output: 'salt', inputs: { rawWood: 0.001 },
+             crew: { N: 1 }, crewOutputMonth: 150, max: { N: 10 }, start: { N: 5 } },
+  // Saloir-fumoir, sur la plage : 3 kg de poisson frais pour 1 kg ; une moitié se sale (0,25 kg de sel par kg), l'autre se fume (3 kg de bois par kg) ; 60 kg par ouvrier et par mois
+  curing: { name: 'Saloir-fumoir', short: 'W', color: '#7a4a2e', output: 'saltFish', inputs: { fish: 3, salt: 0.125, rawWood: 0.0015 },
+             crew: { N: 1 }, crewOutputMonth: 60, max: { N: 10 }, start: { N: 4 } },
   // Huilerie (dès 1860) : 6,67 t de noix (15 % d'huile) et un peu de bois brut par tonne d'huile ; 3 t d'huile par équipe et par mois
   oilMill: { name: 'Huilerie', short: 'U', color: '#d19a2a', output: 'palmOil', inputs: { palmFruit: 6.67, rawWood: 0.5, sawnWood: 0.15 },
              crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4 }, start: { N: 2 } },

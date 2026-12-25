@@ -212,7 +212,7 @@ function setEntRule(key, v) {
 }
 
 // ---------- Économie : l'alimentation ----------
-const FOODS = ['food', 'fish', 'meat', 'milk', 'dairy', 'palmOil'];
+const FOODS = ['food', 'fish', 'saltFish', 'meat', 'milk', 'dairy', 'palmOil'];
 function foodHtml() {
   const H = (state.goodsHist || []).slice(0, 4), n = H.length || 1, fl = (g, ...k) => H.reduce((t, w) => t + k.reduce((s, x) => s + ((w[g] || {})[x] || 0), 0), 0) * WEEKS_PER_MONTH / n, hh = state.hh, u = GOODS.food.unit; if (!hh || !H.length) return '<h3>D’où vient la nourriture</h3>' + note('La page se remplit après la première semaine.');
   const need = qOf('food', hh.needT) * WEEKS_PER_MONTH, S = state.facilities.filter(f => !f.ruin && siteGood(f) === 'food'), out = x => x.reduce((t, f) => t + (f.lastOutput || 0), 0) * WEEKS_PER_MONTH, pub = out(S.filter(f => !f.firm)), prv = out(S.filter(f => f.firm)), ind = fl('food', 'indep'), imp = fl('food', 'landed');

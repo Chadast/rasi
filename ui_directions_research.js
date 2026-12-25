@@ -116,6 +116,8 @@ const TECH_ART = {
   milkRoutine: 'clock', milkShelters: 'shed', milkClean: 'pail', milkSupplements: 'sack', milkSelect: 'cow', milkRations: 'scales', milkDairy: 'can', milkCross: 'bull', milkHerd: 'calendar',
   meatYard: 'paving', meatKnives: 'cleaver', meatHoists: 'hoist', meatOffal: 'bowl', meatPen: 'fence', meatInspect: 'lens', meatLine: 'line', meatSalt: 'salt', meatOrganized: 'works',
   dairyClean: 'kettle', dairyCool: 'basin', dairyChurn: 'churn', dairyMoulds: 'mould', dairyRennet: 'flask', dairyPress: 'press', dairyCellar: 'vault', dairySkim: 'crank', dairyPlant: 'works',
+  saltPans: 'basin', saltClay: 'paving', saltBasins: 'tanks', saltGates: 'ditches', saltRakes: 'barrow', saltPumps: 'mill', saltSeason: 'calendar', saltRails: 'railcar', saltPlan: 'salt',
+  cureRacks: 'stack', cureSalt: 'salt', cureSmoke: 'furnace', cureCut: 'cleaver', cureSort: 'basket', cureVinegar: 'flask', cureKilns: 'bigKiln', cureOil: 'can', curePlant: 'works',
   cottonNets: 'net', fishCrews: 'people', sailCanoe: 'boat', fishPro: 'fish', beachSeine: 'seine', seaCanoes: 'rowboat', freshFish: 'basket', fishCalendar: 'calendar', fishFleet: 'fleet',
   forestCare: 'billhook', seedTrees: 'acorn', forestNursery: 'potplant', silviculture: 'tree', forestInventory: 'notebook', fastTrees: 'tallTree', fireBreaks: 'flame', lineRegen: 'rows', forestPlan: 'map',
   axes: 'axe', oxSkidding: 'yoke', crosscutSaw: 'crosscut', skidTracks: 'road', fellingTools: 'twoAxes', logWinches: 'winch', timberSlides: 'slide', fellingCrews: 'people', lightRail: 'railcar',

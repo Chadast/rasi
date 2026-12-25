@@ -281,10 +281,10 @@ function households() {
   state.indepSurplus = qOf('food', total.surplusT);
   // Les vivres d'abord ; puis le poisson, la viande, l'huile, le lait et les laitages, chacun à sa quantité. Ce qui manque parmi eux se reporte sur les autres ; le reste est épargné
   const food0 = total.food, wantT = Math.max(0, qty.food / 1000 - total.kindT), F2 = shop(['food'], Math.min(purse, food0 * 1.1), { food: qOf('food', wantT) }, true, 'food'); pay(F2.spent);
-  const F1 = buyOne('fish', null), M1 = buyOne('meat', null), O1 = buyOne('palmOil', null), K1 = buyOne('milk', null), D1 = buyOne('dairy', null);
-  const missing = ['fish', 'meat', 'milk', 'dairy'].reduce((t, k) => t + planned(k), 0) + planned('saltFish') - F1.spent - M1.spent - K1.spent - D1.spent;
+  const F1 = buyOne('fish', null), M1 = buyOne('meat', null), O1 = buyOne('palmOil', null), K1 = buyOne('milk', null), D1 = buyOne('dairy', null), A1 = buyOne('salt', null), P1 = buyOne('saltFish', null);
+  const missing = ['fish', 'saltFish', 'meat', 'milk', 'dairy'].reduce((t, k) => t + planned(k), 0) - F1.spent - P1.spent - M1.spent - K1.spent - D1.spent;
   const X1 = missing > 1 ? shop(['fish', 'meat', 'dairy'], Math.min(purse, missing), Object.fromEntries(['fish', 'meat', 'dairy'].map(g => [g, missing / 3 / marketRetail(g)])), false, null) : { spent: 0, got: {} }; pay(X1.spent);
-  const g1 = (r, g) => (r.got[g] || 0) + (X1.got[g] || 0), F = { spent: F2.spent + F1.spent + M1.spent + O1.spent + K1.spent + D1.spent + X1.spent, got: { food: F2.got.food || 0, fish: g1(F1, 'fish'), meat: g1(M1, 'meat'), milk: K1.got.milk || 0, dairy: g1(D1, 'dairy'), palmOil: O1.got.palmOil || 0 } };
+  const g1 = (r, g) => (r.got[g] || 0) + (X1.got[g] || 0), F = { spent: F2.spent + F1.spent + M1.spent + O1.spent + K1.spent + D1.spent + A1.spent + P1.spent + X1.spent, got: { food: F2.got.food || 0, fish: g1(F1, 'fish'), meat: g1(M1, 'meat'), milk: K1.got.milk || 0, dairy: g1(D1, 'dairy'), palmOil: O1.got.palmOil || 0, salt: A1.got.salt || 0, saltFish: P1.got.saltFish || 0 } };
   const milkEqT = 0, dairyEqT = 0, food = F.spent; // la couverture se compte en vivres seulement
   const farmT = tOf('food', (F.got.food || 0)) - (F.aheadT || 0), fishT = tOf('fish', F.got.fish || 0), meatT = tOf('meat', F.got.meat || 0), oilT = tOf('palmOil', F.got.palmOil || 0), indepT = tOf('food', state.indepSold || 0), importT = 0;
   state.indepSold = 0;
@@ -296,6 +296,8 @@ function households() {
   gflow('milk', 'households', F.got.milk || 0);
   gflow('dairy', 'households', F.got.dairy || 0);
   gflow('palmOil', 'households', F.got.palmOil || 0);
+  gflow('salt', 'households', F.got.salt || 0);
+  gflow('saltFish', 'households', F.got.saltFish || 0);
   spoilMerchants(); // le lait des commerçants ne se garde pas d'une semaine à l'autre ; relevé des périssables restants (perdus la semaine suivante)
   spoilEnd();
   gflow('food', 'indep', qOf('food', kindT));
@@ -333,7 +335,7 @@ function households() {
   }
   gflow('food', 'households', aheadGot);
   state.debt.reserve += savings; // l'épargne alimente la réserve privée (dette locale)
-  livingNote({ ...qty }, { food: total.kindT * 1000 + (F.got.food || 0) * 100, fish: F.got.fish, meat: F.got.meat, milk: F.got.milk, dairy: F.got.dairy, palmOil: (F.got.palmOil || 0) * 1000, soap: soap * 1000, rawWood: regieT, charcoal: S4.got.charcoal || 0, clothes: goods > 0 ? qty.clothes * S3.spent / goods : 0, pottery: goods > 0 ? qty.pottery * S3.spent / goods : 0 });
+  livingNote({ ...qty }, { food: total.kindT * 1000 + (F.got.food || 0) * 100, fish: F.got.fish, meat: F.got.meat, milk: F.got.milk, dairy: F.got.dairy, salt: F.got.salt, saltFish: F.got.saltFish, palmOil: (F.got.palmOil || 0) * 1000, soap: soap * 1000, rawWood: regieT, charcoal: S4.got.charcoal || 0, clothes: goods > 0 ? qty.clothes * S3.spent / goods : 0, pottery: goods > 0 ? qty.pottery * S3.spent / goods : 0 });
   // Le poste logement va à la bourse du logement : entretien, construction, puis loyer des locataires (housingWeek)
   state.housingPurse = (state.housingPurse || 0) + rent;
   toHH('indep', indepPaid.food + indepPaid.wood + indepPaid.crafts + indepPaid.services);

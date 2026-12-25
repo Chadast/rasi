@@ -20,10 +20,10 @@ const RESEARCH_STAGES = [
 // (HAND_TECHS : leurs caisses d'équipement), un ouvrage à rebâtir (BUILD_TECHS : matériaux et chantier), sinon un savoir-faire ou un intrant
 // (changement de procédé : aucune marchandise, mais la production baisse d'abord avant de monter, courbe en J)
 const HAND_TECHS = ['axes', 'crosscutSaw', 'fellingTools', 'temperedSaws', 'sawSharpening', 'logHandling', 'steelBars', 'hammerDrilling', 'clayAuger', 'clayShovels', 'clayBarrows',
-  'moulds', 'tableMoulding', 'mineDrilling', 'mineAir', 'dies', 'standardPatterns', 'palmHarvest', 'moldedSoap', 'cottonNets', 'beachSeine', 'milkClean', 'milkDairy', 'meatKnives', 'dairyClean', 'dairyChurn', 'coalPowder', 'coalAir'];
+  'moulds', 'tableMoulding', 'mineDrilling', 'mineAir', 'dies', 'standardPatterns', 'palmHarvest', 'moldedSoap', 'cottonNets', 'beachSeine', 'milkClean', 'milkDairy', 'meatKnives', 'dairyClean', 'dairyChurn', 'saltRakes', 'cureCut', 'coalPowder', 'coalAir'];
 const BUILD_TECHS = ['skidTracks', 'timberSlides', 'sawTrestles', 'airDrying', 'sawShop', 'brickKilns', 'bigKilns', 'kilnBattery', 'clayDrainage', 'clayWeathering',
   'continuousKiln', 'coveredDrying', 'openDryers', 'mineTimbering', 'mineShafts', 'tallShaft', 'brickShaft', 'toolShop', 'smallHydraulics', 'herdWater', 'herdRotation',
-  'milkShelters', 'meatYard', 'meatPen', 'meatOrganized', 'dairyCool', 'dairyCellar', 'coalTimber', 'coalShaft'];
+  'milkShelters', 'meatYard', 'meatPen', 'meatOrganized', 'dairyCool', 'dairyCellar', 'saltPans', 'saltClay', 'saltBasins', 'saltGates', 'cureRacks', 'cureSmoke', 'coalTimber', 'coalShaft'];
 const techKind = k => MACHINES[k] ? 'machine' : HAND_TECHS.includes(k) ? 'tools' : BUILD_TECHS.includes(k) ? 'build' : 'process';
 const TECH_KIND_NAMES = { machine: 'machine des Ateliers', tools: 'outils à main', build: 'ouvrage à rebâtir', process: 'changement de procédé' };
 // Les caisses d'outils de la forge du pays durent plus longtemps quand ses procédés progressent (standard du pays) : l'usure par ouvrier baisse
@@ -139,7 +139,7 @@ const TREE_BASE = {
   'CUL-01': [2000, 12], 'ELE-01': [1500, 12], 'ELE-02': [1500, 12], 'ELE-03': [1500, 12], 'PEC-01': [1200, 6],
   'BOI-01': [1200, 4.8], 'BOI-02': [1500, 6], 'BOI-03': [1500, 9], 'BOI-04': [1500, 9],
   'CAR-01': [2500, 9], 'CAR-02': [1500, 12], 'MIN-06': [1200, 6], 'MIN-02': [1500, 6], 'MIN-04': [2500, 12], 'OUT-01': [1500, 9],
-  'PAL-02': [2500, 12], 'PAL-03': [1500, 6], 'ELE-04': [1500, 9], 'MIN-05': [1500, 6],
+  'PAL-02': [2500, 12], 'PAL-03': [1500, 6], 'ELE-04': [1500, 9], 'SEL-01': [1200, 6], 'PEC-02': [1200, 6], 'MIN-05': [1500, 6],
 };
 const addTech = (id, type, tree, stage, name, description, effect) => {
   const [e, m] = TREE_BASE[tree], f = 1 + (stage - 2) * 0.5;
@@ -192,6 +192,26 @@ addTech('dairyPress', 'dairyWorks', 'ELE-04', 7, 'Presse à caillé', 'Une press
 addTech('dairyCellar', 'dairyWorks', 'ELE-04', 8, 'Cave d’affinage', 'Une cave à l’abri de la chaleur laisse vieillir les pièces : elles voyagent sans se gâter.', { inputs: { milk: -0.05 } });
 addTech('dairySkim', 'dairyWorks', 'ELE-04', 9, 'Écrémeuse à bras', 'Une machine qui tourne sépare la crème en quelques minutes : il faut moins de lait par kilo et moins de bras.', { output: 0.15, inputs: { milk: -0.1 } });
 addTech('dairyPlant', 'dairyWorks', 'ELE-04', 10, 'Laiterie organisée : collecte, pesée, analyse', 'Le lait est pesé et goûté à l’arrivée, travaillé dans l’ordre et payé selon sa qualité : la laiterie tourne sans arrêt.', { output: 0.15 });
+// Sel (saline, 25 décembre 2026) : du chaudron aux marais salants ; 150 kg par ouvrier et par mois en 1860, environ 4 t au dernier palier (chaîne du sel de l'auteur)
+addTech('saltPans', 'saltworks', 'SEL-01', 2, 'Marais salants : le soleil à la place du bois', 'L’eau de mer s’étale dans des bassins plats et sèche au soleil : un ouvrier fait bien plus de sel, et presque plus de bois ne brûle.', { output: 1, inputs: { rawWood: -0.95 } });
+addTech('saltClay', 'saltworks', 'SEL-01', 3, 'Fonds d’argile battue', 'Le fond des bassins est tassé en argile : l’eau ne s’enfuit plus dans le sable et le sel sort propre.', { output: 0.3 });
+addTech('saltBasins', 'saltworks', 'SEL-01', 4, 'Bassins en suite', 'L’eau passe de bassin en bassin, toujours plus salée, et ne dépose son sel que dans le dernier.', { output: 0.5 });
+addTech('saltGates', 'saltworks', 'SEL-01', 5, 'Vannes et canaux de marée', 'Des vannes laissent entrer la marée haute et la retiennent : personne ne porte plus l’eau.', { output: 0.4 });
+addTech('saltRakes', 'saltworks', 'SEL-01', 6, 'Râteaux et brouettes de saunier', 'De larges râteaux tirent le sel en tas, des brouettes le sortent du marais.', { output: 0.3 });
+addTech('saltPumps', 'saltworks', 'SEL-01', 7, 'Pompes à vent', 'Le vent de mer fait monter l’eau dans les bassins hauts, jour et nuit.', { output: 0.5 });
+addTech('saltSeason', 'saltworks', 'SEL-01', 8, 'Calendrier de la saison sèche', 'Remplissage, repos et récolte suivent la saison : le sel est rentré avant les pluies.', { output: 0.3 });
+addTech('saltRails', 'saltworks', 'SEL-01', 9, 'Rails et wagonnets de marais', 'Des wagonnets roulent des bassins aux magasins : la récolte se rentre en quelques jours.', { output: 0.4 });
+addTech('saltPlan', 'saltworks', 'SEL-01', 10, 'Saline organisée : lavage, tas couverts, pesée', 'Le sel est lavé, mis en tas couverts et pesé à la sortie : la saline tourne sans perte.', { output: 0.4 });
+// Conservation du poisson (saloir-fumoir) : une technique par palier, idée de l'auteur (16 décembre) ; 60 kg par ouvrier et par mois en 1860, environ 400 au dernier palier
+addTech('cureRacks', 'curing', 'PEC-02', 2, 'Séchage sur claies', 'Le poisson sèche au vent sur des claies, à l’abri du sable et des bêtes.', { output: 0.25 });
+addTech('cureSalt', 'curing', 'PEC-02', 3, 'Salaison en cuves', 'Le poisson est rangé en cuves, couche par couche, avec sa mesure de sel : il se garde des mois.', { output: 0.25 });
+addTech('cureSmoke', 'curing', 'PEC-02', 4, 'Fumoirs fermés', 'Des fumoirs fermés gardent la fumée et la chaleur : le poisson est prêt plus vite, avec moins de bois.', { output: 0.3, inputs: { rawWood: -0.3 } });
+addTech('cureCut', 'curing', 'PEC-02', 5, 'Couteaux et tables de découpe', 'Des tables, de l’eau et de bons couteaux : une équipe ouvre et vide deux fois plus de poissons.', { output: 0.25 });
+addTech('cureSort', 'curing', 'PEC-02', 6, 'Tri à l’arrivée des pirogues', 'Le poisson est trié sur la plage : ce qui est abîmé ne prend plus de sel ni de place.', { output: 0.2, inputs: { fish: -0.05 } });
+addTech('cureVinegar', 'curing', 'PEC-02', 7, 'Conserve au vinaigre', 'Les petits poissons se gardent en jarres, dans le vinaigre et les épices.', { output: 0.2 });
+addTech('cureKilns', 'curing', 'PEC-02', 8, 'Fours à clayettes', 'Des fours à clayettes fument de grandes quantités d’un coup, à feu réglé.', { output: 0.3, inputs: { rawWood: -0.2 } });
+addTech('cureOil', 'curing', 'PEC-02', 9, 'Conserve à l’huile', 'Le poisson cuit se garde sous l’huile, en pots fermés : il voyage loin.', { output: 0.2 });
+addTech('curePlant', 'curing', 'PEC-02', 10, 'Saloir organisé : équipes, pesée, magasins', 'Chaque équipe a son poste, le poisson est pesé à l’entrée et à la sortie : le saloir suit les pirogues sans attendre.', { output: 0.2 });
 // Pêche côtière
 addTech('beachSeine', 'fishery', 'PEC-01', 6, 'Sennes de plage : filets tirés du rivage', 'De grandes sennes sont tirées du rivage par des équipes entières : on prend les bancs qui longent la plage.', { output: 0.15 });
 addTech('seaCanoes', 'fishery', 'PEC-01', 7, 'Grandes pirogues de mer : bordées, plus de rameurs', 'Des pirogues à bordées et à nombreux rameurs franchissent la barre : on pêche plus loin et on rapporte plus.', { output: 0.15 });
@@ -334,7 +354,7 @@ for (const k in TECHS) TECHS[k].equip = TECH_EQUIP[k] ?? 0;
 const MACHINE_TECHS = ['logWinches', 'lightRail', 'frameSaw', 'metalKilns', 'retorts', 'winches', 'quarryRails', 'quarryCranes', 'clayRails', 'clayMill',
   'pugMill', 'brickPress', 'mineRails', 'mineDrainage', 'bellows', 'mannerBlast', 'tiltHammer', 'hotBlast', 'tiltForge', 'footGrinding', 'plough',
   'farmTools', 'threshing', 'palmMech', 'screwPress', 'clarifying', 'millPrep', 'millPress', 'fruitStripper', 'fruitDigester', 'settlingTanks',
-  'millIntegrated', 'millComplex', 'soapKettles', 'soapSemi', 'soapMech', 'soapIndustry', 'sailCanoe', 'seaCanoes', 'meatHoists', 'meatLine', 'dairyPress', 'dairySkim', 'coalRails', 'coalPumps'];
+  'millIntegrated', 'millComplex', 'soapKettles', 'soapSemi', 'soapMech', 'soapIndustry', 'sailCanoe', 'seaCanoes', 'meatHoists', 'meatLine', 'dairyPress', 'dairySkim', 'saltPumps', 'saltRails', 'cureKilns', 'coalRails', 'coalPumps'];
 const equipGood = k => MACHINE_TECHS.includes(k) ? 'machines' : 'tools';
 // La grille des machines (13 décembre 2026, validée par l'auteur) : une machine par niveau, fabriquée par les Ateliers ; sa recette dépend de
 // sa classe (matières, semaines de Q, N et T, poids, pièce la plus lourde) ; son coût se calcule sur sa fabrication, plus sur le gain
@@ -365,7 +385,7 @@ const MACHINES = {
   settlingTanks: ['décanteurs', 'press'], millIntegrated: ['machine à vapeur d’huilerie', 'steam'], millComplex: ['usine à vapeur agro-industrielle', 'steam'],
   soapKettles: ['chaudrons de cuisson', 'press'], soapSemi: ['cuves et mélangeurs à manège', 'heavy'], soapMech: ['machine à vapeur de savonnerie', 'steam', 3],
   soapIndustry: ['savonnerie à vapeur', 'steam', 3], sailCanoe: ['pirogue à voile', 'boat'], seaCanoes: ['grande pirogue de mer', 'boat', 5, 1.5],
-  dairyPress: ['presse à caillé', 'press'], dairySkim: ['écrémeuse à bras', 'light'], coalRails: ['rails et berlines', 'track'], coalPumps: ['pompes d’exhaure à manège', 'manege'],
+  dairyPress: ['presse à caillé', 'press'], dairySkim: ['écrémeuse à bras', 'light'], saltPumps: ['pompe à vent', 'lift'], saltRails: ['rails et wagonnets de saline', 'track'], cureKilns: ['four à clayettes', 'press'], coalRails: ['rails et berlines', 'track'], coalPumps: ['pompes d’exhaure à manège', 'manege'],
   meatHoists: ['palans et rails de découpe', 'lift'], meatLine: ['chaîne d’abattage', 'heavy'],
 };
 // La machine d'une amélioration : nom, recette (×1,5 pour la grande pirogue), pièce la plus lourde
@@ -394,6 +414,8 @@ const RESEARCH_TREES = {
   'ELE-03': { sector: 'Cultures et élevage', name: 'Viande', start: 'Abattage sur aire de terre' },
   'ELE-04': { sector: 'Cultures et élevage', name: 'Produits laitiers', start: 'Lait reposé en jattes, baratte à bâton' },
   'PEC-01': { sector: 'Pêche', name: 'Pêche côtière', start: 'Pirogue et filets de fibres' },
+  'PEC-02': { sector: 'Pêche', name: 'Conservation du poisson', start: 'Salage au tonneau, fumage à l’air libre' },
+  'SEL-01': { sector: 'Pêche', name: 'Sel', start: 'Eau de mer bouillie au chaudron' },
   'BOI-01': { sector: 'Bois', name: 'Sylviculture et régénération forestière', start: 'Connaissance des peuplements et des sols' },
   'BOI-02': { sector: 'Bois', name: 'Exploitation forestière et débardage', start: 'Abattage et débardage à bras' },
   'BOI-03': { sector: 'Bois', name: 'Sciage', start: 'Sciage de long à la fosse' },

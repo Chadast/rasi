@@ -12,9 +12,9 @@ const CONCESSION = { types: ['palm', 'fishery', 'logging', 'quarry', 'clayPit', 
 const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 'Ports', proximite: 'Services publics de proximité', centres: 'Grands centres de services publics', administration: 'Administration publique', urbanisme: 'Urbanisme' };
 // Gabarit des cartes (20 décembre 2026, décision de l'auteur) : la production se range en trois lignes, comme les trois compartiments des industries
 const PROJECT_TIERS = {
-  primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'coalMine', 'farm', 'fishery', 'palm'] },
+  primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'coalMine', 'farm', 'fishery', 'palm', 'saltworks'] },
   intermediate: { name: 'Production intermédiaire', types: ['charcoal', 'bloomery', 'sawpit', 'oilMill', 'ranch'] },
-  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'dairyWorks', 'cartwright'] },
+  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'dairyWorks', 'curing', 'cartwright'] },
 };
 const PROJECTS = {
   // Lot V4-L1 : le port grandit par quais. « jetty » est le quai en bois, « port » le quai en pierre (les noms internes restent) : chacun ajoute un quai
@@ -296,6 +296,26 @@ const PROJECTS = {
     materials: { sawnWood: 8, bricks: 6, tools: 4 },
     labor: { N: { monthMen: 5, max: 3 }, Q: { monthMen: 2, max: 1 } },
     effect: { facility: 'dairyWorks' },
+  },
+  saltworks: {
+    cat: 'production',
+    name: 'Saline',
+    ministry: 'industry',
+    description: 'Au bord de la mer : l’eau salée bout dans des chaudrons jusqu’à laisser le sel. 150 kg par ouvrier et par mois, un kilo de bois par kilo de sel. Tout le monde en achète, riche ou pauvre.',
+    site: 'coast', repeatable: true,
+    materials: { sawnWood: 5, limestone: 10, tools: 4 },
+    labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'saltworks' },
+  },
+  curing: {
+    cat: 'production',
+    name: 'Saloir-fumoir',
+    ministry: 'industry',
+    description: 'Sur la plage, près des pêcheurs : 3 kg de poisson frais donnent 1 kg de poisson salé ou fumé, avec du sel et du bois. Il se garde, part vers l’intérieur et s’exporte.',
+    site: 'coast', repeatable: true,
+    materials: { sawnWood: 8, bricks: 4, tools: 3 },
+    labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'curing' },
   },
   oilMill: {
     cat: 'production',
