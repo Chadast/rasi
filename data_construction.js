@@ -78,6 +78,8 @@ const BTP = {
   margin: { workers: 0.15, margin: 0.22, productivity: 0.18 }, marginMin: 0.05, rivalCut: 0.02, loadUp: 0.08, // la marge baisse avec les concurrents et monte avec le carnet
   margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
   sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus
-  techPay: 1.5, stallWeeks: 13,                 // son technicien vient de son pays, payé une fois et demie ; 13 semaines sans un sou : l'État reprend
+  techPay: 1.5, stallWeeks: 13,
+  men: { pay: 1.5, weeks: 4, idle: 6, max: 24, reserve: 8, trip: { visiwani: 120, irin: 400, bahari: 520 } }, // les Q qu'elle fait venir quand aucun n'est libre : payés une fois et demie, quatre semaines de voyage, repartis après six semaines sans chantier ; 24 au plus, huit semaines de leur paie en caisse ; le voyage, aller et retour
+  // son technicien vient de son pays, payé une fois et demie ; 13 semaines sans un sou : l'État reprend
   aid: { years: 3, max: 6, fee: 500, lateWeeks: 8, pay: { normal: { name: 'Le salaire normal', k: 1, relMin: 40, weeks: 8 }, over: { name: 'Une fois et demie le salaire', k: 1.5, relMin: 30, weeks: 0 } } },
 };

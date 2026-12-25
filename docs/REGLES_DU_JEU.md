@@ -1943,3 +1943,10 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - **Recapitaliser** (`concWeek`, `concMonth`) : une caisse négative se comble avec l'argent du concessionnaire. Sous un mois d'achats, il a trente jours : il remet son argent (trois fois sa mise au plus, rien après deux années de perte), prend un associé, puis emprunte à l'Épargne populaire. S'il n'y arrive pas, pièce `concFail` : avance remboursable prise sur l'imprévu, argent contre des parts, autre concessionnaire, ou reprise.
 - **Le cahier des charges** : deux semaines de vivres en stock ou en mer (douze semaines sans elles : pièce `concFood`) et la marge plafond. **La fin** (`concEnd`, pièce `concLast`) : le stock du premier jour, ou sa valeur, revient à l'État. Une relation sous 30 y met fin aussi.
 - **La dotation des districts** : celle de fonctionnement est au compte Services, celle d'investissement et le premier établissement au compte Investissement (`state.grantsRun`).
+
+## Les qualifiés que les entreprises de travaux font venir (25 décembre 2026, `sim_btp.js`, valeurs dans `BTP.men`)
+
+- Un marché public prend d'abord les Q libres du pays. S'il en manque, l'entreprise en fait venir du sien (`menWeek`) : voyage payé par elle, quatre semaines de route, paie d'une fois et demie qui part au-dehors. Vingt-quatre au plus par entreprise, et il lui faut huit semaines de leur paie en caisse.
+- Ils ne s'installent pas : ils ne comptent ni dans la population ni dans l'immigration, et repartent après six semaines sans chantier.
+- Le prix le compte (`btpMenCost`) : à l'offre, s'il n'y a pas assez de Q libres, le voyage et la moitié de paie en plus entrent dans le devis. La fiche du chantier dit combien.
+- La page Travaux publics › Entreprises suit chaque chantier par étape (`tenderStep`) : en file, appel d'offres, en travaux ; ceux qui attendent pour la même raison tiennent sur une ligne, avec le geste qui débloque.

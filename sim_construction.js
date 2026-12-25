@@ -552,6 +552,7 @@ function workSites() {
   const pfree = {};
   for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsAtWork(q) - districtJobs(q)); // les inscrits du corps sans chantier sont libres ; le personnel des services de district est pris
   state.privateBuilders = {};
+  const crews = {}; for (const a of btpAll()) { const M = guestsOf(a); M.want = M.used = 0; crews[a.id] = M.here; } // les Q venus du dehors avec une entreprise de travaux
   // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
   const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
   for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b))) {
@@ -587,8 +588,13 @@ function workSites() {
       p.workers[q] = needed ? Math.floor(Math.min(p.labor[q].max, Math.max(0, pool[q] || 0)) + 1e-9) : 0;
       pool[q] = (pool[q] || 0) - p.workers[q];
       if (selfBuilt(p)) state.privateBuilders[q] = (state.privateBuilders[q] || 0) + p.workers[q];
+      if (q === 'Q') { // l'entreprise complète avec les siens, payés par le chantier ; ce qui manque encore, elle le fera venir
+        p.guests = 0; const a = p.btp && needed ? btpBySite(p) : null;
+        if (a) { const M = guestsOf(a), lack = Math.max(0, p.labor[q].max - p.workers[q]), g = Math.min(lack, crews[a.id] || 0); crews[a.id] -= g; M.used += g; M.want += lack - g; p.guests = g; p.workers[q] += g;
+          if (g) { const v = g * menWage(), P = btpTop(p); btpPay(p, v); P.btpMenSpent = (P.btpMenSpent || 0) + v; flow('goldOutPrivate', v); extOut('foreign', v); } }
+      }
       present[q] = p.workers[q];
-      if (needed && !p.workers[q] && selfBuilt(p)) blockers.push(`aucun actif ${q} libre à embaucher`);
+      if (needed && !p.workers[q] && selfBuilt(p)) blockers.push(q === 'Q' && p.btp ? menSay(p) : `aucun actif ${q} libre à embaucher`);
       else if (needed && !p.workers[q]) blockers.push(corpsSize(q) ? `les ouvriers ${q} du corps sont tous pris`
         : corpsWanted(q) > corpsHired(q) ? `postes vacants au corps : aucun actif ${q} libre sur le marché du travail`
         : `aucun ouvrier ${q} dans le corps des Travaux publics`);
@@ -661,7 +667,7 @@ function workSites() {
     const possible = Math.min(laborCap, 1) - before; // ce que les ouvriers présents pouvaient faire
     const used = possible > 1e-9 ? clamp((next - before) / possible, 0, 1) : 0;
     let wages = 0;
-    for (const q in present) wages += present[q] * (selfBuilt(p) ? WAGES[q] : corpsWage(q)) / WEEKS_PER_MONTH * used;
+    for (const q in present) wages += Math.max(0, present[q] - (q === 'Q' ? p.guests || 0 : 0)) * (selfBuilt(p) ? WAGES[q] : corpsWage(q)) / WEEKS_PER_MONTH * used;
     siteSpent(p, wages);
     if (selfBuilt(p)) { payProject(p, wages); toHH('wages', wages); flow('privateBuildWages', wages); } // payés par la société ou l'entreprise, pas par le Trésor
     else state.weekWages += wages;
@@ -704,7 +710,7 @@ function estimateEta(p, d) {
     // Chantier public : le corps des Travaux publics, à leur productivité ; chantier d'une société ou d'une entreprise : ses propres embauches
     const crew = selfBuilt(p) ? (p.workers[q] || Math.min(p.labor[q].max, Math.max(0, availableLabor(q)))) : Math.min(p.labor[q].max, corpsSize(q));
     const rate = crew * (selfBuilt(p) ? 1 : worksProd()) / WEEKS_PER_MONTH;
-    if (rate <= 0) { p.eta = null; p.etaReason = selfBuilt(p) ? `aucun actif ${q} libre à embaucher` : `aucun ouvrier ${q} dans le corps`; return; }
+    if (rate <= 0) { p.eta = null; p.etaReason = selfBuilt(p) ? (q === 'Q' && p.btp ? menSay(p) : `aucun actif ${q} libre à embaucher`) : `aucun ouvrier ${q} dans le corps`; return; }
     weeks = Math.max(weeks, left / rate);
   }
   const port = portDepot();

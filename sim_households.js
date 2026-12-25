@@ -274,7 +274,7 @@ function households() {
   const needT = total.needT;
   const fixed = Math.min(1, (total.disposable + total.drawn) / Math.max(1e-9, total.home + total.services)), rent = total.home * fixed, services = total.services * fixed, disposable = total.disposable, mobility = 0, cutMobility = 0, cutEnergy = 0;
   let purse = Math.max(0, disposable + total.drawn - rent - services); // l'argent du marché ; ce qui n'y trouve rien est épargné
-  const pay = v => { purse = Math.max(0, purse - v); return v; }, planned = k => qty[k] * W.P[k];
+  const pay = v => { const p = Math.min(purse, v); purse -= p; return p; }, planned = k => qty[k] * W.P[k];
   const buyOne = (k, cat) => { const g = BASKET[k].good, want = qty[k] * BASKET[k].per, r = shop([g], Math.min(purse, planned(k) * 1.2), { [g]: want }, false, cat); pay(r.spent); return r; }; // un bien du panier, à la quantité voulue
 
   let traderSales = 0;

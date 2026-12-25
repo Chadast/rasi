@@ -43,9 +43,30 @@ function btpShare(p) { const a = btpBySite(p), P = btpTop(p); return a ? btpFund
 function btpPay(p, v) { const a = btpBySite(p), P = btpTop(p); if (!a || !v) return; a.cash -= v; a.btp.cost += v; P.btpSpent = (P.btpSpent || 0) + v; }
 // Ce que les chantiers coûtent vraiment, face au devis : la moyenne des douze derniers achevés (matériaux au prix payé, charrettes, retards)
 function worksRatio() {
-  const L = state.projects.filter(p => p.status === 'done' && p.type !== 'segment' && p.type !== 'road' && statePaid(p) && (p.btpSpent || p.spent) > 100).sort((a, b) => (b.endDay || 0) - (a.endDay || 0)).slice(0, 12).map(p => p.btpPrice ? p.btpSpent / Math.max(1, p.btpPlan || p.btpEst) : p.spent / Math.max(1, projectPlan(p).total));
+  const L = state.projects.filter(p => p.status === 'done' && p.type !== 'segment' && p.type !== 'road' && statePaid(p) && (p.btpSpent || p.spent) > 100).sort((a, b) => (b.endDay || 0) - (a.endDay || 0)).slice(0, 12).map(p => p.btpPrice ? (p.btpSpent - (p.btpMenSpent || 0) * (1 - 1 / BTP.men.pay)) / Math.max(1, p.btpPlan || p.btpEst) : p.spent / Math.max(1, projectPlan(p).total));
   return clamp((L.reduce((t, r) => t + clamp(r, 0.8, 2.5), 0) + BTP.ratio * 3) / (L.length + 3), 1, 2.2); // trois chantiers d'expérience au départ
 }
+// ---------- Les ouvriers qualifiés que l'entreprise fait venir (25 décembre 2026) : quand aucun Q n'est libre au pays, elle en appelle du sien, à ses frais ----------
+// Comme son technicien, ils ne s'installent pas : ils vivent au chantier, leur paie part chez eux, et ils rentrent quand le travail est fini.
+const guestsOf = a => a.btp.men = a.btp.men || { here: 0, used: 0, idle: 0, want: 0, trips: [] };
+const menComing = a => guestsOf(a).trips.reduce((t, k) => t + k.n, 0);
+const menTrip = a => (BTP.men.trip[a.id] || 300);
+const menWage = () => WAGES.Q * BTP.men.pay / WEEKS_PER_MONTH;
+const localQ = () => Math.max(0, Math.floor(availableLabor('Q') - corpsAtWork('Q') - districtJobs('Q') - ((state.privateBuilders || {}).Q || 0) + 1e-9));
+// Ce que le manque de Q ajoute à une offre : le voyage, et la moitié en plus de leur paie
+function btpMenCost(a, p) {
+  const L = (p.type === 'road' ? (p.segments.length ? p.segments.map(projectById).filter(Boolean) : p.plan) : [p]).map(x => (x.labor || {}).Q).filter(Boolean); if (!L.length) return { n: 0, cost: 0 };
+  const top = Math.max(...L.map(x => x.max)), mm = L.reduce((t, x) => t + x.monthMen, 0), n = Math.max(0, top - localQ() - Math.max(0, guestsOf(a).here - guestsOf(a).used)); return { n, cost: mm * n / top * WAGES.Q * (BTP.men.pay - 1) + n * menTrip(a) };
+}
+function menWeek(a) {
+  const M = guestsOf(a), X = BTP.men, c = MARKETS[a.id] ? MARKETS[a.id].name : a.origin;
+  for (const k of M.trips.slice()) if (state.day >= k.arrive) { M.trips.splice(M.trips.indexOf(k), 1); M.here += k.n; addLog(`${a.name} : ${fmtP(k.n)} ouvrier${k.n > 1 ? 's' : ''} qualifié${k.n > 1 ? 's' : ''} ${affDe(c)} arrive${k.n > 1 ? 'nt' : ''} sur ses chantiers.`); }
+  const rest = Math.max(0, M.here - M.used); if (rest > 0) { const v = rest * menWage(); a.cash -= v; a.btp.cost += v; flow('goldOutPrivate', v); extOut('foreign', v); } // sans chantier cette semaine : payés quand même
+  M.idle = rest > 0 ? M.idle + 1 : 0; if (M.idle > X.idle) { M.here -= rest; M.idle = 0; addLog(`${a.name} : ${fmtP(rest)} ouvrier${rest > 1 ? 's' : ''} qualifié${rest > 1 ? 's' : ''} rentre${rest > 1 ? 'nt' : ''} au pays, faute de chantier.`); }
+  const free = a.cash, each = menTrip(a) + menWage() * X.reserve, n = Math.min(M.want - menComing(a) - rest, X.max - M.here - menComing(a), Math.floor(free / each)); M.short = M.want - menComing(a) - rest > 0 && n < 1;
+  if (n >= 1) { const v = n * menTrip(a); a.cash -= v; a.btp.cost += v; flow('goldOutPrivate', v); extOut('foreign', v); M.trips.push({ n, arrive: state.day + X.weeks * 7 }); addLog(`${a.name} fait venir ${fmtP(n)} ouvrier${n > 1 ? 's' : ''} qualifié${n > 1 ? 's' : ''} ${affDe(c)}, à ses frais : aucun n’est libre chez nous.`); }
+}
+const menSay = p => { const a = btpBySite(p), M = a && guestsOf(a); return !M ? 'aucun actif Q libre à embaucher' : M.trips.length ? `aucun qualifié libre chez nous : l’entreprise en fait venir ${fmtP(menComing(a))}, arrivée le ${shortDate(Math.min(...M.trips.map(k => k.arrive)))}` : M.short ? 'aucun qualifié libre, et l’entreprise n’a pas de quoi en faire venir' : 'aucun qualifié libre chez nous : l’entreprise en cherche au dehors'; };
 const btpNeed = (total, price) => Math.max(0, total * BTP.margins - price * (BTP.pay[0] + BTP.pay[1])); // ce que l'entreprise avance avant le dernier versement
 const btpMax = a => BTP.sizes[Math.min(BTP.sizes.length - 1, a.btp.cls)];
 function btpMargin(a, n) { const load = btpSites(a).length / Math.max(1, a.btp.regions.length * BTP.sitesPerT); return Math.max(BTP.marginMin, (BTP.margin[a.profile] || 0.15) - BTP.rivalCut * (n - 1) + BTP.loadUp * load); }
@@ -59,10 +80,10 @@ function btpOpen(a) {
 // Une réponse à un appel d'offres, ou pourquoi il n'y en a pas
 function btpBid(a, p, plan, R, n, s = 1) { // s : la part du prix versée au fil du chantier ; le reste, l'entreprise l'avance
   const B = a.btp, here = B.regions.includes(R); if (!here && B.regions.length >= Object.keys(PROG.regions).length) return null;
-  if (btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT || plan.total > btpMax(a)) return null;
-  const price = Math.round(plan.total * (1 + btpMargin(a, n)) / 10) * 10, free = a.cash - btpHeld(a) - btpSites(a).reduce((t, q) => t + btpNeed(q.btpEst || 0, (q.btpPrice || 0) * (q.btpShare ?? 1)), 0);
-  if (free < btpNeed(plan.total, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6)) return null;
-  return { a, price, weeks: Math.ceil(plan.minWeeks * BTP.slack + BTP.startWeeks) };
+  if (btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT || plan.total > btpMax(a)) return null; const men = btpMenCost(a, p), all = plan.total + men.cost;
+  const price = Math.round(all * (1 + btpMargin(a, n)) / 10) * 10, free = a.cash - btpHeld(a) - btpSites(a).reduce((t, q) => t + btpNeed(q.btpEst || 0, (q.btpPrice || 0) * (q.btpShare ?? 1)), 0);
+  if (free < btpNeed(all, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6)) return null;
+  return { a, price, men, est: all, weeks: Math.ceil(plan.minWeeks * BTP.slack + BTP.startWeeks) };
 }
 const btpWhyNone = (p, plan, R) => { const L = btpAll(); return plan.total > Math.max(0, ...L.map(btpMax)) ? 'l’ouvrage est trop gros pour les entreprises d’aujourd’hui' : L.every(a => btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT) ? 'leurs techniciens sont pris dans cette région' : 'aucune n’a la caisse pour l’avancer'; };
 
@@ -80,6 +101,8 @@ function btpWeek() {
   for (const p of state.projects) if (p.btp && p.type !== 'segment' && !p.btpClosed) contractWeek(p);
 }
 const btpHaul = p => p.type === 'road' ? 0 : remoteHaul(p.materials, cellAt(p.x, p.y), projectPlan(p).total * 0.25); // un ouvrage loin des ports : ses charrettes, comptées à part
+// Le devis d'un appel d'offres : ce que la commission apporte pour ce chantier n'est pas à payer
+const tenderPlan = p => { const P = projectPlan(p), v = Object.entries(p.materials || {}).reduce((t, [m, q]) => t + Math.min(q, commissionCover(p, m)) * sndPrice(m), 0); return v > 0 ? { ...P, total: Math.max(P.labor, P.total - v) } : P; };
 function tendersWeek(Q) {
   const noFunds = state.fundsShort || heldProjects('treasury').length > 0; let cap = worksCapLeft(), cash = spendableCapital() - (state.pendingCapital || 0); const room = {}, ratio = worksRatio(), T = state.tenderStats = state.tenderStats || { open: 0, won: 0, none: 0 };
   for (const p of Q) {
@@ -91,8 +114,8 @@ function tendersWeek(Q) {
     }
     p.blockers = [`appel d’offres : réponses le ${shortDate(Math.max(state.day, p.tender.day + BTP.tenderWeeks * 7))}`];
     if (state.day - p.tender.day < BTP.tenderWeeks * 7 || noFunds) continue;
-    const P0 = projectPlan(p), plan = { ...P0, total: P0.total * ratio + btpHaul(p), base: P0.total }, able = btpAll().map(a => btpBid(a, p, plan, R, 1)).filter(Boolean), bids = able.map(b => btpBid(b.a, p, plan, R, able.length) || b).sort((x, y) => x.price - y.price), win = bids[0];
-    if (!win) { T.none++; const why = btpWhyNone(p, plan, R); delete p.tender; p.noBid = state.day + BTP.again * 7; p.blockers = [`appel d’offres sans réponse : ${why}`]; p.history.unshift({ day: state.day, msg: `Appel d’offres sans réponse : ${why}.` }); room[R]++; continue; }
+    const P0 = tenderPlan(p), plan = { ...P0, total: P0.total * ratio + btpHaul(p), base: P0.total }, able = btpAll().map(a => btpBid(a, p, plan, R, 1)).filter(Boolean), bids = able.map(b => btpBid(b.a, p, plan, R, able.length) || b).sort((x, y) => x.price - y.price), win = bids[0];
+    if (!win) { T.none++; const why = btpWhyNone(p, plan, R); delete p.tender; p.noBid = state.day + BTP.again * 7; p.noBidWhy = why; p.blockers = [`appel d’offres sans réponse : ${why}`]; p.history.unshift({ day: state.day, msg: `Appel d’offres sans réponse : ${why}.` }); room[R]++; continue; }
     const first = win.price * BTP.pay[0]; if (first > cap || first > cash) { p.blockers = ['appel d’offres : l’État n’a pas de quoi verser l’acompte']; continue; }
     if (awardTender(p, win, bids, plan, R)) { cap -= first; cash -= first; T.won++; }
   }
@@ -101,7 +124,7 @@ function awardTender(p, win, bids, plan, R) {
   const a = win.a; p.btp = a.id; delete p.tender;
   const err = launchProject(p, true); if (err) { p.btp = null; p.blockers = [err]; return false; }
   if (!a.btp.regions.includes(R)) { a.btp.regions.push(R); addLog(`${a.name} installe un technicien ${REGIONS_IN[R]} : il y suivra jusqu’à ${fmt(BTP.sitesPerT)} chantiers.`); }
-  Object.assign(p, { btpPrice: win.price, btpEst: plan.total, btpPlan: plan.base, btpPaid: 0, btpSpent: 0, btpStep: 0, btpDue: state.day + win.weeks * 7, btpBids: bids.map(b => ({ a: b.a.id, price: b.price })) });
+  Object.assign(p, { btpPrice: win.price, btpEst: win.est || plan.total, btpPlan: plan.base, btpMen: win.men && win.men.n ? win.men : null, btpMenSpent: 0, btpPaid: 0, btpSpent: 0, btpStep: 0, btpDue: state.day + win.weeks * 7, btpBids: bids.map(b => ({ a: b.a.id, price: b.price })) });
   contractPay(p, 0); p.history.unshift({ day: state.day, msg: `Marché confié à ${a.name} pour ${fmt(win.price)}, livraison le ${shortDate(p.btpDue)}${bids.length > 1 ? ` (${fmt(bids.length)} réponses)` : ' (une seule réponse)'}.` });
   addLog(`${p.name} : ${a.name} emporte le marché, ${fmt(win.price)}.`); return true;
 }
@@ -131,6 +154,7 @@ function contractWeek(p) {
 }
 // Chaque mois : la paie des techniciens de l'entreprise, venus de son pays ; une région sans chantier depuis six mois est quittée
 function btpMonth(a) {
+  menWeek(a);
   const B = a.btp, v = B.regions.length * WAGES.T * BTP.techPay / WEEKS_PER_MONTH; if (v > 0) { a.cash -= v; B.cost += v; flow('goldOutPrivate', v); extOut('foreign', v); }
   B.quiet = B.quiet || {}; for (const R of B.regions.slice()) { B.quiet[R] = btpSites(a).some(p => projectRegion(p) === R) ? 0 : (B.quiet[R] || 0) + 1; if (B.quiet[R] > 26) { B.regions = B.regions.filter(r => r !== R); delete B.quiet[R]; } }
 }
