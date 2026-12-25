@@ -85,7 +85,6 @@ function districtMoneyHtml(d) {
 }
 
 // ---------- Lot A2 ----------
-const progText = pr => pr.n ? `${fmt(pr.n)} chantier${pr.n > 1 ? 's' : ''} (${[pr.shops ? `boutiques et marchés : ${fmt(pr.shops)}` : '', pr.depots ? `extensions de dépôts : ${fmt(pr.depots)}` : '', pr.services ? `services : ${fmt(pr.services)}` : '', pr.towns ? `bourgs : ${fmt(pr.towns)}` : '', pr.pipes ? `raccordements à l’eau : ${fmt(pr.pipes)}` : '', pr.roads ? `pistes : ${fmt(pr.roads)}` : ''].filter(Boolean).join(', ')}), ${fmt(pr.cost)}` : 'aucun chantier';
 // Page 5 de la session d'octobre : une dotation par district, une seule somme pour l'année ; elle couvre d'abord son fonctionnement, puis ses chantiers
 function planDistrictsHtml(pl) {
   const Ds = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year);
@@ -103,10 +102,4 @@ function planDistrictsHtml(pl) {
     html += `<tr><td><b>${esc(dTitle(d))}</b></td><td>${eN(b.rev12)}</td><td>${eN((b.services || 0) + (b.pay12 || 0))}</td><td>${b.program.n ? `${fmt(b.program.n)} <small>pour ${eN(b.program.cost)}</small>` : '—'}</td><td>${eN(b.free)}</td><td>${eN(b.ask + op)}</td><td><input type="number" class="small wide" min="0" max="${b.ask + op}" step="1000" value="${v}" data-plan-dgrant="${d.id}"></td></tr>${say.length ? `<tr class="sub-row"><td colspan="7"><small>${say.join(' ')}</small></td></tr>` : ''}`;
   }
   return html + `<tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td></td><td>${eN(asked)}</td><td><b>${eN(total)}</b></td></tr></table>`;
-}
-// Fenêtre de nommage : la dotation de premier établissement
-function districtFirstGrantHtml(d) {
-  const P = districtFirstGrantParts(d), v = P.inv + P.op, pr = P.program;
-  if (v < 1) return '<p><small>Aucune extension de marché ni aucun service n’est nécessaire tout de suite : pas de dotation de premier établissement. Le premier budget du district sera présenté au 1er septembre.</small></p>';
-  return `<p><label>Dotation de premier établissement (investissement et fonctionnement)<br><input id="districtGrant" type="number" min="0" max="${v}" step="1000" value="${v}"></label><br><small>Investissement, ${fmt(P.inv)} : le coût des chantiers qu’il faut tout de suite (les bourgs des cases pleines, une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants, état civil, police et dispensaire là où il en manque) : ${progText(pr)}. Fonctionnement, ${fmt(P.op)} : ses services (ceux reçus de l’État sur son territoire et ceux du programme, une fois ouverts) et l’entretien de ses voies jusqu’au 31 décembre qui suit son premier budget, soit ${fmt(P.months)} mois. Versée en une fois par le Trésor ; vous pouvez la baisser ou la mettre à 0 (sans fonctionnement, les services ferment quand la caisse ne couvre plus le mois). Ensuite le district suit le calendrier : son premier budget au 1er septembre, avec sa dotation de fonctionnement.</small></p>`;
 }

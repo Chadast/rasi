@@ -306,10 +306,10 @@ function pathBlock(o) {
 }
 // Des passagers embarquent : ils voyagent comme une cargaison (quai, délai de la route) ; plan : leurs personnes par qualification
 function sendPassengers(good, n, route, plan = null) {
-  state.ships.push({ id: state.nextId++, name: IMMIGRATION_SHIP[route] + ' ' + IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length],
+  state.ships.push({ id: state.nextId++, name: `${IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length]} (${IMMIGRATION_SHIP[route]})`,
     good, qty: n, orderDay: state.day, arriveDay: state.day + leadWeeks(route) * 7, status: 'sea', route, owner: 'state', portId: passengerPortId(), plan });
 }
-const IMMIGRATION_SHIP = { bahari: 'Navire de colons', visiwani: 'Navire de Visiwani' };
+const IMMIGRATION_SHIP = { bahari: 'colons', visiwani: 'travailleurs de Visiwani' }; // « Le navire Albatros (colons) a fini de décharger »
 // Les arrivants s'installent : leurs actifs (par qualification), leurs personnes à charge et leur épargne rejoignent le groupe
 function settle(o, byQ, cell, label) {
   const O = IMMIGRATION.origin[o] || o, g = state.groups[O.group], I = immigState(), C = state.channels[o];

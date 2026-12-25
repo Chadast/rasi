@@ -798,7 +798,7 @@ function districtAskGrant(d, c, need, have, haul = 0) {
     effect: `Accorder : le Trésor verse ${fmt(amount)} à la caisse du district en ${fmt(DISTRICT.grantInstalments)} fois (environ ${fmt(per)} à chaque changement de mois) ; le chantier part dès que la caisse couvre le devis. Refuser : le district attend d’avoir l’argent et ne redemande pas avant ${fmt(Math.round(DISTRICT.askRefusedDays / 30.44))} mois.`,
     delay: `${fmt(DISTRICT.grantInstalments)} mois`, refusal: 'Le district attend son argent ; les habitants restent mal logés.', acceptLabel: 'Accorder', refuseLabel: 'Refuser' });
   T.ask = { dossier: id, day: state.day, amount };
-  addLog(`Dossier du ministère ${bureauName('interior')} : demande de dotation du ${d.name} pour un bourg à ${cellName(c)} (${fmt(amount)}).`);
+  addLog(`Dossier du ministère ${duMinistere('interior')} : demande de dotation ${ofPlace(d.name)} pour un bourg à ${cellName(c)} (${fmt(amount)}).`);
 }
 // Le Gouverneur décide (appelé par decideDossier) : accorder = six versements ; refuser = pas de nouvelle demande avant 6 mois
 function decideDistrictGrant(dos, accept) {

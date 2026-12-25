@@ -18,7 +18,7 @@ function surveyLine() {
 }
 function statBlocked(title, what) {
   const wait = !!institute(), P = state.projects.find(p => p.type === 'statsInstitute' && ['active', 'queued'].includes(p.status));
-  return `<h3>${title}</h3><p><span class="stamp">Bloqué</span> ${wait ? `L’Institut des statistiques vient d’ouvrir : son premier relevé sort à la fin de la semaine${surveyEvery() ? '' : `, s’il trouve quelqu’un (il manque ${surveyMissing()})`}.` : `Pas de ${what} sans Institut des statistiques.${P ? ` Il est en chantier (${fmt(P.progress * 100)} %).` : ''}`}</p>${wait || P || !founded('economy') ? '' : button('prepare', 'Bâtir l’Institut', 'data-type="statsInstitute"')}`;
+  return `<h3>${title}</h3><p><span class="stamp">Bloqué</span> ${wait ? `L’Institut des statistiques vient d’ouvrir : son premier relevé sort à la fin de la semaine${surveyEvery() ? '' : `, s’il trouve quelqu’un (il manque ${surveyMissing()})`}.` : `Pas ${/^[aeiouyéèê]/i.test(what) ? 'd’' : 'de '}${what} sans Institut des statistiques.${P ? ` Il est en chantier (${fmt(P.progress * 100)} %).` : ''}`}</p>${wait || P || !founded('economy') ? '' : button('prepare', 'Bâtir l’Institut', 'data-type="statsInstitute"')}`;
 }
 
 // ---------- Résumé : l'économie d'un coup d'œil, puis le ministère ----------

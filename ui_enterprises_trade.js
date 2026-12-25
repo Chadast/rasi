@@ -348,7 +348,6 @@ function warehouseTableHtml(L) {
 }
 // Autorité portuaire : le dernier mois complet de son compte de résultat (sinon le mois en cours), et un cumul sur l'historique gardé
 const portPlLast = a => (a.pl && a.pl.hist && a.pl.hist[0]) || (a.pl && a.pl.month) || {};
-const portPlSum = (a, k) => a.pl ? [a.pl.month, ...(a.pl.hist || [])].reduce((t, x) => t + (x[k] || 0), 0) : 0;
 // Fiche d'une autorité portuaire : une entreprise publique par port (personne morale, caisse, compte de résultat, croissance de ses quais)
 function portAuthSheetHtml(depotId) {
   const P = allPorts().find(x => x.depotId === depotId), d = depotById(depotId);

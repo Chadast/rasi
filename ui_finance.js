@@ -244,12 +244,6 @@ function treasuryDefaultAlarm(causes) {
   ui.subs = ui.subs || {}; ui.subs['finance|Secrétariat général'] = 'Résumé';
   toast(`Défaut du Trésor : partie en pause. ${causes[0][0].toUpperCase() + causes[0].slice(1)}.`);
 }
-// Ventes d'un bien en une ligne (fiche de site, case) : le mois écoulé, l'invendu
-function salesBrief(g) {
-  const x = salesOf(g), M = Object.keys(x.lastMonth).length ? x.lastMonth : x.month;
-  const dom = M.domesticQ || 0, exp = M.exportQ || 0, unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-  return `vendu ${qtyLabel(g, dom + exp)} ${Object.keys(x.lastMonth).length ? 'le mois dernier' : 'ce mois-ci'}${exp > 0.5 ? ` (dont ${qtyLabel(g, exp)} exportés)` : ''}, recette ${fmt((M.domesticV || 0) + (M.exportV || 0))} ; ${qtyLabel(g, unsold)} invendus${x.piling ? ' — le stock s’accumule' : ''}`;
-}
 // PIB (Économie › PIB) ; les ratios dette/PIB et dépenses/PIB restent aux Finances, dans la Synthèse
 // PIB : vues public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle (le mois, semaine × 4,33)
 // V : vues du PIB (par défaut celles de la semaine, ramenées au mois) ; le rapport annuel passe les sommes de l'année (m = 1)
@@ -303,30 +297,6 @@ function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois',
     + Object.entries(V.ministries).sort((a, b) => b[1] - a[1]).map(([id, v]) => `<tr><td>${bureauName(id)}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`).join('') + '</table>';
   return html;
 }
-// Or payé à l'étranger pour une unité importée : valeur et fret, sans la douane (qui reste au Trésor)
-const goldPrice = g => { const b = bestRoute(g); if (!b) return GOODS[g].importPrice; const q = importQuote(g, 1, b.route); return q.value + q.freight; };
-// Délai de retour en or d'un investissement : ce qu'il coûte en importations (matériaux que le pays n'a ni en stock ni en
-// production), comparé à ce qu'il rapporte chaque année en exportations ou évite en importations (moins ses intrants importés)
-function goldReturn(materials, tpl) {
-  let cost = 0;
-  for (const [m, q] of Object.entries(materials || {})) {
-    const local = physicalStock(m) + localOutput(m) * WEEKS_PER_MONTH * 3;
-    cost += Math.max(0, q - local) * goldPrice(m);
-  }
-  const fac = tpl && tpl.effect && tpl.effect.facility;
-  if (!fac) return { cost, gain: 0, years: null, text: `coût en or ≈ ${fmt(cost)} ; ne rapporte pas d’or directement` };
-  const def = FACILITIES[fac], g = def.output;
-  const out = siteOutputMonth(def);
-  const unit = GOODS[g].exportOnly ? GOODS[g].importPrice : goldPrice(g); // exporté au prix mondial, ou importation évitée
-  const crew = Object.values(def.start).reduce((s, n) => s + n, 0);
-  let inputs = crew * toolWear() * goldPrice('tools');
-  for (const [gi, per] of Object.entries(inputsOf(def))) if (!GOODS[gi].localOnly && localOutput(gi) * WEEKS_PER_MONTH < out * per) inputs += out * per * goldPrice(gi);
-  const gain = (out * unit - inputs) * 12;
-  const years = gain > 0 ? cost / gain : null;
-  const how = GOODS[g].exportOnly ? 'en exportations' : 'en importations évitées';
-  return { cost, gain, years, text: `coût en or ≈ ${fmt(cost)} ; rapporte ≈ ${fmt(gain)} par an ${how} ; retour en or ${years === null ? 'jamais' : years < 0.1 ? 'immédiat' : `en ${years < 10 ? years.toFixed(1).replace('.', ',') : fmt(years)} an${years >= 2 ? 's' : ''}`}` };
-}
-
 // Croissance d'une entreprise publique sur ses bénéfices, lue en direct (la doctrine s'applique dès la cérémonie)
 function growthStatus(t) {
   const e = state.enterprises[t], busy = state.projects.find(p => p.entType === t && p.status === 'active');

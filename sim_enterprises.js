@@ -10,7 +10,6 @@ function enterpriseAccounts(type) {
   const g = FACILITIES[type].output;
   return { ent, sites, workers, week: ent.week, cum: ent.cum, unsold: ent.unsold[g] || 0, unsoldValue: (ent.unsold[g] || 0) * marketPrice(g) };
 }
-const enterprisesMarginWeek = () => Object.values(state.enterprises).reduce((t, e) => t + margin(e.week), 0);
 
 // Ce que les chantiers et les camps de l'État ont pris dans les stocks des entreprises : l'État le leur paie au prix du marché
 const physicalStock = g => state.depots.reduce((s, d) => s + Math.max(0, d.stock[g] || 0), 0) + sumQty(state.inTransit, t => t.good === g);
@@ -258,7 +257,7 @@ function entInvestStatus(t) {
       const q = Object.keys(def.max).find(x => o.posts(x) > Math.max(0, availableLabor(x) - corpsAtWork(x)));
       if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(Math.max(0, availableLabor(q) - corpsAtWork(q)))} pour ${fmtP(o.posts(q))} postes)`; continue; }
       const m = Object.keys(o.spec.materials).find(g => physicalStock(g) < o.spec.materials[g]);
-      if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
+      if (m) { why = why || `pas assez ${ofGood(m)} dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
       { const pb = growthPaysBack(ent, o.newSite ? { type: t } : o.site, o.cost, !!o.newSite); if (!pb.ok) { why = why || `la marge ne rembourse pas ${o.label} (${fmt(o.cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`; continue; } }
       if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
       return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
@@ -276,7 +275,7 @@ function entInvestStatus(t) {
   const spec = nextLevelSpec(f); // le prochain niveau, dans la pierre de sa nature
   for (const [m, q] of Object.entries(spec.materials)) {
     const have = physicalStock(m);
-    if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
+    if (have < q) return { ok: false, why: `pas assez ${ofGood(m)} dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
   }
   const cost = specCost(spec);
   { const pb = growthPaysBack(ent, f, cost); if (!pb.ok) return { ok: false, why: `la marge ne rembourse pas l’agrandissement (${fmt(cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`, cost }; }

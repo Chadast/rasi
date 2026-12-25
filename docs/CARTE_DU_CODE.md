@@ -222,7 +222,7 @@ Déclarations : `RESEARCH_STAGES`, `RESEARCH`, `TECHS`, `RESEARCH_SECTORS`, `RES
 
 Sections : Santé (phase 6) ; Chefs d'entreprise (phase 6) : des données, sans comportement politique pour l'instant ; Société nationale de transport (phase 6) ; Fondation de l'État (v3, lot 1) ; Pistes ; Budget de fonctionnement des ministères (OPEX) ; Dette locale ; Audit de la monnaie (Finances) ; Loyauté des ministères et mécontentement ; Objectifs annuels (gouvernement, lot 2 de la consigne v3).
 
-Déclarations : `WORKS`, `FISHING`, `SITE_SECTOR`, `SECTOR_NAMES`, `GDP_PRODUCT_TYPES`, `ALERTS`, `ALERT_LEVELS`, `TAX`, `RECOMMENDATIONS`, `LICENSE`, `TRADE_FAMILIES`, `TRADE_POLICY`, `QUAY_SHEDS`, `DEMOLITION`, … (48 au total).
+Déclarations : `WORKS`, `FISHING`, `SITE_SECTOR`, `SECTOR_NAMES`, `GDP_PRODUCT_TYPES`, `ALERTS`, `TAX`, `RECOMMENDATIONS`, `LICENSE`, `TRADE_FAMILIES`, `TRADE_POLICY`, `QUAY_SHEDS`, `DEMOLITION`, … (48 au total).
 
 ### `sim_core.js` (160 lignes)
 
@@ -328,7 +328,7 @@ Déclarations : `facilityById`, `inputsOf`, `isWorkshop`, `crewsOf`, `siteOutput
 
 Sections : Répartition annuelle de l'excédent des sociétés publiques (patch v2) ; Rapports annuels aux archives du Gouverneur (correctifs avant la v3, lot 5) ; Comptes annuels des sociétés publiques ; Journal de caisse des entreprises publiques.
 
-Déclarations : `enterpriseAccounts`, `enterprisesMarginWeek`, `physicalStock`, `settleStateUse`, `treasuryAdvances`, `payDividends`, `entReserveMonths`, `entWagesMonth`, `entSafetyReserve`, `entInvestStatus`, `enterpriseInvest`, `entChargesMonth`, `growthCompareText`, `expansionCandidates`, … (59 au total).
+Déclarations : `enterpriseAccounts`, `physicalStock`, `settleStateUse`, `treasuryAdvances`, `payDividends`, `entReserveMonths`, `entWagesMonth`, `entSafetyReserve`, `entInvestStatus`, `enterpriseInvest`, `entChargesMonth`, `growthCompareText`, `expansionCandidates`, … (59 au total).
 
 ### `sim_private.js` (354 lignes)
 
@@ -344,7 +344,7 @@ Déclarations : `R_`, `techState`, `techDone`, `techsOfStage`, `stageDone`, `sta
 
 ### `sim_prospection.js` (180 lignes)
 
-Déclarations : `openScheduledAdmin`, `prospectState`, `teamWageMonth`, `prospectTeams`, `zoneOf`, `hintRank`, `HINT_NAMES`, `bestHint`, `liveCampaigns`, `inCampaign`, `campaignCells`, `startCampaign`, `setCampaign`, `teamWeekCost`, … (25 au total).
+Déclarations : `prospectState`, `teamWageMonth`, `prospectTeams`, `zoneOf`, `hintRank`, `HINT_NAMES`, `bestHint`, `liveCampaigns`, `inCampaign`, `campaignCells`, `startCampaign`, `setCampaign`, `teamWeekCost`, … (25 au total).
 
 ### `sim_space.js` (138 lignes)
 
@@ -424,11 +424,11 @@ Déclarations : `goBtn`, `laborLink`, `totalsHtml`, `secretariatPage`, `ministry
 
 Sections : Prospection (patch 2, lot 3) : l'équipe permanente, les campagnes, les cases à étudier.
 
-Déclarations : `targetSelect`, `campaignForm`, `cellLink`, `prospectGo`, `depositsHtml`, `prospectStage`, `PROSPECT_STEPS`, `prospectStepsHtml`, `depositUse`, `prospectCellHtml`, `prospectFunnelHtml`, `prospectTeamHtml`, `prospectCampaignsHtml`, `prospectStudiesHtml`, … (16 au total).
+Déclarations : `targetSelect`, `campaignForm`, `cellLink`, `depositsHtml`, `prospectStage`, `PROSPECT_STEPS`, `prospectStepsHtml`, `depositUse`, `prospectCellHtml`, `prospectFunnelHtml`, `prospectTeamHtml`, `prospectCampaignsHtml`, `prospectStudiesHtml`, … (16 au total).
 
 ### `ui_finance.js` (451 lignes)
 
-Déclarations : `financeSummary`, `worksCapHtml`, `entCapHtml`, `treasuryDefaultHtml`, `treasuryDefaultAlarm`, `salesBrief`, `producedGoods`, `salesTableHtml`, `auditHtml`, `gdpViewsHtml`, `gdpHtml`, `BOP_LINES`, `bopHtml`, `goldPrice`, … (20 au total).
+Déclarations : `financeSummary`, `worksCapHtml`, `entCapHtml`, `treasuryDefaultHtml`, `treasuryDefaultAlarm`, `producedGoods`, `salesTableHtml`, `auditHtml`, `gdpViewsHtml`, `gdpHtml`, `BOP_LINES`, `bopHtml`, `goldPrice`, … (20 au total).
 
 ### `ui_economy.js` (293 lignes)
 

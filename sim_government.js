@@ -37,7 +37,7 @@ const hqStatus = id => {
   if (!hqType(id)) return '';
   const name = PROJECTS[hqType(id)].name, h = ministryHost(id);
   if (hqBuilt(id)) return `${name} : bâti.${portfoliosOf(id).length > 1 ? ` Porte ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} : efficacité ${fmtP(hqFactor(id) * 100)} %.` : ''}`;
-  if (!h) return `Bureaux de fortune : ${fmtP(hqFactor(id) * 100)} % (${fmt(FOUNDING.makeshift * 100)} % sans bâtiment${portfoliosOf(id).length > 1 ? `, ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} en plus` : ''}). Bâtir ${name.toLowerCase()} pour passer à pleine capacité.`;
+  if (!h) return `Bureaux de fortune : ${fmtP(hqFactor(id) * 100)} % (${fmt(FOUNDING.makeshift * 100)} % sans bâtiment${portfoliosOf(id).length > 1 ? `, ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} en plus` : ''}). Bâtir ${theBuilding(id)} pour passer à pleine capacité.`;
   const when = foundingDayOf(id);
   const due = when !== null ? ` Fondation prévue le ${shortDate(when)}.` : ` Fondé à l’achèvement de son siège (${name}).`;
   const of = h === 'finance' ? 'des Finances, qui en portent' : `${/^[AEÉIOU]/.test(bureauName(h)) ? 'de l’' : 'du '}${bureauName(h)}, qui en porte`;
@@ -111,7 +111,7 @@ function foundingWeek() {
     while (host && !founded(host)) host = MINISTRY_HQ.hosts[host];
     host = host || 'governor';
     F[id] = { day: state.day, done: false };
-    addLog(`Fondation du ministère : ${bureauName(id)}. Il quitte ${theMinistry(host)} et ouvre son propre bureau${hqBuilt(id) ? '' : `, dans des locaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité jusqu’à ${PROJECTS[hqType(id)].name.toLowerCase()})`}.`);
+    addLog(`Fondation du ministère : ${bureauName(id)}. Il quitte ${theMinistry(host)} et ouvre son propre bureau${hqBuilt(id) ? '' : `, dans des locaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité, en attendant ${theBuilding(id)})`}.`);
   }
   if (!state.founding) { const id = nextFounding(); if (id) openFounding(id); }
 }
@@ -478,7 +478,7 @@ const REC_GEN = {
   },
   health: () => {
     const out = [];
-    if (!state.offices.some(o => o.type === 'dispensary') && (state.projects.some(p => p.camp && p.status === 'active') || state.towns.length))
+    if (!state.offices.some(o => o.type === 'dispensary') && (state.projects.some(p => p.camp && p.status === 'active') || state.towns.length) && affSites('dispensary', 1).length) // dans un district, c'est lui qui bâtit
       out.push({ key: 'dispensary', prio: 50, title: 'Bâtir un dispensaire', text: 'Le paludisme prend des enfants et des journées de travail à chaque saison des pluies. Un dispensaire donne la quinine et soigne autour de lui.', go: goTo('construction') });
     if (state.hh && state.hh.coverage < HEALTH.famineBelow) out.push({ key: 'famine', prio: 90, title: 'Famine', text: `Couverture alimentaire à ${fmt(state.hh.coverage * 100)} % : productivité en baisse et morts. Importer des vivres sans attendre, puis bâtir des fermes.`, go: goTo('commerce', 'Importations') });
     return out;
@@ -782,7 +782,7 @@ function checkThresholds() {
     if (!made) continue;
     if (made.cost && made.cost > spendableCapital()) continue; // pas de dossier qu'on ne pourrait pas payer
     state.dossiers.push({ id: state.nextId++, type, ministry: t.ministry, day: state.day, until: 0, ...made });
-    addLog(`Dossier du ministère ${bureauName(t.ministry)} : ${made.title.toLowerCase()}.`);
+    addLog(`Dossier du ministère ${duMinistere(t.ministry)} : ${made.title.toLowerCase()}.`);
   }
 }
 
@@ -850,7 +850,7 @@ function decideDossier(id, choice) {
     changeLoyalty(d.ministry, -LOYALTY.refuse, 'vous avez refusé un de ses dossiers');
     addDiscontent(d.groups);
     state.cooldown[d.type] = state.day + DOSSIER.cooldownRefuseWeeks * 7;
-    addLog(`Dossier refusé : ${d.title.toLowerCase()}. Le ministère ${bureauName(d.ministry)} le prend mal.`);
+    addLog(`Dossier refusé : ${d.title.toLowerCase()}. Le ministère ${duMinistere(d.ministry)} le prend mal.`);
   }
   state.dossiers = state.dossiers.filter(x => x !== d);
   return null;

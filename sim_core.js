@@ -79,14 +79,19 @@ const DATE_SHORT = frDate('short');
 const DATE_LONG = frDate('long');
 // Une date hors de portée (échéance absurde, valeur manquante) s'affiche « — » au lieu de faire planter la page
 const shortDate = day => { const t = dateOf(day); return isNaN(t.getTime()) ? '—' : DATE_SHORT.format(t); };
-const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;
+// « 1 caisse », « 12 caisses » : la table des biens écrit l'unité au pluriel ; un bien qui se compte à la pièce n'a pas de décimales à partir de dix
+const unitOf = (good, q) => { const u = GOODS[good].unit; return Math.abs(q) < 2 && u.length > 2 ? u.replace(/[sx]$/, '') : u; };
+const qtyLabel = (good, q) => `${fmt(isWholeGood(good) && Math.abs(q) >= 10 ? Math.round(q) : q)} ${unitOf(good, q)}`;
 // Tonnes ↔ unités d'un bien (vivres en sacs de 100 kg, poisson en kg)
 const tOf = (g, q) => q * GOODS[g].tons;
 const qOf = (g, t) => t / GOODS[g].tons;
 // Poids d'une cargaison quand le bien ne se compte pas en tonnes (outils : caisses de 50 kg)
 const tonsNote = (good, q) => GOODS[good].unit === 't' || GOODS[good].migrants ? '' : ` (${fmt(q * GOODS[good].tons)} t)`;
-// « 300 t de planches », mais « 5 charrettes à bœufs » et « 1 équipe de 5 ouvriers qualifiés (Q) »
-const cargo = (good, q) => GOODS[good].fleet || GOODS[good].migrants ? `${fmt(q)} × ${GOODS[good].name.charAt(0).toLowerCase() + GOODS[good].name.slice(1)}` : `${qtyLabel(good, q)} ${ofGood(good)}`;
+// « 300 t de planches », mais « 5 charrettes à bœufs », « 1 équipe de 5 ouvriers qualifiés (Q) », et « 12 carrosses » ou « 3 peaux de bête » (le nom dit déjà l'unité)
+const cargo = (good, q) => {
+  const G = GOODS[good], name = G.name.charAt(0).toLowerCase() + G.name.slice(1);
+  return G.fleet || G.migrants ? `${fmt(q)} × ${name}` : `${qtyLabel(good, q)}${name.startsWith(G.unit) ? name.slice(G.unit.length) : ' ' + ofGood(good)}`;
+};
 
 function addLog(msg) {
   state.log.unshift({ day: state.day, msg });
@@ -141,7 +146,6 @@ function tick() {
   const steps = [
     ['namePlaces', namePlaces],           //    les cases habitées ou bâties reçoivent leur nom de lieu
     ['foundingWeek', foundingWeek],       //    fondation de l'État : ministères fondés à leur date, cérémonies
-    ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
     ['updateDistricts', updateDistricts], //    districts : une case de 1 000 habitants prend les cases autour de lui
     ['techWeek', techWeek],               //    l'école : des Q sortent techniciens, des T rentrent diplômés
     ['defenseWeek', defenseWeek],         //    lot R13a : besoins de la Défense, plafond d'effectifs, recrutement de ses corps

@@ -133,7 +133,6 @@ const ALERTS = {
   negativeMonths: 3,        // solde courant négatif 3 mois de suite
   housingFull: 0.9,         // logements pleins à 90 %
 };
-const ALERT_LEVELS = ['Urgent', 'À surveiller', 'Information'];
 // Impôt sur les revenus : réglable aux Finances (0-30 %) ; chaque point de hausse mécontente, chaque point de baisse apaise un peu
 const TAX = { incomeMax: 0.3, discontentPerPoint: 2, reliefPerPoint: 1 };
 // Recommandations des ministres : un rapport spontané, une recommandation, selon la compétence du ministre
@@ -321,7 +320,6 @@ const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'river', 'lagoo
 const MINISTRY_HQ = {
   limitedEfficiency: 0.5,      // portefeuille tenu par le Gouverneur
   overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
-  limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
   essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'tribunal', school: 'primarySchool' }, // la Justice siège dans le premier tribunal, l'Instruction publique dans la première école
@@ -763,9 +761,6 @@ const TUTOR = {
   finance: [{ to: 1868, debt: 20, deficit: 5, tax: 5 }, { to: 1870, debt: 20, deficit: 7, tax: 5 }, { to: 1875, debt: 30, deficit: 5, tax: 7 }, { to: 1880, debt: 40, deficit: 4, tax: 9 }, { to: 9999, debt: 40, deficit: 3, tax: 10 }], // en % du PIB
   fifth: [[1863, 'Miji'], [1865, 'Aarin'], [1869, 'Baraka'], [1871, 'Agba'], [1873, 'Ugwu'], [1877, 'Miji'], [1879, 'Visiwani'], [1881, 'Aarin'], [9999, 'Baraka']], // le siège tournant, jusqu'à l'année
 };
-// Socle obligatoire : les quatre projets d'ancrage du territoire
-const FOUNDATION = ['port', 'road', 'outpost', 'town'];
-
 // ---------- Pistes ----------
 // Valeurs de départ, à calibrer
 const ROAD = {
@@ -850,13 +845,8 @@ const OFFICE_TYPES = {
   arrest: { name: 'Maison d’arrêt', short: 'A', ministry: 'justice', opexMonth: 400, staff: { Q: 1, N: 2 }, noCoverage: true }, // une par district : ceux qui attendent leur jugement
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
-// Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
+// Administration minimale, active dès 1860 : la préfecture et le poste de police
 const START_OFFICES = ['prefecture', 'police'];
-const ADMIN_SCHEDULE = [
-  { year: 2, type: 'cadastre' },
-  { year: 3, type: 'civil' },
-  { year: 3, type: 'dispensary' },
-];
 // Districts : une case de 1 000 habitants, avec ou sans bourg, devient un district, qui tient les cases à 2 cases (10 km) autour ;
 // une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
 // Lot A1 : le carré s'arrête au fleuve (une case est au district si elle est sur la même rive que son siège) ; caisse du district ;
@@ -907,20 +897,20 @@ const ADMIN_PLAN = [
   { months: 6, ministry: 'commerce' }, { months: 9, ministry: 'economy' },
   { months: 12, ministry: 'agriculture' }, { months: 15, ministry: 'foreign' }, { months: 18, ministry: 'research' },
 ];
-const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' }, { year: 13, project: 'tribunal', office: 'tribunal' },
+// Le cadastre, l'état civil et le dispensaire n'y sont plus (25 décembre 2026) : depuis 1860 un district couvre la capitale, et lui seul les bâtit
+const ROADMAP = [{ year: 5, project: 'outpost', office: 'outpost' }, { year: 13, project: 'tribunal', office: 'tribunal' },
   ...ADMIN_PLAN.map(a => ({ months: a.months, ministry: a.ministry }))];
 // Ce que la commission attend de chaque bureau exigé (page Mandat) : un résultat, pas un chantier
-const MANDATE_WANTS = { cadastre: 'Des terres et des logements enregistrés', civil: 'Des habitants inscrits à l’état civil', dispensary: 'Des soins ouverts à la population', outpost: 'Une présence à la frontière nord', tribunal: 'Un tribunal qui juge' };
+const MANDATE_WANTS = { outpost: 'Une présence à la frontière nord', tribunal: 'Un tribunal qui juge' };
 // Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)
 const BLOCKED_WITHOUT_HQ = {
   works: 'plus de 16 N et 3 Q de personnel de chantier ; les équipes de 6 ouvriers (8 sans siège)',
   foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
   research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
   commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',
-  economy: 'l’Institut des statistiques, donc le bilan par bien, la prévision de la demande, les coûts et les prix, l’emploi par employeur, le détail du PIB et des ménages (on avance à l’aveugle) ; plus de deux chantiers de production à la fois',
-  industry: 'les programmes de recherche de ses filières (sciage, briques, savon, charbon de bois, fer, outils)',
-  mines: 'les programmes de recherche de ses filières (calcaire, argile, minerai de fer)',
-  agriculture: 'les programmes de recherche de ses filières (fermes, palmeraies, pêcheries, forêts)',
+  industry: 'les programmes de recherche des ateliers et des usines (bois, briques, fer, outils, savon, tissu…)',
+  mines: 'les programmes de recherche des carrières et des mines',
+  agriculture: 'les programmes de recherche des champs, des ranchs, des palmeraies, des pêcheries et des forêts',
 };
 // Un programme de recherche demande le ministère de la Recherche ET le siège du ministère de tutelle de la filière
 

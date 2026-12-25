@@ -114,7 +114,6 @@ const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // l
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
 const isCoast = c => isLandCell(c) && neighbors4(c).some(n => n.terrain === 'sea');
-const hasFreshWater = c => c.terrain === 'river' || neighbors4(c).some(n => n.terrain === 'river');
 const maxWorkers = p => Object.values(p.labor).reduce((s, l) => s + l.max, 0);
 // Les équipes de piste logent toujours au camp, qui suit le front
 // Logements : le débarquement et les bourgs officiels ; temps de marche jusqu'au plus proche
@@ -402,7 +401,7 @@ function launchProject(p, promote = false) {
     if (q.due > state.day + ATELIERS.autoMaxWeeks * 7) return `Les Ateliers ne livreraient ses machines que le ${shortDate(q.due)} : le chantier attend.`;
   }
   if (!selfBuilt(p) && p.type !== 'segment' && p.ministry) {
-    if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${bureauName(p.ministry)} n’existe pas encore : bâtir d’abord ${PROJECTS[hqType(p.ministry)].name.toLowerCase()}.`;
+    if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${duMinistere(p.ministry)} n’existe pas encore : bâtir d’abord ${theBuilding(p.ministry)}.`;
   }
   if (!promote && publicWork(p)) {
     const err0 = p.type === 'road' ? (p.plan.length ? null : 'Aucun tracé possible jusqu’à la destination.') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
@@ -515,15 +514,15 @@ function transportTooDear(m, d, bid) {
 // acheminé, en route. Rend { stage: 'none' | 'sea' | 'country' | 'road', text, why } : « country » et « none » demandent une
 // action ; « sea » et « road » attendent seulement. Le « sur place » n'est plus le bien : c'est autre chose.
 function materialChain(m, d, p = null) {
-  const w = materialWhere(m, d), u = GOODS[m].unit;
+  const w = materialWhere(m, d);
   const parts = [];
-  if (w.sea >= 0.5) parts.push(w.seaDay == null ? `${fmt(w.sea)} ${u} en mer, au mouillage (déchargement en cours)` : `${fmt(w.sea)} ${u} en mer, arrivée prévue le ${shortDate(w.seaDay)}`);
+  if (w.sea >= 0.5) parts.push(w.seaDay == null ? `${qtyLabel(m, w.sea)} en mer, au mouillage (déchargement en cours)` : `${qtyLabel(m, w.sea)} en mer, arrivée prévue le ${shortDate(w.seaDay)}`);
   let why = null;
   if (w.port >= 0.5 && w.road < 0.5) {
     why = supplyWhyText(d, m, p);
-    parts.push(`${fmt(w.port)} ${u} dans le pays, mais pas acheminé (${why})`);
-  } else if (w.port >= 0.5) parts.push(`${fmt(w.port)} ${u} en entrepôt`);
-  if (w.road >= 0.5) parts.push(`${fmt(w.road)} ${u} en route, arrivée dans ${fmt(Math.max(1, w.roadDay - state.day))} jour${w.roadDay - state.day >= 2 ? 's' : ''}`);
+    parts.push(`${qtyLabel(m, w.port)} dans le pays, mais pas acheminé (${why})`);
+  } else if (w.port >= 0.5) parts.push(`${qtyLabel(m, w.port)} en entrepôt`);
+  if (w.road >= 0.5) parts.push(`${qtyLabel(m, w.road)} en route, arrivée dans ${fmt(Math.max(1, w.roadDay - state.day))} jour${w.roadDay - state.day >= 2 ? 's' : ''}`);
   const stage = w.port >= 0.5 && w.road < 0.5 ? 'country' : w.road >= 0.5 ? 'road' : w.sea >= 0.5 ? 'sea' : 'none';
   // Lot V4A-1r : un dépôt sans place pour le bien ne manque pas d'une commande : le texte dit « dépôt plein »
   const full = stage === 'none' && !!d && (d.warehouse || isPortDepot(d)) && freeSpace(d) < 0.5;
@@ -605,7 +604,7 @@ function workSites() {
         if (share < 1) {
           const w = materialWhere(good, d);
           const none = good === 'food' && w.road + w.port + w.sea < 0.5 ? ' ; plus aucun vivre au port ni en mer : en commander au Commerce' : '';
-          blockers.push(`camp : ${GOODS[good].name.toLowerCase()} insuffisante${good === 'food' ? 's' : ''} (${fmt(tOf(good, d.stock[good] || 0) * 1000)} kg pour ${fmt(tOf(good, total * rate) * 1000)} kg)${none}`);
+          blockers.push(`camp : pas assez ${ofGood(good)} (${fmt(tOf(good, d.stock[good] || 0) * 1000)} kg pour ${fmt(tOf(good, total * rate) * 1000)} kg)${none}`);
         }
         fed = Math.min(fed, share);
       }

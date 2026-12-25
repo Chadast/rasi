@@ -78,7 +78,7 @@ function projectWhat(type) {
   if (eff.quay === 'wild') return [`${fmt(QUAY.wildT)} t déchargées par semaine`, ''];
   if (eff.quay) return [`${fmt(QUAY.tPerWeek)} t déchargées par semaine`, ''];
   if (eff.warehouse) return [`${fmt(WAREHOUSE.capacityT)} t en entrepôt`, ''];
-  if (eff.reserveStore) return [`réserve de ${GOODS[eff.reserveStore].name.toLowerCase()}`, ''];
+  if (eff.reserveStore) return [`réserve ${ofGood(eff.reserveStore)}`, ''];
   if (eff.office === 'tribunal') return [`environ ${fmt(JUSTICE.casesMonth)} affaires jugées par mois`, ''];
   if (eff.office === 'camp') return [`${fmtP(REFUGEES.places)} places`, ''];
   if (eff.office === 'peace') return [`environ ${fmt(JUSTICE.peace.cases)} petites affaires jugées par mois`, ''];
@@ -88,7 +88,7 @@ function projectWhat(type) {
   if (eff.office === 'arrest') return [`${fmt(JUSTICE.arrestPlaces)} places`, ''];
   if (eff.office === 'prison') return [`${fmt(JUSTICE.prisonPlaces)} places`, ''];
   if (eff.office && OFFICE_TYPES[eff.office]) { const O = OFFICE_TYPES[eff.office]; return [O.noCoverage ? 'service sans couverture du territoire' : `couvre ${fmt(O.fullKm)} km autour`, '']; }
-  if (tpl.hq) return [MINISTRY_HQ.peripheral[tpl.ministry] ? `crée le ministère ${bureauName(tpl.ministry)}` : `${bureauName(tpl.ministry)} à pleine capacité`, ''];
+  if (tpl.hq) return [MINISTRY_HQ.peripheral[tpl.ministry] ? `crée le ministère ${duMinistere(tpl.ministry)}` : `${bureauName(tpl.ministry)} à pleine capacité`, ''];
   if (eff.town) return [`${fmt(TOWN.housing)} places de logement`, ''];
   if (eff.market) return [Object.keys(eff.market).length > 1 ? '30 places, 10 par zone' : `10 ${MARKET.zones[Object.keys(eff.market)[0]].name} de plus`, ''];
   if (tpl.kind === 'road') return [`charrettes à ${fmt(CART_SURFACE.track.speed * 30)} km par jour`, ''];
@@ -218,7 +218,7 @@ function projectCardHtml(type, info, full = false) {
   const again = tpl.laterName && state.projects.some(p => p.type === type); // une deuxième route n'est plus la piste nord-sud
   const name = again ? tpl.laterName : tpl.name;
   const F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
-  const socle = FOUNDATION.includes(type) && !again ? ' <span class="pc-tag">socle obligatoire</span>' : '';
+  const socle = !again && mandateItems().some(m => m.type === type && m.due !== undefined) ? ' <span class="pc-tag">exigé par la Commission</span>' : '';
   const action = taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`);
   if (!full) {
     const [what, start] = projectWhat(type);

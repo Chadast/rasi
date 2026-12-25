@@ -400,24 +400,6 @@ function annualReportsHtml() {
   return html + note('Rapports dressés au 1er janvier, au bilan de l’année close, avec les comptes déjà tenus : rien n’est recalculé ensuite. Entreprises : production, ventes, investissement (chantiers qu’elles financent, charrettes achetées), coûts (salaires, intrants, transport, usure ; marchandises vendues pour la Société de distribution) et dividende de l’année, répartition annuelle comprise ; effectifs et trésorerie au 1er janvier, après la répartition.');
 }
 
-// Courbe du chômage : aires empilées (corps sans chantier, chômage technique, autre chômage), en % des actifs
-function unemploymentChart(h) {
-  if (h.length < 2) return note('La courbe se dessine après deux semaines.');
-  const W = 600, H = 180, pad = 28;
-  const tot = h.map(r => (r.unemployment || 0) * 100), tech = h.map(r => (r.unempTech || 0) * 100), lay = h.map(r => (r.unempLayoff || 0) * 100);
-  const max = Math.max(5, ...tot) * 1.1;
-  const x = i => pad + i / (h.length - 1) * (W - pad - 4), y = v => H - 18 - v / max * (H - 30);
-  const area = (lo, hi) => hi.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ') + ' ' + lo.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).reverse().join(' ');
-  const zero = h.map(() => 0), l1 = lay, l2 = lay.map((v, i) => v + tech[i]);
-  const ticks = [0, max / 2, max].map(v => `<text x="${pad - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)} %</text><line x1="${pad}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`).join('');
-  const last = h.length - 1;
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Taux de chômage">${ticks}`
-    + `<polygon points="${area(l2, tot)}" class="a-other"/><polygon points="${area(l1, l2)}" class="a-tech"/><polygon points="${area(zero, l1)}" class="a-layoff"/>`
-    + `<polyline points="${tot.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" class="line"/>`
-    + `<text x="${pad}" y="${H - 3}">${shortDate(h[0].day)}</text><text x="${W - 4}" y="${H - 3}" text-anchor="end">${shortDate(h[last].day)}</text></svg>`
-    + `<p class="legend"><span class="k a-other"></span> autre chômage <span class="k a-tech"></span> chômage technique <span class="k a-layoff"></span> corps sans chantier · aujourd’hui ${fmtP(tot[last])} % (technique ${fmtP(tech[last])} %, corps sans chantier ${fmtP(lay[last])} %)</p>`;
-}
-
 // Une ou plusieurs séries sur un même graphique, au dessin de la courbe du chômage : aire sous la première, filets de grille,
 // axe à gauche (zéro compris), dates aux deux bouts, dernière valeur de chaque série dans la légende
 function niceStep(span, n) { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), k = raw / p; return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 2.5 ? 2.5 : k <= 5 ? 5 : 10) * p; }

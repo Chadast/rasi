@@ -4,7 +4,6 @@
 // ---------- Prospection (23 décembre 2026) : une région à la fois, sur la carte ; les gisements classés ----------
 // Un nom de case qui ouvre sa fiche détaillée (et la choisit sur la carte)
 const cellLink = c => `<a href="#" class="lk" data-action="cell-detail" data-x="${c.x}" data-y="${c.y}">${cityName(c)}</a>`;
-const prospectGo = (page, text) => goBtn(text, 'mines', 'Prospection');
 const DEPOSIT_INK = { limestone: '#7d7a6c', clay: '#a5562c', iron: '#3b3f46', coal: '#15171a', sulfur: '#b59a1c' };
 const DEPOSIT_MARK = { limestone: 'C', clay: 'A', iron: 'F', coal: 'H', sulfur: 'S' };
 // La carte : le terrain, un voile sur ce qui n'est pas cartographié, une pastille par gisement ; un clic choisit la région

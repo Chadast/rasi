@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Nettoyage des restes d’avant les dernières mises à jour : les lettres sur les gisements proposent de nouveau d’ouvrir une mine, le programme minier se lance quand le gisement est déjà connu, une mission étrangère ne demande plus des milliers de tonnes par mois, la Commission n’exige plus de vous ce que seul un district bâtit, le journal ne cache plus les boutons du bas des pages, et chaque bâtiment dit ce qu’il ouvre vraiment.
 - 25/12/2026 · La Société de distribution peut passer dix ans en concession : un groupe ou une maison étrangère y met son argent et porte les pertes ; elle ne promène plus ses marchandises entre le port et l'entrepôt, chacun paie son transport, et la dotation de la Commission garde sa base de 120 000 chaque année, en plus de 20 % du PIB.
 - 25/12/2026 · Le Trésor a cinq comptes sur une seule page (courant, régalien, services, investissement, imprévu) et garde toujours un mois de dépenses de côté : quand l'investissement est vide, les chantiers s'arrêtent, mais les paies continuent.
 - 25/12/2026 · La Commission donne 600 000 pour s'installer (240 000 à l'arrivée, puis 90 000 par an jusqu'en 1864), les ouvriers qualifiés de Visiwani n'ont plus de plafond à eux (un Q prend la place de deux N), et la loi sur les travaux se choisit à la fondation des Travaux publics.

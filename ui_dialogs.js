@@ -55,7 +55,7 @@ function wizDone(dlg, w) {
 const DISTRICT_STEPS = ['Le district', 'Le nom', 'Le chef', 'Le budget', 'Récapitulatif'];
 function renderDistrictDialog() {
   const dlg = document.getElementById('districtDialog');
-  if (!dlg || !state.namingDistrict || dlg.open) return;
+  if (!dlg || !state.namingDistrict || dlg.open || document.getElementById('foundingDialog')?.open || (state.founding && state.founding.id === 'governor')) return; // le premier jour, le Gouverneur prend ses fonctions, puis fonde le district
   const d = (state.districts || []).find(x => x.id === state.namingDistrict);
   if (!d) { state.namingDistrict = null; return; }
   if (typeof setSpeed === 'function') setSpeed(0);
@@ -137,7 +137,7 @@ function drawFoundingWizard() {
   else if (w.step === 1) html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts wiz-col">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === w.cand ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité)</small></label>`).join('') + '</div>';
   else if (w.step < steps.length - 1) {
     const [k, c] = choices[w.step - 2];
-    html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen && !c.fresh ? ' <small>(l’usage d’aujourd’hui)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
+    html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen && !c.fresh ? ' <small>(par défaut)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
   } else {
     const L = f.candidates[w.cand], rest = Object.values(FOUNDING_CHOICES[id] || {}).filter(c => c.quiet && c.options[c.default]);
     html += '<h4>Récapitulatif</h4><div class="cahier"><div class="cahier-col">'
@@ -394,8 +394,8 @@ function render() {
   renderPlanDialog();
   renderHud();
   renderMap();
-  renderJournal();
   renderDrawer();
+  renderJournal(); // après le volet : il se replie quand une page est ouverte
   renderHoverInfo();
   renderCellView();
   renderParapheur();

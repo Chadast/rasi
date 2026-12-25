@@ -89,7 +89,7 @@ function affStaff(goods, on, text) {
   return { id: 'staff', label: 'Sites publics à effectif plein', when: 'Dans les semaines qui viennent', month: n * WAGES.N, monthBy: 'les entreprises', on: on && unemploymentRate() > 0.02,
     text: `${fmtP(n)} embauches sur ${fmt(F.length)} site${F.length > 1 ? 's' : ''}, payées par les entreprises publiques. ${text || ''}`, run: () => { setSitesStaff(F.map(f => f.id), 1e6); return null; } };
 }
-const affMission = (c, kind, on, text) => { const free = hqBuilt('foreign') ? freeDiplomats() > 0 : !envoyMissions().length && kind === 'explore'; return { id: `mission:${c}`, label: `${kind === 'study' ? 'Une étude de marché' : 'Un envoyé'} vers ${MARKETS[c].name}`, when: 'Il part cette semaine', cost: Math.round((MISSIONS[c].cost[0] + MISSIONS[c].cost[1]) / 200) * 100, x: 'envoy', on, why: free ? '' : 'Aucun envoyé n’est libre.', text, run: () => launchMission(c, { kind }) }; };
+const affMission = (c, kind, on, text) => { const free = hqBuilt('foreign') ? freeDiplomats() > 0 : !envoyMissions().length && kind === 'explore'; return { id: `mission:${c}`, label: `${kind === 'study' ? 'Une étude de marché' : 'Un envoyé'} vers ${MARKETS[c].name}`, when: 'Il part cette semaine', cost: Math.round((MISSIONS[c].cost[0] + MISSIONS[c].cost[1]) / 200) * 100, x: 'envoy', on, why: free ? '' : !hqBuilt('foreign') && kind !== 'explore' ? 'Il faut d’abord le Bureau des relations extérieures.' : 'Aucun envoyé n’est libre.', text, run: () => launchMission(c, { kind }) }; };
 
 // ---------- Les situations ----------
 // check() rend les affaires vraies aujourd'hui [{ key, prio, v, d }] ; v : le chiffre suivi d'une lettre à l'autre (up : plus haut = pire) ; d : ce que les textes citent.
@@ -433,7 +433,7 @@ const AFF_LAWS = {
   input: () => [affLicences(affShort().map(x => x.g))],
   prices: () => [chosenOption('commerce', 'imports') === 'strict' && affLicences([])],
   ground(a) {
-    const [, x, y] = a.key.split(':'), c = cellAt(Number(x), Number(y)), now = chosenOption('economy', 'sousSol'); if (!c.found || now === 'concessions') return [];
+    const c = state.cells[Number(a.key.split(':')[2])], now = chosenOption('economy', 'sousSol'); if (!c || !c.found || now === 'concessions') return []; // la clé dit combien de gisements, puis la case du meilleur
     return c.found === 'iron' ? [['ressources', { 'economy.sousSol': 'concessions' }, 'Laisser le privé ouvrir la mine', 'Le fer est réservé à l’État. Une société pourrait l’exploiter avec son argent, contre 10 % de ses ventes.']]
       : now === 'etat' && [['ressources', { 'economy.sousSol': 'mixte' }, 'Ouvrir le sous-sol au privé', 'Le fer reste à l’État. Pour le reste, une société peut creuser avec son propre argent.']];
   },
@@ -529,7 +529,7 @@ function affBuildPiece(a) {
   const K = AFFAIRS[a.kind], d = a.d || {}, sort = K.sort(a), last = affState().last[a.key], one = d.n === '1';
   const text = [`Monsieur le Gouverneur, ${affFill(K.openOf ? K.openOf(a, a.pick[0]) : K.open[a.pick[0] % K.open.length], d).replace(/(\S+)\(s\) (sont|n’ont|vont)/, (m, w, v) => one ? `${w} ${{ sont: 'est', 'n’ont': 'n’a', vont: 'va' }[v]}` : `${w}s ${v}`).replace(/\(s\)/g, one ? '' : 's')}`];
   let cause = ''; try { cause = K.cause(a); } catch (e) { cause = ''; }
-  const no = t => t.replace(/ en (\S+) presque rien/g, ' n’en $1 presque rien').replace(/ de (?=(?!un |une |onze )[aeiouéè])/g, ' d’'); // « nos sites n’en sortent presque rien »
+  const no = t => t.replace(/ en (\S+) presque rien/g, ' n’en $1 presque rien').replace(/ de (?=(?!un |une |onze )[aeiouéè])/g, ' d’').replace(/ de (?=[AEIOUÉÈ][a-zà-ÿ])/g, ' d’'); // « nos sites n’en sortent presque rien », « les lots d’Uzola »
   text[0] = no(text[0]); cause = no(cause);
   if (last && K.worse !== undefined && state.day - last.day < 900) {
     const diff = (a.v - last.v) * (K.worse ? 1 : -1), rel = Math.abs(diff) / Math.max(1, Math.abs(last.v)), L = rel < 0.05 ? AFF_SAME : diff > 0 ? AFF_WORSE : AFF_BETTER;

@@ -700,7 +700,6 @@ function railSpec(a, b) {
 const railLines = () => state.railLines || [];
 // Le site d'acheteur d'une compagnie de chemin de fer à la bourse (son charbon, l'entretien de sa voie), à l'entrepôt de la capitale ; payé sur sa caisse
 const railSite = L => centralSite(-81000000 - L.id, 'rail', 'rail:' + L.id, L.name, capitalDepot());
-const railOf = d => d && d.lineId ? railLines().find(L => L.id === d.lineId) : null;
 // Les lignes d'une gare : une gare de jonction en a plusieurs (13 décembre 2026 : embranchements)
 const linesAt = d => d ? (d.lines || (d.lineId ? [d.lineId] : [])).map(id => railLines().find(L => L.id === id)).filter(Boolean) : [];
 // Une ligne finie : une gare (un entrepôt) par case, une compagnie publique avec son capital (une locomotive et 10 wagons commandés)
@@ -1301,7 +1300,7 @@ function portHoldWeek() {
           state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); holdSink(P.depotId, pay, 'liquidations');
           z.paid[g] = Math.max(0, z.paid[g] - taken); z.paidCost[g] = (z.paidCost[g] || 0) * (z.paid[g] / q);
           state.portLiquidated = (state.portLiquidated || 0) + pay;
-          addLog(`Au port de ${d.name}, ${cargo(g, taken)} laissés plus de ${fmt(PORT_FEES.liquidateWeeks)} semaines à ${z.name || 'une centrale'} sont saisis et vendus à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix du marché : ${fmt(pay)} reviennent au port, le propriétaire ne touche rien.`);
+          addLog(`Au port de ${d.name.replace(/^Port (de )?/, '')}, ${cargo(g, taken)} laissés plus de ${fmt(PORT_FEES.liquidateWeeks)} semaines à ${z.name || 'une centrale'} sont saisis et vendus à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix du marché : ${fmt(pay)} reviennent au port, le propriétaire ne touche rien.`);
         }
         void amount; void tons;
         delete H[k];
@@ -1443,7 +1442,7 @@ function transportGoods() {
     let available = well ? Infinity : from.stock[o.good] || 0;
     // Lots entiers : un ordre part par lots ; le reste d'un ordre plus petit qu'un lot (partie antérieure) part tel quel, s'il est là
     let want = o.qty < lotUp(o.good, 1e-5) - 1e-9 ? (available >= o.qty - 1e-9 ? o.qty : 0) : lotDown(o.good, Math.min(o.qty, available));
-    if (want <= 1e-9) { o.blocked = available > 1e-9 ? `moins d’un lot (${fmt(available)} ${GOODS[o.good].unit}) ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage` : `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
+    if (want <= 1e-9) { o.blocked = available > 1e-9 ? `moins d’un lot (${qtyLabel(o.good, available)}) ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage` : `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
     // Entre deux ports, le cabotage par mer quand il revient moins cher que la charrette
     const toD = depotById(o.to);
     if (isPortDepot(from) && isPortDepot(toD) && CABOTAGE.freightPerTon < landCost(o.good, from, toD) / Math.max(1e-9, tonsOf(o))) {

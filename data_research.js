@@ -409,9 +409,6 @@ function machineOf(k) {
   for (const g of ['iron', 'sawnWood', 'rawWood', 'tools']) if (C[g] > 0) mat[g] = C[g] * f;
   return { name: m[0], cls: m[1], materials: mat, Q: (C.Q + 2 * C.T) * f, N: C.N * f, T: C.T * f, weight: C.weight * f, piece: m[2] || C.piece, bySea: !!C.bySea }; // deux semaines de Q remplacent une semaine de T
 }
-// Livrabilité : la pièce la plus lourde de certaines machines (t) ; une charrette porte 0,75 t hors piste, 1,5 t sur piste, 2,25 t sur route ;
-// au-delà, il faut une gare, un port fluvial ou un port de mer dans la case
-const HEAVY_PIECE_T = { retorts: 1.5, clayMill: 1.5, millPress: 2.5, millIntegrated: 4, millComplex: 4, soapMech: 3, soapIndustry: 3 }; // remplacé par machineOf(k).piece (13 décembre 2026)
 
 // ---------- Arbres de recherche (lot R7) ----------
 // Un arbre est une filière de procédés dont les stades se font dans l'ordre (arbres actifs seulement : ceux de l'archive ChatGPT

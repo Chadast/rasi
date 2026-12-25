@@ -1,17 +1,5 @@
 'use strict';
-// Rasi – prospection et administration prévue : une région se cartographie en une seule décision (23 décembre 2026), et bureaux programmés.
-
-
-// Administration prévue par le cahier des charges : cadastre en an 2, état civil et dispensaire en an 3
-function openScheduledAdmin() {
-  // Le cahier des charges exige ces bureaux à leur année : ils se bâtissent en briques (chantier « Administration ») ; un rappel
-  state.adminReminded = state.adminReminded || {};
-  for (const a of ADMIN_SCHEDULE) {
-    if (mandateYear() < a.year || buildingDone(a.type) || state.adminReminded[a.type]) continue;
-    state.adminReminded[a.type] = true;
-    addLog(`La commission attend cette année : ${OFFICE_TYPES[a.type].name.toLowerCase()}. Il se bâtit en briques (Chantiers, famille « Administration »).`);
-  }
-}
+// Rasi – prospection : une région se cartographie en une seule décision (23 décembre 2026).
 
 // La prospection (décisions de l'auteur, 23 décembre 2026). Une mission cartographie une région (PROG.regions) : 2 500 par case, un mois par case et par équipe.
 // Le calcaire et l'argile se voient au passage ; pour le fer, le charbon et le soufre, elle relève des indices, puis étudie d'elle-même les meilleurs.

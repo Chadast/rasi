@@ -161,7 +161,7 @@ function standingObjectives(m) {
     case 'interior': T('coverage', null, coverageTarget()); T('precarious', null, OBJECTIVES.precarious.target); break;
     case 'transport': out.push(mkObjective('quay', null, { target: roundTarget(nominalQuay() + quayNext().gain), prio: 20, why: 'proposition du ministre' })); T('storage', null, OBJECTIVES.storage.target); break;
     case 'economy': T('unemployment', null, OBJECTIVES.unemployment.target); break;
-    case 'health': T('building', 'dispensary', null); break;
+    case 'health': if (affSites('dispensary', 1).length) T('building', 'dispensary', null); break; // hors des districts seulement : chez eux, ce sont eux qui bâtissent
     case 'research': {
       const k = Object.keys(TECHS).find(k => techAvailable(k) && state.facilities.some(f => f.type === TECHS[k].type));
       if (k) T('tech', k, null);
@@ -229,7 +229,7 @@ function addableObjectives() {
   for (const k of Object.keys(state.relations || {}).filter(x => MARKETS[x])) out.push(['relation:' + k, `Relation avec ${MARKETS[k].name}`]);
   for (const k of Object.keys(TECHS).filter(techAvailable)) out.push(['tech:' + k, `Amélioration au point : ${TECHS[k].name}`]);
   for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) if (!hqBuilt(id) && PROJECTS[hqType(id)]) out.push(['building:' + hqType(id), PROJECTS[hqType(id)].name]);
-  for (const t of ['cadastre', 'civil', 'outpost']) if (!buildingDone(t)) out.push(['building:' + t, PROJECTS[t].name]);
+  if (!buildingDone('outpost')) out.push(['building:outpost', PROJECTS.outpost.name]);
   return out.filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i);
 }
 // Un objectif ajouté par le joueur, avec une cible par défaut tirée de la situation d'aujourd'hui
@@ -590,7 +590,7 @@ function launchAnnualPlan(P) {
   let rank = Math.max(0, ...others.map(prioOf)) + 1, n = 0;
   for (const p of order) {
     if (p.status === 'planned') {
-      const guard = !ministryActive(p.ministry) && hqType(p.ministry) !== p.type ? `le ministère ${bureauName(p.ministry)} n’existe pas encore` : null;
+      const guard = !ministryActive(p.ministry) && hqType(p.ministry) !== p.type ? `le ministère ${duMinistere(p.ministry)} n’existe pas encore` : null;
       const err = guard || siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
       if (err) {
         p.status = 'draft'; // revient en préparation : le joueur choisit un autre lieu ou l'abandonne
@@ -831,7 +831,7 @@ function planExceptionsWeek(y) {
       const made = planExceptionCheck(type, p, y);
       if (!made) continue;
       state.dossiers.push({ id: state.nextId++, type, day: state.day, until: 0, groups: {}, ...made, data: { ...made.data, projectId: p.id } });
-      addLog(`Exception au programme ${y}, dossier du ministère ${bureauName(made.ministry)} : ${made.title.toLowerCase()}.`);
+      addLog(`Exception au programme ${y}, dossier du ministère ${duMinistere(made.ministry)} : ${made.title.toLowerCase()}.`);
     }
   }
 }
@@ -854,7 +854,7 @@ function decidePlanException(d, accept) {
     if (d.type === 'planOverrun') holdProject(p, 'plan', 'reporté au 1er janvier (dépassement de coût refusé)');
     else changeLoyalty(d.ministry, -LOYALTY.refuse, 'vous avez refusé un de ses dossiers');
     p.history.unshift({ day: state.day, msg: `Dossier refusé : ${what}.` });
-    addLog(`Dossier refusé : ${what}.${d.noPenalty ? '' : ` Le ministère ${bureauName(d.ministry)} le prend mal.`}`);
+    addLog(`Dossier refusé : ${what}.${d.noPenalty ? '' : ` Le ministère ${duMinistere(d.ministry)} le prend mal.`}`);
   }
   return null;
 }

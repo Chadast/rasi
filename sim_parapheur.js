@@ -51,9 +51,9 @@ const concessionsDue = () => state.dossiers.filter(d => d.type === 'concession' 
 // Le Mandat de la Commission : les bâtiments exigés (feuille de route de la tutelle) et les sièges des ministères ; `due` = jour de l'échéance
 function mandateItems() {
   const roadmapTypes = ROADMAP.map(r => r.project || hqType(r.ministry));
-  const portfolioOf = id => ministryHost(id) === 'governor' ? 'du Gouverneur' : 'des ' + bureauName(ministryHost(id));
-  const hqWhy = id => founded(id) ? `${id === 'governor' ? 'le Gouverneur' : 'le ministère ' + bureauName(id)} quitte ses bureaux de fortune (${fmt(hqFactor(id) * 100)} % de capacité aujourd’hui)`
-    : `détache le ministère ${bureauName(id)} (aujourd’hui un portefeuille ${portfolioOf(id)})`;
+  const portfolioOf = id => duMinistere(ministryHost(id));
+  const hqWhy = id => founded(id) ? `${id === 'governor' ? 'le Gouverneur' : 'le ministère ' + duMinistere(id)} quitte ses bureaux de fortune (${fmt(hqFactor(id) * 100)} % de capacité aujourd’hui)`
+    : `détache le ministère ${duMinistere(id)} (aujourd’hui un portefeuille ${portfolioOf(id)})`;
   // Ce que la commission attend, en quelques mots : installer l'État, pas construire pour construire
   const wants = id => id === 'governor' ? 'Le Gouverneur dans ses murs' : founded(id) ? `Le ministère ${duMinistere(id)} dans ses murs` : `Un ministère ${duMinistere(id)}`;
   const items = [];
@@ -69,7 +69,7 @@ function mandateItems() {
     if (buildingDone(r.project)) continue; // même règle que les objectifs de l'année : un bureau bâti par un district compte aussi
     const ry = roadmapYear(r), late = mandateYear() > ry, due = mandateYear() >= ry;
     const m = Object.keys(MINISTRY_HQ.peripheral).find(k => MINISTRY_HQ.peripheral[k] === r.project);
-    items.push({ type: r.project, want: MANDATE_WANTS[r.office] || PROJECTS[r.project].name, dueText: `fin ${START.year + ry - 1}`, why: `Exigé par la commission en ${START.year + ry - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: ry * 365 });
+    items.push({ type: r.project, want: MANDATE_WANTS[r.office] || PROJECTS[r.project].name, dueText: `fin ${START.year + ry - 1}`, why: `Exigé par la commission en ${START.year + ry - 1}${m ? ` ; ouvre le ministère ${duMinistere(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: ry * 365 });
   }
   items.sort((a, b) => a.due - b.due);
   for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) {
@@ -119,7 +119,7 @@ function paraQuarterNotes() {
     const watch = [...al, ...staffEv].filter(a => paraWatchOf(a) === id).map(a => a.text);
     const recs = (state.recs || []).filter(r => r.ministry === id).length;
     for (const o of P.notes) if (o.ministry === id && !o.read) o.read = state.day + 1; // une note non lue est classée quand la suivante du même ministère arrive
-    P.notes.push({ key: `note:${id}:${qid}`, ministry: id, day: state.day, q: label, subject: `Note trimestrielle du ministère ${bureauName(id)}, ${label}`, figs, goals, watch, recs, read: 0 });
+    P.notes.push({ key: `note:${id}:${qid}`, ministry: id, day: state.day, q: label, subject: `Note trimestrielle du ministère ${duMinistere(id)}, ${label}`, figs, goals, watch, recs, read: 0 });
   }
   const read = P.notes.filter(n => n.read);
   for (const n of read.slice(0, Math.max(0, read.length - PARA.notesKept))) P.notes.splice(P.notes.indexOf(n), 1);

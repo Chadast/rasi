@@ -217,7 +217,7 @@ function projectSheetHtml(p) {
     </div>
     <div class="bureau-body order-cols suivi">${card}<div class="order-side">`;
   // Avancement
-  html += `<div class="order-box"><h4>Avancement</h4>${bar(p.progress)}${cardRows([['ETA', etaText(p)], ['Durée standard', daysText(plan.minWeeks)], ['Facteur limitant', p.status === 'active' ? p.limiting : '—']])}`;
+  html += `<div class="order-box"><h4>Avancement</h4>${bar(p.progress)}${cardRows([['ETA', etaText(p)], ['Durée standard', daysText(plan.minWeeks)], ['Facteur limitant', (p.status === 'active' && p.limiting) || '—']])}`;
   if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
   if (p.status === 'queued') html += queuedLine(p);
   if (p.status === 'planned') html += plannedLine(p);

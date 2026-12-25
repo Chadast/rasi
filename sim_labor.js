@@ -9,7 +9,10 @@ const bureauName = id => BUREAUS.find(b => b.id === id).name;
 // « des Finances », « de l’Intérieur », « de la Santé », « du Commerce » : le nom d'un ministère après « ministère »
 const duMinistere = id => { const n = id === 'governor' ? 'Gouverneur' : bureauName(id); return (['finance', 'works', 'transport', 'mines', 'foreign'].includes(id) ? 'des ' : /^[AEIOUÉ]/.test(n) ? 'de l’' : ['commerce', 'governor'].includes(id) ? 'du ' : 'de la ') + n; };
 // « les Finances », « l’Économie », « le Commerce », « le Gouverneur » (les hôtes des portefeuilles)
-const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance' ? 'les Finances' : id === 'holdings' ? 'la Veille économique' : ['justice', 'health', 'defense', 'research'].includes(id) ? 'la ' + bureauName(id) : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
+const theMinistry = id => id === 'governor' ? 'le Gouverneur' : ['finance', 'works', 'transport', 'mines', 'foreign'].includes(id) ? 'les ' + bureauName(id) : id === 'holdings' ? 'la Veille économique' : ['justice', 'health', 'defense', 'research'].includes(id) ? 'la ' + bureauName(id) : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
+
+// « le Bureau du commerce », « l’Hôtel des finances », « la Préfecture en dur » : le bâtiment d'un ministère, au milieu d'une phrase
+const theBuilding = id => { const n = PROJECTS[hqType(id)].name; return (/^[AEÉIOUH]/.test(n) ? 'l’' : /^(Résidence|Préfecture|Capitainerie)/.test(n) ? 'la ' : 'le ') + n; };
 
 // ---------- Marché du travail (jalon 8) ----------
 // Réserve de main-d'œuvre : les actifs de chaque qualification, tous groupes confondus.

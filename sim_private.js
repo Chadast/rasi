@@ -218,7 +218,7 @@ function processPrivateFinanceQueue() {
           p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
           const err = launchProject(p);
           if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += lend; spend(-lend); for (const n of firm.notes || []) payHolder(n.k, n.v, false); if (F.vc) state.vc.cash += F.vc; else giveBack(own.sh, own.got); quit(); reason = err; }
-          else { result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} de ${F.vc ? 'fonds' : F.p.L.name}, ${fmt(Math.round(lend))} prêtés`; epCallNote(firm.name, callTheme(q.type) ? FACILITIES[q.type].output : 'new', 'crédit', lend); addLog(`${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
+          else { result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} ${F.vc ? 'de fonds' : ofPlace(F.p.L.name)}, ${fmt(Math.round(lend))} prêtés`; epCallNote(firm.name, callTheme(q.type) ? FACILITIES[q.type].output : 'new', 'crédit', lend); addLog(`${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
           }
         } else { state.projects = state.projects.filter(x => x !== p); reason = `réserve privée insuffisante après maintien du plancher de sécurité (il manque ${fmt(total - (state.debt.reserve - floor))})`; }
       } else reason = site ? siteError(tpl, site, who) : 'site devenu indisponible';

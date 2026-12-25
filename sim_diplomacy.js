@@ -5,6 +5,8 @@
 // ================= Missions commerciales (jalon 9) =================
 const freeDiplomats = () => state.diplomats - envoyMissions().length; // une question portée par une maison ne prend pas d'envoyé
 const between = (r, [a, b]) => a + (b - a) * r();
+// Une offre reste à la mesure de Rasi : le débouché d'un pays est un plafond (sans limite au Marché lointain), jamais ce qu'il demande. Vaut pour nos missions comme pour les leurs
+const offerVolume = (r, vMin, vMax) => Math.max(1, Math.round(between(r, [vMin, Math.min(vMax, vMin * 10)])));
 // Une mission part : un envoyé et deux assistants, pour une durée et un coût tirés dans la fourchette de la destination
 // mandate : { kind: 'explore' | 'sell' | 'buy', good, monthly, price } — ce que l'envoyé doit obtenir
 function launchMission(country, mandate = { kind: 'explore' }) {
@@ -110,11 +112,11 @@ function makeOffers(country) {
     const o = { id: state.nextId++, country, kind, good: g, months, condition: cond, day: state.day, expiresDay: state.day + DIPLOMACY.offerValidWeeks * 7 };
     if (kind === 'buyer') {
       const [vMin, vMax, pMin, pMax] = T.buys[g];
-      o.monthly = Math.max(1, Math.round(between(r, [vMin, Math.min(vMax, vMin * 10)]))); // une offre reste à la mesure de Rasi (le débouché est un plafond)
+      o.monthly = offerVolume(r, vMin, vMax);
       o.price = exportPrice(g, country) * between(r, [pMin, pMax]) * (cond === 'préférence' ? DIPLOMACY.preferenceBonus : 1);
     } else {
       const [vMin, vMax, pMin, pMax] = T.sells[g];
-      o.monthly = Math.max(1, Math.round(between(r, [vMin, Math.min(vMax, vMin * 10)])));
+      o.monthly = offerVolume(r, vMin, vMax);
       o.factor = between(r, [pMin, pMax]) / (cond === 'préférence' ? DIPLOMACY.preferenceBonus : 1);
     }
     clampToLimits(o);
@@ -395,10 +397,10 @@ function foreignVisits() {
     } else if (kind === 'buyer') {
       const pool = unsoldBuys.length && r() < 0.7 ? unsoldBuys : buys;
       const g = pool[Math.floor(r() * pool.length)], [vMin, vMax, pMin, pMax] = T.buys[g];
-      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: Math.max(1, Math.round(between(r, [vMin, vMax]))), price: exportPrice(g, c) * between(r, [pMin, pMax]) };
+      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: offerVolume(r, vMin, vMax), price: exportPrice(g, c) * between(r, [pMin, pMax]) };
     } else {
       const gs = Object.keys(T.sells), g = gs[Math.floor(r() * gs.length)], [vMin, vMax, pMin, pMax] = T.sells[g];
-      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: Math.max(1, Math.round(between(r, [vMin, vMax]))), factor: between(r, [pMin, pMax]) };
+      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: offerVolume(r, vMin, vMax), factor: between(r, [pMin, pMax]) };
     }
     if (!o) continue;
     o.day = state.day;

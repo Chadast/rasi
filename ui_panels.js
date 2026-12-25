@@ -119,11 +119,6 @@ function blockStamp(list) {
 }
 const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'planned' ? `prévu pour ${p.planYear}` : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? (['plan', 'pause'].includes(p.hold.kind) ? `suspendu : ${p.hold.cause}` : `en attente de fonds : ${p.hold.cause}`) : p.working ? 'en cours' : 'arrêté';
 
-const stockRows = stock => {
-  const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
-  return goods.length ? goods.map(g => row(GOODS[g].name, qtyLabel(g, stock[g]))).join('') : row('Vide', '');
-};
-
 // Pourquoi un navire attend (R2g) : entrepôt du port plein, ou file devant lui
 function anchorWhy(s) {
   const P = portOf(shipPortId(s)), port = depotById(P.depotId);
@@ -133,13 +128,16 @@ function anchorWhy(s) {
 }
 // ---------- Journal général : petite fenêtre flottante, au-dessus de tout ----------
 // Sa place et son état (replié ou non) sont gardés dans localStorage : une simple commodité, la page marche sans.
+// Sur une page de bureau, il part replié (il en cachait les boutons du bas) ; l'ouvrir là ne change rien sur la carte, et inversement.
 const JOURNAL_KEY = 'rasi-journal-fenetre', JOURNAL_ENTRIES = 40;
-let journalPos = null; // { x, y, fold } ; x et y absents tant que la fenêtre est à sa place d'origine (en bas à droite)
+let journalPos = null; // { x, y, fold, foldPage } ; x et y absents tant que la fenêtre est à sa place d'origine (en bas à droite)
+const journalFold = () => document.body.classList.contains('drawer-open') ? 'foldPage' : 'fold';
 function journalLoadPos() {
   let p = null;
   try { p = JSON.parse(localStorage.getItem(JOURNAL_KEY)); } catch (e) { p = null; }
   if (!p || typeof p !== 'object') p = {};
   if (p.fold === undefined) p.fold = window.innerWidth < 700; // sur un petit écran, elle démarre repliée
+  if (p.foldPage === undefined) p.foldPage = true;
   return p;
 }
 function journalSavePos() { try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(journalPos)); } catch (e) { /* sans stockage : la fenêtre marche quand même */ } }
@@ -151,7 +149,7 @@ function journalPlace() {
     const x = Math.max(0, Math.min(journalPos.x, window.innerWidth - w.offsetWidth)), y = Math.max(0, Math.min(journalPos.y, window.innerHeight - w.offsetHeight));
     w.style.left = x + 'px'; w.style.top = y + 'px'; w.style.right = 'auto'; w.style.bottom = 'auto';
   }
-  w.classList.toggle('folded', !!journalPos.fold);
+  w.classList.toggle('folded', !!journalPos[journalFold()]);
 }
 function renderJournal() {
   const w = document.getElementById('journalWin');
@@ -164,7 +162,7 @@ function renderJournal() {
   const body = w.querySelector('.jw-body'), top = body.scrollTop;
   w.querySelector('ul.journal').innerHTML = state.log.slice(0, JOURNAL_ENTRIES).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') || '<li>Rien encore.</li>';
   body.scrollTop = top;
-  w.querySelector('#jwFold').textContent = journalPos.fold ? '▴' : '▾';
+  w.querySelector('#jwFold').textContent = journalPos[journalFold()] ? '▴' : '▾';
   journalPlace();
 }
 function setupJournalWin(w) {
@@ -185,7 +183,7 @@ function setupJournalWin(w) {
   const end = () => { if (!drag) return; const moved = drag.moved; drag = null; if (moved) { const r = w.getBoundingClientRect(); journalPos.x = r.left; journalPos.y = r.top; journalSavePos(); } };
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', end);
-  w.querySelector('#jwFold').addEventListener('click', () => { journalPos.fold = !journalPos.fold; journalSavePos(); renderJournal(); });
+  w.querySelector('#jwFold').addEventListener('click', () => { const k = journalFold(); journalPos[k] = !journalPos[k]; journalSavePos(); renderJournal(); });
   window.addEventListener('resize', journalPlace);
 }
 
@@ -197,6 +195,7 @@ let drawerWasOpen = false;
 
 function renderDrawer() {
   const el = document.getElementById('bureau');
+  if (ui.project && !projectById(ui.project)) ui.project = null; // le chantier de cette fiche n'existe plus (programme revoté, piste abandonnée) : retour à la page du bureau
   const open = !!(ui.bureau || ui.project || ui.enterprise);
   document.body.classList.toggle('drawer-open', open);
   document.body.classList.toggle('picking', !!pick);
