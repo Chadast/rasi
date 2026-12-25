@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Niveau de vie : chaque famille a un niveau, de 0 à 10, et son propre panier, au lieu du même pour tous ; les vivres comptent double, et la moitié du pays travaille, femmes et adolescents compris. Deux pages neuves aux Ménages de l’Économie : l’échelle des familles, et le panier d’une famille avec ce que le pays cherche sans le trouver.
 - 24/12/2026 · Relations extérieures : vous pouvez ouvrir un comptoir dans chaque pays, puis une ambassade ; le délégué vous écrit chaque trimestre et signe seul les petits contrats, dans la limite que vous réglez ; chaque pays a sa fiche, Miji parle par ses trois principautés, et un pays peut demander son comptoir chez vous.
 - 24/12/2026 · Le 15 septembre, les quatre groupes présentent leurs propositions : vous tranchez de grandes questions, elles décident des programmes et des chantiers, et une page dit si le pays a les matériaux et les gens pour suivre.
 - 24/12/2026 · Des ateliers locaux ouvrent quand les Ateliers étrangers sont débordés ; le lait et le poisson partent avant de se gâter ; et le menu des constructions sépare les services de proximité, les grands centres de services et l’administration publique.

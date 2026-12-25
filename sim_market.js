@@ -623,7 +623,6 @@ function buyMaterials(c, g, qty, budget = Infinity, want = qty) {
 
 // ================= Prix du panier et salaires (v2 finale, lot 5) =================
 const WAGES_BASE = { ...WAGES };
-const basketCost = () => Object.entries(HOUSEHOLDS.cpiBasket).reduce((t, [g, q]) => t + q * (typeof marketRetail === 'function' ? marketRetail(g) : retailPrice(g)), 0);
 // Indice des prix du panier : 1 au départ de la partie
 const priceIndex = () => state.cpiBase ? basketCost() / state.cpiBase : 1;
 function applyWages() { for (const q in WAGES_BASE) WAGES[q] = WAGES_BASE[q] * ((state.wageIdx || {})[q] || 1) * (q === 'N' ? 1 + minWageRise() : 1); } // salaire minimum (loi sur le travail)

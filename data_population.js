@@ -13,7 +13,7 @@ const LABOR_MARKET = {
   keepShare: 0.9,    // jamais plus que 90 % de ce qu'un ouvrier lui rapporte, au prix moyen des douze derniers mois
   priceMonths: 12,
   above: 1.2,        // un Q ne descend pas sous 1,2 fois le salaire d'un N, un T sous 1,2 fois celui d'un Q, un D de même
-  family: { active: 1, dependents: 3 }, // un N ne travaille pas pour moins que les vivres de sa famille, au prix moyen de l'année
+  family: { workers: 2, uc: 2.8 }, // un N ne travaille pas pour moins que sa part des vivres de sa famille (deux travailleurs), au prix moyen de l'année
   far: 0.05,         // personne sans travail à une case du site : sa proposition vaut 5 % de moins (il faut déménager)
   gap: 0.03,         // on ne quitte son poste que pour au moins 3 % de mieux…
   move: 0.025,       // … et au plus 2,5 % des salariés changent d'employeur dans la semaine
@@ -26,26 +26,59 @@ const WAGES = { N: 100, Q: 160, T: 250, D: 400 };
 // Les actifs sans emploi salarié sont des cultivateurs et artisans indépendants : revenu proche de l'étalon,
 // en partie des vivres vendues au marché ; ce revenu informel n'est pas imposé (l'impôt porte sur les salaires et les bénéfices privés).
 const HOUSEHOLDS = {
-  activeShare: 0.25,              // un actif pour 4 habitants (1 actif, une femme, deux enfants)
-  ucActive: 1,                    // unités de consommation : 1 pour l'actif
-  ucDependent: 0.6,               // … 0,8 pour la femme et 0,5 par enfant : 1,8 pour 3 personnes à charge (2,8 par ménage)
-  foodNeedTPerUCMonth: 0.0167,    // besoin alimentaire : 0,0167 t par unité et par mois (200 kg par an)
-  fishShare: 0.12,                // cuisine côtière : les ménages veulent 12 % de leur besoin en poisson, même un peu plus cher (s'il y en a)
-  meatShare: 0.05,                // lot R5 : 5 % du poids de la nourriture en viande (achetée d'abord, même plus chère ; ce qui manque se mange en vivres)
-  milkShare: 0.08,                // … et 10 % du besoin en lait et en laitages, comptés à leur valeur nourrissante : 8 % en lait frais (1 litre = 0,2 kg de vivres)…
-  milkFoodKgPerLitre: 0.2,
-  dairyShare: 0.02,               // … et 2 % en produits laitiers (22 décembre 2026) : 1 kg vaut les 8 litres de lait qu'il contient, soit 1,6 kg de vivres
-  dairyFoodKgPerKg: 1.6,
-  oilShare: 0.04,                 // l'huile de palme rouge est une huile alimentaire : 4 % du poids de la nourriture
+  ucActive: 1,                    // unités de consommation : 1 pour l'ouvrier d'un camp…
+  ucDependent: 0.6,               // … 0,6 pour une personne à sa charge ; une famille de quatre compte pour 2,8 (LIVING.familyUC)
+  foodNeedTPerUCMonth: 0.025,     // besoin en vivres : 300 kg par unité et par an (ration doublée par l'auteur, 14 décembre 2026) ; le reste de l'assiette est dans BASKET
   independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
   inflationAlert: 0.05,           // alerte « À surveiller » au-delà de 5 % d'inflation sur un an
-  cpiBasket: { food: 0.467, rawWood: 0.1, consumerGoods: 1, soap: 0.002 }, // panier de référence d'un ménage par mois (unités de chaque bien)
   independentIncomeMonth: 100,    // revenu d'un indépendant
   independentFoodTMonth: 0.1,     // vivres qu'un indépendant vend au marché (t par mois)
-  // Panier : l'alimentation d'abord (selon le besoin réel), puis le reste : logement 30 %, énergie 20 %, biens 35 %, épargne 15 %, mobilité 0
-  basket: { rent: 0.30, energy: 0.20, goods: 0.35, savings: 0.15, mobility: 0 },
-  palmShareOfGoods: 0,            // (lot R5 : l'huile de palme est désormais dans l'alimentation : oilShare)
 };
+
+// ---------- Le panier et le niveau de vie (25 décembre 2026, conception de l'auteur : « demande des ménages par étages », 13 et 14 décembre) ----------
+// q : par unité de consommation et par an, au vital (niveau 1), puis aux tranches I à IV (niveaux 2, 4, 6, 8) ; good : le bien du jeu, et per : combien d'unités du jeu par unité du panier.
+// Sans good, le bien n'existe pas encore : son argent va à l'épargne et sa demande compte comme non servie. by : acheté parmi les biens de consommation, tant que personne ne le fait à part.
+// price : prix de référence ; inland : à l'intérieur, multiplié (x) ou augmenté (add) ; eat : mangé au camp par ceux qui y vivent
+const BASKET = {
+  food:      { name: 'Vivres', unit: 'kg', fam: 'food', good: 'food', per: 0.01, price: 1.34, q: [300, 300, 290, 276, 256], eat: true }, // ration doublée (14 décembre)
+  fish:      { name: 'Poisson frais', unit: 'kg', fam: 'protein', good: 'fish', per: 1, price: 2, q: [22, 22, 25, 28, 30], inland: { x: 0.3 }, eat: true },
+  saltFish:  { name: 'Poisson salé ou fumé', unit: 'kg', fam: 'protein', price: 6, q: [0, 0, 0.5, 1, 1], inland: { add: 3 }, eat: true },
+  meat:      { name: 'Viande', unit: 'kg', fam: 'protein', good: 'meat', per: 1, price: 3.5, q: [0, 4, 8, 13, 20], inland: { add: 2 }, eat: true },
+  milk:      { name: 'Lait', unit: 'L', fam: 'protein', good: 'milk', per: 1, price: 0.67, q: [0, 1, 5, 12, 30], eat: true },
+  dairy:     { name: 'Produits laitiers', unit: 'kg', fam: 'protein', good: 'dairy', per: 1, price: 8, q: [0, 0, 0, 0.5, 1.5], eat: true },
+  palmOil:   { name: 'Huile de palme', unit: 'kg', fam: 'food', good: 'palmOil', per: 0.001, price: 1.7, q: [7, 7, 8.5, 10, 11], eat: true },
+  salt:      { name: 'Sel', unit: 'kg', fam: 'food', price: 0.8, q: [3, 3, 3, 3.5, 3.5] },
+  sugar:     { name: 'Sucre', unit: 'kg', fam: 'drink', price: 3, q: [0, 0.5, 2, 5, 10] },
+  palmWine:  { name: 'Vin de palme', unit: 'L', fam: 'drink', price: 0.2, q: [0, 15, 25, 30, 20], inland: { x: 0.6 } },
+  beer:      { name: 'Bière', unit: 'L', fam: 'drink', price: 0.4, q: [0, 0, 5, 15, 25] },
+  rum:       { name: 'Rhum', unit: 'L', fam: 'drink', price: 2, q: [0, 0, 0.5, 1.5, 2] },
+  kola:      { name: 'Cola', unit: 'kg', fam: 'drink', price: 1.5, q: [0, 1, 1.5, 2, 2] },
+  tobacco:   { name: 'Tabac', unit: 'kg', fam: 'drink', price: 3, q: [0, 0.5, 1, 1.5, 2] },
+  coffee:    { name: 'Café', unit: 'kg', fam: 'drink', price: 3, q: [0, 0, 0.2, 1, 2.5] },
+  soap:      { name: 'Savon', unit: 'kg', fam: 'home', good: 'soap', per: 0.001, price: 0.6, q: [2.5, 2.5, 2.8, 3.2, 3.6] },
+  clothes:   { name: 'Habits', unit: 'tenues', fam: 'home', by: 'consumerGoods', price: 6, q: [2, 2, 3, 4, 5] },
+  pottery:   { name: 'Poterie', unit: 'pièces', fam: 'home', by: 'consumerGoods', price: 0.5, q: [1, 1, 1.5, 2, 2] },
+  rawWood:   { name: 'Bois de chauffe', unit: 't', fam: 'fuel', good: 'rawWood', per: 1, price: 8, q: [0.43, 0.43, 0.35, 0.25, 0.15] },
+  charcoal:  { name: 'Charbon de bois', unit: 't', fam: 'fuel', good: 'charcoal', per: 1, price: 150, q: [0, 0, 0.02, 0.05, 0.09] },
+};
+const LIVING = {
+  familySize: 4, familyUC: 2.8, uc: 0.7,     // une famille : quatre personnes, 2,8 unités de consommation
+  home: [5, 10, 20, 40, 70],                 // logement, par famille et par mois, aux mêmes niveaux ; suit le prix du bois, puis des briques
+  gear: [0, 1.1, 4.2, 12.3, 30.3],           // meubles et appareils : achetés parmi les biens de consommation, tant qu'aucune usine n'en fait
+  services: [0, 2.7, 7.2, 18, 43.2],         // artisans, porteurs, marchandes : payés aux indépendants
+  prudence: 0.1,                             // un dixième du revenu reste de côté
+  up: 0.1, down: 0.2, smooth: 0.25,          // par mois : on monte d'un dixième au plus ; l'épargne vide, on descend de deux dixièmes ; le revenu se lit sur un mois
+  warm: 8,                                   // une sorte de famille qui apparaît prend son niveau d'après ses huit premières semaines
+  reserveWeeks: 8,                           // l'épargne qu'une famille peut prendre dans la semaine : un huitième de sa part
+  least: 0.6,                                // la faim : jamais moins de 60 % de la ration dans son calcul
+  fishFloor: 0.7, coastCells: 4,             // sur la côte, 70 % du poisson ne se remplace pas ; la côte : à 20 km de la mer au plus
+  ownersMax: 0.3,                            // les familles des patrons et des commerçants : au plus trois familles de fondateurs sur dix
+  grief: 10, griefMax: 25,                   // colère visée : 10 points par niveau perdu en un an, 25 au plus
+  bands: [{ to: 1, name: 'Faim', color: '#d9a79c' }, { to: 2, name: 'Survie', color: '#e2c39a' }, { to: 4, name: 'Modeste', color: '#ead9a8' }, { to: 6, name: 'Confortable', color: '#d3d9b4' }, { to: 8, name: 'Aisé', color: '#b3c8b0' }, { to: 10.01, name: 'Riche', color: '#9db8c6' }],
+  types: { WW: ['Famille N', 'deux salaires'], WF: ['Famille N, un champ', 'un salaire et un champ'], FF: ['Cultivateurs', 'deux champs'], one: ['Famille N, un seul travail', 'l’autre cherche'], none: ['Famille sans travail', 'ni salaire ni champ'], Q: ['Famille Q', 'un Q et un N'], T: ['Famille T', 'un T et un N'], D: ['Famille D', 'un D et un N'], P: ['Patrons et commerçants', 'des bénéfices en plus'], S: ['Contractuel seul', 'il envoie 30 % au pays'] },
+};
+// Qui travaille : la moitié des habitants (décision de l'auteur, 14 décembre 2026). Hommes 95 %, femmes 80 %, adolescents 70 %
+const WORK = { partner: 0.75, teens: 0.7, teenAge: 14, grown: 0.58 }; // partner : adultes à charge qui prennent un travail ; grown : ceux qui ne travaillaient pas à 14 ans et commencent à 18
 
 // ---------- Population en groupes et marché du travail (jalon 8) ----------
 // Chaque groupe : actifs par qualification, personnes à charge, épargne, mécontentement.

@@ -97,11 +97,13 @@ function addKids(g, n) {
   for (let i = 0; i < rem; i++) kids[Math.floor(i * AGES / rem)] += 1;
 }
 // Une famille qui arrive : des personnes à charge, dont les deux tiers d'enfants sur tous les âges
-function addFamily(g, deps) {
+function addFamily(g, deps) { // rend ceux qui travaillent en plus du premier : le deuxième adulte, les adolescents (sim_niveau.js)
   deps = Math.round(deps);
-  if (deps <= 0) return;
+  if (deps <= 0) return 0;
+  const kids0 = [...kidsOf(g)], kids = Math.round(deps * DEMOGRAPHY.childShare);
   g.dependents += deps;
-  addKids(g, Math.round(deps * DEMOGRAPHY.childShare));
+  addKids(g, kids);
+  return familyWork(g, deps - kids, kids0);
 }
 const biggestCohort = kids => { let a = 0; for (let i = 1; i < AGES; i++) if (kids[i] > kids[a]) a = i; return a; };
 // Retirer des personnes à charge, enfants et adultes au prorata (les enfants, cohorte la plus nombreuse d'abord)
@@ -150,9 +152,11 @@ function ageChildren() {
     const g = state.groups[k], kids = kidsOf(g), young = kids[AGES - 1];
     for (let a = AGES - 1; a > 0; a--) kids[a] = kids[a - 1];
     kids[0] = 0;
-    if (young > 0) { g.actives.N = (g.actives.N || 0) + young; g.dependents -= young; demoNote(k, 'young', young); }
+    const work = Math.round(young * WORK.grown); // les autres restent à la maison, adultes à charge
+    if (work > 0) { g.actives.N = (g.actives.N || 0) + work; g.dependents -= work; demoNote(k, 'young', work); }
   }
   schoolYear(); // chacun passe dans la classe suivante (sim_ecole.js)
+  teensWork(); // sept adolescents sur dix commencent à 14 ans (sim_niveau.js)
 }
 // Chaque mois : les mois et l'année se tournent, les enfants vieillissent en janvier, puis naissances et décès ordinaires
 // (en personnes entières, le reste se reporte au mois suivant)
@@ -324,7 +328,7 @@ function settle(o, byQ, cell, label) {
   }
   let deps = n - actives, people = n;
   if (O.group === 'contract') { deps = Math.round(n * IMMIGRATION.visiwani.dependentsPerWorker); people = n + deps; g.dependents += deps; }
-  else addFamily(g, deps);
+  else { const more = addFamily(g, deps); actives += more; give.N = (give.N || 0) + more; }
   g.savings += savings;
   if (savings) { state.debt.reserve += savings; extIn('immigrants', savings); }
   cell.pop += people;

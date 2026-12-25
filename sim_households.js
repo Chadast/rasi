@@ -14,7 +14,7 @@ function adminShare() {
 const indepHa = () => SPACE.independentHa * fxM('indepHa'); // hectares d'un indépendant (régime foncier)
 const indepHarvestMonth = () => indepHa() * HOUSEHOLDS.independentTPerHaMonth * fxM('indepYield') * (1 - trampled()); // tonnes de vivres d'un indépendant par mois
 const independentSlots = () => Math.floor(settlementCells().reduce((t, c) => t + freeHa(c) / indepHa(), 0));
-const GROUP_ORDER_JOBS = ['founders', 'migrants', 'contract'];   // les résidents d'abord (fondateurs, puis migrants), les contractuels ensuite
+const GROUP_ORDER_JOBS = ['contract', 'founders', 'migrants'];   // les contractuels d'abord (25 décembre 2026) : ils viennent pour un poste et n'ont pas de terre ; puis les fondateurs, puis les migrants, qui ont leur champ
 const GROUP_ORDER_LAND = ['founders', 'migrants'];               // les fondateurs ont les terres
 // Répartition des actifs de chaque groupe : salariés (par qualification), indépendants, chômeurs
 function allocateLabor() {
@@ -24,10 +24,10 @@ function allocateLabor() {
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
   for (const q of QS) {
     let jobs = Math.min(postPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsAtWork(q) : 0) + ((state.privateBuilders || {})[q] || 0) + researchHeld(q) + districtJobs(q);
-    const want = GROUP_ORDER_JOBS.reduce((t, k) => t + (left[k][q] || 0), 0);
-    const ratio = fxS('jobOrder', 'priority') === 'equal' && want > jobs ? jobs / want : 1; // égalité : chacun à proportion de ses actifs
+    const own = left.contract[q] || 0, want = GROUP_ORDER_JOBS.reduce((t, k) => t + (left[k][q] || 0), 0) - own, free = Math.max(0, jobs - own);
+    const equal = fxS('jobOrder', 'priority') === 'equal' && want > free ? free / want : 1; // égalité : chaque groupe de résidents à proportion de ses actifs ; le contractuel garde le poste de son contrat
     for (const k of GROUP_ORDER_JOBS) {
-      const n = Math.min(jobs, (left[k][q] || 0) * ratio);
+      const n = Math.min(jobs, (left[k][q] || 0) * (k === 'contract' ? 1 : equal));
       out[k].salaried[q] = n;
       out[k].salariedN += n;
       out[k].wages += n * WAGES[q] / WEEKS_PER_MONTH;
@@ -248,7 +248,6 @@ function stoveFuel(energy) {
   return out;
 }
 function households() {
-  const B = HOUSEHOLDS.basket;
   // Les propriétaires des sociétés privées touchent leurs bénéfices au fil du mois
   const owners = Math.min(state.ownersCash, Math.max((state.privateIncomeMonth || 0) / WEEKS_PER_MONTH, state.ownersCash / 8, state.ownersCash > 1 ? 1 : 0));
   state.ownersCash -= owners;
@@ -265,88 +264,32 @@ function households() {
   // Besoin alimentaire : les ouvriers des camps mangent au camp
   const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0) + defenseCampAgents() + refugeesFed(); // les réfugiés nourris par l'État ; les agents des camps de la Défense mangent au camp (R13b)
   const atHome = h.pop > 0 ? Math.max(0, 1 - inCamps / h.pop) : 1;
-  // Prix de détail à la tonne (les vivres se comptent en sacs, le poisson en kg)
-  const pT = g => retailPrice(g) / GOODS[g].tons;
-  const harvestWeek = indepHarvestMonth() / WEEKS_PER_MONTH; // récolte d'un indépendant
-  // Chaque groupe fait son budget : l'alimentation d'abord, selon le besoin réel (unités de consommation) ;
-  // les familles d'indépendants mangent leur récolte en nature et vendent le surplus ; le reste du revenu se partage selon le panier
-  const G = {};
-  const total = { disposable: 0, food: 0, rent: 0, energy: 0, goods: 0, mobility: 0, savings: 0, cutMobility: 0, cutEnergy: 0, needT: 0, drawn: 0, kindT: 0, surplusT: 0 };
-  let remitted = 0;
-  for (const k in h.groups) {
-    const x = h.groups[k], grp = state.groups[k];
-    const remit = k === 'contract' ? Math.max(0, x.income - x.tax - x.dtax) * IMMIGRATION.visiwani.remitShare : 0;
-    remitted += remit;
-    const disposable = Math.max(0, x.income - x.tax - x.dtax - remit);
-    const uc = (x.actives * HOUSEHOLDS.ucActive + Math.max(0, x.pop - x.actives) * HOUSEHOLDS.ucDependent) * atHome;
-    const needT = uc * HOUSEHOLDS.foodNeedTPerUCMonth / WEEKS_PER_MONTH;
-    const kindShare = x.actives > 0 ? Math.min(1, x.indep / x.actives) : 0; // ménages d'indépendants
-    const kindT = Math.min(needT * kindShare, x.indep * harvestWeek);
-    const surplusT = Math.max(0, x.indep * harvestWeek - kindT);
-    const fishPT = typeof marketRetail === 'function' ? marketRetail('fish') / GOODS.fish.tons : pT('fish');
-    // Lot R5 : une part en poisson, en viande (achetée d'abord, même plus chère) et en lait (compté à sa valeur nourrissante : 1 litre = 0,2 kg de vivres)
-    const meatPT = typeof marketRetail === 'function' ? marketRetail('meat') / GOODS.meat.tons : pT('meat');
-    const milkPT = (typeof marketRetail === 'function' ? marketRetail('milk') : retailPrice('milk')) / (HOUSEHOLDS.milkFoodKgPerLitre / 1000);
-    const dairyPT = (typeof marketRetail === 'function' ? marketRetail('dairy') : retailPrice('dairy')) / (HOUSEHOLDS.dairyFoodKgPerKg / 1000);
-    const oilPT = typeof marketRetail === 'function' ? marketRetail('palmOil') / GOODS.palmOil.tons : pT('palmOil');
-    const foodShare = 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare - HOUSEHOLDS.dairyShare - HOUSEHOLDS.oilShare;
-    const needCost = Math.max(0, needT - kindT) * (foodShare * pT('food') + HOUSEHOLDS.fishShare * fishPT + HOUSEHOLDS.meatShare * meatPT + HOUSEHOLDS.milkShare * milkPT + HOUSEHOLDS.dairyShare * dairyPT + HOUSEHOLDS.oilShare * oilPT);
-    let food = Math.min(disposable, needCost);
-    // Revenu trop juste : l'épargne du groupe (thésaurisée, puis la réserve privée) paie le reste des vivres
-    const gap = needCost - food;
-    const drawn = Math.max(0, Math.min(gap, grp.savings, state.hoard + state.debt.reserve - total.drawn));
-    grp.savings -= drawn;
-    food += drawn;
-    const rest = Math.max(0, disposable - Math.min(disposable, needCost));
-    const rent = rest * B.rent, energy = rest * B.energy, goods = rest * B.goods, savings = rest * B.savings, mobility = rest * B.mobility;
-    G[k] = { disposable, needT, food, savings, drawn, kindShare, kindT, uc, needCost };
-    for (const [key, v] of Object.entries({ disposable, food, rent, energy, goods, mobility, savings, needT, drawn, kindT, surplusT, needCost })) total[key] = (total[key] || 0) + v;
-  }
+  // Chaque sorte de famille : son revenu, son niveau de vie, son panier (sim_niveau.js) ; les familles d'indépendants mangent leur récolte et vendent le surplus
+  const harvestWeek = indepHarvestMonth() / WEEKS_PER_MONTH, { G, T: total } = livingWeek(h, atHome, harvestWeek), W = total.W, remitted = total.remitted, qty = total.qty;
   { const fromHoard = Math.min(state.hoard, total.drawn); state.hoard -= fromHoard; state.debt.reserve -= total.drawn - fromHoard; } // l'épargne retirée
   extOut('remittances', remitted);
   const needT = total.needT;
-  let food = total.food, energy = total.energy, goods = total.goods, savings = total.savings;
-  const rent = total.rent, mobility = total.mobility, disposable = total.disposable;
-  const cutMobility = 0, cutEnergy = 0;
+  const fixed = Math.min(1, (total.disposable + total.drawn) / Math.max(1e-9, total.home + total.services)), rent = total.home * fixed, services = total.services * fixed, disposable = total.disposable, mobility = 0, cutMobility = 0, cutEnergy = 0;
+  let purse = Math.max(0, disposable + total.drawn - rent - services); // l'argent du marché ; ce qui n'y trouve rien est épargné
+  const pay = v => { purse = Math.max(0, purse - v); return v; }, planned = k => qty[k] * W.P[k];
+  const buyOne = (k, cat) => { const g = BASKET[k].good, want = qty[k] * BASKET[k].per, r = shop([g], Math.min(purse, planned(k) * 1.2), { [g]: want }, false, cat); pay(r.spent); return r; }; // un bien du panier, à la quantité voulue
 
   let traderSales = 0;
   // Alimentation achetée chez les commerçants (en tonnes) : vivres (sacs) et poisson (kg), le moins cher à la tonne d'abord.
   // Le surplus des indépendants passe par les commerçants de vivres (ils le leur achètent).
   const kindT = total.kindT;
   state.indepSurplus = qOf('food', total.surplusT);
-  // Ce qu'il faut acheter (en tonnes), à proportion de l'argent qu'on y met
-  const wantT = Math.max(0, total.needT - total.kindT) * (total.needCost > 0 ? Math.min(1, food / total.needCost) : 1);
-  // D'abord la part de poisson (s'il y en a sur le marché), puis le reste au moins cher à la tonne
-  const fishWantT = wantT * HOUSEHOLDS.fishShare;
-  const F1 = shop(['fish'], Math.min(food, fishWantT * marketRetail('fish') / GOODS.fish.tons * 1.2), { fish: qOf('fish', fishWantT) }, false, null);
-  // Puis la viande et le lait (s'il y en a) ; ce qui manque se mange en vivres, et compte comme demande non servie au marché
-  const meatWantT = wantT * HOUSEHOLDS.meatShare, milkWantEqT = wantT * HOUSEHOLDS.milkShare, milkWantQ = milkWantEqT / (HOUSEHOLDS.milkFoodKgPerLitre / 1000);
-  const M1 = shop(['meat'], Math.min(Math.max(0, food - F1.spent), meatWantT * marketRetail('meat') / GOODS.meat.tons * 1.2), { meat: qOf('meat', meatWantT) }, false, null);
-  const oilWantT = wantT * HOUSEHOLDS.oilShare; // l'huile de palme rouge : une huile alimentaire (4 % du poids)
-  const O1 = shop(['palmOil'], Math.min(Math.max(0, food - F1.spent - M1.spent), oilWantT * marketRetail('palmOil') / GOODS.palmOil.tons * 1.2), { palmOil: qOf('palmOil', oilWantT) }, false, null);
-  const K1 = shop(['milk'], Math.min(Math.max(0, food - F1.spent - M1.spent - O1.spent), milkWantQ * marketRetail('milk') * 1.2), { milk: milkWantQ }, false, null);
-  const milkEqT = (K1.got.milk || 0) * HOUSEHOLDS.milkFoodKgPerLitre / 1000;
-  // Produits laitiers : du pays ou importés ; ce qui manque se mange en vivres
-  const dairyWantQ = wantT * HOUSEHOLDS.dairyShare / (HOUSEHOLDS.dairyFoodKgPerKg / 1000);
-  const D1 = shop(['dairy'], Math.min(Math.max(0, food - F1.spent - M1.spent - O1.spent - K1.spent), dairyWantQ * marketRetail('dairy') * 1.2), { dairy: dairyWantQ }, false, null);
-  const dairyEqT = (D1.got.dairy || 0) * HOUSEHOLDS.dairyFoodKgPerKg / 1000;
-  const F2 = shop(['food', 'fish'], food - F1.spent - M1.spent - O1.spent - K1.spent - D1.spent, { food: Math.max(0, wantT - tOf('fish', F1.got.fish || 0) - tOf('meat', M1.got.meat || 0) - tOf('palmOil', O1.got.palmOil || 0) - milkEqT - dairyEqT) }, true, 'food');
-  const F = { spent: F1.spent + M1.spent + O1.spent + K1.spent + D1.spent + F2.spent, got: { food: F2.got.food || 0, fish: (F1.got.fish || 0) + (F2.got.fish || 0), meat: M1.got.meat || 0, milk: K1.got.milk || 0, dairy: D1.got.dairy || 0, palmOil: O1.got.palmOil || 0 } };
+  // Les vivres d'abord ; puis le poisson, la viande, l'huile, le lait et les laitages, chacun à sa quantité. Ce qui manque parmi eux se reporte sur les autres ; le reste est épargné
+  const food0 = total.food, wantT = Math.max(0, qty.food / 1000 - total.kindT), F2 = shop(['food'], Math.min(purse, food0 * 1.1), { food: qOf('food', wantT) }, true, 'food'); pay(F2.spent);
+  const F1 = buyOne('fish', null), M1 = buyOne('meat', null), O1 = buyOne('palmOil', null), K1 = buyOne('milk', null), D1 = buyOne('dairy', null);
+  const missing = ['fish', 'meat', 'milk', 'dairy'].reduce((t, k) => t + planned(k), 0) + planned('saltFish') - F1.spent - M1.spent - K1.spent - D1.spent;
+  const X1 = missing > 1 ? shop(['fish', 'meat', 'dairy'], Math.min(purse, missing), Object.fromEntries(['fish', 'meat', 'dairy'].map(g => [g, missing / 3 / marketRetail(g)])), false, null) : { spent: 0, got: {} }; pay(X1.spent);
+  const g1 = (r, g) => (r.got[g] || 0) + (X1.got[g] || 0), F = { spent: F2.spent + F1.spent + M1.spent + O1.spent + K1.spent + D1.spent + X1.spent, got: { food: F2.got.food || 0, fish: g1(F1, 'fish'), meat: g1(M1, 'meat'), milk: K1.got.milk || 0, dairy: g1(D1, 'dairy'), palmOil: O1.got.palmOil || 0 } };
+  const milkEqT = 0, dairyEqT = 0, food = F.spent; // la couverture se compte en vivres seulement
   const farmT = tOf('food', (F.got.food || 0)) - (F.aheadT || 0), fishT = tOf('fish', F.got.fish || 0), meatT = tOf('meat', F.got.meat || 0), oilT = tOf('palmOil', F.got.palmOil || 0), indepT = tOf('food', state.indepSold || 0), importT = 0;
   state.indepSold = 0;
-  const unspentFood = Math.max(0, food - F.spent);
-  savings += unspentFood; // vivres introuvables : l'argent reste
   traderSales += F.spent;
-  // Le garde-manger : une fois la semaine servie, chaque groupe achète des vivres d'avance, sur l'épargne de la semaine puis sur son épargne ; un groupe qui ne paie pas sa semaine n'achète rien d'avance
-  let ahead = 0, aheadDrawn = 0; {
-    const unit = marketRetail('food') / GOODS.food.tons, L = [];
-    for (const k in G) { const g = G[k], grp = state.groups[k], want = Math.max(0, g.needT - g.kindT); g.aheadT = grp.pantry || 0; if (!(want > 0) || g.food < g.needCost * 0.999) continue; const t = Math.min(Math.max(0, PANTRY.weeks * want - g.aheadT) * PANTRY.fill, (g.savings + Math.max(0, grp.savings)) / Math.max(1e-9, unit)); if (t > 0) L.push({ k, g, grp, t }); }
-    const all = L.reduce((t, x) => t + x.t, 0), X = all > 0 ? shop(['food'], all * unit * 1.2, { food: qOf('food', all) }, true, 'food') : { spent: 0, got: {} }, gotA = tOf('food', X.got.food || 0);
-    if (gotA > 0) for (const x of L) { const pay = X.spent * x.t / all, now = Math.min(pay, x.g.savings), old = Math.min(pay - now, Math.max(0, x.grp.savings)); x.g.savings -= now; savings -= now; x.grp.savings -= pay - now; aheadDrawn += pay - now; x.grp.pantry = (x.grp.pantry || 0) + gotA * x.t / all; }
-    if (aheadDrawn > 0) { const h0 = Math.min(state.hoard, aheadDrawn); state.hoard -= h0; state.debt.reserve -= aheadDrawn - h0; }
-    ahead = X.spent; traderSales += X.spent; F.got.food += X.got.food || 0; F.aheadT = gotA;
-  }
-  const boughtT = farmT + fishT + meatT + oilT + milkEqT + dairyEqT;
+  const boughtT = farmT;
   let gotT = kindT + boughtT; // plus ce que les familles prennent dans leur garde-manger (ci-dessous)
   gflow('fish', 'households', F.got.fish || 0);
   gflow('meat', 'households', F.got.meat || 0);
@@ -359,34 +302,41 @@ function households() {
   gflow('food', 'households', qOf('food', kindT) + (F.got.food || 0));
   // L'indépendant non vendu : sa famille le mange ou le garde (rien ne disparaît en monnaie)
   const indepPaid = { food: 0 }; // le surplus des indépendants qui reste (state.indepSurplus) est vendu aux commerçants de vivres (merchantWeek) ; l'invendu, la famille le mange ou le garde
-  // Énergie : bois de chauffe chez les marchands de bois ; à défaut, ramassé et vendu par les indépendants
-  const S0 = stoveFuel(energy), E = shop(['rawWood'], energy - S0.spent, null, false, 'materials');
+  // Énergie : le charbon des poêles, le charbon de bois, puis le bois de chauffe ; à défaut, ramassé et vendu par les indépendants
+  const energy = Math.min(purse, planned('rawWood') + planned('charcoal')), S0 = stoveFuel(energy), cover = energy > 0 ? 1 - Math.min(1, S0.spent / energy) : 1; pay(S0.spent);
+  const S4 = shop(['charcoal'], Math.min(purse, planned('charcoal') * cover * 1.2), { charcoal: qty.charcoal * cover }, false, 'materials'); pay(S4.spent); gflow('charcoal', 'households', S4.got.charcoal || 0);
+  const wood = Math.min(purse, Math.max(0, energy - S0.spent - S4.spent)), E = shop(['rawWood'], wood, null, false, 'materials'); pay(E.spent);
   const regieT = E.got.rawWood || 0;
-  traderSales += E.spent + S0.spent;
-  indepPaid.wood = Math.max(0, energy - E.spent - S0.spent);
+  traderSales += E.spent + S0.spent + S4.spent;
+  indepPaid.wood = pay(Math.max(0, wood - E.spent));
   gflow('rawWood', 'households', regieT);
-  // Biens : savon (santé), un peu d'huile de palme, biens de consommation
-  const goodsBudget = goods;
-  const soapNeed = h.pop * HEALTH.soapKgPerPersonMonth / 1000 / WEEKS_PER_MONTH;
-  const S1 = shop(['soap'], goods * 0.5, { soap: soapNeed }, false, 'goods');
-  const soap = S1.got.soap || 0;
-  goods -= S1.spent; traderSales += S1.spent;
+  // Le savon, puis les biens de consommation : habits, poterie, meubles et appareils, tant que personne ne les fait à part
+  const soapNeed = h.pop * HEALTH.soapKgPerPersonMonth / 1000 / WEEKS_PER_MONTH, S1 = buyOne('soap', 'goods'), soap = S1.got.soap || 0;
+  traderSales += S1.spent;
   gflow('soap', 'households', soap);
   state.soapCoverage = soapNeed > 0 ? Math.min(1, soap / soapNeed) : 0;
-  const S2 = shop(['palmOil'], goods * HOUSEHOLDS.palmShareOfGoods, null, false, 'goods');
-  const palm = S2.got.palmOil || 0; goods -= S2.spent; traderSales += S2.spent;
-  const S3 = shop(['consumerGoods'], goods, null, false, 'goods');
-  const goodsGot = S3.got.consumerGoods || 0; traderSales += S3.spent;
-  const goodsWant = goods / marketRetail('consumerGoods');
+  const goods = Math.min(purse, planned('clothes') + planned('pottery') + total.gear), S3 = shop(['consumerGoods'], goods, null, false, 'goods'), palm = 0;
+  const goodsGot = S3.got.consumerGoods || 0; traderSales += S3.spent; pay(S3.spent);
   gflow('consumerGoods', 'households', goodsGot);
-  gflow('palmOil', 'households', palm);
-  // Biens introuvables : les ménages se rabattent sur l'artisanat local (revenu des indépendants)
-  indepPaid.crafts = Math.max(0, goods - S3.spent);
+  // Biens introuvables : les ménages se rabattent sur l'artisanat local (revenu des indépendants) ; les services leur vont aussi
+  indepPaid.crafts = pay(Math.max(0, goods - S3.spent)); indepPaid.services = services;
+  let savings = purse; // ce qui reste : la prudence, et ce que le marché n'avait pas
+  { const all = Object.values(G).reduce((t, g) => t + g.planned, 0), dis = Object.values(G).reduce((t, g) => t + g.disposable + g.drawn, 0); for (const k in G) G[k].savings = savings * (all > 0 ? G[k].planned / all * 0.5 + (dis > 0 ? (G[k].disposable + G[k].drawn) / dis : 0) * 0.5 : dis > 0 ? (G[k].disposable + G[k].drawn) / dis : 0); }
+  // Le garde-manger : une fois la semaine servie, chaque groupe achète des vivres d'avance, sur l'épargne de la semaine puis sur son épargne ; un groupe qui ne paie pas sa semaine n'achète rien d'avance
+  let ahead = 0, aheadDrawn = 0, aheadGot = 0; {
+    const unit = marketRetail('food') / GOODS.food.tons, L = [];
+    for (const k in G) { const g = G[k], grp = state.groups[k], want = Math.max(0, g.needT - g.kindT); g.aheadT = grp.pantry || 0; if (!(want > 0) || g.food < g.needCost * 0.999) continue; const t = Math.min(Math.max(0, PANTRY.weeks * want - g.aheadT) * PANTRY.fill, (g.savings + Math.max(0, grp.savings)) / Math.max(1e-9, unit)); if (t > 0) L.push({ k, g, grp, t }); }
+    const all = L.reduce((t, x) => t + x.t, 0), X = all > 0 ? shop(['food'], all * unit * 1.2, { food: qOf('food', all) }, true, 'food') : { spent: 0, got: {} }, gotA = tOf('food', X.got.food || 0);
+    if (gotA > 0) for (const x of L) { const pay = X.spent * x.t / all, now = Math.min(pay, x.g.savings), old = Math.min(pay - now, Math.max(0, x.grp.savings)); x.g.savings -= now; savings -= now; x.grp.savings -= pay - now; aheadDrawn += pay - now; x.grp.pantry = (x.grp.pantry || 0) + gotA * x.t / all; }
+    if (aheadDrawn > 0) { const h0 = Math.min(state.hoard, aheadDrawn); state.hoard -= h0; state.debt.reserve -= aheadDrawn - h0; }
+    ahead = X.spent; traderSales += X.spent; aheadGot = X.got.food || 0;
+  }
+  gflow('food', 'households', aheadGot);
   state.debt.reserve += savings; // l'épargne alimente la réserve privée (dette locale)
+  livingNote({ ...qty }, { food: total.kindT * 1000 + (F.got.food || 0) * 100, fish: F.got.fish, meat: F.got.meat, milk: F.got.milk, dairy: F.got.dairy, palmOil: (F.got.palmOil || 0) * 1000, soap: soap * 1000, rawWood: regieT, charcoal: S4.got.charcoal || 0, clothes: goods > 0 ? qty.clothes * S3.spent / goods : 0, pottery: goods > 0 ? qty.pottery * S3.spent / goods : 0 });
   // Le poste logement va à la bourse du logement : entretien, construction, puis loyer des locataires (housingWeek)
   state.housingPurse = (state.housingPurse || 0) + rent;
-  toHH('profits', mobility, 'services');
-  toHH('indep', indepPaid.food + indepPaid.wood + indepPaid.crafts);
+  toHH('indep', indepPaid.food + indepPaid.wood + indepPaid.crafts + indepPaid.services);
 
   // Par groupe : vivres obtenus (au prorata), épargne, mécontentement (chômage, faim, habitat précaire)
   const served = wantT > 0 ? Math.min(1, boughtT / wantT) : 1;
@@ -395,13 +345,12 @@ function households() {
     let gotK = g.kindT + (total.food > 0 ? boughtT * g.food / total.food : 0); // sa part de ce qui s'est acheté, à proportion de ce qu'il y met
     { const eat = Math.min(grp.pantry || 0, Math.max(0, g.needT - gotK)); if (eat > 0) { grp.pantry -= eat; gotK += eat; g.fromPantry = eat; } } // la semaine où l'étal est vide
     g.coverage = g.needT > 0 ? Math.min(1, gotK / g.needT) : 1;
-    const saved = g.savings + g.food * (1 - served);
-    grp.savings += saved;
+    grp.savings += g.savings;
     g.unemployment = x.actives ? x.unemployed / x.actives : 0;
     g.precarious = hs.precarious[k];
     if (x.pop > 0) {
       // Le mécontentement monte vers un niveau fixé par la situation du groupe ; il retombe lentement quand elle s'améliore
-      const target = clamp(DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop) + fxA('discontent') + fxGroup(k) + justiceGrief() + inspectGrief() + refugeeGrief(k), 0, 100);
+      const target = clamp(DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop) + fxA('discontent') + fxGroup(k) + justiceGrief() + inspectGrief() + refugeeGrief(k) + livingGrief(k), 0, 100);
       const d = state.discontent[k] || 0;
       if (target > d) state.discontent[k] = d + (target - d) * DISCONTENT.rate;
     }
@@ -413,7 +362,7 @@ function households() {
     ...h, disposable, needT, gotT, coverage: needT > 0 ? Math.min(1, gotT / needT) : 1, byGroup: G, housing: hs, week: state.week, taxPending: true,
     indepPaid, kindT, kindValue: kindT * marketPrice('food'), remitted,
     // Dépenses en monnaie : leur somme = revenu disponible + épargne puisée. La récolte mangée en nature n'y est pas.
-    spent: { rent, food: food - unspentFood + ahead, energy, goods: goodsBudget, mobility, savings }, drawn: total.drawn + aheadDrawn, pantryAte,
+    spent: { rent, food: food + ahead, energy: S0.spent + S4.spent + E.spent + indepPaid.wood, goods: S1.spent + goods, mobility: services, savings }, drawn: total.drawn + aheadDrawn, pantryAte,
     cuts: { mobility: cutMobility, energy: cutEnergy },
     supply: { indepT, farmT, fishT, meatT, oilT, milkEqT, milkL: F.got.milk || 0, dairyKg: F.got.dairy || 0, importT, regieT, palm, goodsGot },
     traderSales, traderMargin,

@@ -109,7 +109,7 @@ function newGame(seed = MAP.seed) {
   createDistribution();
   // Monnaie de départ : l'épargne apportée par les colons (dans la réserve privée), le fonds de roulement des commerçants
   state.hoard = 0;
-  for (const k in state.groups) { const g = state.groups[k]; g.children = new Array(DEMOGRAPHY.adulthoodAge).fill(0); addKids(g, Math.round(g.dependents * DEMOGRAPHY.childShare)); } // lot R6 : deux tiers des personnes à charge sont des enfants
+  for (const k in state.groups) { const g = state.groups[k]; g.children = new Array(DEMOGRAPHY.adulthoodAge).fill(0); const n = Math.round(g.dependents * DEMOGRAPHY.childShare), adults = g.dependents - n; addKids(g, n); familyWork(g, adults); } // lot R6 : deux tiers des personnes à charge sont des enfants
   state.debt.reserve = Object.values(START_GROUPS).reduce((t, g) => t + g.savings, 0);
   state.places = { [idx(landing.x, landing.y)]: HOUSING.capitalStart }; // les cabanes des colons au débarquement
   state.traders = { cash: 0, loan: 0 }; // l'ancienne caisse commune : remplacée par les commerçants individuels

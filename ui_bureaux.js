@@ -452,8 +452,8 @@ function sparkline(values, color = 'var(--ink)') {
 // Indice des prix du panier (Finances et Commerce)
 function priceIndexHtml() {
   const h = state.cpiHist || [];
-  return `<h3>Indice des prix</h3><table>${row('Indice du panier', `<b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small>`)}${row('Coût du panier de référence', fmt(basketCost()) + ' par mois')}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100) + ` · salaire N ${fmt(marketWage('N'))}`)}</table>`
-    + (h.length > 1 ? sparkline(h.map(x => x.v * 100)) : '') + note(`Panier de référence d’un ménage par mois : vivres, bois de chauffe, biens de consommation, savon, aux prix de détail. Les salaires ne le suivent pas : ils se fixent sur le marché du travail.`);
+  return `<h3>Indice des prix</h3><table>${row('Indice du panier', `<b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small>`)}${row('Coût du panier de référence', fmtP(basketCost()) + ' par mois')}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100) + ` · salaire N ${fmt(marketWage('N'))}`)}</table>`
+    + (h.length > 1 ? sparkline(h.map(x => x.v * 100)) : '') + note(`Le panier de référence : ce que coûte à une famille de quatre le niveau de vie 4, logement compris, aux prix du jour. Les salaires ne le suivent pas : ils se fixent sur le marché du travail.`);
 }
 // Économie › Ménages : ce que gagne un ouvrier, et ce que cela achète ; la table à gauche, la courbe à droite
 function wagesPricesHtml() {

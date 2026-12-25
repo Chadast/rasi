@@ -22,7 +22,7 @@ const refugeeHerd = () => state.refugees ? state.refugees.loose + state.refugees
 // Travail au noir : la part des migrants sans papiers ; ils gagnent un quart de moins, gardé par l'employeur, et l'impôt ne les voit pas (groupIncomes)
 const blackShare = () => { const R = state.refugees, n = R && R.unreg > 0 ? groupPop(state.groups.migrants) : 0; return n > 0 ? Math.min(1, R.unreg / n) : 0; };
 // Dans un camp, on n'a pas de champ : ces actifs cherchent un emploi, sinon ils attendent (allocateLabor)
-const campActives = () => campPeople() * IMMIGRATION.origin.refugees.activeShare;
+const campActives = () => campPeople() * 0.5; // la moitié des gens peuvent travailler
 // Nourris par l'État cette semaine (households) : ceux des camps et des terres, à hauteur de ce qui leur a été livré
 const refugeesFed = () => state.refugees ? refugeeCamps().reduce((t, o) => t + (o.people || 0) * (o.fed ?? 0), 0) + state.refugees.land.reduce((t, l) => t + l.n * (l.fed ?? 0), 0) : 0;
 // Abrités sur une case : les places d'un camp, les tentes des familles installées (housingState)
@@ -145,7 +145,7 @@ function wicketSync() {
 }
 
 // ---------- Chaque semaine : les vivres des camps et des familles installées, par la centrale d'achat public ----------
-const refugeeFoodT = n => n * (IMMIGRATION.origin.refugees.activeShare * HOUSEHOLDS.ucActive + (1 - IMMIGRATION.origin.refugees.activeShare) * HOUSEHOLDS.ucDependent) * HOUSEHOLDS.foodNeedTPerUCMonth / WEEKS_PER_MONTH * REFUGEES.ration;
+const refugeeFoodT = n => n * LIVING.uc * HOUSEHOLDS.foodNeedTPerUCMonth / WEEKS_PER_MONTH * REFUGEES.ration;
 const refugeeTables = () => state.refugees ? [...refugeeCamps().filter(o => o.people > 0), ...state.refugees.land] : [];
 function refugeeCampsWeek() {
   const R = state.refugees; if (!R) return;

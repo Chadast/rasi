@@ -522,7 +522,7 @@ const FOUNDING_CHOICES = {
     } },
     statut: { name: 'Statut des arrivants', default: 'preference', options: {
       preference: { name: 'Préférence aux fondateurs', text: 'Les emplois vont d’abord aux fondateurs, puis aux migrants, puis aux contractuels ; la terre des indépendants aux fondateurs, puis aux migrants.' },
-      egalite:    { name: 'Égalité', text: 'Quand les emplois manquent, chaque groupe en reçoit à proportion de ses actifs. La terre des indépendants reste aux fondateurs, puis aux migrants.', jobOrder: 'equal' },
+      egalite:    { name: 'Égalité', text: 'Quand les emplois manquent, chaque groupe en reçoit à proportion de ses actifs. Un contractuel garde le poste de son contrat. La terre des indépendants reste aux fondateurs, puis aux migrants.', jobOrder: 'equal' },
     } },
     immigration: { name: 'Politique d’immigration', default: 'choisie', options: {
       choisie:   { name: 'Choisie', text: 'Chaque pays s’ouvre ou se ferme à la main, avec son effort d’attraction.' },
@@ -1100,7 +1100,7 @@ const MINISTRIES = {
     ['PIB', [['Croissance', ['@fn:gdp']], ['Qui le produit', ['@fn:gdpDetail']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']]]],
     ['Production et prix', [['Bilan par bien', ['@fn:goodsBalance']], ['Prévision de la demande', ['@fn:forecast']], ['Chaîne de prix', ['@fn:priceChain']], ['Structure des coûts', ['@fn:costStructure']]]],
-    ['Ménages', [['Ce que dépensent les ménages', ['@fn:homes']], ['Salaires et prix', ['@fn:wagesPrices']], ['Alimentation', ['@fn:food']], ['Indice des prix', ['finance:Indice des prix']]]],
+    ['Ménages', [['Niveau de vie', ['@fn:living']], ['Panier d’une famille', ['@fn:basket']], ['Ce que dépensent les ménages', ['@fn:homes']], ['Salaires et prix', ['@fn:wagesPrices']], ['Alimentation', ['@fn:food']], ['Indice des prix', ['finance:Indice des prix']]]],
     ['Secteur privé', [['Sociétés', ['@fn:pvtFirms']], ['Demandes de prêt', ['@fn:pvtLoans']], ['Où il veut bâtir', ['@fn:pvtWhere']], ['Créations et faillites', ['@fn:pvtLife']]]],
     ['Institut', [['L’Institut des statistiques', ['@fn:institute']], ['Séries', ['@fn:series']]]],
   ],

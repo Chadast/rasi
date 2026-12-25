@@ -178,7 +178,7 @@ function marketWage(q) {
   for (const f of state.facilities) { const k = f.ruin ? 0 : f.workers[q] || 0; if (k > 0) { n += k; v += k * payOf(entOf(f), q); } }
   return n >= 1 ? v / n : WAGES[q];
 }
-const familyFood = () => { const F = LABOR_MARKET.family, H = HOUSEHOLDS; return qOf('food', H.foodNeedTPerUCMonth * (F.active * H.ucActive + F.dependents * H.ucDependent)) * yearPrice('food'); };
+const familyFood = () => { const F = LABOR_MARKET.family; return qOf('food', HOUSEHOLDS.foodNeedTPerUCMonth * F.uc / F.workers) * yearPrice('food'); };
 // Le prix habituel d'une qualification autour d'une case (24 décembre 2026, demande de l'auteur) : ce que paient les entreprises du district, entre le 25e et le 75e percentile.
 // Chaque entreprise compte pour une : un groupe qui paie très bien ne tire personne. À moins de quatre entreprises, on ajoute les plus proches. Une entreprise neuve commence à ce prix ; il ne s'impose à personne
 let usualMemo = { day: -1, state: null, ents: null, at: new Map(), land: new Map() };

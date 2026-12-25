@@ -76,7 +76,7 @@ const MERCHANTS = {
   keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
   expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
-  specialties: { food: ['food', 'fish', 'meat', 'milk', 'dairy', 'palmOil'], goods: ['consumerGoods', 'soap'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools', 'coal'] },
+  specialties: { food: ['food', 'fish', 'meat', 'milk', 'dairy', 'palmOil'], goods: ['consumerGoods', 'soap'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools', 'coal', 'charcoal'] },
   specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
 };
 // Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).

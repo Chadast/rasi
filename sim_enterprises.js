@@ -138,6 +138,7 @@ function payDividends() {
   healthMonth();         // famine, fièvres, savon des dispensaires
   justiceMonth();        // affaires, crimes, cellules et prison
   embsMonth();          // nos postes à l'étranger, et les comptoirs étrangers chez nous
+  livingMonth();         // le niveau de vie de chaque groupe, gardé deux ans
   housesMonth();         // maisons de commerce : bénéfices renvoyés, relations, départs
   refugeesMonth();       // réfugiés : enregistrement, sorties des camps, bêtes vendues
   inspectMonth();        // inspection générale : corruption, loi sur le travail

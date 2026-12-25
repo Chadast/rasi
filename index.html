@@ -430,6 +430,12 @@
   #bureau table.free.lt td:not(:first-child):not(:last-child) { white-space: nowrap; }
   #bureau table.cap tr > :last-child { white-space: nowrap; } #bureau table.meas td:last-child { text-align: right; white-space: nowrap; }
   .charts.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Le niveau de vie et le panier d'une famille (ui_institut.js) */
+  .lv-scale { position: relative; height: 178px; margin: 2px 0 8px; } .lv-band { position: absolute; top: 76px; height: 28px; border: 1.5px solid var(--ink); margin-left: -1.5px; display: grid; place-items: center; font-size: 14.5px; }
+  .lv-mk { position: absolute; transform: translateX(-50%); text-align: center; font-size: 13.5px; line-height: 1.15; white-space: nowrap; } .lv-mk b { display: block; font-size: 16.5px; } .lv-mk.u { bottom: 108px; } .lv-mk.d { top: 110px; } .lv-mk.u.k1 { bottom: 142px; } .lv-mk.d.k1 { top: 144px; }
+  .lv-3 { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 26px; } .lv-3 h3, .lv-pan h3 { margin-top: 0; } .lv-t { width: 100%; border-collapse: collapse; } .lv-t th { font-weight: 400; color: var(--muted); font-size: 14px; text-align: right; border-bottom: 1px solid var(--ink); padding: 0 0 3px 10px; } .lv-t td { text-align: right; padding: 4.5px 0 4.5px 10px; border-bottom: 1px solid var(--line); line-height: 1.25; } .lv-t tr > :first-child { text-align: left; padding-left: 0; } .lv-t .l { text-align: left; } .lv-t small { color: var(--muted); } .lv-t .neg, .lv-pan b.neg { color: var(--accent); font-weight: 700; } .lv-t .pos { color: #3e5a34; font-weight: 700; } .lv-t .mid { color: #8f671f; font-weight: 700; } .lv-t .tot td { font-weight: 700; border: 0; border-top: 1px solid var(--ink); }
+  .lv-pan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; background: var(--folder); border: 1px solid #cdb27a; padding: 12px 14px; } .lv-pan > div { display: grid; gap: 12px; align-content: start; } .lv-pan section { background: var(--paper); border: 1.5px solid var(--ink); padding: 10px 16px; } .lv-pan p { margin: 6px 0 0; }
+  .lv-bar { display: flex; height: 26px; border: 1.5px solid var(--ink); } .lv-bar i { border-right: 1px solid var(--ink); } .lv-bar i:last-child { border: 0; } .lv-key { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14.5px; } .lv-key span::before { content: ""; display: inline-block; width: 11px; height: 11px; border: 1px solid var(--ink); margin-right: 6px; background: var(--c); }
   /* Relations extérieures : nos postes, un poste, un pays, les étrangers chez nous (ui_exterieur.js) */
   .ext-dots { display: inline-flex; gap: 4px; vertical-align: 1px; } .ext-dots i { width: 10px; height: 10px; border-radius: 50%; border: 1.2px solid var(--ink); } .ext-dots i.f { background: var(--ink); } .ext-dots.bad i.f { background: var(--accent); border-color: var(--accent); } .ext-dots.good i.f { background: #3e5a34; border-color: #3e5a34; }
   .ext-seg { display: inline-flex; gap: 4px; } .ext-seg i { font-style: normal; font-size: 12.5px; width: 23px; height: 23px; display: grid; place-items: center; border: 1.2px solid #cdb27a; color: #6f5a24; } .ext-seg i.f { background: var(--prussian); border-color: var(--prussian); color: var(--paper); font-weight: 700; }
@@ -876,7 +882,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261430';
+    const VERSION = '20261431';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -908,6 +914,7 @@
       'sim_roads.js',
       'sim_population.js',
       'sim_households.js',
+      'sim_niveau.js',
       'sim_market.js',
       'sim_districts.js',
       'sim_production.js',

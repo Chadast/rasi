@@ -148,7 +148,7 @@ function onAction(btn, ev) {
     case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
     // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
     case 'fin-per': ui.finPer = btn.dataset.k; break;
-    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'caseSee', 'defNote', 'callSee', 'founderSee', 'votesSee', 'stakeSee'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
+    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'caseSee', 'defNote', 'callSee', 'founderSee', 'votesSee', 'stakeSee', 'famT'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
     case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
     case 'cap-open': openCapDialog(btn.dataset.k); return;
@@ -198,6 +198,7 @@ function onAction(btn, ev) {
     case 'bourse-central': ui.bourseCentrale = btn.dataset.key; break; // lot V4A-1c : fiche d'une centrale
     case 'bourse-good': ui.bourseKey = btn.dataset.key; ui.bourseGood = btn.dataset.good || null; break; // lot V4A-1a : page Bourse
     case 'ext-go': ui.extC = btn.dataset.c; { const p = btn.dataset.page, d = btn.dataset.dir || 'Les pays'; ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'foreign'; ui.secs.foreign = d; ui.subs = ui.subs || {}; ui.subs['foreign|' + d] = p; } break; // Relations extérieures : un pays, un poste (ui_exterieur.js)
+    case 'fam-go': ui.famT = btn.dataset.v; ui.secs.economy = 'Ménages'; ui.subs = ui.subs || {}; ui.subs['economy|Ménages'] = 'Panier d’une famille'; break; // le panier d'une sorte de famille
     case 'emb-open': toast(embOpen(btn.dataset.c) || 'Le délégué est en route'); break;
     case 'emb-seg': toast(embSeg(id, btn.dataset.k, !!btn.dataset.on) || (btn.dataset.on ? 'Service ouvert' : 'Service fermé')); break;
     case 'emb-up': toast(embUpgrade(id) || 'L’ambassade est ouverte'); break;

@@ -70,6 +70,7 @@ function surveyHomes() {
     savings: Object.values(state.groups).reduce((t, g) => t + (g.savings || 0), 0), need: h.needT * m, coverage: h.coverage };
   for (const k in X) if (typeof X[k] === 'number') X[k] = r3(X[k]);
   X.groups = Object.entries(h.groups || {}).filter(([, x]) => x.pop >= 1).map(([k, x]) => ({ k, pop: r3(x.pop), actives: r3(x.actives), unemployed: r3(x.unemployed), income: r3(((x.wages || 0) + (x.independent || 0) + (x.profits || 0)) * m), savings: r3((state.groups[k] || {}).savings || 0) }));
+  X.living = livingSnap();
   X.unmet = Object.keys(GOODS).map(g => { const M = Object.values(state.markets || {}), s = f => M.reduce((t, mk) => t + marketPeriod(mk, g, f, 4), 0); return { g, asked: r3(s('demand')), sold: r3(s('sold')), unmet: r3(s('unmet')) }; }).filter(x => x.asked > 1e-6);
   return X;
 }
