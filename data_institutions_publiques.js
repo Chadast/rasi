@@ -543,10 +543,14 @@ const FOUNDING_CHOICES = {
     } },
   },
   works: {
-    construction: { name: 'Bâtisseurs de l’État', default: 'regie', intro: 'Un appel d’offres dure quatre semaines, et l’entreprise la moins chère l’emporte. Vous payez 30 % à la signature, 30 % à la moitié et 40 % à la livraison. Il faut chez nous une cellule de marchés publics (1 T, 1 Q, 2 N) pour suivre trois chantiers.', options: {
-      regie: { name: 'L’État seul', text: 'Les Travaux publics bâtissent tout, avec leurs ouvriers et leurs techniciens : un technicien par chantier.' },
-      mixte: { name: 'L’État et les entreprises', text: `Les Travaux publics prennent la tête de la file ; le reste part en appel d’offres. Une cellule de marchés publics suit ${BTP.cell.projects} chantiers dans sa région.` },
-      entreprises: { name: 'Les entreprises seules', text: 'Tout part en appel d’offres. Les Travaux publics ne reprennent que ce que personne ne veut.' },
+    construction: { name: 'Bâtisseurs de l’État', default: 'regie', intro: `Au-dessus de ${BTP.from}, tout chantier du pays passe par un appel d’offres, qu’il soit public ou privé. Il dure quatre semaines, et l’offre la moins chère l’emporte. On paie 30 % à la signature, 30 % à la moitié et 40 % à la livraison. L’État bloque 80 % du montant dès le lancement. Une cellule de marchés publics (1 T, 1 Q, 2 N) suit trois de ses marchés.`, options: {
+      regie: { name: 'L’État seul', text: `Les Travaux publics gardent tous les chantiers de l’État sous ${BTP.from}, avec leurs ouvriers et leurs techniciens. Au-dessus, ils ne reprennent que ce que personne ne veut, ou ce qu’aucune cellule ne peut suivre.` },
+      mixte: { name: 'L’État et les entreprises', text: `Sous ${BTP.from}, les Travaux publics prennent la tête de la file ; le reste part en appel d’offres. Une cellule de marchés publics suit ${BTP.cell.projects} marchés dans sa région.` },
+      entreprises: { name: 'Les entreprises seules', text: 'Tout part en appel d’offres, même les petits chantiers. Les Travaux publics ne reprennent que ce que personne ne veut.' },
+    } },
+    local: { name: 'Matériaux des chantiers', default: 'libre', quiet: true, options: {
+      libre: { name: 'Achat libre', text: 'Une entreprise de travaux importe elle-même ce que le pays ne produit pas assez, ou vend plus cher. Elle garde son stock au port.' },
+      local: { name: 'Acheter au pays d’abord', text: 'Une entreprise de travaux n’importe que ce que personne ne produit dans le pays. Elle achète le reste ici, même plus cher, même s’il faut attendre.' },
     } },
   },
   foreign: {
@@ -1208,7 +1212,7 @@ const MINISTRIES = {
   ],
   works: [
     ['Secrétariat général', [['Résumé', ['@fn:worksSummary']]]],
-    ['Entreprises', [['Marchés publics', ['@fn:btpPage']]]],
+    ['Entreprises', [['Appels d’offres', ['@fn:btpPage']], ['Archives', ['@fn:tenderBook']], ['Entreprises de travaux', ['@fn:worksFirms']]]],
     ['Routes', [['Routes', ['@fn:roads']]]],
     ['Eaux', [['Eaux', ['@fn:waters']]]],
     ['Corps des ouvriers', [['Effectif', ['@fn:corps']], ['Lieux de travail', ['@fn:corpsWhere']], ['Semaine par semaine', ['@fn:corpsWeeks']]]],
@@ -1322,7 +1326,7 @@ const COUNCIL_LAWS = [
   { id: 'ecole', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Obligation'], ['school.payeur', 'Frais du primaire'], ['school.programme', 'Ce qu’on y apprend']] },
   { id: 'soins', name: 'Loi sur les soins', ministry: 'health', volets: [['health.payeur', 'Frais des soins']] },
   { id: 'societes', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Taille limite d’un groupe'], ['economy.faillite', 'Dettes d’une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
-  { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Bâtisseurs de l’État']] },
+  { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Bâtisseurs de l’État'], ['works.local', 'Matériaux des chantiers']] },
   { id: 'armee', name: 'Loi sur l’armée', ministry: 'defense', volets: [['defense.type', 'De qui est faite l’armée'], ['defense.nombre', 'Effectif']] },
   { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Droit de s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
   { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
@@ -1342,6 +1346,7 @@ const COUNCIL_SHORT = {
   'economy.faillite': { biens: 'Jusqu’à la moitié de sa poche.', limitee: 'Il ne perd que ses parts.', sursis: 'Un an pour se relever.' },
   'economy.nationaliser': { interdit: 'L’État n’y touche pas.', indemnite: 'Les investisseurs se méfient deux ans.', sans: 'Les investisseurs se méfient cinq ans.' },
   'works.construction': { regie: 'Nos ouvriers, nos techniciens.', mixte: 'La tête de la file à l’État, le reste en appel d’offres.', entreprises: 'Tout en appel d’offres.' },
+  'works.local': { libre: 'Elles importent ce qui manque.', local: 'Rien d’importé si le pays en produit.' },
   'foreign.presence': { passage: 'Ils négocient et repartent.', maisons: 'Trois maisons au plus, au port.' },
   'foreign.privileges': { aucun: 'Douane, quai et loyer.', douane: 'La moitié de la douane.', terrain: 'Plus de loyer à payer.' },
   'defense.type': { metier: 'Des volontaires, plein salaire.', conscription: 'Deux ans, à demi-paie.', mixte: 'Moitié métier, moitié appelés.' },
@@ -1424,6 +1429,9 @@ const COUNCIL_STAKES = {
     regie: { travail: [6, 'Le corps des ouvriers garde ses chantiers.'], capital: [-8, 'Des millions de travaux, et rien pour les entreprises.'], atelier: [-5, 'Les chantiers de l’État nous sont fermés.'], districts: [-3, 'Nos ouvrages attendent leur tour.'] },
     mixte: { capital: [7, 'Des commandes sûres, payées en trois fois.'], atelier: [8, 'De quoi vivre en attendant les commandes de machines.'], districts: [5, 'Nos ouvrages sortiront enfin de la file.'], travail: [2] },
     entreprises: { capital: [10, 'Tous les chantiers du pays à prendre.'], atelier: [9, 'Tous les chantiers du pays à prendre.'], travail: [-10, 'Les ouvriers du corps restent sans chantier.'], districts: [2], armee: [-3] } },
+  'works.local': {
+    libre: { capital: [4, 'Un chantier n’attend pas une briqueterie en retard.'], commerce: [3], atelier: [-3, 'Leurs navires passent devant nos fours.'], terre: [-2] },
+    local: { atelier: [8, 'Nos briques et nos planches ont enfin leur client.'], terre: [3, 'Notre bois se vendra.'], travail: [4, 'Du travail pour les gens d’ici.'], capital: [-6, 'On paiera plus cher, et on attendra.'], commerce: [-4, 'Le port verra passer moins de navires.'] } },
   'foreign.presence': {
     passage: { atelier: [3], travail: [1], armee: [2] },
     maisons: { atelier: [-12, 'Leurs outils et leurs étoffes arriveront moins chers que les nôtres.'], commerce: [11, 'Des fournisseurs à deux pas, et moins chers.'], capital: [9, 'De l’argent qui entre, et des acheteurs au port.'], terre: [3, 'Un acheteur de plus pour nos récoltes.'], travail: [2], savoir: [2], armee: [-5, 'Des étrangers à demeure voient tout.'] } },

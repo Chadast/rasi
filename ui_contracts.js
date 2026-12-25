@@ -108,7 +108,7 @@ function contractListHtml(list) {
 // Les charrettes et les flux sont chez la Société des charrettes, l'agrandissement d'un entrepôt chez son propriétaire.
 const entLink = (t, l) => `<a href="#" class="lk" data-action="open-enterprise" data-type="${t}">${l}</a>`;
 const shipsWaiting = () => state.ships.filter(s => s.status === 'anchor');
-const shipOwner = s => s.license ? 'une société' : { private: 'commerçants', snd: 'distribution', snt: 'charrettes', commission: 'commission', cap: 'centrale d’achat', atelier: 'un Atelier' }[s.owner] || (houseCountry(s.owner) ? `maison ${affDe(houseM(houseCountry(s.owner)).name)}` : 'l’État');
+const shipOwner = s => s.license ? 'une société' : { private: 'commerçants', snd: 'distribution', snt: 'charrettes', commission: 'commission', cap: 'centrale d’achat', atelier: 'un Atelier' }[s.owner] || (worksOwner(s.owner) ? worksOwner(s.owner).name : houseCountry(s.owner) ? `maison ${affDe(houseM(houseCountry(s.owner)).name)}` : 'l’État');
 const dayMonth = d => shortDate(d).replace(/ \d{4}$/, '');
 // Le ministère lui-même, en trois lignes : la même colonne dans tous les résumés
 const ownMinistryHtml = id => { const P = topProjects().filter(p => p.ministry === id && statePaid(p) && p.status === 'active').length; return `<h3>Le ministère</h3><table>${row('Confiance du ministre', `<span title="${esc(trustWhy(id))}">${trustWord(id)}</span>`)}${opexNeed(id) ? row('Fonctionnement par mois', `${eN(opexRunning(id))} <small>${fmtP(funded(id) * 100)} % du besoin</small>`) : ''}${row('Chantiers portés', P ? `${fmt(P)} en cours ${goBtn('Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')}</table>`; };

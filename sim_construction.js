@@ -30,7 +30,8 @@ function startQueued() {
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
     if (waitsRoad(p)) { const r = projectById(p.waitRoad); p.blockers = [`attend sa piste (${fmtP((r.progress || 0) * 100)} %) : il démarre quand elle arrive`]; continue; }
-    if (worksLaw() === 'entreprises' && !(p.noBid > state.day)) { if (!p.tender) p.blockers = ['attend une cellule de marchés publics dans sa région']; continue; } // la loi : tout en appel d'offres ; la régie reprend ce que personne ne veut
+    if (p.tender) continue; // ses offres arrivent
+    if ((worksLaw() === 'entreprises' || tenderDue(p) && cellsLiveIn(projectRegion(p)) > 0) && !(p.noBid > state.day)) { if (!/^appel d’offres|^offres/.test(p.blockers[0] || '')) p.blockers = [cellsLiveIn(projectRegion(p)) ? 'attend une place dans une cellule de marchés publics' : 'attend une cellule de marchés publics dans sa région']; continue; } // la loi, ou plus de 5 000 : un appel d'offres ; la régie reprend ce que personne ne veut, et ce qu'aucune cellule ne peut suivre
     if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
     if (ministryPaused(p.ministry)) { p.blockers = [`en file d’attente : ministère en pause jusqu’au ${shortDate(state.pauses[p.ministry])}`]; continue; }
@@ -115,7 +116,7 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 // ================= Chantiers =================
 const projectById = id => byId(state.projects, id);
 const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
-const ownerName = p => p.btp ? `${bureauName(btpTop(p).ministry)} (bâti par ${(btpBySite(p) || { name: 'une entreprise' }).name})` : p.agency ? (agencyById(p.agency) || { name: 'Agence' }).name : p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
+const ownerName = p => p.btp ? `${tenderClient(btpTop(p)) === 'etat' ? bureauName(btpTop(p).ministry) : clientName(btpTop(p))} (bâti par ${(btpBySite(p) || { name: 'une entreprise' }).name})` : p.agency ? (agencyById(p.agency) || { name: 'Agence' }).name : p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
 const topProjects = () => state.projects.filter(p => p.type !== 'segment' && !(p.forOrder && p.status === 'draft')); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
@@ -275,6 +276,7 @@ function launchOrder(p) {
   const lines = orderLines(p).filter(l => l.qty > 0).map(l => ({ ...l }));
   const units = [];
   for (const l of lines) for (let i = 0; i < l.qty; i++) units.push(l);
+  if (publicWork(p) && p.type !== 'road' && units.length > 1) p.batchT = Math.round(orderTotals(p).cost); // des ouvrages pareils commandés ensemble font un seul marché
   const failed = {}, tmpl = JSON.stringify(p); // le brouillon d'origine, avant tout lancement
   const roads = p.type === 'road' ? [] : orderRoads(p); // leurs pistes partent d'abord, chacune au premier chantier de sa case
   const fail = (c, why) => { const k = `${cellName(c)} : ${String(why).replace(/\.$/, '')}`; failed[k] = (failed[k] || 0) + 1; };
@@ -393,7 +395,7 @@ function remoteHaul(mats, c, base) {
 }
 
 function addTransport(good, qty, from, to, project = null, facility = null) {
-  const open = state.transports.find(o => o.good === good && o.from === from && o.to === to && o.project === project && (o.facility || null) === facility);
+  const open = state.transports.find(o => o.good === good && o.from === from && o.to === to && o.project === project && (o.facility || null) === facility && !o.contract && !o.siteTo && !o.payer && !o.atelierMat && !o.atelierPays); // jamais dans la livraison d'un contrat : son acheteur paierait tout (25 décembre 2026)
   if (open) { open.qty += qty; open.total += qty; return; }
   state.transports.push({ id: state.nextId++, good, qty, total: qty, from, to, project, facility, blocked: null });
 }
@@ -426,6 +428,7 @@ function launchProject(p, promote = false) {
     startQueued();
     return null;
   }
+  if (!promote && selfBuilt(p) && tenderDue(p)) return awaitTender(p); // un district, une entreprise publique, une agence ou un privé : au-dessus de 5 000, il passe par un appel d'offres
   if (p.type === 'road') return launchRoad(p);
   const site = cellAt(p.x, p.y);
   const err = p.type === 'segment' ? (isLandCell(site) ? null : 'Le chantier doit être à terre.') : siteError(PROJECTS[p.type], site, p);
@@ -498,6 +501,7 @@ function chantierDemand(p, m) {
   if (p.hold) { text = 'chantier suspendu faute de fonds : il ne demande rien'; short = 'suspendu'; }
   else if (want >= 0.5 && cash <= 0) { text = p.btp ? 'l’entreprise n’a plus d’argent : le chantier ne signe rien' : p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien'; short = 'caisse vide'; }
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
+  else if (missing >= 0.5 && worksCovers(p, m)) { const a = btpBySite(p), sea = worksSea(a, m), S = state.ships.filter(s => s.owner === 'works:' + a.id && s.good === m && s.status !== 'done').sort((x, y) => x.arriveDay - y.arriveDay)[0]; text = sea > 0.5 ? `importé par ${a.name} : ${S && S.status === 'anchor' ? 'le navire attend au quai' : `navire attendu le ${shortDate(S.arriveDay)}`}` : `dans le stock de ${a.name}, au port`; short = sea > 0.5 ? 'en mer' : 'au port'; }
   else if (missing < 0.5) text = 'couvert';
   else if (flow > 0.01) text = 'acheté à la bourse, en route vers le chantier';
   else if (z && (text = transportTooDear(m, d, bidPrice(z, m)))) short = 'transport trop cher'; // le bien est à vendre dans le pays

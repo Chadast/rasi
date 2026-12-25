@@ -118,8 +118,8 @@ function firmJoin(firm, p, sh) {
 // Un site neuf qui n'a plus d'argent : le patron remet au pot, puis l'Épargne ; après six mois d'arrêt, il abandonne et le prêt est perdu
 function stuckSites() {
   for (const x of liveFirms()) {
-    if (siteOfFirm(x)) continue; const q = state.projects.find(z => z.firmId === x.id && z.private && z.status === 'active' && z.type !== 'expand'); if (!q) { if (!state.projects.some(z => z.firmId === x.id && z.status === 'active') && !x.facilityId && state.day - x.createdDay > 60) loseSite(x, null); continue; }
-    if (q.working) { x.stuck = 0; continue; } if (x.cash > 100) { x.stuck = (x.stuck || 0) + 0.5; if (x.stuck < 24) continue; }
+    if (siteOfFirm(x)) continue; const q = state.projects.find(z => z.firmId === x.id && z.private && z.status === 'active' && z.type !== 'expand'); if (!q) { if (!state.projects.some(z => z.firmId === x.id && (z.status === 'active' || inTender(z))) && !x.facilityId && state.day - x.createdDay > 60) loseSite(x, null); continue; }
+    if (q.working || q.btp) { x.stuck = 0; continue; } if (x.cash > 100) { x.stuck = (x.stuck || 0) + 0.5; if (x.stuck < 24) continue; }
     x.stuck = (x.stuck || 0) + 1; const left = Math.max(300, projectPlan(q).total * (1 - q.progress) * worksRatio() * 0.6 + (x.wagesMonth || 0)), p = patronById(x.boss);
     if (p) { const v = Math.min(left, p.purse); if (v > 50) { p.purse -= v; x.cash += v; x.injected = (x.injected || 0) + v; } }
     const more = left - Math.max(0, x.cash); if (more > 50 && !x.moreLoan && more <= epRoom(p) && x.loan + more < x.borrowed * 2 + 1) { state.debt.reserve -= more; x.cash += more; x.loan += more; x.borrowed += more; x.moreLoan = true; refreshLoanPayment(x); addLog(`${x.name} : son chantier coûte plus cher que prévu, l’épargne ajoute ${fmt(Math.round(more))}.`); }
@@ -195,15 +195,15 @@ function manage(p, F) {
 }
 // Ce que chaque ambition cherche à bâtir d'elle-même, une affaire à la fois
 function growth(p, F) {
-  if (p.nextIdea > state.day || p.country || groupDebt(p) > 0 && F.some(x => (x.paymentShortfall || 0) > 0) || state.projects.some(q => q.private && q.status === 'active' && F.some(x => x.id === q.firmId)) || (state.privateFinanceQueue || []).some(q => q.patron === p.id) || mgmtRoom(p) <= 0) return;
+  if (p.nextIdea > state.day || p.country || groupDebt(p) > 0 && F.some(x => (x.paymentShortfall || 0) > 0) || state.projects.some(q => q.private && (q.status === 'active' || inTender(q)) && F.some(x => x.id === q.firmId)) || (state.privateFinanceQueue || []).some(q => q.patron === p.id) || mgmtRoom(p) <= 0) return;
   let best = null;
   if (p.amb === 'int') for (const x of F) { const f = siteOfFirm(x); if (!f) continue; for (const [g, per] of Object.entries(inputsOf(FACILITIES[f.type], f))) { // bâtir le maillon qui lui manque, là où il coûte le moins, transport compris
       const t = typesOf(g).find(t => FACILITIES[t].output === g); if (!t || !privateTypes().includes(t) || F.some(z => z.type === t)) continue; const def = FACILITIES[t], out = siteOutputMonth(def), use = siteOut(f, g) !== undefined ? (f.lastOutput || 0) * per * WEEKS_PER_MONTH : 0; if (!(use > out * 0.4)) continue;
       const tpl = PROJECTS[facilityTemplate(t)], c = state.cells.filter(c => isLandCell(c) && !siteError(tpl, c)).map(c => ({ c, h: landCost(g, c, f) })).sort((a, b) => a.h - b.h)[0]; if (!c) continue;
-      const cost = projectPlan0(t) * worksRatio(), unit = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) / out + Object.entries(inputsOf(def)).reduce((s, [i, q]) => s + q * marketPrice(i), 0) + c.h, gain = (marketPrice(g) - unit) * Math.min(use, out); if (gain > 0 && cost / (gain * 12) <= GROWTH.paybackYears && (!best || gain > best.gain)) best = { gain, type: t, c: c.c }; } }
+      const cost = buildCost(projectPlan0(t)), unit = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) / out + Object.entries(inputsOf(def)).reduce((s, [i, q]) => s + q * marketPrice(i), 0) + c.h, gain = (marketPrice(g) - unit) * Math.min(use, out); if (gain > 0 && cost / (gain * 12) <= GROWTH.paybackYears && (!best || gain > best.gain)) best = { gain, type: t, c: c.c }; } }
   if (p.amb === 'flux') { const t = F[0].type, S = privateTypes().includes(t) ? privateSignals()[t] || 0 : 0; if (S >= PRIVATE.minSignal * 0.7) { const have = F.map(regionOfFirm), tpl = PROJECTS[facilityTemplate(t)], ws = warehouses(); const c = state.cells.filter(c => isLandCell(c) && !have.includes(regionOf(c)) && !siteError(tpl, c)).map(c => ({ c, d: Math.min(...ws.map(w => cartDays(cellOf(w), c))) })).sort((a, b) => a.d - b.d)[0]; if (c && c.d < 4) best = { type: t, c: c.c }; } } // une région où il n'est pas
   if (!best) return; if (!newSiteViability(best.type, best.c).ok || CONCESSION.types.includes(best.type) && !fxS('concessionAuto', false)) { p.nextIdea = state.day + 180; return; }
-  if (groupCash(p) < projectPlan0(best.type) * worksRatio() * PATRONS.ownShare) return; p.nextIdea = state.day + 180;
+  if (groupCash(p) < buildCost(projectPlan0(best.type)) * PATRONS.ownShare) return; p.nextIdea = state.day + 180;
   if (queuePrivateFinance({ kind: 'new', type: best.type, x: best.c.x, y: best.c.y, patron: p.id })) noteDeal(p, `${grpName(p)} veut bâtir : ${FACILITIES[best.type].name.toLowerCase()} ${dePlace(best.c)}, ${p.amb === 'int' ? 'pour ne plus l’acheter dehors' : 'pour être présent dans cette région'}.`);
 }
 const projectPlan0 = t => typeCost(facilityTemplate(t));

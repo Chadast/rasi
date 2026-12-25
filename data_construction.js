@@ -75,7 +75,23 @@ const BTP = {
   cell: { Q: 1, N: 2, projects: 3 }, maxCells: 6, sitesPerT: 5,
   tenderWeeks: 4, again: 8, askQueue: 6,        // réponses après 4 semaines ; sans réponse, on repasse 8 semaines plus tard ; la pièce au parapheur dès 6 chantiers en file
   pay: [0.3, 0.3, 0.4], latePerDay: 0.001, lateMax: 0.1, // à la signature, à la moitié, à la livraison ; 0,1 % du prix par jour de retard, 10 % au plus
-  margin: { workers: 0.15, margin: 0.22, productivity: 0.18 }, marginMin: 0.05, rivalCut: 0.02, loadUp: 0.08, // la marge baisse avec les concurrents et monte avec le carnet
+  // Décisions de l'auteur, 25 décembre 2026 au soir : au-dessus de `from`, tout chantier du pays passe par un appel d'offres, public ou privé ; la marge va de 15 à 30 % ;
+  // un marché public immobilise 80 % de son montant au compte Investissement dès son lancement
+  from: 5000, hold: 0.8, tries: 2, waitMax: 26, payWait: 13, bookMax: 1500,
+  lots: { small: { name: 'Petits', max: 10000 }, mid: { name: 'Moyens', max: 20000 }, big: { name: 'Grands', max: 50000 } }, lotSites: 5, lotCut: 0.01, lotCutMax: 0.04, // des ouvrages pareils font un marché, découpé en lots ; un lot de plusieurs ouvrages coûte un peu moins cher
+  group: { max: 3, over: 20000, margin: 0.01, size: 1.5 }, // un consortium : trois entreprises au plus, quand le lot est gros ou que personne ne peut le prendre seul
+  margin: { workers: 0.2, margin: 0.27, productivity: 0.23 }, marginMin: 0.15, marginMax: 0.3, rivalCut: 0.015, loadUp: 0.06, homeUp: 0.05, usual: 1.2, // la marge baisse avec les concurrents, monte avec le carnet d'ici et celui de chez elle
+  // Les entreprises des régions du continent : chacune vit d'abord chez elle (turn : ses travaux d'une année, cash : sa caisse là-bas) et vient répondre ici
+  guests: [
+    { id: 'miji-nord', name: 'Wajenzi wa Kaskazini', origin: 'Miji du nord', profile: 'productivity', cls: 2, from: 1860 },
+    { id: 'miji-centre', name: 'Wajenzi wa Kati', origin: 'Miji du centre', profile: 'margin', cls: 2, from: 1860 },
+    { id: 'miji-sud', name: 'Mafundi wa Pwani', origin: 'Miji du sud', profile: 'workers', cls: 2, from: 1860 },
+    { id: 'irin-nord', name: 'Akọ́lé Àríwá', origin: 'Irin du nord', profile: 'productivity', cls: 3, from: 1870 },
+  ],
+  home: { visiwani: { turn: 260000, cash: 60000 }, bahari: { turn: 900000, cash: 200000 }, irin: { turn: 1100000, cash: 220000 }, 'miji-nord': { turn: 520000, cash: 130000 }, 'miji-centre': { turn: 640000, cash: 180000 }, 'miji-sud': { turn: 380000, cash: 110000 }, 'irin-nord': { turn: 800000, cash: 180000 } },
+  homeRun: { grow: 0.015, fixed: 0.1, line: 0.5, keep: 8000, relMin: 30, years: 6 }, // croissance de ses travaux, frais fixes, part de sa caisse de là-bas qu'elle peut engager ici, ce qu'elle garde ici, relation minimale, cycle de ses commandes
+  // Ce que les chantiers n'ont pas trouvé dans le pays, elle le fait venir elle-même et le garde en stock au port
+  supply: { spare: 0.15, localWeeks: 8, localShare: 0.5, dear: 1.05, min: 250, cash: 0.8, everyDays: 28 },
   margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
   sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus
   techPay: 1.5, stallWeeks: 13,

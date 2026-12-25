@@ -98,7 +98,7 @@ function districtPay(p, cost) {
 }
 // Ce que les chantiers en cours du district doivent encore dépenser (devis moins dépensé) : l'argent déjà promis
 const districtProjects = d => state.projects.filter(p => p.district === d.id && ['active', 'queued'].includes(p.status));
-const districtCommitted = d => districtProjects(d).filter(p => p.type !== 'road' && !p.btp).reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0); // un marché bâti par une entreprise ne coûte rien à la caisse
+const districtCommitted = d => districtProjects(d).filter(p => p.type !== 'road' && !p.btp).reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0) + districtProjects(d).filter(p => p.btp).reduce((t, p) => t + Math.max(0, (p.btpPrice || 0) - (p.btpPaid || 0)), 0); // un marché signé : ce qui reste à verser ; une concession bâtie par une entreprise ne coûte rien à la caisse
 // La caisse peut-elle payer la semaine de ce chantier ? (sinon il attend, la caisse ne descend jamais sous zéro)
 function districtCanPay(p) {
   const d = districtById(p.district);
@@ -245,7 +245,7 @@ function botRent(m, x) {
   return left;
 }
 function botPay(b, v) {
-  b.got += v; const x = !b.k || b.k === 'm' ? (state.merchants || []).find(y => y.id === b.id) : b.k === 'btp' ? ateliers().find(a => a.id === b.id) : null;
+  b.got += v; const x = !b.k || b.k === 'm' ? (state.merchants || []).find(y => y.id === b.id) : b.k === 'btp' ? btpFirm(b.id) : null;
   if (b.k === 'pool') { state.debt.reserve += v; const back = Math.min(b.bal, v * b.paid / Math.max(1, b.due)); b.bal -= back; poolEarn('districts', v - back); } // une part rend la somme versée, le reste est un gain
   else if (x) x.cash += v; else state.ownersCash = (state.ownersCash || 0) + v; // le payeur parti, sa famille garde le marché jusqu'au bout
 }
@@ -255,7 +255,7 @@ function botOpen(p, m) { for (const b of m.bot || []) if (b.p === p.id && b.from
 function botMonth() {
   for (const m of Object.values(state.markets || {})) for (const b of (m.bot || []).slice()) {
     if (b.from === null) { const p = projectById(b.p), d = p && districtById(p.district);
-      if (b.k === 'pool' && p && d && p.status === 'active' && !districtCanPay(p)) { // le chantier coûte plus que prévu : l'Épargne complète, et garde les places plus longtemps
+      if (b.k === 'pool' && p && d && p.status === 'active' && !p.btp && !districtCanPay(p)) { // le chantier coûte plus que prévu : l'Épargne complète, et garde les places plus longtemps
         const v = Math.min(poolFree(), Math.max(projectPlan(p).total * 0.3, b.paid * 0.2)), n = botYears(b.paid + v, botYear(m, b.type), DISTRICT.bot.poolYield); if (v > 0 && n) { state.debt.reserve -= v; d.cash += v; districtBook(d, 'bot', v); b.paid += v; b.bal += v; b.years = n; b.due = botYear(m, b.type) * n; addLog(`${marketName(m)} : l’Épargne populaire ajoute ${fmt(Math.round(v))} pour finir le chantier.`); }
       }
       if (b.k === 'btp' && p && p.status !== 'done' && p.btp !== b.id || !p) { if (b.k === 'pool' && b.bal > 0) { poolBook().lost += b.bal; b.bal = 0; } m.bot = m.bot.filter(y => y !== b); } }
@@ -268,7 +268,7 @@ function districtLaunch(d, m, type) {
   const tpl = PROJECTS[type];
   const p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: m.x, y: m.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
   const stop = districtStop(d); if (stop) d.stop = stop; // lot A2 : arriéré ou mensualités non couvertes : plus de chantier sur sa caisse ; un marché payé par un autre reste possible (25 décembre 2026)
-  const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  const quote = tenderCost(p), need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   const wait = why => { if (!d.wait) d.wait = { market: marketName(m), ext: MARKET_EXT[type], need, have: Math.max(0, free), why: why || null }; };
   const bot = stop || free < need || districtNeedsPartner(d) ? botOffer(m, type, p, quote) : null, btp = bot && bot.k === 'btp';
   if (!btp && (bot ? Math.max(0, free) + bot.v : stop ? 0 : free) < need) { wait(bot ? null : 'personne ne peut encore le payer d’avance'); return false; }
@@ -358,7 +358,7 @@ function districtBuildRoad(d) {
   const p = newProjectRecord({ type: 'road', name: `Piste vers ${pt.name}`, ministry: tpl.ministry, x: from.x, y: from.y, from: { x: from.x, y: from.y }, dest: { x: pt.x, y: pt.y }, paved: false, segments: [], plan: [], route: [], district: d.id });
   planRoad(p);
   if (!p.plan.length) { R.skip[pt.x + ',' + pt.y] = state.day; return; }
-  const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  const quote = tenderCost(p), need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   const up = (p.route || []).filter(([x, y]) => !cellAt(x, y).road).length * MAP.cellKm * ROAD.trackUpkeepPerKmMonth, label = `piste vers ${pt.name}`;
   R.next = { name: pt.name, x: pt.x, y: pt.y, quote, up, weeks: projectPlan(p).minWeeks, km: p.plan.reduce((t, s) => t + s.km, 0) };
   const wait = (kind, n, h, why) => { R.wait = { label, kind, need: n, have: h, why: why || null }; R.waitSince = R.waitSince || state.day; };
@@ -687,7 +687,7 @@ function districtBuildServices(d) {
     return;
   }
   const p = newProjectRecord({ type: next.type, name: tpl.name, ministry: tpl.ministry, x: next.c.x, y: next.c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
-  const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  const quote = tenderCost(p), need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   if (free < need) { wait('cash', need, Math.max(0, free)); return; }
   state.projects.push(p);
   const err = launchProject(p);
@@ -837,7 +837,7 @@ function districtTownMonth(d) {
   const p = newProjectRecord({ type: 'town', name: tpl.name, ministry: tpl.ministry, x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
   const stop = districtStop(d);
   if (stop) { T.wait = { label, kind: 'stop', why: stop }; T.since = T.since || state.day; return; }
-  const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  const quote = tenderCost(p), need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   const wait = (kind, why) => { T.wait = { label, kind, need, have: Math.max(0, free), why: why || null }; T.since = T.since || state.day; };
   if (free < need) {
     wait('cash');
@@ -903,7 +903,7 @@ function districtPipeMonth(d) {
   if (stop) { P.wait = { label, kind: 'stop', why: stop }; return; }
   const before = d.town.wait && d.town.wait.kind === 'cash' ? `le bourg attendu passe avant` : d.services.wait && d.services.wait.kind === 'cash' ? `le service attendu passe avant` : '';
   if (before) { P.wait = { label, kind: 'stop', why: before }; return; }
-  const p = newProjectRecord(pipeRecord(d, n)), quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  const p = newProjectRecord(pipeRecord(d, n)), quote = tenderCost(p), need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   if (free < need) { P.wait = { label, kind: 'cash', need, have: Math.max(0, free) }; return; }
   state.projects.push(p);
   const err = launchProject(p);

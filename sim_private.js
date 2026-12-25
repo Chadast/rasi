@@ -3,11 +3,11 @@
 
 
 // ================= Secteur privé =================
-const privateProjects = () => state.projects.filter(p => p.private && p.status === 'active');
+const privateProjects = () => state.projects.filter(p => p.private && (p.status === 'active' || inTender(p)));
 // Un chantier qui embauche et paie lui-même : celui d'une société privée, ou l'agrandissement financé par une entreprise publique
 const selfBuilt = p => p.private || !!p.entType || !!p.district || !!p.agency || !!p.ownerPay || !!p.btp; // lot A1 : le district bâtit lui-même, sur sa caisse
 // Ce que l'État paie lui-même : ses chantiers en régie, et ceux qu'il confie à une entreprise (p.spent : ses versements ; p.btpSpent : ce que l'entreprise a dépensé)
-const statePaid = p => !selfBuilt(p) || !!p.btp && p.type !== 'segment';
+const statePaid = p => !selfBuilt(p) || !!p.btp && p.type !== 'segment' && tenderClient(p) === 'etat';
 const siteSpent = (p, v) => { if (!p.btp || p.type === 'segment') p.spent = (p.spent || 0) + v; };
 // Chantiers privés (correctifs avant la v3, lot 4) : autoconstruction, hors régie ; compteurs depuis le début de la partie
 // Chantiers privés lancés et achevés depuis le début de la partie (les projets achevés restent dans la liste)
@@ -198,7 +198,7 @@ function processPrivateFinanceQueue() {
         p.x = site.x; p.y = site.y; if (G) p.grant = G.id;
         const def = FACILITIES[q.type];
         const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(q.type) + (q.type === 'ranch' ? startHerdCost() : 0); // le cheptel de départ entre dans le budget du dossier
-        const total = projectPlan(p).total * worksRatio() + cash; // ce que les chantiers coûtent vraiment, pas le seul devis
+        const total = buildCost(projectPlan(p).total) + cash; // ce que les chantiers coûtent vraiment, pas le seul devis
         if (abroad) { // une société étrangère vient avec son capital : ni prêt, ni épargne du pays
           const firm = newFirm(q.type, `${def.name} ${affDe(MARKETS[G.country].name)} ${dePlace(cellAt(site.x, site.y))}`, total, 0, { repaid: true }); { const F = fundSite(q, total, site, abroad); firmJoin(firm, F.p, F.sh); } state.firms.push(firm); p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
           const err = launchProject(p);
@@ -228,7 +228,7 @@ function processPrivateFinanceQueue() {
         const before = state.projects.length, err = createExpansion(f);
         if (!err) {
           const p = state.projects[before];
-          const estimate = Math.max(0, projectPlan(p).total), margin = Math.max(0, PRIVATE.expansionOverrunShare), budget = estimate * (1 + margin);
+          const estimate = Math.max(0, tenderCost(p)), margin = Math.max(0, PRIVATE.expansionOverrunShare), budget = estimate * (1 + margin);
           const committed = Math.max(0, firm.committedProjectCash || 0);
           const ownAvailable = Math.max(0, firm.cash - (firm.wagesMonth || 0) * wcMonths(firm.type) - committed);
           const own = Math.min(budget, ownAvailable), credit = Math.max(0, budget - own);
@@ -657,7 +657,7 @@ function privateSignalParts() {
   // Moins ce que produiront les sites en chantier (publics ou privés) ou déjà demandés : on n'investit pas deux fois sur la même demande
   for (const t of PRIVATE_TYPE_LIST) {
     const def = FACILITIES[t];
-    const building = state.projects.filter(p => p.status === 'active' && (p.type === facilityTemplate(t) || (p.type === 'expand' && (facilityById(p.facilityId) || {}).type === t))).length;
+    const building = state.projects.filter(p => (p.status === 'active' || inTender(p)) && (p.type === facilityTemplate(t) || (p.type === 'expand' && (facilityById(p.facilityId) || {}).type === t))).length;
     const queued = (state.privateFinanceQueue || []).filter(q => q.type === t).length; // dossier déposé, pas encore décidé
     const perSite = siteOutputMonth(def);
     const P = parts[t] = parts[t] || {};
@@ -1134,8 +1134,9 @@ function founderMonth(a) {
 }
 // Il ferme : l'argent versé pour ses chantiers revient à qui l'a versé, ses usines deviennent des friches, puis la fin ordinaire d'un atelier
 function founderClose(a) {
-  for (const p of btpSites(a)) { const v = Math.min(Math.max(0, a.cash), btpFund(p)); if (!(v > 0)) continue; const o = p.agency && agencyById(p.agency); a.cash -= v; p.btpPaid -= v; p.spent = Math.max(0, (p.spent || 0) - v); if (o) o.cash += v; else payHolder('etat', v); }
-  for (const p of state.projects) if (p.btp === a.id) { p.btp = null; if (p.status === 'active') { p.btpStill = 0; if (p.camp) p.camp.occupants = 0; p.history.unshift({ day: state.day, msg: `${a.name} a fait faillite : les Travaux publics reprennent le chantier.` }); } }
+  worksStockSell(a);
+  for (const p of btpSites(a)) { groupSettle(p); const v = Math.min(Math.max(0, a.cash), Math.max(0, (p.btpPaid || 0) - (p.btpSpent || 0))); if (!(v > 0)) continue; a.cash -= v; p.btpPaid -= v; p.spent = Math.max(0, (p.spent || 0) - v); if (tenderClient(p) === 'etat') payHolder('etat', v); else { const b = p.btp; p.btp = null; refundProject(p, v); p.btp = b; } }
+  for (const p of state.projects) if (p.btp === a.id) { if (p.type !== 'segment' && !p.btpClosed) { const L = lotOf(p); if (L) L.why = `${a.name} a fait faillite`; p.btpClosed = true; lotEnd(p); } p.btp = null; if (p.status === 'active') { p.btpStill = 0; if (p.camp) p.camp.occupants = 0; p.history.unshift({ day: state.day, msg: `${a.name} a fait faillite : ${tenderClient(p) === 'etat' ? 'les Travaux publics reprennent' : 'son client reprend'} le chantier.` }); } }
   for (const id of a.plants || []) { const f = facilityById(id); if (f && !f.ruin) f.ruin = { since: state.day, firmName: a.name }; }
   for (const p of state.projects) if (p.private && p.firmId === a.firmId && !['done', 'stopped'].includes(p.status)) { p.status = 'stopped'; for (const z in p.workers) p.workers[z] = 0; if (p.camp) p.camp.status = 'dismantled'; p.endDay = state.day; }
   const k = atelierPark(a), n = k ? Math.floor(k.ready + 1e-9) : 0, u = n > 0 ? k.readyCost / k.ready * 0.7 : 0, m = state.snt && u > 0 ? Math.min(n, Math.floor(Math.max(0, state.snt.cash) / u)) : 0;

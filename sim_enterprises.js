@@ -217,7 +217,7 @@ function goalUnits(f, maxU) {
 function goalState(t) {
   const G = goalOf(t); if (!G) return null;
   const now = goalNow(t, G.k), done = now >= G.n - 0.5, S = publicSites(t).filter(f => !f.ruin), full = S.length && S.every(f => (f.wanted.N || 0) >= maxOf(f, 'N')), g = FACILITIES[t].output;
-  const lack = S.reduce((s, f) => s + Object.values(f.open || {}).reduce((x, n) => x + n, 0), 0), busy = state.projects.some(p => p.entType === t && p.status === 'active');
+  const lack = S.reduce((s, f) => s + Object.values(f.open || {}).reduce((x, n) => x + n, 0), 0), busy = state.projects.some(p => p.entType === t && (p.status === 'active' || inTender(p)));
   const why = done ? '' : goalPiling(t) ? `ses stocks s’accumulent : personne n’achète le reste` : busy ? 'elle s’agrandit' : lack >= 1 ? `${fmtP(lack)} postes ne trouvent personne à ce salaire` : S.some(f => (f.wanted.N || 0) < maxOf(f, 'N') && !workerPays(f, g)) ? 'un ouvrier de plus lui ferait perdre de l’argent' : full ? (st => st.ok ? 'elle s’agrandit le mois prochain' : st.why)(entInvestStatus(t)) : 'elle embauche';
   return { ...G, now, done, late: !done && state.day > G.due, why };
 }
@@ -239,7 +239,7 @@ function tradeInvestStatus(t, y) {
   const hist = ent.marginHist || [], doc = fxS('entDoctrine');
   if (doc === 'etat') return { ok: false, why: 'État entrepreneur : c’est vous qui décidez des agrandissements (colonne « Niveau » de chaque site)' };
   if (doc === 'privee') return { ok: false, why: 'initiative privée : les sites publics ne grandissent plus' };
-  if (state.projects.some(p => p.entType === t && p.status === 'active')) return { ok: false, why: 'un agrandissement est déjà en chantier' };
+  if (state.projects.some(p => p.entType === t && (p.status === 'active' || inTender(p)))) return { ok: false, why: 'un agrandissement est déjà en chantier' };
   if ((ent.advance || 0) > 0) return { ok: false, why: 'avance du Trésor à rembourser d’abord' };
   const monthOut = (t === y ? ent.week.output || 0 : own().reduce((s, f) => s + (f.lastOutput || 0), 0)) * WEEKS_PER_MONTH;
   const cd = constructionDemand(g); // matériaux de construction : la couverture de la demande projetée décide
@@ -549,7 +549,7 @@ function unlockExpansionSlot(t, s) {
   p.entType = t;
   p.name += ' (programme d’expansion)';
   // Dépassement : si le coût réel dépasse la somme débloquée (le prix a monté), le Trésor complète
-  const real = projectPlan(p).total;
+  const real = tenderCost(p);
   if (real > s.cost + 0.5) {
     const over = real - s.cost;
     if (entLinked(t, 'capex') && over <= spendableCapital() && over <= entCapexLeft()) { stateBrings(t, over); ent.cash += over; ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
@@ -578,7 +578,7 @@ function entOwnStep(t, f) {
   if (refusal) { f.targetWhy = refusal; return; }
   const g = nextGrowth(f);
   if (!g.kind) { f.targetWhy = g.why; return; }
-  const ent = enterpriseFor(t), cost = specCost(g.spec);
+  const ent = enterpriseFor(t), cost = specCost(g.spec) > BTP.from && worksOpen() ? buildCost(specCost(g.spec)) : specCost(g.spec);
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
   const free = Math.max(0, ent.cash - entSafetyReserve(t) - locked);
   const room = () => entLinked(t, 'capex') ? Math.min(spendableCapital() - state.pendingCapital, entCapexLeft()) : 0;
@@ -591,14 +591,14 @@ function entOwnStep(t, f) {
   if (err) { f.targetWhy = err; return; }
   const p = state.projects[before];
   p.name += ' (sur ordre, par l’entreprise)';
-  const real = projectPlan(p).total, needReal = Math.max(0, real - free), top = needReal <= room() + 1e-9 ? needReal : need;
+  const real = tenderCost(p), needReal = Math.max(0, real - free), top = needReal <= room() + 1e-9 ? needReal : need;
   if (top > 0) { stateBrings(t, top); ent.cash += top; ent.capital += top; state.pendingCapital += top; noteEntCap(t, 'topup', top); }
   f.targetWhy = null;
   addLog(`${ENTERPRISES[t].name} : ${p.name}, financé sur sa caisse${top > 0 ? ` et par ${fmt(top)} de capital du Trésor` : ''} (${fmt(real)} environ).`);
 }
 function entOwnWorksWeek() {
   // Un agrandissement d'entreprise resté dans la file des Travaux publics (versions antérieures) est lancé par l'entreprise
-  for (const p of state.projects) if (p.entType && !p.private && p.status === 'queued') { const err = launchProject(p, true); if (err) p.blockers = [err]; }
+  for (const p of state.projects) if (p.entType && !p.private && p.status === 'queued' && !p.await) { const err = launchProject(p, true); if (err) p.blockers = [err]; }
   for (const t in state.enterprises) for (const f of publicSites(t)) if (f.targetLevel) entOwnStep(t, f);
 }
 // Viser un niveau pour des sites d'une même entreprise ; to = null : un niveau de plus que le niveau actuel (ou visé)

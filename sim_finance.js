@@ -106,7 +106,7 @@ const cartsInService = w => w ? Math.floor((w.carts || 0) + 1e-9) : warehouses()
 // une dépense en capital (chantier, matériaux, prospection, dossier d'équipement, recapitalisation) ne se finance que par
 // la trésorerie : ce que les recettes, les levées et les prêts étrangers y ont mis. Pas de court pour du long.
 const spendable = () => { const T = tresSync(); return state.treasury - T.reserve - Math.max(0, T.B.imprevu) - state.pendingImports - state.pendingOther + shortRoom(); }; // ni la réserve d'un mois, ni l'imprévu (sim_tresor.js)
-const spendableCapital = () => Math.min(tresCash('invest'), state.treasury) - state.pendingImports - state.pendingOther; // le compte Investissement, et lui seul ; l'épargne commune ne paie plus un chantier toute seule : il faut une levée (sim_epargne.js)
+const spendableCapital = () => Math.min(tresCash('invest'), state.treasury) - state.pendingImports - state.pendingOther - (state.heldWorks || 0); // le compte Investissement, et lui seul ; l'épargne commune ne paie plus un chantier toute seule : il faut une levée (sim_epargne.js)
 const NO_MONEY = 'Trésorerie et crédit épuisés : l’épargne privée ne peut plus rien prêter.';
 const NO_CAPITAL = 'Dépense en capital impossible : le compte Investissement du Trésor ne suffit pas. Il faut un virement d’un autre compte, une levée ou un prêt d’un pays (mission « crédit »).';
 const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
@@ -984,7 +984,7 @@ function moneyAccounts() {
     enterprises: Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0),
     snd: state.snd.cash,
     snt: state.snt ? state.snt.cash : 0,
-    ateliers: (state.ateliers || []).reduce((t, a) => t + a.cash, 0),
+    ateliers: (state.ateliers || []).reduce((t, a) => t + a.cash, 0) + (state.btpGuests || []).reduce((t, a) => t + a.cash, 0), // et les entreprises de travaux du continent, pour l'argent qu'elles ont ici
     carriers: (state.stf ? state.stf.cash : 0) + (state.railLines || []).reduce((t, L) => t + L.cash, 0), // 12 décembre 2026 : la compagnie du fleuve (puis celles du rail)
     firms: (state.firms || []).reduce((t, x) => t + x.cash, 0),
     traders: ((state.traders || {}).cash || 0) + (state.merchants || []).reduce((t, x) => t + x.cash, 0)

@@ -70,7 +70,7 @@ function tresNote(text) { const T = tresState(); T.log.unshift({ day: state.day,
 function tresMove(from, to, v) {
   const T = tresSync(); v = Math.floor(v);
   if (!(v >= 1)) return 'Une somme, d’abord.'; if (from === to) return 'Choisissez deux comptes différents.'; if (!(from in T.B)) return 'La réserve d’un mois ne se vire pas : elle sert quand un compte courant est à sec.';
-  if (v > T.B[from]) return `Le compte ${TRES.names[from]} n’a que ${fmt(Math.max(0, Math.floor(T.B[from])))}.`;
+  { const held = from === 'invest' ? state.heldWorks || 0 : 0; if (v > T.B[from] - held) return `Le compte ${TRES.names[from]} n’a que ${fmt(Math.max(0, Math.floor(T.B[from] - held)))}${held >= 1 ? ` de libre : ${fmt(Math.round(held))} sont bloqués pour les marchés de travaux` : ''}.`; }
   T.B[from] -= v; if (to === 'reserve') T.reserve += v; else T.B[to] += v;
   tresNote(`${fmt(v)} virés : ${TRES.names[from]} vers ${to === 'reserve' ? 'la réserve' : TRES.names[to]}.`); recordChoice('Finances', `virement de ${TRES.names[from]} à ${to === 'reserve' ? 'la réserve' : TRES.names[to]}`, fmt(v)); return null;
 }
@@ -119,7 +119,7 @@ function tresDay() {
   let used = 0;
   for (const k of TRES.run) { const over = T.B[k] - N[k] * TRES.float; if (over > 0) { used += take(k, over); if (!T.share) { const x = Math.max(0, T.B[k] - N[k] * TRES.float); T.B[k] -= x; T.B.invest += x; } } }
   if (T.reserve > goal) { T.B.invest += T.reserve - goal; T.reserve = goal; } // le mois moyen a baissé : le trop-plein redevient de l'investissement
-  const inv = take('invest', T.B.invest); used += inv;
+  const inv = take('invest', T.B.invest - (state.heldWorks || 0)); // l'argent bloqué pour les marchés n'est pas à prendre used += inv;
   T.short = Math.max(0, goal - T.reserve); T.goal = goal;
   if (used >= 1) tresNote(`Réserve refaite : ${fmt(used)} mis de côté${inv >= 1 ? `, dont ${fmt(inv)} pris à l’investissement` : ''}.`);
   if (T.short >= 1) tresNote(`Il manque ${fmt(T.short)} à la réserve d’un mois.`);

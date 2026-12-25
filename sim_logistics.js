@@ -124,6 +124,7 @@ function deliverArrivals() {
     const d = depotById(t.to);
     d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
     if (t.contract) { bourseArrive(t); continue; } // contrat de la bourse : l'acheteur paie à l'arrivée (sim_bourse.js)
+    if (t.siteTo && t.project && t.good !== 'machines') { const z = siteById(t.siteTo), q = z && Math.min(t.qty, Math.max(0, z.out[t.good] || 0)); if (q > 0) { z.out[t.good] -= q; z.paid[t.good] = (z.paid[t.good] || 0) + q; } } // venu du stock de l'entreprise de travaux
     if (t.atelierMat) { const A = ateliers().find(a => a.id === t.atelierMat); if (A) { const z = atelierSite(A); z.paid[t.good] = (z.paid[t.good] || 0) + t.qty; } continue; } // les matières de ses propres usines (à son site d'acheteur)
     const order = state.transports.find(o => o.id === t.order);
     const stillMoving = state.inTransit.some(x => x.order === t.order);
@@ -395,11 +396,11 @@ function logistics() {
     if (!(g in localLeft)) localLeft[g] = localOutput(g) * LOGISTICS.importLeadWeeks;
     const local = Math.min(localLeft[g], shortfall[k]);
     localLeft[g] -= local;
-    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !commissionShip(s) && !s.license && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
+    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !worksOwner(s.owner) && !commissionShip(s) && !s.license && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
     let qty = Math.ceil(shortfall[k] - coming - local); // un lot lourd part sur plusieurs navires à la fois (100 t chacun, placeImport)
     if (qty <= 0) continue;
     // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
-    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !commissionShip(x) && !x.license)) continue;
+    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !worksOwner(x.owner) && !commissionShip(x) && !x.license)) continue;
     // Les machines des améliorations : la Société les commande aux Ateliers et Chantiers du pays plutôt que de les importer (12 décembre 2026)
     if (g === 'machines') { state.importBlocked[g] = 'les machines se commandent aux Ateliers et Chantiers, par appel d’offres des chantiers'; continue; }
     if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; continue; }
@@ -1216,8 +1217,9 @@ function payDemurrage(s, c) {
   else if (s.owner === 'snt') { state.snt.cash -= c; txn(state.snt, 'demurrage', -c, '', 0, ''); bookAdd(state.snt, 'demurrage', c); }
   else if (s.owner === 'private') state.traders.cash -= c;
   else if (houseCountry(s.owner)) houseFee(s.owner, c);
+  else if (worksOwner(s.owner)) worksFee(s.owner, c);
   else return false;
-  flow(s.owner === 'private' || houseCountry(s.owner) ? 'goldOutPrivate' : 'goldOutState', c);
+  flow(s.owner === 'private' || houseCountry(s.owner) || worksOwner(s.owner) ? 'goldOutPrivate' : 'goldOutState', c);
   extOut('demurrage', c);
   const D = demurrageBook(), id = shipPortId(s), y = gameDate().getUTCFullYear();
   D.total += c; s.demurrage = (s.demurrage || 0) + c;
@@ -1260,7 +1262,7 @@ function anchorageWeek() {
       const c = demurrageWeekly(s);
       if (c > 0 && payDemurrage(s, c) && !s.demurrageLogged) {
         s.demurrageLogged = true;
-        addLog(`Le navire ${s.name} attend depuis plus de ${fmt(ANCHORAGE.freeWeeks)} semaines : surestaries de ${fmt(c)} par semaine, payées par ${demurrageLabel[s.owner] || `la ${houseName(houseCountry(s.owner))}`} à ${ROUTES[s.route || 'bahari'].name}, tant qu’il n’a pas fini de décharger.`);
+        addLog(`Le navire ${s.name} attend depuis plus de ${fmt(ANCHORAGE.freeWeeks)} semaines : surestaries de ${fmt(c)} par semaine, payées par ${demurrageLabel[s.owner] || (worksOwner(s.owner) ? worksOwner(s.owner).name : `la ${houseName(houseCountry(s.owner))}`)} à ${ROUTES[s.route || 'bahari'].name}, tant qu’il n’a pas fini de décharger.`);
       }
     }
     if (s.status === 'anchor' && age >= free && s.owner !== 'private' && !s.autoRedirected && !s.manualRedirected) {
@@ -1361,6 +1363,7 @@ function unloadAt(P) {
     if (s.owner === 'private') state.traders.cash -= fee; // les commerçants paient le leur
     if (s.owner === 'snt') { state.snt.cash -= fee; txn(state.snt, 'quay', -fee, '', 0, ''); bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)
     if (houseCountry(s.owner)) houseFee(s.owner, fee); // une maison de commerce
+    if (worksOwner(s.owner)) worksFee(s.owner, fee); // une entreprise de travaux
     if (transportOwner(s.owner)) { const A = transportOwner(s.owner); A.cash -= fee; plAdd(A, 'inputs', fee); } // une compagnie de chemin de fer, la Société du fleuve
     gflow(s.good, 'landed', n);
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
@@ -1368,6 +1371,7 @@ function unloadAt(P) {
     else if (g.fleet && transportOwner(s.owner)) fleetArrive(s, n); // locomotives, wagons, chalands : en service chez leur compagnie
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
     else if (g.migrants) arrive(g.migrants, n, cellOf(port), s); // les passagers rejoignent leur groupe au port
+    else if (worksOwner(s.owner)) worksReceive(s, n, P); // à une entreprise de travaux : son stock au port, puis ses chantiers
     else if (houseCountry(s.owner)) houseReceive(s, n, P); // à une maison de commerce : ses charrettes la portent à son entrepôt
     else if (forRes) reserveReceive(s, n); // cargaison de la réserve stratégique : dans son entrepôt, à son prix d'achat
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
