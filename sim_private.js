@@ -205,20 +205,20 @@ function processPrivateFinanceQueue() {
           if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); reason = err; }
           else { flow('goldIn', total); extIn('investment', total); result = 'funded'; q.amount = total; reason = `capital venu de l’étranger (${fmt(total)})`; addLog(`${firm.name} s’installe avec ${fmt(total)} venus de l’étranger.`); }
         }
-        else if (overRelease(total * (1 - PATRONS.ownShare))) { state.projects = state.projects.filter(x => x !== p); deferred = true; }
-        else if (state.debt.reserve - total * (1 - PATRONS.ownShare) >= floor) {
+        else if (overRelease(total * (1 - (q.jv ? BTP.jv.own : PATRONS.ownShare)))) { state.projects = state.projects.filter(x => x !== p); deferred = true; }
+        else if (state.debt.reserve - total * (1 - (q.jv ? BTP.jv.own : PATRONS.ownShare)) >= floor) {
           // Le patron met sa part ; l'Épargne prête le reste, dans la limite de ce qu'elle met dans un même groupe ; au-delà, le groupe émet des obligations
-          const F = fundSite(q, total, site), alone = F && !firmsOf(F.p).length, quit = () => { if (alone) retire(F.p); };
-          const rest = F ? total - F.own - (F.vc || 0) : 0, lend = F ? Math.min(rest, epRoom(F.p)) : 0, notes = rest - lend;
-          if (!F || notes > 1 && noteRoom(F.p.id) < notes || state.debt.reserve - lend < floor) { state.projects = state.projects.filter(x => x !== p); if (F) quit(); q.status = 'refused'; reason = F ? 'le groupe doit déjà beaucoup, et personne n’achète ses obligations' : 'aucun investisseur n’a de quoi mettre sa part'; }
+          const F = q.jv ? jvFund(q, total) : fundSite(q, total, site), alone = F && !firmsOf(F.p).length, quit = () => { if (alone) retire(F.p); };
+          const rest = F ? total - F.own - (F.vc || 0) - (F.jv ? F.jv.reduce((t, z) => t + z.v, 0) : 0) : 0, lend = F ? Math.min(rest, epRoom(F.p)) : 0, notes = rest - lend;
+          if (!F || notes > 1 && noteRoom(F.p.id) < notes || state.debt.reserve - lend < floor) { state.projects = state.projects.filter(x => x !== p); if (F) quit(); q.status = 'refused'; reason = F ? 'le groupe doit déjà beaucoup, et personne n’achète ses obligations' : q.jv ? 'les associés n’ont pas de quoi mettre leur part' : 'aucun investisseur n’a de quoi mettre sa part'; }
           else {
-          const own = F.vc ? { got: F.vc, sh: [{ k: 'p:' + F.p.id, s: 1 - PATRONS.vc.stake }, { k: 'vc', s: PATRONS.vc.stake }] } : takeOwn(F.p, F.own); if (F.vc) state.vc.cash -= F.vc;
+          const own = F.vc ? { got: F.vc, sh: [{ k: 'p:' + F.p.id, s: 1 - PATRONS.vc.stake }, { k: 'vc', s: PATRONS.vc.stake }] } : F.jv ? jvPay(F) : takeOwn(F.p, F.own); if (F.vc) state.vc.cash -= F.vc;
           const firm = newFirm(q.type, `${def.name} ${dePlace(cellAt(site.x, site.y))}`, own.got + lend, lend);
-          state.debt.reserve -= lend; state.firms.push(firm); spend(lend); if (notes > 1) issueNotes(firm, notes, F.p.id); firmJoin(firm, F.p, own.sh); firm.own = own.got;
-          p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
+          state.debt.reserve -= lend; state.firms.push(firm); spend(lend); if (notes > 1) issueNotes(firm, notes, F.p.id); firmJoin(firm, F.p, own.sh); firm.own = own.got; if (F.jv) { firm.name = jvName(q.type, site); firm.runner = F.p.id; firm.runDay = state.day; firm.earned = true; }
+          p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (${F.jv ? 'société commune' : 'privé'})`;
           const err = launchProject(p);
           if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += lend; spend(-lend); for (const n of firm.notes || []) payHolder(n.k, n.v, false); if (F.vc) state.vc.cash += F.vc; else giveBack(own.sh, own.got); quit(); reason = err; }
-          else { result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} ${F.vc ? 'de fonds' : ofPlace(F.p.L.name)}, ${fmt(Math.round(lend))} prêtés`; epCallNote(firm.name, callTheme(q.type) ? FACILITIES[q.type].output : 'new', 'crédit', lend); addLog(`${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
+          else { result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} ${F.vc ? 'de fonds' : ofPlace(F.p.L.name)}, ${fmt(Math.round(lend))} prêtés`; epCallNote(firm.name, callTheme(q.type) ? FACILITIES[q.type].output : 'new', 'crédit', lend); addLog(F.jv ? `${affList(F.jv.map(z => z.a.name))} et ${F.p.L.name} fondent ${firm.name} : ${fmt(Math.round(own.got))} à eux, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire. ${F.p.L.name} la dirige ; elle sert d’abord les chantiers de ses associés.` : `${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
           }
         } else { state.projects = state.projects.filter(x => x !== p); reason = `réserve privée insuffisante après maintien du plancher de sécurité (il manque ${fmt(total - (state.debt.reserve - floor))})`; }
       } else reason = site ? siteError(tpl, site, who) : 'site devenu indisponible';
@@ -740,10 +740,10 @@ function privateInvest() {
 }
 // Un investisseur privé dépose son dossier de site neuf : l'épargne privée décide un mois plus tard (processPrivateFinanceQueue)
 const offerSelf = (t, c) => { const g = MINE_ORE[t] && grantOffer(t); return g && g.x === c.x && g.y === c.y ? { grant: g.id } : null; };
-function startPrivateSite(type, site, g = null) {
+function startPrivateSite(type, site, g = null, jv = null) {
   const tpl = PROJECTS[facilityTemplate(type)], e = siteError(tpl, site, g ? { grant: g.id } : null);
   if (e) return e;
-  return queuePrivateFinance({ kind: 'new', type, x: site.x, y: site.y, ...(g ? { grant: g.id } : {}) }) ? null : 'Un dossier de financement semblable est déjà en attente.';
+  return queuePrivateFinance({ kind: 'new', type, x: site.x, y: site.y, ...(g ? { grant: g.id } : {}), ...(jv ? { jv } : {}) }) ? null : 'Un dossier de financement semblable est déjà en attente.';
 }
 // Le site d'un investisseur : la case valide la plus proche d'un entrepôt, hors des cases déjà visées par un dossier
 function privateSite(tpl) {
@@ -1135,14 +1135,14 @@ function founderMonth(a) {
 // Il ferme : l'argent versé pour ses chantiers revient à qui l'a versé, ses usines deviennent des friches, puis la fin ordinaire d'un atelier
 function founderClose(a) {
   worksStockSell(a);
-  for (const p of btpSites(a)) { groupSettle(p); const v = Math.min(Math.max(0, a.cash), Math.max(0, (p.btpPaid || 0) - (p.btpSpent || 0))); if (!(v > 0)) continue; a.cash -= v; p.btpPaid -= v; p.spent = Math.max(0, (p.spent || 0) - v); if (tenderClient(p) === 'etat') payHolder('etat', v); else { const b = p.btp; p.btp = null; refundProject(p, v); p.btp = b; } }
+  for (const p of btpSites(a)) { groupSettle(p); p.btpBon = 0; const v = Math.min(Math.max(0, a.cash), Math.max(0, (p.btpPaid || 0) - (p.btpSpent || 0))); if (!(v > 0)) continue; a.cash -= v; p.btpPaid -= v; p.spent = Math.max(0, (p.spent || 0) - v); if (tenderClient(p) === 'etat') payHolder('etat', v); else { const b = p.btp; p.btp = null; refundProject(p, v); p.btp = b; } }
   for (const p of state.projects) if (p.btp === a.id) { if (p.type !== 'segment' && !p.btpClosed) { const L = lotOf(p); if (L) L.why = `${a.name} a fait faillite`; p.btpClosed = true; lotEnd(p); } p.btp = null; if (p.status === 'active') { p.btpStill = 0; if (p.camp) p.camp.occupants = 0; p.history.unshift({ day: state.day, msg: `${a.name} a fait faillite : ${tenderClient(p) === 'etat' ? 'les Travaux publics reprennent' : 'son client reprend'} le chantier.` }); } }
   for (const id of a.plants || []) { const f = facilityById(id); if (f && !f.ruin) f.ruin = { since: state.day, firmName: a.name }; }
   for (const p of state.projects) if (p.private && p.firmId === a.firmId && !['done', 'stopped'].includes(p.status)) { p.status = 'stopped'; for (const z in p.workers) p.workers[z] = 0; if (p.camp) p.camp.status = 'dismantled'; p.endDay = state.day; }
   const k = atelierPark(a), n = k ? Math.floor(k.ready + 1e-9) : 0, u = n > 0 ? k.readyCost / k.ready * 0.7 : 0, m = state.snt && u > 0 ? Math.min(n, Math.floor(Math.max(0, state.snt.cash) / u)) : 0;
   if (m >= 1) { const v = m * u, d = depotById(k.depotId) || portDepot(); state.snt.cash -= v; state.snt.cartsBought += m; state.snt.cum.carts += v; plAdd(state.snt, 'capex', v); a.cash += v; cartsWalk(d, d, m, `${fmtP(m)} charrettes de ${a.name}, qui ferme, sont reprises pour ${fmt(v)}`); }
   if (k) state.cartParks = state.cartParks.filter(x => x !== k);
-  localClose(a); state.bankruptcies = (state.bankruptcies || 0) + 1;
+  worksDebtEnd(a); localClose(a); state.bankruptcies = (state.bankruptcies || 0) + 1;
   pushEvent('atelier:' + a.id, 1, `${a.name} a fait faillite. Ses chantiers reviennent à l’État, ses commandes à leurs clients.`, goTo('industry', 'Ateliers et Chantiers', 'Fondateurs'));
 }
 // La direction d'un conglomérat, chaque mois (12 décembre 2026) : un nouvel Atelier (capacité au-delà du niveau 5, ou livrabilité : un marché

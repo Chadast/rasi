@@ -37,7 +37,7 @@ const btpAll = () => [...ateliers().filter(a => a.btp), ...(state.btpGuests || [
 const btpFirm = id => (state.btpGuests || []).find(a => a.id === id) || ateliers().find(a => String(a.id) === String(id)) || null;
 const btpBySite = p => p.btp ? btpFirm(p.btp) : null;
 const btpSites = a => state.projects.filter(p => p.btp === a.id && p.status === 'active' && p.type !== 'segment');
-const btpFund = p => Math.max(0, (p.btpPaid || 0) + (p.btpPut || 0) - (p.btpSpent || 0)); // ce que le client a versé pour ce chantier, et la mise de ses associés, pas encore dépensés
+const btpFund = p => Math.max(0, (p.btpPaid || 0) + (p.btpPut || 0) + (p.btpBon || 0) - (p.btpSpent || 0)); // ce que le client a versé pour ce chantier, la mise de ses associés et ses bons, pas encore dépensés
 const btpHeld = a => a.btp ? btpSites(a).reduce((t, p) => t + btpFund(p), 0) : 0;
 const btpTop = p => p.type === 'segment' ? projectById(p.parent) || p : p;
 // Ce qu'un chantier peut dépenser : son propre acompte, puis sa part de la caisse libre du groupe
@@ -116,16 +116,16 @@ function homeMonth(a) {
 }
 // L'argent passe d'une caisse à l'autre : de chez elle vers ses chantiers d'ici, et retour quand il ne sert plus
 function homeSend(a, v) { const h = a.home; v = Math.min(v, h ? Math.max(0, h.cash) : 0); if (!(v > 1)) return 0; h.cash -= v; h.sent += v; a.cash += v; flow('goldIn', v); extIn('investment', v); return v; }
-function homeBack(a) { const h = a.home; if (!a.guest || !h) return; const v = btpFree(a) - BTP.homeRun.keep - btpSites(a).length * 2000; if (v < 500) return; a.cash -= v; h.cash += v; h.back += v; flow('goldOutPrivate', v); extOut('houseProfit', v); }
+function homeBack(a) { const h = a.home; if (!a.guest || !h) return; const v = btpFree(a) - BTP.homeRun.keep - btpSites(a).length * 2000 - notesOf(a) - bonsLoose(a).reduce((t, b) => t + b.v, 0); if (v < 500) return; /* ce qu'elle doit ici passe d'abord */ a.cash -= v; h.cash += v; h.back += v; flow('goldOutPrivate', v); extOut('houseProfit', v); }
 function guestsWeek() {
   const L = state.btpGuests = state.btpGuests || [], y = gameDate().getUTCFullYear();
   for (const G of BTP.guests) if (y >= G.from && !L.some(a => a.id === G.id)) {
     L.push({ id: G.id, guest: true, name: G.name, origin: G.origin, profile: G.profile, cash: 0, born: state.day, btp: { regions: [], cls: G.cls, done: 0, onTime: 0, streak: 0, sales: 0, cost: 0, penalties: 0, born: state.day, names: {} } });
     addLog(`${G.name}, entreprise de travaux et Atelier ${affDe(G.origin)}, répondra désormais à nos appels d’offres.`);
   }
-  for (const a of btpAll()) homeInit(a);
+  for (const a of btpAll()) { homeInit(a); if (!a.firmId) a.firmId = state.nextId++; if (a.guest && !a.week) Object.assign(a, { week: emptyAccounts(), cum: emptyAccounts(), unsold: {} }); } // elle achète et bâtit pour elle-même comme une société
 }
-const btpFree = a => a.cash - btpHeld(a) - btpSites(a).reduce((t, q) => t + btpNeed(q.btpEst || 0, (q.btpPrice || 0) * (q.btpShare ?? 1)), 0);
+const btpFree = a => a.cash - btpHeld(a) - btpSites(a).reduce((t, q) => t + Math.max(0, btpNeed(q.btpEst || 0, (q.btpPrice || 0) * (q.btpShare ?? 1)) - bonOf(q)), 0);
 const btpLine = a => a.home ? Math.max(0, a.home.cash) * BTP.homeRun.line : 0; // ce que sa caisse de là-bas peut encore avancer
 const guestShut = a => a.guest && relationOf(a.id.startsWith('irin') ? 'irin' : a.id) < BTP.homeRun.relMin;
 // La filiale de travaux ouvre quand la loi l'admet ; le fondateur remet une fois son groupe à flot, avec son argent
@@ -139,15 +139,15 @@ function btpOpen(a) {
 function btpBid(a, ps, plan, R, n, s = 1, solo = true) {
   const B = a.btp, L = [].concat(ps), here = B.regions.includes(R); if (!here && B.regions.length >= Object.keys(PROG.regions).length || guestShut(a)) return null;
   if (btpSites(a).filter(q => projectRegion(q) === R).length + L.length > BTP.sitesPerT * (a.home && a.home.load > 1 ? 0.6 : 1) || solo && plan.total > btpMax(a)) return null;
-  const men = btpMenCost(a, L), all = plan.total + men.cost, price = Math.round(all * (1 + btpMargin(a, n, L.length)) / 10) * 10, free = btpFree(a) + btpLine(a), need = btpNeed(all, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6) + (s < 1 ? ATELIERS.dry.keep : 0);
-  if (solo && free < need) return null; // un ouvrage qu'elle avance se rembourse en dix ans : elle garde de quoi prendre d'autres marchés
-  return { a, price, men, est: all, need, free: Math.max(0, free), weeks: Math.ceil(plan.minWeeks * BTP.slack * (1 + 0.1 * (L.length - 1)) + Math.max(BTP.startWeeks, supplyLead(L))) };
+  const men = btpMenCost(a, L), all = plan.total + men.cost, price = Math.round(all * (1 + btpMargin(a, n, L.length)) / 10) * 10, free = btpFree(a) + btpLine(a) + bonAhead(a, price * s), need = btpNeed(all, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6) + (s < 1 ? ATELIERS.dry.keep : 0);
+  if (solo && free < need) { a.btp.miss = Math.max(a.btp.miss || 0, need - free); return null; } // un ouvrage qu'elle avance se rembourse en dix ans : elle garde de quoi prendre d'autres marchés
+  return { a, price, men, est: all, need, free: Math.max(0, free), weeks: Math.ceil(plan.minWeeks * BTP.slack * (1 + 0.1 * (L.length - 1)) + Math.max(BTP.startWeeks, supplyLead(L, a))) };
 }
 // Un consortium : une entreprise mène, une ou deux autres mettent leur part de l'argent. Ensemble elles prennent plus gros, et se partagent le gain ou la perte
-function groupBids(ps, plan, R, n) {
+function groupBids(ps, plan, R, n, max = BTP.group.max) {
   const C = btpAll().map(a => btpBid(a, ps, plan, R, n, 1, false)).filter(b => b && b.free > 1000).sort((x, y) => y.free - x.free).slice(0, 6), out = [];
   for (const lead of C.slice(0, 3)) {
-    const T = [lead]; for (const b of C) { if (b === lead) continue; if (T.length >= BTP.group.max || T.length > 1 && fits(T)) break; T.push(b); } if (T.length < 2 || !fits(T)) continue;
+    const T = [lead]; for (const b of C) { if (b === lead) continue; if (T.length >= max || T.length > 1 && fits(T)) break; T.push(b); } if (T.length < 2 || !fits(T)) continue;
     const m = T.reduce((t, b) => t + b.price, 0) / T.length, price = Math.round(m * (1 + BTP.group.margin) / 10) * 10, need = btpNeed(lead.est, price), all = T.reduce((t, b) => t + b.free, 0);
     if (out.some(o => o.with.length === T.length - 1 && [o.a, ...o.with.map(w => w.a)].every(a => T.some(b => b.a === a)))) continue;
     out.push({ ...lead, price, need, weeks: Math.max(...T.map(b => b.weeks)), with: T.slice(1).map(b => ({ a: b.a, s: Math.round(b.free / all * 100) / 100 })) });
@@ -155,12 +155,31 @@ function groupBids(ps, plan, R, n) {
   function fits(T) { return T.reduce((t, b) => t + btpMax(b.a), 0) * BTP.group.size >= plan.total && T.reduce((t, b) => t + b.free, 0) >= Math.max(...T.map(b => b.need)); }
   return out;
 }
-function lotBids(ps, plan, R) {
-  const able = btpAll().map(a => btpBid(a, ps, plan, R, 1)).filter(Boolean), n = able.length, solo = able.map(b => btpBid(b.a, ps, plan, R, n) || b), G = n < 2 || plan.total > BTP.group.over ? groupBids(ps, plan, R, Math.max(1, n)) : [];
-  return [...solo, ...G].sort((x, y) => x.price - y.price);
+function lotBids(ps, plan, R, who = tenderClient(ps[0])) {
+  const one = plan.total > BTP.unique, able = btpAll().map(a => btpBid(a, ps, plan, R, 1)).filter(Boolean), n = able.length, solo = able.map(b => btpBid(b.a, ps, plan, R, n) || b), G = n < 2 || plan.total > BTP.group.over ? groupBids(ps, plan, R, Math.max(1, n), one ? BTP.uniqueGroup : BTP.group.max) : [];
+  return rankBids([...solo, ...G], who);
 }
 const btpWhyNone = (p, plan, R) => { const L = btpAll(); return !L.length ? 'aucune entreprise de travaux n’est encore là' : plan.total > Math.max(0, ...L.map(btpMax)) * BTP.group.size * 2 ? 'l’ouvrage est trop gros pour les entreprises d’aujourd’hui' : L.every(a => btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT) ? 'leurs techniciens sont pris dans cette région' : 'aucune n’a de quoi avancer les travaux'; };
 
+// ---------- L'indice de capacité, et la règle d'attribution de chaque client ----------
+// Quatre volets de 25 points : ses techniciens (combien, combien de libres), sa logistique (entrepôts de chantier, stock), les régions qu'elle tient, et ce qui la fournit (ses usines, ses sociétés communes, son Atelier)
+const btpLoad = a => btpSites(a).length / Math.max(1, Math.max(1, a.btp.regions.length) * BTP.sitesPerT); // son carnet, face à ses techniciens
+function btpPower(a) {
+  const F = BTP.award.full, part = (v, full) => Math.min(1, v / full), n = a.btp.regions.length, U = Object.entries(a.btp.need || {}).reduce((t, [g, q]) => t + q * marketPrice(g), 0), stock = paperStock(a);
+  const techs = 25 * part(n, F.techs) * (0.5 + 0.5 * clamp(1 - btpLoad(a), 0, 1)), store = 25 * (0.6 * part(storesOf(a).length, F.stores) + 0.4 * (stock > 1 ? part(stock, Math.max(1000, U * F.stockMonths)) : 0));
+  const land = 25 * part(new Set([...a.btp.regions, ...storesOf(a).map(S => S.R)]).size, F.regions), chain = 25 * part((a.plants || []).filter(id => { const f = facilityById(id); return f && !f.ruin; }).length + liveFirms().filter(x => siteOfFirm(x) && shareOfK(x, 'a:' + a.id) > 0).length + (a.guest ? 0 : 1), F.sources);
+  return { techs, store, land, chain, all: techs + store + land + chain };
+}
+const awardRule = who => who === 'prive' ? 'price' : (state.awardRules || {})[who] || 'price';
+// Un consortium vaut la moyenne de ses membres, chacun selon sa part
+function bidScore(b, low, mode) {
+  const M = [{ a: b.a, s: 1 - (b.with || []).reduce((t, w) => t + w.s, 0) }, ...(b.with || [])], power = M.reduce((t, m) => t + btpPower(m.a).all * m.s, 0) / 100, load = clamp(1 - M.reduce((t, m) => t + btpLoad(m.a) * m.s, 0), 0, 1), price = clamp(1 - (b.price / low - 1) / BTP.award.over, 0, 1), W = BTP.award.mix;
+  b.power = Math.round(power * 100); b.load = Math.round((1 - load) * 100); return mode === 'price' ? price : mode === 'power' ? power : mode === 'load' ? load : price * W.price + power * W.power + load * W.load;
+}
+function rankBids(L, who) {
+  if (!L.length) return L; const mode = awardRule(who), low = Math.min(...L.map(b => b.price)); for (const b of L) { b.out = b.price > low * (1 + BTP.award.over); b.score = bidScore(b, low, mode); }
+  return L.sort((x, y) => x.out - y.out || (mode === 'price' ? 0 : y.score - x.score) || x.price - y.price);
+}
 // ---------- Chaque semaine : ouvrir les appels d'offres, choisir, payer ----------
 function btpWeek() {
   aidWeek();
@@ -173,8 +192,9 @@ function btpWeek() {
     tendersOpen(Q); tendersClose();
   } else for (const p of state.projects) if (p.tender) delete p.tender;
   for (const a of btpAll()) btpMonth(a);
+  for (const a of btpAll()) bonsWeek(a);
   for (const p of state.projects) if (p.btp && p.type !== 'segment' && !p.btpClosed) contractWeek(p);
-  for (const a of btpAll()) supplyWeek(a);
+  for (const a of btpAll()) { supplyWeek(a); storeWeek(a); }
   const mi = Math.floor(state.day / 30.44); if (state.btpMonthIdx !== mi) { state.btpMonthIdx = mi; for (const a of btpAll()) { homeMonth(a); homeBack(a); } }
   heldRefresh();
 }
@@ -184,16 +204,17 @@ const tenderPlan = p => { const P = projectPlan(p), v = Object.entries(p.materia
 const lotPlan = (ps, ratio = kindRatio(ps[0].type)) => { const L = ps.map(p => { const P = tenderPlan(p); return { P, est: P.total * ratio + btpHaul(p) }; }); return { total: L.reduce((t, x) => t + x.est, 0), base: L.reduce((t, x) => t + x.P.total, 0), minWeeks: Math.max(...L.map(x => x.P.minWeeks)), each: L.map(x => x.est), bases: L.map(x => x.P.total) }; };
 // ---------- Le registre : un marché, ses lots, toutes ses offres, ses versements, ses dates ----------
 const tenderBook = () => state.tenderBook = state.tenderBook || { n: 0, list: [] };
+const setAward = (who, mode) => { (state.awardRules = state.awardRules || {})[who] = mode; };
 const lotSize = () => BTP.lots[state.lotSize] || BTP.lots.mid;
 function bookNew(ps, R, lots) {
   const B = tenderBook(), p = ps[0], d = gameDate(), r = { id: ++B.n, day: state.day, y: d.getUTCFullYear(), q: Math.floor(d.getUTCMonth() / 3) + 1, who: tenderClient(p), whoN: clientName(p), type: p.type, name: ps.length > 1 ? `${fmt(ps.length)} × ${p.type === 'expand' ? `agrandissement, ${lowerFirst(expandWhat(p))}` : p.name.split(' : ')[0].replace(/ \([^)]*\)/g, '')}` : p.name.replace(' (sur ordre, par l’entreprise)', ''), R, n: ps.length,
-    lots: lots.map((L, i) => ({ i, ids: L.ps.map(x => x.id), at: L.ps.map(x => x.type === 'road' ? cellName(cellAt(x.dest.x, x.dest.y)) : cellName(cellAt(x.x, x.y))), est: Math.round(L.plan.total), hold: Math.round(L.hold || 0), status: 'open', bids: [], pays: [] })) };
+    lots: lots.map((L, i) => ({ i, ids: L.ps.map(x => x.id), at: L.ps.map(x => x.type === 'road' ? cellName(cellAt(x.dest.x, x.dest.y)) : cellName(cellAt(x.x, x.y))), est: Math.round(L.plan.total), hold: Math.round(L.hold || 0), ...(L.plan.total > BTP.unique ? { unique: true } : {}), status: 'open', bids: [], pays: [] })) };
   B.list.unshift(r); if (B.list.length > BTP.bookMax) B.list.length = BTP.bookMax;
   lots.forEach((L, i) => L.ps.forEach(x => { x.tender = { day: state.day, R, rec: r.id }; x.lotKey = r.id + ':' + i; x.history.unshift({ day: state.day, msg: `Appel d’offres n° ${fmt(r.id)} ouvert ${REGIONS_IN[R]}${lots.length > 1 ? `, lot ${fmt(i + 1)} sur ${fmt(lots.length)}` : ''} : réponses dans ${fmt(BTP.tenderWeeks)} semaines.` }); x.blockers = [`appel d’offres : réponses le ${shortDate(state.day + BTP.tenderWeeks * 7)}`]; }));
   return r;
 }
 const lotOf = p => { if (!p.lotKey) return null; const [id, i] = p.lotKey.split(':').map(Number), r = tenderBook().list.find(r => r.id === id); return r && r.lots[i] || null; };
-const bidRow = b => ({ a: [b.a.id, ...(b.with || []).map(w => w.a.id)], n: [b.a.name, ...(b.with || []).map(w => w.a.name)], price: b.price, weeks: b.weeks });
+const bidRow = b => ({ a: [b.a.id, ...(b.with || []).map(w => w.a.id)], n: [b.a.name, ...(b.with || []).map(w => w.a.name)], price: b.price, weeks: b.weeks, ...(b.power === undefined ? {} : { power: b.power, load: b.load }), ...(b.out ? { out: 1 } : {}) });
 // ---------- Ce que l'État a bloqué au compte Investissement : 80 % d'un marché dès son lancement, moins ce qui est déjà versé ----------
 const heldFor = p => p.btpHold && !p.btpClosed && p.status !== 'stopped' ? Math.max(0, p.btpHold - (p.btpPaid || 0)) : 0;
 function heldRefresh() { let v = 0; for (const r of (state.tenderBook || { list: [] }).list) { if (state.day - r.day > 400) break; if (r.who === 'etat') for (const L of r.lots) if (L.status === 'open') v += L.hold; } for (const p of state.projects) if (p.btpHold) v += heldFor(p); return (state.heldWorks = v); }
@@ -206,7 +227,8 @@ function clientShort(p, price, all = price) {
   if (!o) return 'son client a fermé'; const need = k === 'entreprise' ? all * BTP.hold : first; return o.cash < need ? `la caisse du client ne couvre pas ${k === 'entreprise' ? '80 % du prix' : 'le premier versement'} (${fmt(Math.round(Math.max(0, o.cash)))} sur ${fmt(Math.round(need))})` : '';
 }
 const expandWhat = p => { const f = p.facilityId && facilityById(p.facilityId); return f ? FACILITIES[f.type].name : p.warehouseId ? 'Entrepôt' : 'Site'; };
-const sameWork = p => p.type === 'road' ? '|' + p.id : p.type === 'expand' ? '|' + expandWhat(p) : '';
+const uniqueWork = p => !p.tender && lotPlan([p]).total > BTP.unique; // un ouvrage qui dépasse à lui seul 50 000 fait son propre marché, en un seul lot
+const sameWork = p => uniqueWork(p) ? '|' + p.id : p.type === 'road' ? '|' + p.id : p.type === 'expand' ? '|' + expandWhat(p) : '';
 // Des ouvrages pareils, d'un même client et d'une même région, font un seul marché, découpé en lots
 function lotsOf(ps) {
   const max = lotSize().max, ratio = kindRatio(ps[0].type), out = []; let cur = null;
@@ -242,9 +264,20 @@ function tendersClose() {
       }
       const short = r.who === 'etat' ? win.price * BTP.pay[0] > spendableCapital() + L.hold - (state.pendingCapital || 0) ? 'l’État n’a pas de quoi verser l’acompte' : win.price * BTP.pay[0] > worksCapLeft() ? 'le plafond annuel des Travaux publics est atteint' : '' : clientShort(ps[0], win.price);
       if (short) { for (const p of ps) p.blockers = [`offres reçues, ${short}`]; L.wait = short; if (state.day - r.day > BTP.waitMax * 7) { L.status = 'none'; L.why = short; free(`appel d’offres annulé : ${short}`); for (const p of ps) { p.noBid = state.day + BTP.again * 7; if (p.await) selfBuild(p, short); } } continue; }
+      if (L.unique) { // l'État signe : le choix attend au parapheur
+        L.sign = L.sign || state.day; L.wait = 'à signer au parapheur'; for (const p of ps) p.blockers = ['offres reçues, à signer au parapheur']; if (state.day - r.day > BTP.waitMax * 7) lotDrop(r, L, 'resté sans signature'); continue; }
       if (awardLot(ps, win, bids, plan, r.R, r, L)) T.won++; else { L.status = 'stop'; L.why = 'le terrain ne convient plus'; for (const p of ps) if (p.status === 'queued') { delete p.tender; p.lotKey = null; p.noBid = state.day + 28; } }
     }
   }
+}
+// Un lot unique : l'État choisit une des offres, ou relance l'appel
+const lotWorks = (r, L) => L.ids.map(projectById).filter(p => p && p.status === 'queued' && p.tender && p.tender.rec === r.id);
+function lotDrop(r, L, why) { for (const p of lotWorks(r, L)) { delete p.tender; p.lotKey = null; p.noBid = state.day + BTP.again * 7; p.noBidWhy = why; p.blockers = [`appel d’offres ${why}`]; } L.status = 'none'; L.why = why; delete L.sign; delete L.wait; heldRefresh(); }
+function lotSign(id, i, key) {
+  const r = tenderBook().list.find(x => x.id === id), L = r && r.lots[i], ps = L ? lotWorks(r, L) : []; if (!L || L.status !== 'open' || !ps.length) return 'Cet appel d’offres est clos.';
+  const plan = lotPlan(ps), bids = lotBids(ps, plan, r.R), win = bids.find(b => bidRow(b).a.join('+') === key); if (!win) return 'Cette offre ne tient plus : l’entreprise n’a plus de quoi mener ce chantier.';
+  const short = r.who === 'etat' ? win.price * BTP.pay[0] > spendableCapital() + L.hold - (state.pendingCapital || 0) ? NO_CAPITAL : '' : clientShort(ps[0], win.price); if (short) return short === NO_CAPITAL ? short : `Son client ne peut pas payer : ${short}.`;
+  const all = [win, ...bids.filter(b => b !== win)]; L.bids = all.map(bidRow); delete L.sign; if (!awardLot(ps, win, all, plan, r.R, r, L)) { lotDrop(r, L, 'annulé : le terrain ne convient plus'); return 'Le terrain ne convient plus.'; } state.tenderStats.won++; return null;
 }
 // Personne n'a répondu deux fois, ou le client n'a pas l'argent d'un marché : il embauche lui-même, à son rythme
 function selfBuild(p, why) { delete p.await; delete p.tender; const e = launchProject(p, true); if (e) { p.await = state.day; p.blockers = [e]; p.noBid = state.day + 28; return; } p.history.unshift({ day: state.day, msg: `Le client bâtit lui-même : ${why}.` }); }
@@ -253,7 +286,7 @@ function awardLot(ps, win, bids, plan, R, r, L) {
   { const a = win.a, need = win.need + 0 - Math.max(0, btpFree(a)); let left = Math.max(0, need); for (const w of win.with || []) { w.put = Math.min(win.need * w.s, Math.max(0, btpFree(w.a)) + btpLine(w.a)); const miss = w.put - Math.max(0, btpFree(w.a)); if (miss > 0) homeSend(w.a, miss); w.put = Math.min(w.put, Math.max(0, w.a.cash)); left -= w.put; } if (left > 0) homeSend(a, left); }
   ps.forEach((p, i) => { const k = each[i] / sum; if (awardTender(p, { ...win, price: Math.round(win.price * k / 10) * 10, est: win.est * k, men: win.men && win.men.n && i === 0 ? win.men : null, with: (win.with || []).map(w => ({ ...w, put: (w.put || 0) * k })) }, bids, { total: each[i], base: (plan.bases || [plan.base])[i] }, R, L)) ok++; });
   if (!ok) return false;
-  Object.assign(L, { status: 'run', win: 0, name: bidRow(win).n.join(' et '), firm: win.a.id, price: win.price, weeks: win.weeks, start: state.day, due: state.day + win.weeks * 7 }); delete L.wait;
+  Object.assign(L, { status: 'run', win: 0, rule: awardRule(r.who), name: bidRow(win).n.join(' et '), firm: win.a.id, price: win.price, weeks: win.weeks, start: state.day, due: state.day + win.weeks * 7 }); delete L.wait;
   addLog(`Appel d’offres n° ${fmt(r.id)}${r.lots.length > 1 ? `, lot ${fmt(L.i + 1)}` : ''} (${r.name}) : ${L.name} ${win.with && win.with.length ? 'emportent' : 'emporte'} le marché, ${fmt(win.price)}.`);
   return true;
 }
@@ -276,7 +309,7 @@ function contractPay(p, k, cut = 0) {
   if (!can) { p.btpWait = late + 1; if (L) L.payLate = (L.payLate || 0) + 1; return false; }
   p.btpWait = 0; p.btpStep = k + 1; a.cash += v; a.btp.sales += v; p.btpPaid += v; p.spent = (p.spent || 0) + v; if (L) L.pays.push([state.day, Math.round(v)]);
   if (who === 'etat') { state.pendingCapital += v; noteWorksSpend(v, p.ministry); heldRefresh(); } else { const b = p.btp; p.btp = null; payProject(p, v); p.btp = b; }
-  return true;
+  bonRepay(p, k === 2); return true;
 }
 // La fin d'un marché en consortium : chacun reprend sa mise, avec sa part du gain ou de la perte
 function groupSettle(p) {
@@ -290,7 +323,7 @@ function lotEnd(p) {
 }
 function contractWeek(p) {
   const a = btpBySite(p); if (!a) { p.btp = null; return; }
-  if (p.status === 'stopped' || p.private && !firmById(p.firmId)) { groupSettle(p); p.btpClosed = true; lotEnd(p); return; }
+  if (p.status === 'stopped' || p.private && !firmById(p.firmId)) { contractEnd(p); p.btpClosed = true; lotEnd(p); return; }
   if (p.btpStep === 1 && p.status !== 'done' && (p.progress >= 0.5 || (p.btpSpent || 0) >= p.btpEst * 0.5)) contractPay(p, 1); // à la moitié des travaux, ou quand la moitié du devis est déjà en matériaux sur place
   if (p.status === 'done') {
     const B = a.btp, late = Math.max(0, (p.endDay || state.day) - p.btpDue);
@@ -300,13 +333,13 @@ function contractWeek(p) {
     }
     if (p.btpStep === 1 && !contractPay(p, 1)) return;
     const cut = p.btpPrice * Math.min(BTP.lateMax, late * BTP.latePerDay); if (p.btpStep === 2 && !contractPay(p, 2, cut)) return;
-    B.penalties += cut; p.btpCut = cut; groupSettle(p); p.btpClosed = true; lotEnd(p); return;
+    B.penalties += cut; p.btpCut = cut; contractEnd(p); p.btpClosed = true; lotEnd(p); return;
   }
   // Un chantier que l'entreprise ne peut plus payer revient à son client : ce qui est bâti reste, le contrat s'arrête
   const run = p.type === 'road' ? p.segments.map(projectById).some(s => s && s.working) : p.working; p.btpStill = run ? 0 : (p.btpStill || 0) + 1;
   if (!run && btpShare(p) < 50) homeSend(a, Math.min(btpLine(a), Math.max(500, (p.btpEst || 0) * (1 - p.progress) * 0.3)));
   if (p.btpStill > BTP.stallWeeks && btpShare(p) < 50) {
-    groupSettle(p); for (const s of p.segments || []) { const q = projectById(s); if (q && q.status !== 'done') q.btp = null; }
+    contractEnd(p); for (const s of p.segments || []) { const q = projectById(s); if (q && q.status !== 'done') q.btp = null; }
     const L = lotOf(p); if (L) L.why = `${a.name} n’avait plus de quoi payer`; p.btpClosed = true; lotEnd(p); p.btp = null; p.btpStill = 0; if (p.camp) p.camp.occupants = 0; a.btp.dropped = (a.btp.dropped || 0) + 1; a.btp.streak = 0; const to = tenderClient(p) === 'etat' ? 'les Travaux publics reprennent' : 'son client reprend'; p.history.unshift({ day: state.day, msg: `${a.name} n’a plus de quoi payer : ${to} le chantier.` }); addLog(`${p.name} : ${a.name} abandonne, ${to}.`);
   }
 }
@@ -318,9 +351,10 @@ function worksSite(a, make = false) {
   return z || null;
 }
 const dePlaceName = n => /^[AEIOUÉÈÊẸỌ]/i.test(n) ? `d’${n}` : `de ${n}`;
-const worksStock = (a, g) => { const z = worksSite(a); return z ? Math.max(0, z.paid[g] || 0) : 0; };
+const worksStock = (a, g) => worksSites(a).reduce((t, z) => t + Math.max(0, z.paid[g] || 0), 0); // au port et dans ses entrepôts de chantier
 const worksSea = (a, g) => sumQty(state.ships, s => s.owner === 'works:' + a.id && s.good === g && s.status !== 'done');
 const worksGood = g => GOODS[g] && !GOODS[g].well && !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].perishable && !GOODS[g].exportOnly && !GOODS[g].localOnly && g !== 'machines' && g !== 'food';
+const worksCover = (p, g) => { const a = btpBySite(p); if (!a || !worksGood(g)) return 0; const have = worksStock(a, g) + worksSea(a, g); return have > 0.5 ? Math.min(1, have / Math.max(1e-9, (a.btp.need || {})[g] || 0)) : 0; }; // la part de ce que ses chantiers attendent qu'elle a déjà
 const worksCovers = (p, g) => { const a = btpBySite(p); return !!a && worksGood(g) && worksStock(a, g) + worksSea(a, g) > 0.5; }; // son stock ou son navire y pourvoit : le chantier ne le demande pas à la bourse
 // Le navire le moins cher, d'un pays qui vend ce bien
 function supplyRoute(g) {
@@ -333,15 +367,17 @@ const unsoldHere = g => sellersOf(g).reduce((t, e) => t + (e.unsold[g] || 0), 0)
 function supplyAbroad(g, need) { const w = supplyRoute(g); if (!w) return null; if (!madeHere(g)) return w; if (localLaw()) return null; return localOutput(g) * BTP.supply.localWeeks + unsoldHere(g) < need * BTP.supply.localShare || marketPrice(g) > w.unit * BTP.supply.dear ? w : null; }
 const siteLeft = (p, g) => { const z = chantierSiteOf(p); return Math.max(0, (p.materials[g] || 0) - (p.consumed[g] || 0) - commissionCover(p, g) - (z ? ownedBy(z, g) : 0)); };
 // Les semaines d'attente de ses matériaux, promises dans l'offre : la traversée, s'il faut un navire
-function supplyLead(ps) { let w = 0; for (const p of ps) if (p.materials && p.materials.machines > 0) { const q = projectMachineQuote(p); w = Math.max(w, q ? (q.due - state.day) / 7 + 3 : ATELIERS.autoMaxWeeks); } /* ses machines viennent des Ateliers, à leur date */ for (const p of ps) for (const M of p.type === 'road' ? p.plan : [p]) for (const g in M.materials || {}) { if (!worksGood(g) || !(M.materials[g] > 0)) continue; const x = supplyAbroad(g, M.materials[g]); if (x) w = Math.max(w, orderedLeadWeeks(x.r) + 2); } return w; }
+function supplyLead(ps, a = null) { let w = 0; for (const p of ps) if (p.materials && p.materials.machines > 0) { const q = projectMachineQuote(p); w = Math.max(w, q ? (q.due - state.day) / 7 + 3 : ATELIERS.autoMaxWeeks); } /* ses machines viennent des Ateliers, à leur date */ for (const p of ps) for (const M of p.type === 'road' ? p.plan : [p]) for (const g in M.materials || {}) { if (!worksGood(g) || !(M.materials[g] > 0)) continue; if (a && worksStock(a, g) >= M.materials[g]) continue; const x = supplyAbroad(g, M.materials[g]); if (x) w = Math.max(w, orderedLeadWeeks(x.r) + 2); } return w; }
 function supplyWeek(a) {
-  const P = state.projects.filter(p => p.btp === a.id && p.materials && p.type !== 'road' && (p.status === 'active' || p.type === 'segment' && p.status === 'queued')), S = BTP.supply, need = {}, z0 = worksSite(a);
+  const P = state.projects.filter(p => p.btp === a.id && p.materials && p.type !== 'road' && (p.status === 'active' || p.type === 'segment' && p.status === 'queued')), S = BTP.supply, need = {}, Z = worksSites(a);
   for (const p of P) for (const g in p.materials) if (worksGood(g)) need[g] = (need[g] || 0) + siteLeft(p, g);
-  // 1. Du port aux chantiers : ce qu'ils consommeront dans les semaines qui viennent
-  if (z0) for (const p of P) { if (p.status !== 'active' || !p.depotId) continue; const z = chantierSiteOf(p), d = depotById(p.depotId), from = depotById(z0.depotId); if (!z || !d || !from) continue;
+  a.btp.need = { ...need }; // ce que ses chantiers attendent encore : une société commune le garde pour elle
+  // 1. Du port et de ses entrepôts aux chantiers, le plus proche d'abord : ce qu'ils consommeront dans les semaines qui viennent
+  for (const p of Z.length ? P : []) { if (p.status !== 'active' || !p.depotId) continue; const z = chantierSiteOf(p), d = depotById(p.depotId); if (!z || !d) continue;
+    for (const z0 of Z.length > 1 ? Z.slice().sort((x, y) => cartDays(cellOf(x), cellOf(d)) - cartDays(cellOf(y), cellOf(d))) : Z) { const from = depotById(z0.depotId); if (!from) continue;
     for (const g in p.materials) { const have = Math.min(Math.max(0, z0.paid[g] || 0), Math.max(0, (from.stock[g] || 0) - promisedFrom(from, g))); if (!(have > 0.01)) continue; const want = Math.min(siteLeft(p, g), Math.max(0, chantierWant(p, g) - ownedBy(z, g) - contractIncoming(z, g))); if (!(want > 0.01)) continue;
       const q = Math.min(have, lotUp(g, want)), c = (z0.paidCost[g] || 0) * q / z0.paid[g], T = btpTop(p); z0.paid[g] -= q; z0.paidCost[g] = Math.max(0, (z0.paidCost[g] || 0) - c); z.paidCost[g] = (z.paidCost[g] || 0) + c; T.btpSpent = (T.btpSpent || 0) + c; a.btp.cost += c; need[g] = Math.max(0, need[g] - q);
-      if (from.id === d.id) z.paid[g] = (z.paid[g] || 0) + q; else { z.out[g] = (z.out[g] || 0) + q; state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: from.id, to: d.id, project: p.id, facility: null, siteTo: z.id, blocked: null }); } } }
+      if (from.id === d.id) z.paid[g] = (z.paid[g] || 0) + q; else { z.out[g] = (z.out[g] || 0) + q; state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: from.id, to: d.id, project: p.id, facility: null, siteTo: z.id, blocked: null }); } } } }
   // 2. Du dehors au port : un navire par bien et par mois, payé de sa caisse, sa caisse de là-bas avançant ce qui manque
   for (const g in need) {
     const left = need[g] * (1 + S.spare) - worksStock(a, g) - worksSea(a, g); if (!(left > 0) || !(need[g] > worksStock(a, g) + worksSea(a, g) + 0.01) || state.ships.some(s => s.owner === 'works:' + a.id && s.good === g && state.day - s.orderDay < S.everyDays)) continue;
@@ -359,7 +395,7 @@ function worksImport(a, g, q, r) {
 const worksFee = (o, fee) => { const a = worksOwner(o); if (a) { a.cash -= fee; a.btp.cost += fee; } };
 function worksReceive(s, n, P) { const a = worksOwner(s.owner), port = depotById(P.depotId), z = a && worksSite(a, true); port.stock[s.good] = (port.stock[s.good] || 0) + n; if (!z) { sndReceive(s.good, n, s.unitCost || 0); return; } z.depotId = port.id; z.paid[s.good] = (z.paid[s.good] || 0) + n; z.paidCost[s.good] = (z.paidCost[s.good] || 0) + n * (s.unitCost || 0); }
 // Une entreprise qui ferme : la Société rachète son stock, au plus au prix du marché
-function worksStockSell(a) { const z = worksSite(a), d = z && depotById(z.depotId); if (!z) return; for (const g in z.paid) { const q = Math.min(Math.max(0, z.paid[g] || 0), d ? Math.max(0, d.stock[g] || 0) : 0); if (!(q > 1e-6)) continue; const u = marketPrice(g) * 0.7; state.snd.cash -= q * u; sndReceive(g, q, u); txn(state.snd, 'buy', -q * u, g, q, a.name); a.cash += q * u; } centralState().sites = centralState().sites.filter(s => s !== z); }
+function worksStockSell(a) { for (const z of worksSites(a)) { const d = depotById(z.depotId); for (const g in z.paid) { const q = Math.min(Math.max(0, z.paid[g] || 0), d ? Math.max(0, d.stock[g] || 0) : 0); if (!(q > 1e-6)) continue; const u = marketPrice(g) * 0.7; state.snd.cash -= q * u; sndReceive(g, q, u); txn(state.snd, 'buy', -q * u, g, q, a.name); a.cash += q * u; } centralState().sites = centralState().sites.filter(s => s !== z); } }
 // Partie antérieure (SAVE_VERSION 115) : les marchés déjà passés entrent au registre ; un appel d'offres ouvert se rouvre sous la nouvelle règle
 function migrateTenders() {
   const B = state.tenderBook = { n: 0, list: [] };
@@ -371,11 +407,188 @@ function migrateTenders() {
   }
   addLog(`Au-dessus de ${fmt(BTP.from)}, tout chantier du pays passe par un appel d’offres, public ou privé. Trois entreprises de Miji y répondent aussi. L’État bloque 80 % du montant d’un marché dès son lancement.`);
 }
+// Partie antérieure (SAVE_VERSION 116) : les entreprises du continent ont un numéro de société, comme les fondateurs ; rien n'est encore levé
+function migrateWorksCapital() {
+  state.worksStores = []; for (const a of state.btpGuests || []) { a.firmId = a.firmId || state.nextId++; Object.assign(a, { week: emptyAccounts(), cum: emptyAccounts(), unsold: {} }); }
+  addLog(`Les entreprises de travaux peuvent lever des bons sur un marché signé, des obligations, puis ouvrir leur capital aux gens d’ici. Un ouvrage de plus de ${fmt(BTP.unique)} part en lot unique, et l’État signe.`);
+}
 // Chaque mois : la paie des techniciens de l'entreprise, venus de son pays ; une région sans chantier depuis six mois est quittée
 function btpMonth(a) {
   menWeek(a);
-  const B = a.btp, v = B.regions.length * WAGES.T * BTP.techPay / WEEKS_PER_MONTH; if (v > 0) { a.cash -= v; B.cost += v; flow('goldOutPrivate', v); extOut('foreign', v); }
+  const B = a.btp, v = B.regions.length * WAGES.T * BTP.techPay / WEEKS_PER_MONTH; if (v > 0) { a.cash -= v; B.cost += v; B.gain = (B.gain || 0) - v; flow('goldOutPrivate', v); extOut('foreign', v); }
   B.quiet = B.quiet || {}; for (const R of B.regions.slice()) { B.quiet[R] = btpSites(a).some(p => projectRegion(p) === R) ? 0 : (B.quiet[R] || 0) + 1; if (B.quiet[R] > 26) { B.regions = B.regions.filter(r => r !== R); delete B.quiet[R]; } }
+}
+
+// ================= L'argent des entreprises de travaux (25 décembre 2026, décisions de l'auteur) =================
+// Elles ne prêtent à personne : bâtir avale déjà leur caisse. Dans l'ordre, elles lèvent des bons sur un marché signé, des obligations, puis ouvrent leur capital aux gens d'ici.
+// Ensemble, elles fondent des sociétés communes de matériaux, tenues par quelqu'un du métier, et bâtissent des entrepôts près de leurs chantiers.
+const payNote = (k, v, income) => { if (k !== 'ep') { payHolder(k, v, income); return; } state.debt.reserve += v; if (income) poolEarn('firms', v); };
+const worksCost = (a, v) => { a.btp.interest = (a.btp.interest || 0) + v; a.btp.gain = (a.btp.gain || 0) - v; };
+// Ce que l'Épargne populaire a prêté à une entreprise de travaux, et ce qu'elle peut encore y mettre : jamais plus que dans un autre groupe, et sur la part que la loi ne garde pas à l'État
+const epPaper = a => (a.notes || []).filter(n => n.k === 'ep').reduce((t, n) => t + n.v, 0) + (a.bons || []).reduce((t, b) => t + b.v * b.h.filter(h => h.k === 'ep').reduce((s, h) => s + h.s, 0), 0);
+const epWorksRoom = a => Math.max(0, Math.min(poolFree() * (1 - poolStateShare()), Math.max(PATRONS.epFirst, epBase() * PATRONS.epGroup) - epPaper(a) - (a.sh || []).filter(h => h.k === 'ep').reduce((t, h) => t + (h.cost || 0), 0)));
+// Les prêteurs se partagent un titre selon ce que chacun peut mettre, comme pour une levée de l'État
+function paperSplit(a, v) { const L = noteBuyers(a.boss, a).slice(0, BTP.bons.holders), all = L.reduce((t, b) => t + b.v, 0), got = Math.min(v, all); return got < 100 ? { got: 0, h: [] } : { got, h: L.map(b => ({ k: b.k, s: b.v / all })) }; }
+
+// ---------- Les bons de chantier ----------
+const bonOf = p => p.btpBon || 0;
+const bonsOf = a => (a.bons || []).reduce((t, b) => t + b.v, 0);
+const clientLeft = p => Math.max(0, (p.btpPrice || 0) * (p.btpShare ?? 1) - (p.btpPaid || 0)); // ce que le client doit encore
+// Ce qu'un bon apporterait encore juste avant le dernier versement : une entreprise le compte quand elle répond à un appel d'offres
+const bonAhead = (a, price) => Math.min(BTP.bons.share * price * BTP.pay[2], noteRoom(a.boss, a) * 0.5);
+// Le chantier a besoin d'argent avant le prochain versement de son client : elle en lève, dans la limite de ce que ce client doit encore
+function bonRaise(a, p) {
+  if (p.status !== 'active' || !(p.btpStep >= 1) || p.btpStep > 2) return; const est = p.btpEst || 0, goal = p.btpStep === 1 ? est * 0.5 : est, spent = p.btpSpent || 0;
+  const need = Math.max(goal * 1.1 - spent, est * (1 - (p.progress || 0)) * 0.2) - btpFund(p) - Math.max(0, a.cash - btpHeld(a)) / Math.max(1, btpSites(a).length), v = Math.min(need, clientLeft(p) * BTP.bons.share - bonOf(p)); if (v < BTP.bons.min) return;
+  const S = paperSplit(a, v); if (S.got < BTP.bons.min * 0.5) return; for (const h of S.h) payNote(h.k, -S.got * h.s, false);
+  a.cash += S.got; p.btpBon = bonOf(p) + S.got; (a.bons = a.bons || []).push({ p: p.id, name: p.name, day: state.day, at: state.day, of: S.got, v: S.got, rate: BTP.bons.rate, h: S.h }); a.btp.bonsAll = (a.btp.bonsAll || 0) + S.got;
+}
+// Rendre sur des bons : les intérêts depuis la dernière fois, puis le capital. Rend ce qui a été rendu
+function bonPay(a, L, v) {
+  let got = 0; for (const b of L) {
+    const i = Math.min(Math.max(0, a.cash), b.v * b.rate * (state.day - b.at) / 365); if (i > 0) { a.cash -= i; for (const h of b.h) payNote(h.k, i * h.s, true); worksCost(a, i); } b.at = state.day;
+    const q = Math.min(b.v, v - got, Math.max(0, a.cash)); if (q > 0) { a.cash -= q; b.v -= q; got += q; for (const h of b.h) payNote(h.k, q * h.s, false); }
+  }
+  a.bons = a.bons.filter(b => b.v > 0.5 || (b.v > 0 && (got += b.v, false))); if (!a.bons.length) delete a.bons; return got;
+}
+// À chaque versement du client, ce qui dépasse la limite est rendu ; à la fin, tout. Un marché perdu laisse un bon sans gage : il se rend sur la caisse libre
+function bonRepay(p, all = false) {
+  const a = btpBySite(p); if (!a || !(bonOf(p) > 0)) return; const over = bonOf(p) - (all ? 0 : clientLeft(p) * BTP.bons.share); if (over > 0.5) p.btpBon = Math.max(0, bonOf(p) - bonPay(a, (a.bons || []).filter(b => b.p === p.id), over));
+  if (all) { for (const b of a.bons || []) if (b.p === p.id) b.p = null; p.btpBon = 0; }
+}
+const bonsLoose = a => (a.bons || []).filter(b => !b.p);
+function bonsWeek(a) {
+  for (const p of btpSites(a)) if (p.btpPrice) bonRaise(a, p);
+  const L = bonsLoose(a), free = Math.max(0, a.cash - btpHeld(a)); if (L.length && free > 10) bonPay(a, L, Math.min(free, L.reduce((t, b) => t + b.v, 0)));
+}
+// La fin d'un marché : les bons, puis les associés du consortium, puis ce que l'entreprise a gagné
+function contractEnd(p) {
+  if (p.btpEnded) return; p.btpEnded = true; const a = btpBySite(p), G = p.btpGroup || []; bonRepay(p, true); const r = (p.btpPaid || 0) - (p.btpSpent || 0) + (p.status === 'done' ? (p.btpPrice || 0) * (1 - (p.btpShare ?? 1)) : 0); /* ce qu'elle a avancé lui revient en dix ans */ groupSettle(p); if (!a) return;
+  a.btp.gain = (a.btp.gain || 0) + r * (1 - G.reduce((t, g) => t + g.s, 0)); for (const g of G) { const b = btpFirm(g.a); if (b) b.btp.gain = (b.btp.gain || 0) + r * g.s; }
+}
+
+// ---------- Les obligations, puis des parts ----------
+const paperStock = a => worksSites(a).reduce((t, z) => t + Object.values(z.paidCost).reduce((s, v) => s + Math.max(0, v || 0), 0), 0);
+const jvStake = a => liveFirms().reduce((t, x) => { const s = shareOfK(x, 'a:' + a.id); return s > 0 ? t + s * Math.max(0, simpleWorth(x)) : t; }, 0);
+// Ce que vaut son affaire d'ici : sa caisse libre, son stock, ce qu'on lui doit, ses parts ; moins ses dettes
+const worksWorth = a => Math.max(0, a.cash - btpHeld(a)) + paperStock(a) + (a.guest ? 0 : founderClaims(a).reduce((t, c) => t + c.v, 0)) + jvStake(a) - notesOf(a) - bonsLoose(a).reduce((t, b) => t + b.v, 0) - (a.loan || 0) - (a.mother || 0);
+const noteCap = a => Math.max(0, (worksWorth(a) + notesOf(a) + btpLine(a)) * BTP.capital.notes - notesOf(a));
+function worksNotes(a, v, why) {
+  v = Math.min(v, noteCap(a)); if (v < BTP.capital.min) return 0; const S = paperSplit(a, v); if (S.got < BTP.capital.min * 0.5) return 0;
+  for (const h of S.h) { const q = S.got * h.s; payNote(h.k, -q, false); (a.notes = a.notes || []).push({ k: h.k, v: q, of: q, rate: PATRONS.notes.rate, end: state.day + PATRONS.notes.years * 365, day: state.day }); }
+  a.cash += S.got; addLog(`${a.name} lève ${fmt(Math.round(S.got))} d’obligations à ${fmt(PATRONS.notes.rate * 100)} % sur ${fmt(PATRONS.notes.years)} ans, ${why}. ${affList(S.h.map(h => holderThe(h.k))).replace(/^l/, 'L')} ${S.h.length > 1 ? 'les prennent' : 'les prend'}.`); return S.got;
+}
+const localPart = a => (a.sh || []).filter(h => h.k !== 'home').reduce((t, h) => t + h.s, 0);
+// Elle ouvre son capital d'ici : l'Épargne populaire (après toutes les obligations), le fonds des diplômés, les patrons qui placent leur argent. Sa maison garde la majorité
+function openCapital(a, v) {
+  const K = BTP.capital, W = worksWorth(a), left = K.open - localPart(a); if (W < K.worthMin || left < 0.02) return 0;
+  const B = []; if (!state.worksWait) B.push({ k: 'ep', v: Math.min(epWorksRoom(a), Math.max(0, epBase() * PATRONS.ep.shares - epShares())) }); if (state.vc && state.vc.cash > 3000) B.push({ k: 'vc', v: state.vc.cash * 0.2 });
+  for (const p of patrons()) if (!p.atelier && !p.country && !p.admin && p.amb === 'fin' && p.purse > 3000) B.push({ k: 'p:' + p.id, v: p.purse * 0.4 });
+  const L = B.filter(b => b.v >= 100), all = L.reduce((t, b) => t + b.v, 0), sMax = Math.min(K.step, left / (1 - localPart(a))), got = Math.min(v, all, W * sMax / (1 - sMax)); if (got < K.min * 0.5) return 0; const s = got / (W + got);
+  a.sh = a.sh || [{ k: 'home', s: 1 }]; for (const h of a.sh) h.s *= 1 - s;
+  for (const b of L) { const q = got * b.v / all, h = a.sh.find(h => h.k === b.k) || a.sh[a.sh.push({ k: b.k, s: 0, cost: 0 }) - 1]; payHolder(b.k, -q, false); h.s += s * b.v / all; h.cost = (h.cost || 0) + q; }
+  a.cash += got; addLog(`${a.name} ouvre son capital d’ici : ${fmtP(s * 100)} % pour ${fmt(Math.round(got))}, à ${affList(L.map(b => holderThe(b.k)))}.`); return got;
+}
+// Une fois par an, la moitié de ce qu'elle a gagné se partage : ses associés d'ici touchent leur part, celle de sa maison reste dans sa caisse
+function worksDividends(a) {
+  const B = a.btp, y = gameDate().getUTCFullYear(); if (B.year === undefined) B.year = y; if (B.year === y) return; const g = B.gain || 0; let paid = 0;
+  if (g > 0) for (const h of a.sh || []) { if (h.k === 'home') continue; const v = Math.min(g * BTP.capital.payout * h.s, Math.max(0, a.cash - btpHeld(a))); if (v < 1) continue; a.cash -= v; payHolder(h.k, v, true); h.got = (h.got || 0) + v; paid += v; }
+  B.years = [{ y: B.year, gain: Math.round(g), paid: Math.round(paid) }, ...(B.years || [])].slice(0, 10); B.gain = 0; B.year = y;
+}
+// Le mois : ce qui lui a manqué pour répondre aux appels d'offres se lève en obligations, puis en parts ; puis les dossiers communs
+function worksCapitalMonth() {
+  state.worksWait = false; if (!worksOpen()) return;
+  for (const a of btpAll()) { worksDividends(a); const miss = (a.btp.miss || 0) * 1.1; a.btp.miss = 0;
+    if (miss < BTP.capital.min) { let v = (btpFree(a) - BTP.capital.rich) * 0.5; for (const n of (a.notes || []).slice()) { if (v < 100) break; const q = Math.min(v, n.v); a.cash -= q; n.v -= q; v -= q; payNote(n.k, q, false); if (n.v < 1) a.notes = a.notes.filter(z => z !== n); } continue; } // riche et sans besoin : elle rend ses obligations avant l'heure
+    const cap = Math.min(miss, noteCap(a)), got = worksNotes(a, cap, 'pour prendre plus de chantiers'); if (cap - got >= BTP.capital.min && poolFree() * (1 - poolStateShare()) < cap - got) state.worksWait = true; a.btp.more = miss - got; }
+  for (const a of btpAll()) { if (a.btp.more >= BTP.capital.min) openCapital(a, a.btp.more); delete a.btp.more; }
+  if (!(state.jvNext > state.day)) { state.jvNext = state.day + 30; if (jvTry()) state.jvNext = state.day + BTP.jv.every; }
+  storesSync(); if (!(state.storeNext > state.day)) { state.storeNext = state.day + 30; if (storeTry()) state.storeNext = state.day + BTP.store.every; }
+}
+// Elle ferme : les bons, les obligations, puis ses associés. Ses parts dans les sociétés communes passent aux autres associés
+function worksDebtEnd(a) {
+  for (const b of a.bons || []) { const q = Math.min(Math.max(0, a.cash), b.v); a.cash -= q; for (const h of b.h) { payNote(h.k, q * h.s, false); if (h.k === 'ep') poolEarn('lost', (b.v - q) * h.s); } } delete a.bons;
+  for (const n of a.notes || []) { const q = Math.min(Math.max(0, a.cash), n.v); a.cash -= q; payNote(n.k, q, false); if (n.k === 'ep') poolEarn('lost', n.v - q); } a.notes = []; epLost(a);
+  for (const x of liveFirms()) { const h = (x.sh || []).find(z => z.k === 'a:' + a.id), rest = h && x.sh.filter(z => z !== h); if (!h || !rest.length) continue; const t = rest.reduce((s, z) => s + z.s, 0); for (const z of rest) z.s += h.s * z.s / t; x.sh = rest; }
+  for (const S of state.worksStores || []) S.by = S.by.filter(b => b.a !== a.id);
+}
+
+// ---------- Les sociétés communes de matériaux ----------
+const jvMembers = x => { const L = x && x.private && x.sh ? x.sh.filter(h => h.k.startsWith('a:') && h.s > 1e-6).map(h => h.k.slice(2)) : []; return L.length ? L : null; };
+const worksBuyer = f => f.works || (f.kind === 'build' && (projectById(f.project) || {}).btp) || null; // l'entreprise de travaux derrière un acheteur de la bourse
+const jvKeep = (ids, g) => ids.reduce((t, id) => { const a = btpFirm(id); return t + (a && a.btp.need ? a.btp.need[g] || 0 : 0); }, 0);
+const jvName = (type, c) => { const base = `${FACILITIES[type].name} commune ${dePlace(cellAt(c.x, c.y))}`; return base; };
+const jvFirms = () => liveFirms().filter(jvMembers);
+// Ce que chaque entreprise a mis dans ses chantiers depuis un an, par bien
+function worksUse() { const U = {}; for (const p of state.projects) if (p.btp && p.materials && p.type !== 'road' && (p.startDay ?? -1e9) > state.day - 365) for (const g in p.materials) { const u = U[p.btp] = U[p.btp] || {}; u[g] = (u[g] || 0) + p.materials[g] / 12; } return U; }
+// Ce qu'elle peut mettre dans un projet commun : sa caisse libre, ce que sa maison avance, et des obligations pour la moitié au plus
+const canPut = (a, want) => { const own = Math.max(0, btpFree(a) - BTP.capital.keep) + btpLine(a), n = Math.min(want * 0.5, noteCap(a), noteRoom(a.boss, a)); return own + (n >= BTP.capital.min ? n : 0); };
+function putIn(a, v, why) { let miss = v - Math.max(0, btpFree(a) - BTP.capital.keep); if (miss > 0) miss -= worksNotes(a, Math.min(miss, v * 0.5), why); if (miss > 0) homeSend(a, Math.min(miss, btpLine(a))); const q = Math.min(v, Math.max(0, a.cash - btpHeld(a))); a.cash -= q; return q; }
+// Les entreprises qui consomment assez d'un matériau pour nourrir une usine ou une carrière s'entendent, et cherchent quelqu'un du métier
+function jvTry() {
+  if ((state.privateFinanceQueue || []).some(q => q.jv) || state.dossiers.some(d => d.data && d.data.jv) || jvFirms().some(x => !siteOfFirm(x))) return false;
+  const J = BTP.jv, U = worksUse(), out = [];
+  for (const [g, type] of Object.entries(J.goods)) {
+    if (!privateTypes().includes(type) || ((state.concessionRefused || {})[type] || 0) > state.day) continue; const def = FACILITIES[type], one = siteOutputMonth(def), L = btpAll().map(a => ({ a, u: (U[a.id] || {})[g] || 0 })), all = L.reduce((t, x) => t + x.u, 0);
+    if (!(one > 0) || all < one * J.use * (1 + jvFirms().filter(x => x.type === type).length * 2) || !Object.keys(inputsOf(def)).every(madeHere)) continue;
+    const by = L.filter(x => x.u >= all * J.small).sort((x, y) => y.u - x.u).slice(0, J.members), tot = buildCost(projectPlan0(type)) * J.own * J.works, sum = by.reduce((t, x) => t + x.u, 0); if (by.reduce((t, x) => t + canPut(x.a, tot * x.u / sum), 0) < tot) continue;
+    const tpl = PROJECTS[facilityTemplate(type)], c = privateSite(tpl); if (siteError(tpl, c, offerSelf(type, c)) || !newSiteViability(type, c).ok) continue; out.push({ g, type, c, jv: by.map(x => x.a.id), v: all * marketPrice(g) });
+  }
+  const b = out.sort((x, y) => y.v - x.v)[0]; if (!b) return false; const names = affList(b.jv.map(id => btpFirm(id).name)), what = FACILITIES[b.type].name.toLowerCase();
+  if (CONCESSION.types.includes(b.type) && !fxS('concessionAuto', false)) { // un gisement : il faut l'accord du ministère
+    const N = MINE_ORE[b.type] ? grantAsk(b.type, b.c) : 0, m = siteMinistry(b.type);
+    state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0, title: `Demande de concession : ${what} en ${cellName(b.c)}${N ? `, ${fmt(N)} niveaux` : ''}`,
+      text: `${names} ${b.jv.length > 1 ? 'veulent' : 'veut'} ouvrir une ${what} commune ${dePlace(b.c)}, tenue par quelqu’un du métier, pour servir d’abord ${b.jv.length > 1 ? 'leurs' : 'ses'} chantiers.`, effect: N ? `Elle pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans, et verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor.` : `Une ${what} privée ${dePlace(b.c)}.`,
+      cost: 0, delay: 'chantier privé, sans file des Travaux publics', refusal: `Les entreprises attendent ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander.`, acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type: b.type, x: b.c.x, y: b.c.y, n: N, jv: b.jv } });
+    addLog(`${names} ${b.jv.length > 1 ? 'demandent' : 'demande'} une concession pour une ${what} commune ${dePlace(b.c)}.`); return true;
+  }
+  const g = MINE_ORE[b.type] ? grantNew(b.type, b.c, grantAsk(b.type, b.c)) : null, e = startPrivateSite(b.type, b.c, g, b.jv); if (e) { if (g) grantBack(g.id); return false; }
+  addLog(`${names} ${b.jv.length > 1 ? 's’entendent' : 'veut un associé'} pour bâtir une ${what} commune ${dePlace(b.c)}.`); return true;
+}
+// Le jour du financement : les entreprises de travaux mettent leur part, le reste de l'argent propre vient de quelqu'un du métier, qui la dirige
+function jvFund(q, total) {
+  const J = BTP.jv, own = total * J.own, U = worksUse(), g = FACILITIES[q.type].output, L = q.jv.map(btpFirm).filter(Boolean).map(a => ({ a, u: Math.max(0.01, (U[a.id] || {})[g] || 0) })), sum = L.reduce((t, x) => t + x.u, 0); if (!L.length) return null;
+  let left = own * J.works; const jv = []; for (const x of L) { const w = own * J.works * x.u / sum, v = Math.min(w, canPut(x.a, w)); if (v > 1) jv.push({ a: x.a, v }); left -= Math.max(0, v); }
+  if (!jv.length || left > own * J.works * 0.25) return null; const need = own * (1 - J.works) + Math.max(0, left);
+  let p = patrons().filter(z => !z.atelier && !z.country && !z.admin && tradesOf(z).includes(q.type) && groupCash(z) >= need && mgmtRoom(z) > 0 && canStart(z, q.type)).sort((a, b) => b.purse - a.purse)[0] || null;
+  if (!p) { const got = savingsOut(need); if (got < need * 0.9) { savingsIn(got); return null; } p = newPatron({ type: q.type, amb: 'bat', from: 'directeur' }); p.purse = got; }
+  return { p, own: Math.min(need, groupCash(p)), jv };
+}
+function jvPay(F) {
+  const mine = takeOwn(F.p, F.own), sh = []; let all = mine.got; for (const z of F.jv) { const v = putIn(z.a, z.v, 'pour une société commune'); if (v > 0) { sh.push({ k: 'a:' + z.a.id, s: v }); all += v; } }
+  return { got: all, sh: [...sh.map(h => ({ k: h.k, s: h.s / all })), ...mine.sh.map(h => ({ k: h.k, s: h.s * mine.got / all }))] };
+}
+
+// ---------- Les entrepôts de chantier : bâtis à plusieurs, chacun y garde son propre stock ----------
+const worksSites = a => centralSites().filter(z => z.works === a.id);
+const storesOf = a => (state.worksStores || []).filter(S => S.depot && S.by.some(b => b.a === a.id));
+function storeSite(a, S) {
+  const d = depotById(S.depot); if (!d) return null; let z = centralSites().find(z => z.works === a.id && z.store === S.id); if (!a.firmId) a.firmId = state.nextId++;
+  if (!z) { z = { id: -73000000 - state.nextId++, kind: 'works', atelier: a.id, works: a.id, store: S.id, firm: a.firmId, name: `Stock ${dePlaceName(a.name)}`, depotId: d.id, x: d.x, y: d.y, paid: {}, paidCost: {}, out: {}, specs: [], bids: {} }; centralState().sites.push(z); } return z;
+}
+function storesSync() {
+  for (const S of (state.worksStores || []).slice()) { if (S.depot) { if (!depotById(S.depot) || depotById(S.depot).demolished || !S.by.length) { state.worksStores = state.worksStores.filter(x => x !== S); for (const z of centralSites()) if (z.store === S.id) z.specs = []; } continue; }
+    const p = projectById(S.p); if (!p || p.status === 'stopped') { state.worksStores = state.worksStores.filter(x => x !== S); continue; }
+    if (p.status === 'done') { S.depot = p.depotId; S.open = state.day; const d = depotById(p.depotId); if (d) d.owner = 'works:' + S.by[0].a; addLog(`${affList(S.by.map(b => (btpFirm(b.a) || { name: '?' }).name))} : entrepôt de chantier ouvert ${REGIONS_IN[S.R]}.`); } }
+}
+function storeTry() {
+  const T = BTP.store, port = cellOf(portDepot()), by = {}; if ((state.worksStores || []).some(S => !S.depot)) return false;
+  for (const p of state.projects) if (p.btpPrice > 0 && p.btp && p.type !== 'road' && p.type !== 'segment' && (p.startDay ?? -1e9) > state.day - 365) { const R = projectRegion(p), x = by[R] = by[R] || { n: 0, a: {}, c: {} }; x.n++; x.a[p.btp] = (x.a[p.btp] || 0) + 1; const k = p.x + ',' + p.y; x.c[k] = (x.c[k] || 0) + 1; }
+  for (const [R, x] of Object.entries(by).sort((a, b) => b[1].n - a[1].n)) {
+    if (x.n < T.works || (state.worksStores || []).some(S => S.R === R)) continue; const tpl = PROJECTS.warehouse, heart = Object.entries(x.c).sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number), h = cellAt(heart[0], heart[1]); if (cartDays(port, h) < T.days) continue;
+    const c = state.cells.filter(c => isLandCell(c) && regionOf(c) === R && !siteError(tpl, c)).sort((a, b) => cartDays(h, a) - cartDays(h, b))[0], cost = typeCost('warehouse') * worksRatio(); if (!c || cartDays(h, c) > 1) continue;
+    const L = Object.entries(x.a).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ a: btpFirm(id), n })).filter(z => z.a).slice(0, T.members), sum = L.reduce((t, z) => t + z.n, 0); if (!L.length || L.some(z => canPut(z.a, cost * z.n / sum) < cost * z.n / sum)) continue;
+    const lead = L[0].a; if (!lead.firmId) lead.firmId = state.nextId++; const p = newProjectRecord({ type: 'warehouse', name: `Entrepôt de chantier ${dePlace(c)}`, ministry: tpl.ministry, x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), private: true, firmId: lead.firmId, warehouseOwner: 'works:' + lead.id });
+    state.projects.push(p); if (launchProject(p)) { state.projects = state.projects.filter(q => q !== p); continue; } for (const z of L) { const q = putIn(z.a, cost * z.n / sum, 'pour un entrepôt de chantier'); lead.cash += q; }
+    (state.worksStores = state.worksStores || []).push({ id: state.nextId++, R, p: p.id, day: state.day, cost: Math.round(cost), by: L.map(z => ({ a: z.a.id, s: z.n / sum })), depot: 0 });
+    addLog(`${affList(L.map(z => z.a.name))} ${L.length > 1 ? 'bâtissent ensemble' : 'bâtit'} un entrepôt de chantier ${dePlace(c)}, pour ${fmt(Math.round(cost))}.`); return true;
+  }
+  return false;
+}
+// Chaque semaine : elle remplit son entrepôt chez les producteurs du pays, au prix du marché, de ce que ses chantiers usent en un mois et demi
+function storeWeek(a) {
+  const L = storesOf(a); if (!L.length) return; const T = BTP.store, U = worksUse()[a.id] || {}; let cash = Math.max(0, btpFree(a) - BTP.capital.keep) * T.cash;
+  for (const S of L) { const z = storeSite(a, S); if (!z) continue; z.specs = []; for (const g in U) { if (!worksGood(g) || !madeHere(g)) continue; const T0 = U[g] * T.months / L.length, q = Math.min(T0 - ownedBy(z, g) - contractIncoming(z, g), cash / Math.max(1e-9, marketPrice(g))); if (q < 1) continue; cash -= q * marketPrice(g); z.specs.push({ g, flowMonthly: q, T: T0, kind: 'inputs' }); } }
 }
 
 // ---------- Les techniciens prêtés par un pays : ils tiennent les cellules le temps que les nôtres soient formés ----------
@@ -400,6 +613,17 @@ function aidWeek() {
 
 // ---------- Les pièces du parapheur ----------
 Object.assign(AFFAIRS, {
+  lotSign: {
+    subject: 'works', ministry: 'works', with: 'finance', sort: () => 'budget',
+    check() { return tenderBook().list.slice(0, 60).flatMap(r => r.lots.filter(L => L.status === 'open' && L.sign && L.bids.length).map(L => ({ key: `lot:${r.id}:${L.i}`, prio: 84, v: Math.round(L.bids[0].price), d: { r: r.id, i: L.i, w: r.name, o: r.whoN, n: fmt(L.bids.length), p: fmt(Math.min(...L.bids.map(b => b.price))) } }))); },
+    title: a => `Un marché à signer : ${a.d.w}`,
+    openOf: a => a.d.n === '1' ? 'une seule offre est arrivée pour {w}, à {p}.' : '{n} offres sont arrivées pour {w}. La moins chère est à {p}.', open: [''],
+    cause: a => `Cet ouvrage dépasse ${fmt(BTP.unique)} à lui seul : il part en lot unique, et l’État signe. Client : ${a.d.o}.`,
+    after: () => [['Sans signature', `le chantier attend ; six mois après l’appel, les offres tombent`]],
+    options(a) { const r = tenderBook().list.find(x => x.id === a.d.r), L = r && r.lots[a.d.i]; if (!L || L.status !== 'open') return [];
+      return [...L.bids.slice(0, 4).map((b, i) => ({ id: 'o:' + b.a.join('+'), x: 'lot', on: i === 0, label: b.n.join(', '), when: `${fmt(b.weeks)} semaines`, text: `${fmt(b.price)}${b.n.length > 1 ? `, à ${fmt(b.n.length)} ensemble` : ', seule'}. Capacité ${fmt(b.power || 0)} sur 100, carnet plein à ${fmt(b.load || 0)} %.${b.out ? ` Plus de ${fmtP(BTP.award.over * 100)} % au-dessus de la moins chère.` : ''}`, run: () => lotSign(a.d.r, a.d.i, b.a.join('+')) })),
+        { id: 'again', x: 'lot', label: 'Relancer l’appel', when: `Dans ${fmt(BTP.again)} semaines`, text: 'Les offres d’aujourd’hui tombent.', run: () => { lotDrop(r, L, 'relancé par l’État'); return null; } }]; },
+  },
   btpLaw: {
     subject: 'works', ministry: 'works', sort: () => 'pros',
     check() { const q = worksOrder().filter(p => p.status === 'queued' && !p.tender).length; return worksLaw() === 'regie' && founded('works') && voletWritten('works.construction') && !lawWait('construction') && q >= BTP.askQueue ? [{ prio: 57, v: q, d: { n: fmt(q), s: fmt(worksSlots().n) } }] : []; },

@@ -1212,7 +1212,7 @@ const MINISTRIES = {
   ],
   works: [
     ['Secrétariat général', [['Résumé', ['@fn:worksSummary']]]],
-    ['Entreprises', [['Appels d’offres', ['@fn:btpPage']], ['Archives', ['@fn:tenderBook']], ['Entreprises de travaux', ['@fn:worksFirms']]]],
+    ['Entreprises', [['Appels d’offres', ['@fn:btpPage']], ['Règles', ['@fn:worksRules']], ['Entreprises de travaux', ['@fn:worksFirms']], ['Financement', ['@fn:worksMoney']], ['Archives', ['@fn:tenderBook']]]],
     ['Routes', [['Routes', ['@fn:roads']]]],
     ['Eaux', [['Eaux', ['@fn:waters']]]],
     ['Corps des ouvriers', [['Effectif', ['@fn:corps']], ['Lieux de travail', ['@fn:corpsWhere']], ['Semaine par semaine', ['@fn:corpsWeeks']]]],

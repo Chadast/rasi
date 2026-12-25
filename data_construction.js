@@ -92,6 +92,20 @@ const BTP = {
   homeRun: { grow: 0.015, fixed: 0.1, line: 0.5, keep: 8000, relMin: 30, years: 6 }, // croissance de ses travaux, frais fixes, part de sa caisse de là-bas qu'elle peut engager ici, ce qu'elle garde ici, relation minimale, cycle de ses commandes
   // Ce que les chantiers n'ont pas trouvé dans le pays, elle le fait venir elle-même et le garde en stock au port
   supply: { spare: 0.15, localWeeks: 8, localShare: 0.5, dear: 1.05, min: 250, cash: 0.8, everyDays: 28 },
+  // Un ouvrage qui dépasse à lui seul `unique` part en lot unique : les entreprises s'entendent (jusqu'à uniqueGroup) et l'État signe au parapheur (décision de l'auteur, 25 décembre 2026)
+  unique: 50000, uniqueGroup: 5,
+  // Qui emporte un marché (décision de l'auteur, 25 décembre 2026) : le prix, l'indice de capacité, le carnet le plus léger, ou les trois ensemble (mix). Une offre à plus de `over` au-dessus de la moins chère ne gagne pas :
+  // la plage des marges (15 à 30 %) ne doit écarter personne d'office. full : ce qui vaut tous les points d'un volet de l'indice (25 chacun)
+  award: { over: 0.3, mix: { price: 0.5, power: 0.3, load: 0.2 }, full: { techs: 4, regions: 4, stores: 2, stockMonths: 1, sources: 3 },
+    modes: { price: { name: 'Moins-disant', text: 'le prix le plus bas' }, power: { name: 'Plus capacitaire', text: 'le meilleur indice de capacité' }, load: { name: 'Carnet léger', text: 'le moins de travail en cours, à moyens égaux' }, mix: { name: 'Mixte', text: 'prix 50, capacité 30, carnet 20' } },
+    clients: { etat: 'État', district: 'Districts', entreprise: 'Entreprises publiques', societe: 'Sociétés de l’État', agence: 'Agences' } },
+  // L'argent des entreprises de travaux (25 décembre 2026) : un bon s'appuie sur un marché signé, au plus share de ce que le client doit encore ; les obligations, au plus notes de ce qu'elle vaut ; puis des parts, open au plus
+  bons: { share: 0.6, rate: 0.06, min: 500, holders: 5 },
+  capital: { notes: 0.5, min: 2000, keep: 6000, rich: 30000, open: 0.49, step: 0.2, worthMin: 8000, payout: 0.5 },
+  // Une société commune de matériaux : use, la part de sa production de départ que ses associés consomment ; own, la part du projet mise en argent propre ; works, la part de cet argent mise par les entreprises de travaux
+  jv: { every: 182, use: 0.4, own: 0.5, works: 0.6, members: 3, small: 0.1, goods: { limestone: 'quarry', sawnWood: 'sawpit', bricks: 'brickworks', tools: 'toolworks', iron: 'bloomery' } },
+  // Un entrepôt de chantier : works, les ouvrages d'une région en un an ; days, la distance au port ; months, le stock visé ; cash, la part de sa caisse libre qu'elle y met
+  store: { every: 182, works: 4, days: 1, months: 1.5, cash: 0.3, members: 3 },
   margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
   sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus
   techPay: 1.5, stallWeeks: 13,

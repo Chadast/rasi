@@ -7,7 +7,7 @@
 const patrons = () => state.patrons || [];
 const patronById = id => patrons().find(p => p.id === Number(id)) || null;
 const liveFirms = () => (state.firms || []).filter(x => !x.closed);
-const holderName = k => { const [w, id] = k.split(':'); return w === 'p' ? (patronById(id) || { L: { name: 'une famille' } }).L.name : w === 'f' ? (firmById(Number(id)) || { name: 'une société' }).name : w === 'ep' ? 'Épargne populaire' : w === 'vc' ? 'Fonds des techniciens et des diplômés' : w === 'etat' ? 'L’État' : 'inconnu'; };
+const holderName = k => { const [w, id] = k.split(':'); return w === 'p' ? (patronById(id) || { L: { name: 'une famille' } }).L.name : w === 'f' ? (firmById(Number(id)) || { name: 'une société' }).name : w === 'a' ? (btpFirm(id) || { name: 'une entreprise de travaux' }).name : w === 'ep' ? 'Épargne populaire' : w === 'vc' ? 'Fonds des techniciens et des diplômés' : w === 'etat' ? 'L’État' : 'inconnu'; };
 const holderThe = k => k === 'ep' ? 'l’Épargne populaire' : k === 'vc' ? 'le fonds des techniciens et des diplômés' : holderName(k);
 const shareOfK = (x, k) => (x.sh || []).filter(h => h.k === k).reduce((t, h) => t + h.s, 0);
 
@@ -57,6 +57,7 @@ function payHolder(k, v, income = true) {
   if (!v) return; const [w, id] = k.split(':');
   if (w === 'p') { const p = patronById(id); if (p) { p.purse += v; if (income) p.got = (p.got || 0) + v; return; } }
   if (w === 'f') { const x = firmById(Number(id)); if (x && !x.closed) { x.cash += v; if (income) x.divIn = (x.divIn || 0) + v; return; } }
+  if (w === 'a') { const a = btpFirm(id); if (a) { a.cash += v; if (income) a.btp.divIn = (a.btp.divIn || 0) + v; return; } } // une entreprise de travaux, associée d'une société commune
   if (w === 'ep') { state.debt.reserve += v; if (income) poolEarn('shares', v); return; }
   if (w === 'vc' && state.vc) { state.vc.cash += v; return; }
   if (w === 'etat') { state.treasury += v; state.wk.shares = (state.wk.shares || 0) + v; return; } // au registre : « Ventes et parts de l'État »
@@ -133,7 +134,7 @@ function loseSite(x, q) {
 }
 // Ce que l'Épargne populaire met au plus dans un même groupe, prêts et parts ensemble
 const epBase = () => Math.max(0, poolFree() + poolLoans().firms + epShares());
-const epShares = () => liveFirms().reduce((t, x) => t + (x.sh || []).filter(h => h.k === 'ep').reduce((s, h) => s + (h.cost || 0), 0), 0);
+const epShares = () => [...liveFirms(), ...btpAll()].reduce((t, x) => t + (x.sh || []).filter(h => h.k === 'ep').reduce((s, h) => s + (h.cost || 0), 0), 0);
 const epIn = p => p ? firmsOf(p).reduce((t, x) => t + Math.max(0, x.loan || 0) + (x.sh || []).filter(h => h.k === 'ep').reduce((s, h) => s + (h.cost || 0), 0), 0) : 0;
 const epRoom = p => Math.max(0, Math.min(poolFree(), Math.max(PATRONS.epFirst, epBase() * PATRONS.epGroup) - epIn(p)));
 
@@ -217,7 +218,7 @@ function mortal(p) {
   if (n === 1) { heir(); if (patronRng(9)() < 0.4) p.amb = drawIn(PATRONS.birth, patronRng(11)()); noteDeal(p, `Décès de ${name}, à ${fmt(a)} ans. ${p.L.name} hérite de ${was}.`); return false; }
   if (F.length > 1 && debt > worth * 0.5 || F.length > 1 && patronRng(13)() < 0.3) { // partage : par métier s'il tient une chaîne, par région s'il fait le même métier partout
     const byTrade = tradesOf(p).length > 1, key = x => byTrade ? x.type : regionOfFirm(x) || 'front', keys = [...new Set(F.map(key))].slice(0, n); heir(); const purse = p.purse / Math.max(1, keys.length); p.style = 'seul';
-    keys.slice(1).forEach(k => { const q = newPatron({ L: kid(), from: 'héritier' }); q.purse = purse; p.purse -= purse; for (const x of F.filter(x => key(x) === k)) { x.sh = x.sh.map(h => h.k === 'p:' + p.id ? { ...h, k: 'p:' + q.id } : h); x.leader = q.L; x.lead = q.id; } });
+    keys.slice(1).forEach(k => { const q = newPatron({ L: kid(), from: 'héritier' }); q.purse = purse; p.purse -= purse; for (const x of F.filter(x => key(x) === k)) { x.sh = x.sh.map(h => h.k === 'p:' + p.id ? { ...h, k: 'p:' + q.id } : h); x.leader = q.L; x.lead = q.id; if (x.runner === p.id) x.runner = q.id; } });
     noteDeal(p, `Décès de ${name}, à ${fmt(a)} ans. ${was} est partagé entre ses héritiers, ${byTrade ? 'par métier' : 'par région'}.`); if (patronRng(15)() < 0.35) groupWrong({ kind: 'heritage', p: p.id, x: F[0].id, v: Math.round(worth * 0.1), who: 'o:0' });
   } else { heir(); p.style = 'famille'; p.styleDay = state.day; p.family = true; noteDeal(p, `Décès de ${name}, à ${fmt(a)} ans. Ses ${fmtP(n)} héritiers gardent ${was} ensemble, sous la direction de ${p.L.name}.`); }
   groupsRefresh(); return true;
@@ -261,7 +262,7 @@ function marketMonth() {
   // Les vendeurs actifs
   for (const p of P) { const F = firmsOf(p); if (!F.length || p.country) continue; const T = {}; for (const x of F) T[x.type] = (T[x.type] || 0) + 1; const main = Object.keys(T).sort((a, b) => T[b] - T[a])[0];
     if (cutOut(p, F, main)) continue;
-    for (const x of F) { const k = 'p:' + p.id, s = shareOfK(x, k), top = x.sh.slice().sort((a, b) => b.s - a.s)[0]; if (!live(x)) continue;
+    for (const x of F) { const k = 'p:' + p.id, s = shareOfK(x, k), top = x.sh.slice().sort((a, b) => b.s - a.s)[0]; if (!live(x) || jvMembers(x)) continue; // une société commune ne change pas de mains
       if ((x.unpaidMonths || 0) >= 2 && F.length > 1) sellNote(x, top.s, 'argent', 0.75, top.k); else if (p.amb === 'val' && state.day - (x.bought ?? x.createdDay) > PATRONS.fixYears * 365 && yearProfit(x) > 0 && !(x.lossMonths > 0)) sellNote(x, top.s, 'revente', 1, top.k);
       else if (!justBought(x) && ['int', 'flux', 'conq'].includes(p.amb) && F.length > 2 && x.type !== main && !F.some(z => z !== x && (feeds(x.type, z.type) || feeds(z.type, x.type)))) sellNote(x, top.s, 'metier', 0.95, top.k); } }
   G.sales = G.sales.filter(z => live(firmById(z.x)) && firmById(z.x).sh.some(h => h.k === z.k) && state.day - z.day < PATRONS.saleDays);
@@ -270,7 +271,7 @@ function marketMonth() {
     if (best) tryDeal(best.p, x, z.k, z.s, z.hurry, z.why, best.max); }
   // Les acheteurs actifs : chacun cherche sa cible, deux affaires par an au plus
   for (const p of P) { if ((p.nextBuy || 0) > state.day || !firmsOf(p).length && !p.country && !['val', 'fin'].includes(p.amb) || mgmtRoom(p) <= 0 && p.amb !== 'fin') continue; const money = buyMoney(p); if (money < PATRONS.minDeal) continue;
-    const L = liveFirms().filter(x => x.boss !== p.id && !justBought(x) && siteOfFirm(x) && x.sh && x.sh.length && !shareOfK(x, 'p:' + p.id)).map(x => { const minor = p.amb === 'fin' && money < PATRONS.finBig || p.amb === 'flux' && tradesOf(p).some(t => feeds(x.type, t) || feeds(t, x.type)) && !tradesOf(p).includes(x.type), h = x.sh.slice().sort((a, b) => b.s - a.s)[0], s = minor ? Math.min(PATRONS.minor, h.s * 0.4) : h.s; return { x, h, s, minor, max: (minor ? Math.max(0, firmWorth(x)) : buyerMax(p, x)) * s }; }).filter(z => z.max >= PATRONS.minDeal * 0.3 && z.h.k !== 'ep' && (p.amb !== 'val' || (z.x.lossMonths || 0) >= 3)).sort((a, b) => b.max - a.max);
+    const L = liveFirms().filter(x => x.boss !== p.id && !jvMembers(x) && !justBought(x) && siteOfFirm(x) && x.sh && x.sh.length && !shareOfK(x, 'p:' + p.id)).map(x => { const minor = p.amb === 'fin' && money < PATRONS.finBig || p.amb === 'flux' && tradesOf(p).some(t => feeds(x.type, t) || feeds(t, x.type)) && !tradesOf(p).includes(x.type), h = x.sh.slice().sort((a, b) => b.s - a.s)[0], s = minor ? Math.min(PATRONS.minor, h.s * 0.4) : h.s; return { x, h, s, minor, max: (minor ? Math.max(0, firmWorth(x)) : buyerMax(p, x)) * s }; }).filter(z => z.max >= PATRONS.minDeal * 0.3 && z.h.k !== 'ep' && (p.amb !== 'val' || (z.x.lossMonths || 0) >= 3)).sort((a, b) => b.max - a.max);
     for (const z of L.slice(0, 3)) if (tryDeal(p, z.x, z.h.k, z.s, z.minor ? 1 : 1, z.minor ? p.amb === 'flux' ? 'allie' : 'part' : 'rachat', z.max)) break; p.nextBuy = state.day + 120; }
 }
 // Trois tours, un par mois : le vendeur cède un peu à chaque fois
@@ -355,7 +356,7 @@ function adminMonth() {
     for (const x of F) { if (siteOfFirm(x) && firmWorth(x) > 0 && sellAdmin(p, x, 0.8)) continue; if (left) { if (!virginSale(p, x)) liquidateFirm(x); } } groupsRefresh(); if (!firmsOf(p).length) delete p.admin; }
 }
 const adminBuyers = (p, x) => patrons().filter(q => q !== p && !q.atelier && !q.admin && !q.country && mgmtRoom(q) > 0).map(q => ({ q, m: Math.min(buyerMax(q, x), buyMoney(q)) })).filter(z => z.m > 0).sort((a, b) => b.m - a.m);
-function sellAdmin(p, x, k) { const v = Math.max(1, firmWorth(x) * k), B = adminBuyers(p, x)[0]; if (!B || B.m < v || firmWorth(x) <= 0) return false; const S = x.sh.slice(); let ok = true; for (const h of S) ok = buyShare(B.q, x, h.k, h.s, Math.round(v * h.s)) && ok; x.unpaidMonths = 0; x.bought = state.day; groupsRefresh(); groupState().deals.unshift({ day: state.day, x: x.id, name: x.name, from: dealName(p), to: dealName(B.q), p: B.q.id, s: 1, price: Math.round(v), why: 'admin' }); noteDeal(B.q, `${dealName(B.q)} reprend ${x.name} à l’administrateur pour ${fmt(Math.round(v))}.`); return true; }
+function sellAdmin(p, x, k) { const v = Math.max(1, firmWorth(x) * k), B = adminBuyers(p, x)[0]; if (!B || B.m < v || firmWorth(x) <= 0) return false; const S = x.sh.slice(); let ok = true; for (const h of S) ok = buyShare(B.q, x, h.k, h.s, Math.round(v * h.s)) && ok; x.unpaidMonths = 0; x.bought = state.day; delete x.runner; groupsRefresh(); groupState().deals.unshift({ day: state.day, x: x.id, name: x.name, from: dealName(p), to: dealName(B.q), p: B.q.id, s: 1, price: Math.round(v), why: 'admin' }); noteDeal(B.q, `${dealName(B.q)} reprend ${x.name} à l’administrateur pour ${fmt(Math.round(v))}.`); return true; }
 // La filiale vierge : le bon site dans une société neuve, sans dette ; son prix purge l'ancienne
 function virginSale(p, x) {
   const f = siteOfFirm(x); if (!f) return false; const v = Math.round(siteWorth(f) * PATRONS.walls * 0.7), B = patrons().filter(q => q !== p && !q.atelier && !q.admin && !q.country && q.purse >= v + (x.wagesMonth || 0) * 2 && buyerMax(q, { ...x, cash: 0, loan: 0, notes: [] }) >= v).sort((a, b) => b.purse - a.purse)[0]; if (!B) return false;
@@ -370,7 +371,7 @@ const epCallOpen = () => !!(state.pool && state.pool.call > state.day);
 function epMonth() {
   poolMonthClose(); officeRepay(); entsRepay(); epCallMonth(); // le mois de l'Épargne, puis son appel à projets de l'année (sim_epargne.js)
   const P = poolState(), base = epBase();
-  if (epCallOpen()) { // elle entre au capital de sociétés qui gagnent : leur caisse grossit, elles peuvent grandir
+  if (epCallOpen() && !state.worksWait) { // les obligations d'abord, les parts ensuite : tant qu'une obligation attend son argent, elle n'entre nulle part ; sinon, elle entre au capital de sociétés qui gagnent : leur caisse grossit, elles peuvent grandir
     const room = () => Math.min(epBase() * PATRONS.ep.shares - epShares(), epCall() ? epCallRoom() : poolFree());
     for (const x of liveFirms().filter(x => siteOfFirm(x) && x.boss && yearProfit(x) > 0 && !(x.lossMonths > 0) && !shareOfK(x, 'ep') && openTo(patronById(x.boss)) && simpleWorth(x) >= PATRONS.ep.minWorth).sort((a, b) => yearProfit(b) - yearProfit(a)).slice(0, 2)) {
       const s = PATRONS.ep.stake, v = Math.round(Math.max(0, firmWorth(x)) * s / (1 - s)); if (v < PROG.minProject || v > room() || v > epRoom(patronById(x.boss))) continue; state.debt.reserve -= v; x.cash += v; for (const h of x.sh) h.s *= 1 - s; x.sh.push({ k: 'ep', s, cost: v }); noteDeal(patronById(x.boss), `L’Épargne populaire entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); epCallNote(x.name, 'grow', 'parts', v); }
@@ -384,18 +385,18 @@ const epPosts = () => state.pool && state.pool.staffed ? { D: 1, T: 1, Q: 1 + (s
 function epWeek() { if (!(state.pool && state.pool.staffed)) return; const v = Math.min(Math.max(0, state.debt.reserve), epStaffMonth(1 + (state.districts || []).length) / WEEKS_PER_MONTH); state.debt.reserve -= v; toHH('wages', v); poolEarn('cost', v); }
 
 // ---------- Les obligations d'un groupe : ce que l'Épargne ne met pas, les riches et les fonds le prêtent ----------
-function noteBuyers(not) { const out = []; for (const p of patrons()) if (p.purse > 3000 && p.id !== not && !p.country) out.push({ k: 'p:' + p.id, v: p.purse * (p.amb === 'fin' ? 0.6 : 0.25) }); if (state.vc && state.vc.cash > 3000) out.push({ k: 'vc', v: state.vc.cash * 0.2 }); return out.sort((a, b) => b.v - a.v); }
-const noteRoom = not => noteBuyers(not).reduce((t, b) => t + b.v, 0);
+function noteBuyers(not, x = null) { const out = []; if (x && x.btp) { const v = epWorksRoom(x); if (v >= 100) out.push({ k: 'ep', v }); } /* l'Épargne populaire prend les obligations des entreprises de travaux au même rang que la dette longue de l'État */ for (const p of patrons()) if (p.purse > 3000 && p.id !== not && !p.country) out.push({ k: 'p:' + p.id, v: p.purse * (p.amb === 'fin' ? 0.6 : 0.25) }); if (state.vc && state.vc.cash > 3000) out.push({ k: 'vc', v: state.vc.cash * 0.2 }); return out.sort((a, b) => b.v - a.v); }
+const noteRoom = (not, x) => noteBuyers(not, x).reduce((t, b) => t + b.v, 0);
 function issueNotes(x, v, not) { let left = v; for (const b of noteBuyers(not)) { const q = Math.min(left, b.v); if (q < 100 && q < left) continue; payHolder(b.k, -q, false); x.cash += q; left -= q; (x.notes = x.notes || []).push({ k: b.k, v: q, of: q, rate: PATRONS.notes.rate, end: state.day + PATRONS.notes.years * 365 }); if (left < 1) break; } return v - left; }
 function notesMonth() {
-  for (const x of liveFirms()) for (const n of (x.notes || []).slice()) {
-    const i = n.v * n.rate / 12; if (siteOfFirm(x) && x.cash > i) { x.cash -= i; payHolder(n.k, i); n.late = 0; } else n.late = (n.late || 0) + 1;
-    if (state.day >= n.end - 365) { const q = Math.min(n.v, n.of / 12, Math.max(0, x.cash - protectedCash(x))); if (q > 0) { x.cash -= q; n.v -= q; payHolder(n.k, q, false); } } if (n.v < 1) x.notes = x.notes.filter(z => z !== n);
+  for (const x of [...liveFirms(), ...btpAll()]) for (const n of (x.notes || []).slice()) {
+    const i = n.v * n.rate / 12, held = x.btp ? btpHeld(x) : 0; if ((x.btp || siteOfFirm(x)) && x.cash - held > i) { x.cash -= i; payNote(n.k, i, true); if (x.btp) worksCost(x, i); n.late = 0; } else n.late = (n.late || 0) + 1;
+    if (state.day >= n.end - 365) { const q = Math.min(n.v, n.of / 12, Math.max(0, x.cash - (x.btp ? held : protectedCash(x)))); if (q > 0) { x.cash -= q; n.v -= q; payNote(n.k, q, false); } } if (n.v < 1) x.notes = x.notes.filter(z => z !== n);
   }
 }
 // À la faillite, dans l'ordre : le prêt de l'Épargne, puis les obligations, puis les propriétaires
 const epLost = x => { const h = (x.sh || []).find(z => z.k === 'ep'); if (h && h.cost > 0) { poolEarn('lost', h.cost); h.cost = 0; } }; // ses parts d'une société fermée ne valent plus rien
-function payRank(x) { epLost(x); for (const n of x.notes || []) { const q = Math.min(Math.max(0, x.cash), n.v); if (q > 0) { x.cash -= q; payHolder(n.k, q, false); } x.lostNotes = (x.lostNotes || 0) + n.v - q; } x.notes = []; if (x.cash > 0) { payShares({ ...x, whole: true }, x.cash); x.cash = 0; } }
+function payRank(x) { epLost(x); for (const n of x.notes || []) { const q = Math.min(Math.max(0, x.cash), n.v); if (q > 0) { x.cash -= q; payNote(n.k, q, false); } if (n.k === 'ep') poolEarn('lost', n.v - q); x.lostNotes = (x.lostNotes || 0) + n.v - q; } x.notes = []; if (x.cash > 0) { payShares({ ...x, whole: true }, x.cash); x.cash = 0; } }
 
 // ================= Les étrangers =================
 const ownLaw = k => chosenOption('economy', k) || FOUNDING_CHOICES.economy[k].default;
@@ -584,4 +585,4 @@ function migrateGroups() {
 }
 function groupsInit() { if (!state.patrons) migrateGroups(); for (const a of ateliers()) if (!patrons().some(p => p.atelier === a.id)) { const [amb, style] = PATRONS.atelierAmb[a.id] || ['bat', 'siege']; newPatron({ atelier: a.id, country: a.id, amb, style, from: 'étranger' }); } }
 // Chaque mois, après les comptes des sociétés
-function groupsStep() { groupsInit(); groupsMonth(); notesMonth(); adminMonth(); epMonth(); abroadMonth(); vcMonth(); casesMonth(); groupsRefresh(); }
+function groupsStep() { groupsInit(); groupsMonth(); notesMonth(); adminMonth(); worksCapitalMonth(); epMonth(); abroadMonth(); vcMonth(); casesMonth(); groupsRefresh(); }

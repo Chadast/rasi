@@ -93,7 +93,7 @@ function enterpriseFor(type) {
 // Tous ceux qui vendent un bien produit ici : l'entreprise publique du thème, puis les sociétés privées
 // Lot R5 : un bien peut venir de plusieurs types de sites (l'huile : palmeraies et huileries ; le bétail : ranchs ; les peaux : abattoirs)
 const sellersOf = g => { const ts = typesOf(g); return [...ts.map(t => state.enterprises[t]), ...groupKeys().map(k => state.enterprises[k]).filter(e => (e.goods || []).includes(g)), ...(state.firms || []).filter(x => ts.includes(x.type))].filter(Boolean); };
-const firmById = id => byId(state.firms, id) || (state.ateliers || []).find(a => a.firmId === id) || null; // un Atelier paie ses chantiers comme une société
+const firmById = id => byId(state.firms, id) || (state.ateliers || []).find(a => a.firmId === id) || (state.btpGuests || []).find(a => a.firmId === id) || null; // un Atelier paie ses chantiers comme une société
 // Le compte d'un site : sa société privée, sinon l'entreprise publique de son thème
 const entOf = f => f.acct ? state.centrales.accts[f.acct] : f.firm ? firmById(f.firm) : enterpriseFor(entKeyOf(f)); // lot V4A-1c : une centrale (site à numéro négatif) a sa propre caisse
 const publicSites = type => state.facilities.filter(f => !f.firm && entKeyOf(f) === type); // le métier, ou la société de district (f.co)

@@ -189,6 +189,7 @@ function bidBound(f, g) {
     const asks = sndOfferSpecs().filter(s => s.g === g && s.free > 0.01).map(s => askPrice(s.z, g) + (d ? landCost(g, depotById(s.z.depotId), d) : 0));
     return Math.max(base, ...asks); }
   if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (sndTop(g) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor * siteHurry(f) : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
+  if (f.store) return marketPrice(g); // le stock d'avance d'un entrepôt de chantier : au prix du marché, jamais plus
   if (f.atelier) return sndTop(g) + publicHaul(f, g); // un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
   const p = marketPrice(g);
   const def = FACILITIES[f.type], S = siteCostSummary(f);
@@ -509,14 +510,15 @@ function freshLeft(g, offers, demands) {
 function bourseMatch(offers, demands, scope) {
   const todo = offers.filter(o => o.res > 0.01).sort((a, b) => a.price - b.price);
   for (const o of todo) {
-    const cands = [];
+    const cands = [], pals = jvMembers(o.site > 0 ? entOf(o.f) : null); let keep = pals ? jvKeep(pals, o.good) : 0; // une société commune sert d'abord ses associés, et leur garde ce que leurs chantiers attendent encore
     for (const dm of demands) {
       if (dm.good !== o.good || dm.res <= 0.01 || dm.site === o.site || (dm.f.house && o.f.house)) continue; // une maison n'achète pas à une autre : elle vient pour les produits du pays
       if (scope === 'local' ? dm.b.key !== o.b.key : dm.b.key === o.b.key) continue;
       const kin = o.site > 0 && dm.site > 0 && sameHouse(entOf(o.f), entOf(dm.f)); // deux sites d'une même maison : à offre égale, ils se servent d'abord entre eux
       const tc = landCost(o.good, o.depot, dm.depot);
       if (dm.price + 1e-9 < o.price + tc) continue; // prix maximal ≥ prix de l'offre + transport (règle actuelle)
-      cands.push({ dm, tc, kin, rank: (dm.price - tc) * (kin ? BOURSE.kinRank : 1) });
+      const pal = !!pals && pals.includes(worksBuyer(dm.f));
+      cands.push({ dm, tc, kin, pal, rank: (dm.price - tc) * (kin ? BOURSE.kinRank : 1) + (pal ? 1e6 : 0) });
     }
     // Un contrat de l'État passe avant une maison de commerce, même si elle offre plus
     { const st = cands.filter(x => x.dm.actor === 'cen:exp'); if (st.length) { const lo = Math.min(...st.map(x => x.rank)); for (const x of cands) if (x.dm.f.house) x.rank = Math.min(x.rank, lo - 1e-6); } }
@@ -525,7 +527,7 @@ function bourseMatch(offers, demands, scope) {
       if (o.res <= 0.01) break;
       // Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités ; arrondi au-dessus
       // si le vendeur l'a, sinon au-dessous ; seule la consommation entame une unité
-      let raw = Math.min(o.res, x.dm.res);
+      let raw = Math.min(o.res - (x.pal ? 0 : keep), x.dm.res); if (raw <= 0.01) continue;
       const fbs = x.dm.site > 0 ? facilityById(x.dm.site) : null, fs = o.site > 0 ? facilityById(o.site) : null;
       // Un producteur à flux tendu signe avec plusieurs fournisseurs : un contrat ne couvre que 60 % de sa demande de la semaine
       if (fbs && siteHasCat(fbs, 'tenseProd')) raw = Math.min(raw, Math.max(lotUp(o.good, 0.01), x.dm.flowMonthly * SUPPLY_RULES.firstSupplierShare));
@@ -537,7 +539,7 @@ function bourseMatch(offers, demands, scope) {
       if (isWholeGood(o.good)) { q = Math.ceil(raw - 1e-6); if (q > o.res + 1e-6) q = Math.floor(raw + 1e-6); if (q < 1) continue; }
       if (q <= 0.01) continue;
       bourseSign(x.kin ? { ...o, ask: o.price, price: Math.min(o.price, siteMarginalCost(o.f) ?? o.price) } : o, x.dm, q, x.tc, x.kin ? 'inner' : scope, offtake); // entre soi, à prix coûtant
-      o.res -= q; x.dm.res = Math.max(0, x.dm.res - q);
+      o.res -= q; x.dm.res = Math.max(0, x.dm.res - q); if (x.pal) keep = Math.max(0, keep - q);
     }
   }
 }

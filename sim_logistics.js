@@ -150,8 +150,8 @@ function assignWarehouseOwner(d) {
   d.owner = atCapital && !state.depots.some(x => x !== d && x.warehouse && x.owner === 'cap') ? 'cap' : 'snd';
 }
 // Ce que la fiche d'un entrepôt dit de son propriétaire
-const whOwnerText = d => { const o = whOwner(d); return o === 'port' || o === 'border' ? 'zone de transit (stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt)' : 'entrepôt de ' + (houseCountry(o) ? `la ${houseName(houseCountry(o))}` : WH_OWNER_NAME[o]); };
-const whPrivate = d => WH_PRIVATE.includes(whOwner(d)) || !!houseCountry(whOwner(d));
+const whOwnerText = d => { const o = whOwner(d); return worksOwner(o) ? `entrepôt de chantier de ${worksOwner(o).name}` : o === 'port' || o === 'border' ? 'zone de transit (stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt)' : 'entrepôt de ' + (houseCountry(o) ? `la ${houseName(houseCountry(o))}` : WH_OWNER_NAME[o]); };
+const whPrivate = d => WH_PRIVATE.includes(whOwner(d)) || String(whOwner(d)).startsWith('works:') || !!houseCountry(whOwner(d));
 const sndHasWarehouse = () => state.depots.some(d => d.warehouse && !d.demolished && whOwner(d) === 'snd');
 // Les entrepôts où la Société de distribution a son stock, et d'où prennent ceux qui lui achètent (commerçants, comptoir, État) : les siens, et les zones de transit
 // (port, poste frontière) où ce qu'elle vient de décharger attend de partir (portTransit) ; son stock d'avance et ses réserves ne vont qu'à ses entrepôts, au port seulement au démarrage
