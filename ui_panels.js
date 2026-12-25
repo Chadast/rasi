@@ -22,6 +22,7 @@ function renderHud() {
   setHud('food', fmt(food * 100) + ' %', food < HEALTH.famineBelow ? 'neg' : food < 1 ? '' : 'pos');
   const u = unemploymentRate();
   setHud('unemp', fmt(u * 100) + ' %', u > 0.1 ? 'neg' : u > 0.05 ? '' : 'pos');
+  { const e = document.getElementById('unemp'); if (e && state.hh) e.title = `${fmtP(state.hh.unemployed)} sans travail. ${fmtP(state.hh.independents || 0)} autres vivent de leur champ : ils prennent un poste dès qu’il s’en ouvre un, et leur récolte se perd.`; }
   setHud('coverage', fmt(coverageShare() * 100) + ' %');
   const m = autonomyMonths();
   setHud('autonomy', autonomyText(m), m < 6 ? 'neg' : m < 12 ? '' : 'pos');
@@ -190,7 +191,7 @@ function setupJournalWin(w) {
 
 // ---------- Volet du bas : bureaux et fiches de projet ----------
 const ui = { bureau: null, tab: 0, project: null, spGood: 'tools', spQty: 10,
-  mission: { country: 'far', kind: 'sell', good: 'palmOil', monthly: 5, price: 0, factor: 0 } }; // mandat de la prochaine mission
+  mission: { country: 'visiwani', kind: 'explore', good: 'palmOil', monthly: 5, price: 0, factor: 0, staffQ: 'Q', staffN: 5, staffPay: 1.2, staffYears: 3 } }; // mandat de la prochaine mission
 let drawerWasOpen = false;
 
 function renderDrawer() {

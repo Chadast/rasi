@@ -130,6 +130,10 @@ const TRANSIT = {
 };
 // Étude de marché : un dossier du pays, qui vieillit (une nouvelle mission le met à jour)
 // Durée (mois) et coût total (envoyé D, deux assistants Q, voyage, frais de représentation) selon la destination
+// Engager des gens qualifiés à l'étranger (25 décembre 2026, demande de l'auteur) : un envoyé porte un mandat (combien, quel niveau, quelle paie, combien d'années) ; le pays accepte ou fait
+// une contre-offre. per : un homme pour tant d'habitants, au plus cap ; relMin : en dessous, il refuse ; trip : le voyage d'un homme ; payMax : la paie la plus haute, en part de la nôtre
+const STAFF = { per: { Q: 4000, T: 15000, D: 50000 }, cap: { Q: 60, T: 20, D: 8 }, relMin: 20, years: [1, 5], payMax: 3, weeks: 6, trip: { bahari: 520, irin: 400, visiwani: 120, other: 80 }, answerDays: 90, warnDays: 120, lateWeeks: 8,
+  names: { Q: ['ouvrier qualifié', 'ouvriers qualifiés'], T: ['technicien', 'techniciens'], D: ['diplômé', 'diplômés'] } };
 const MISSIONS = {
   visiwani: { months: [1, 2], cost: [1500, 2500] },
   agba: { months: [1, 2], cost: [1500, 3000] },

@@ -2027,3 +2027,10 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - **Ouvrages avancés** : une entreprise de travaux n'avance l'argent d'un ouvrage que s'il lui reste 10 000 en caisse (`btpBid`).
 - **Mettre à jour le jeu** (menu Partie) : compare `VERSION` à celle de l'`index.html` en ligne, garde la partie dans IndexedDB (`rasi-maj`), recharge, puis reprend la partie une seule fois (`updateResume`).
 - **Textes** : aucun titre, nom de page, en-tête ni nom de loi en forme de question, avec ou sans point d'interrogation (décision de l'auteur, 25 décembre 2026). Un titre nomme la chose.
+
+## Les bras, la matière d'abord, et les gens engagés à l'étranger (25 décembre 2026, `freeHands`, `rawMissing`, `STAFF`, `staffAnswer`)
+
+- **Bras disponibles** : les chômeurs et les indépendants de la terre, qui prennent un poste dès qu'il s'ouvre. C'est ce que regardent les programmes (2 % au moins) ; le chômage affiché ne change pas, l'Intérieur montre à côté ceux qui vivent de leur champ.
+- **La matière d'abord** : une matière est ce qu'un site sans intrant produit (argile, bois brut, noix de palme, minerai, coton…). Si le pays n'en produit pas, un ministre propose son site avec l'usine, celui de la matière en premier ; s'il n'y a aucun lieu possible, il ne propose pas l'usine. Vaut pour les objectifs, la marche à suivre et les pièces « Produire plus ».
+- **Engager des gens qualifiés** (mandat `staff` d'une mission) : niveau, nombre, paie (en part de la nôtre), années. Le pays a une limite (`staffRoom` : population et relation) et une paie minimale (`staffPayMin` : la paie de chez lui, la relation, un contrat court). Tout accepté : signé d'office. Sinon, contre-offre au parapheur, trois mois. Le voyage se paie à la signature, l'employeur paie le salaire ordinaire, l'État envoie chaque semaine le supplément à l'étranger ; huit semaines impayées, et ils partent. Une pièce demande le renouvellement quatre mois avant la fin.
+- La page « Préparer une mission » (`missionPageHtml`) : le pays à gauche, l'envoyé et son mandat à droite.

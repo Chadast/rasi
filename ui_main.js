@@ -140,6 +140,9 @@ function setupUi() {
     if (e.target.dataset.mission) {
       const k = e.target.dataset.mission, v = e.target.value;
       if (k === 'monthly') ui.mission.monthly = Math.max(1, Math.floor(Number(v) || 1));
+      else if (k === 'staffN') ui.mission.staffN = clamp(Math.floor(Number(v) || 1), 1, 200);
+      else if (k === 'staffPay') ui.mission.staffPay = clamp(Math.round(Number(v) || 100), 100, STAFF.payMax * 100) / 100;
+      else if (k === 'staffYears') ui.mission.staffYears = clamp(Math.round(Number(v) || 1), ...STAFF.years);
       else if (k === 'amount') ui.mission.amount = Math.max(500, Math.floor(Number(String(v).replace(/\s/g, '')) || 0));
       else if (k === 'price') ui.mission.price = Math.max(0, Number(v) || 0);
       else if (k === 'factor') ui.mission.factor = Number(v) > 0 ? Number(v) / GOODS[ui.mission.good].importPrice : null; // un prix, gardé en part du prix de référence

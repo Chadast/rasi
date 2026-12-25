@@ -131,7 +131,7 @@ function propBlock(k, m, D, half) {
   if (!D || !D.R.length || !(D.cost > 300)) return m === 'modern' ? 'Les Ateliers ne peuvent rien livrer de plus aujourd’hui.' : 'Rien à bâtir aujourd’hui.';
   const R = half ? halfOf(D.R) : D.R; if (propSmall(k, R, R.reduce((t, r) => t + roundCost(r), 0))) return '';
   if (totalPopulation() < PROG.minPop) return `Il faut ${fmtP(PROG.minPop)} habitants pour tenir une agence.`;
-  if (m !== 'modern' && !['moderniser', 'refugies', 'ranchs', 'bassin'].includes(k) && unemploymentRate() < PROG.freeHands) return `Il manque des bras (${bPc(unemploymentRate())} de chômage).`;
+  if (m !== 'modern' && !['moderniser', 'refugies', 'ranchs', 'bassin'].includes(k) && freeHands() < PROG.freeHands) return 'Il manque des bras : ni chômeurs, ni paysans sans poste.';
   if (!mountOptions({ rounds: R, round: 0 }).some(o => o.on)) return 'Ni le budget ni l’épargne ne peuvent le payer.';
   return '';
 }

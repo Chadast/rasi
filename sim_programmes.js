@@ -441,11 +441,13 @@ const progCheap = k => progOnce('chk:' + k, () => { try { return PROGRAMMES[k].c
 // Aucune limite au nombre d'agences ; mais on n'en propose pas une de plus tant qu'une autre attend sa signature ou beaucoup d'argent
 const agencyWaits = () => agencies().reduce((t, a) => t + a.due + Object.values(a.toLevy || {}).reduce((s, v) => s + v, 0), 0);
 const progBusy = () => agencies().some(a => a.status === 'montage' && a.rounds[a.round].items.length && state.day - (a.asked || a.born) < 120) || agencyWaits() > gdpYear() * PROG.waitShare;
+// Les bras qu'un chantier peut prendre : les chômeurs, et ceux qui vivent de leur champ faute de poste (décision de l'auteur, 25 décembre 2026 : le chômage à zéro est virtuel)
+const freeHands = () => state.hh && state.hh.actives ? (state.hh.unemployed + (state.hh.independents || 0)) / state.hh.actives : 0;
 // Pourquoi un programme utile n'est pas proposé aujourd'hui : trop petit pays, pas de bras, pas d'argent ('' : rien ne l'empêche)
 function progBlock(k, D) {
   if (D.cost < progBar()) return PROG.small.includes(k) && D.cost > 300 ? '' : 'petit';
   if (totalPopulation() < PROG.minPop) return 'habitants';
-  if (!['moderniser', 'refugies', 'ranchs'].includes(k) && unemploymentRate() < PROG.freeHands) return 'bras';
+  if (!['moderniser', 'refugies', 'ranchs'].includes(k) && freeHands() < PROG.freeHands) return 'bras';
   if (!mountOptions({ rounds: D.R, round: 0 }).some(o => o.on)) return 'argent';
   return '';
 }

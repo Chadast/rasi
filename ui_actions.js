@@ -191,11 +191,14 @@ function onAction(btn, ev) {
       return;
     }
     case 'more': ui.expanded[btn.dataset.key] = !ui.expanded[btn.dataset.key]; saveUiPrefs(); break;
-    case 'pick-mission': ui.mission.country = btn.dataset.country; break;
+    case 'pick-mission': Object.assign(ui.mission, { country: btn.dataset.country, price: 0, factor: 0 }); break;
+    case 'mission-kind': Object.assign(ui.mission, { kind: btn.dataset.k, price: 0, factor: 0 }); break;
+    case 'staff-sign': { const o = staffAsks().find(x => x.id === id); if (o) toast(staffSign(o) || 'Contrat signé'); break; }
+    case 'staff-no': state.staffAsks = staffAsks().filter(x => x.id !== id); break;
     case 'gov-mission': toast(launchMission(btn.dataset.country, { kind: 'explore' }) || 'Mission partie'); break;
     case 'launch-mission': {
       const md = ui.mission;
-      const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'study' ? { kind: 'study' } : md.kind === 'transit' ? { kind: 'transit' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
+      const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'study' ? { kind: 'study' } : md.kind === 'staff' ? { kind: 'staff', q: md.staffQ, n: md.staffN, pay: md.staffPay, years: md.staffYears } : md.kind === 'transit' ? { kind: 'transit' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
         ? { kind: 'sell', good: md.good, monthly: Math.max(1, md.monthly), price: md.price || Math.round(exportPrice(md.good, md.country)) }
         : { kind: 'buy', good: md.good, monthly: Math.max(1, md.monthly), price: md.factor || missionFactor(md) };
       toast(launchMission(md.country, mandate) || 'Mission partie');

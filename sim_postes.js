@@ -206,3 +206,64 @@ Object.assign(AFFAIRS, {
 });
 // Partie antérieure (SAVE_VERSION 102)
 function migratePostes() { abroadState(); addLog('Relations extérieures : vous pouvez ouvrir un comptoir dans un pays, puis une ambassade. Un délégué y tient la relation, vous écrit chaque trimestre et signe les petits contrats. Miji parle désormais par ses trois principautés.'); }
+
+// ================= Engager des gens qualifiés à l'étranger (25 décembre 2026) =================
+// state.staff : { id, c, q, n, pay, years, arrive, end, here, late, next, told } ; ils vivent chez nous parmi les gens sous contrat et prennent les postes vides de leur niveau.
+// Leur employeur leur paie le salaire du pays ; ce que le contrat promet en plus, l'État l'envoie chez eux. state.staffAsks : les contre-offres qui attendent une réponse.
+const staffWho = (q, n) => `${fmtP(n)} ${STAFF.names[q][n > 1 ? 1 : 0]} (${q})`;
+const staffList = () => state.staff || [], staffAsks = () => state.staffAsks || [];
+const staffNeed = q => Math.max(0, Math.round(adminVacant(q) + (q === 'Q' ? sitesVacant('Q') : 0)) - staffList().filter(s => !s.here && s.q === q).reduce((t, s) => t + s.n, 0));
+const staffRoom = (c, q) => Math.max(0, Math.floor(Math.min(STAFF.cap[q], countryPop(c) / STAFF.per[q]) * clamp(relationOf(c) / 50, 0.4, 1.5)) - staffList().filter(s => s.c === c && s.q === q).reduce((t, s) => t + s.n, 0));
+// La paie qu'il leur faut pour partir : celle de chez eux et un peu plus ; une relation froide ou un contrat d'un an se paient
+const staffPayMin = (c, q, years) => { const home = (IMMIGRATION.wages[c] || {})[q] || WAGES[q] * 0.9; return clamp(Math.ceil((home * 1.1 / WAGES[q] + Math.max(0, 50 - relationOf(c)) / 200 + (years < 2 ? 0.1 : 0)) * 20 - 1e-9) / 20, 1, STAFF.payMax); };
+const staffTrip = (c, n) => n * (STAFF.trip[c] || STAFF.trip.other);
+const staffExtra = s => s.n * WAGES[s.q] * Math.max(0, s.pay - (['N', 'T'].includes(s.q) ? Math.max(1, state.channels.visiwani.wage) : 1)); // par mois ; un technicien sous contrat touche déjà le supplément de l'Intérieur
+// Le retour de l'envoyé : tout est accepté, et c'est signé ; sinon une contre-offre attend au parapheur
+function staffAnswer(c, M) {
+  const name = MARKETS[c].name, room = c === 'far' ? 0 : staffRoom(c, M.q), pay = staffPayMin(c, M.q, M.years);
+  if (relationOf(c) < STAFF.relMin) return `${name} ne laissera partir personne : la relation est trop froide.`;
+  if (room < 1) return `${name} n’a personne de ce niveau à nous envoyer.`;
+  const o = { id: state.nextId++, c, q: M.q, n: Math.min(M.n, room), pay: Math.max(M.pay, pay), years: M.years, want: M.n, offer: M.pay, day: state.day, until: state.day + STAFF.answerDays };
+  if (o.n >= M.n && o.pay <= M.pay + 1e-9 && !staffSign(o)) return `${name} accepte : ${staffWho(o.q, o.n)} à ${fmt(Math.round(o.pay * 100))} % de notre salaire, pour ${fmt(o.years)} an${o.years > 1 ? 's' : ''}. Ils arrivent dans ${fmt(STAFF.weeks)} semaines.`;
+  (state.staffAsks = staffAsks()).push(o); return `${name} propose ${staffWho(o.q, o.n)} à ${fmt(Math.round(o.pay * 100))} % de notre salaire (nous demandions ${staffWho(M.q, M.n)} à ${fmt(Math.round(M.pay * 100))} %).`;
+}
+function staffSign(o, n = o.n) {
+  const v = staffTrip(o.c, n); if (v > spendable()) return NO_MONEY; abroadPay(v);
+  const arrive = state.day + STAFF.weeks * 7; (state.staff = staffList()).push({ id: state.nextId++, c: o.c, q: o.q, n, pay: o.pay, years: o.years, arrive, end: arrive + Math.round(o.years * 365.25), here: false, late: 0 });
+  state.staffAsks = staffAsks().filter(x => x !== o); addLog(`${staffWho(o.q, n)} engagé${n > 1 ? 's' : ''} ${affDe(MARKETS[o.c].name)}, pour ${fmt(o.years)} an${o.years > 1 ? 's' : ''} : ${fmt(v)} de voyage.`); return null;
+}
+function staffLeave(s, why) {
+  state.staff = staffList().filter(x => x !== s); const g = state.groups.contract, n = Math.min(s.n, Math.floor(g.actives[s.q] || 0)); g.actives[s.q] = Math.max(0, (g.actives[s.q] || 0) - s.n); removePeople(n); updateLabor();
+  addLog(`${staffWho(s.q, s.n)} ${affDe(MARKETS[s.c].name)} repart${s.n > 1 ? 'ent' : ''}. ${why}`);
+}
+function staffWeek() {
+  if (staffAsks().length) state.staffAsks = staffAsks().filter(o => o.until > state.day);
+  for (const s of staffList().slice()) {
+    if (!s.here) { if (state.day < s.arrive) continue; s.here = true; const g = state.groups.contract, c = homeCell(); g.actives[s.q] = (g.actives[s.q] || 0) + s.n; c.pop += s.n; updateLabor(); addLog(`${staffWho(s.q, s.n)} ${affDe(MARKETS[s.c].name)} arrive${s.n > 1 ? 'nt' : ''} et prenn${s.n > 1 ? 'ent' : 'e'} les postes vides de ${s.n > 1 ? 'leur' : 'son'} niveau.`.replace('prenne ', 'prend ')); }
+    const v = staffExtra(s) / WEEKS_PER_MONTH; if (v > 0) { if (v + (state.pendingForeign || 0) > spendable()) { if (++s.late >= STAFF.lateWeeks) { staffLeave(s, 'Leur paie n’arrivait plus.'); changeRelation(s.c, -3); continue; } } else { s.late = 0; abroadPay(v); s.paid = (s.paid || 0) + v; } }
+    if (state.day < s.end) continue;
+    if (s.next && relationOf(s.c) >= STAFF.relMin) { s.end = state.day + Math.round(s.years * 365.25); s.next = s.told = false; addLog(`${staffWho(s.q, s.n)} ${affDe(MARKETS[s.c].name)} : le contrat est renouvelé pour ${fmt(s.years)} an${s.years > 1 ? 's' : ''}.`); }
+    else staffLeave(s, 'Leur contrat est fini.');
+  }
+}
+Object.assign(AFFAIRS, {
+  staffAsk: {
+    subject: 'cabinet', ministry: 'foreign', with: 'finance', sort: () => 'diplo',
+    check() { return staffAsks().map(o => ({ key: 'staffAsk:' + o.id, prio: 68, v: o.n, d: { c: MARKETS[o.c].name, w: staffWho(o.q, o.n), p: fmt(Math.round(o.pay * 100)), a: staffWho(o.q, o.want), b: fmt(Math.round(o.offer * 100)), y: `${fmt(o.years)} an${o.years > 1 ? 's' : ''}`, day: shortDate(o.until) } })); },
+    title: a => `${a.d.c} fait une contre-offre`,
+    open: ['notre envoyé demandait {a} à {b} % de notre salaire. {c} propose {w} à {p} %, pour {y}.', '{c} laisse partir {w}, à {p} % de notre salaire et pour {y}. Nous avions demandé {a} à {b} %.'],
+    cause: () => 'Leur employeur paie le salaire ordinaire. Ce que le contrat promet en plus part de notre caisse, chaque mois.',
+    after: a => [[`Sans réponse le ${a.d.day}`, 'l’offre tombe']],
+    options(a) { const o = staffAsks().find(x => 'staffAsk:' + x.id === a.key); if (!o) return []; const opt = (id, n, on) => ({ id, x: 's', on, label: `Engager ${staffWho(o.q, n)}`, when: `Ils arrivent dans ${fmt(STAFF.weeks)} semaines`, cost: staffTrip(o.c, n), month: staffExtra({ ...o, n }), text: 'Le voyage se paie à la signature.', run: () => staffSign(o, n) });
+      return [opt('all', o.n, true), ...(o.n > 1 ? [opt('half', Math.ceil(o.n / 2), false)] : []), { id: 'no', x: 's', label: 'Refuser', when: 'Tout de suite', cost: 0, text: 'Un autre envoyé pourra négocier ailleurs.', run: () => { state.staffAsks = staffAsks().filter(x => x !== o); return null; } }]; },
+  },
+  staffEnd: {
+    subject: 'cabinet', ministry: 'foreign', sort: () => 'pros',
+    check() { return staffList().filter(s => s.here && !s.next && !s.told && s.end - state.day < STAFF.warnDays).map(s => ({ key: `staffEnd:${s.id}:${s.end}`, prio: 58, v: s.n, d: { c: MARKETS[s.c].name, w: staffWho(s.q, s.n), day: shortDate(s.end) } })); },
+    title: a => `${a.d.w} : le contrat finit`,
+    open: ['le {day}, {w} venus de {c} auront fini leur temps.'],
+    cause: () => 'S’ils partent, leurs postes restent vides jusqu’à ce que nos écoles les remplacent.',
+    after: a => [[`Le ${a.d.day}`, 'ils rentrent chez eux']],
+    options(a) { const s = staffList().find(x => x.id === Number(a.key.split(':')[1])); return s ? [{ id: 'again', x: 'n', on: true, label: 'Renouveler', when: `Le ${shortDate(s.end)}`, cost: 0, month: staffExtra(s), text: `Encore ${fmt(s.years)} an${s.years > 1 ? 's' : ''}, à la même paie.`, run: () => { s.next = true; return null; } }, { id: 'stop', x: 'n', label: 'Les laisser partir', when: `Le ${shortDate(s.end)}`, cost: 0, text: 'Nos propres gens prennent la suite.', run: () => { s.told = true; return null; } }] : []; },
+  },
+});

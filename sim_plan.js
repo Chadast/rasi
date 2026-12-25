@@ -21,6 +21,10 @@ function produceFacility(g) {
   const ts = Object.keys(FACILITIES).filter(t => FACILITIES[t].output === g && facilityTemplate(t) && !PROJECTS[facilityTemplate(t)].hidden);
   return ts.sort((a, b) => siteBuildCost(a) - siteBuildCost(b))[0] || null;
 }
+// La matière d'une usine : ce qui se coupe, se creuse ou se récolte (un site sans intrant le produit). Un ministre ne propose pas l'usine sans elle (25 décembre 2026)
+const rawNeeds = t => Object.keys(inputsOf(FACILITIES[t])).filter(g => { const p = !GOODS[g].well && produceFacility(g); return p && !Object.keys(inputsOf(FACILITIES[p])).length; });
+const rawMissing = t => rawNeeds(t).filter(g => { const p = produceFacility(g), tpl = facilityTemplate(p); return goodMonth(g).prod < 1 && !state.facilities.some(f => f.type === p && !f.ruin) && !state.projects.some(q => q.type === tpl && ['active', 'queued'].includes(q.status)); });
+const rawPossible = t => rawMissing(t).every(g => { const tpl = PROJECTS[facilityTemplate(produceFacility(g))]; return ministryActive(tpl.ministry) && state.cells.some(c => isLandCell(c) && !siteError(tpl, c)); });
 const produceMinistry = g => { const t = produceFacility(g); return t ? PROJECTS[facilityTemplate(t)].ministry : 'economy'; };
 // Une cible lisible : arrondie vers le haut (unités sous 10, puis par 5, par 10, par 50)
 const roundTarget = x => x <= 10 ? Math.ceil(x) : x <= 100 ? Math.ceil(x / 5) * 5 : x <= 1000 ? Math.ceil(x / 10) * 10 : Math.ceil(x / 50) * 50;
@@ -115,7 +119,7 @@ function recObjective(r) {
   switch (k) {
     case 'subst': case 'grow': {
       const g = k === 'subst' ? a : FACILITIES[a] && FACILITIES[a].output;
-      if (!g || !GOODS[g] || !produceFacility(g)) return null;
+      if (!g || !GOODS[g] || !produceFacility(g) || !rawPossible(produceFacility(g))) return null;
       const m = goodMonth(g), ex = exportDemandMonth(g);
       return T('produce', g, roundTarget(m.prod + m.imp + ex.q));
     }
@@ -151,6 +155,7 @@ function standingObjectives(m) {
       const g = FACILITIES[t].output, tpl = facilityTemplate(t);
       if (!g || !GOODS[g] || !tpl || PROJECTS[tpl].ministry !== m || produceFacility(g) !== t) continue;
       const b = goodMonth(g), v = b.imp * (GOODS[g].importPrice || 0);
+      if (v > 0 && !rawPossible(t)) continue;
       if (v > 0 && (!best || v > best.v)) best = { g, v, target: roundTarget(b.prod + b.imp) };
     }
     if (best) T('produce', best.g, best.target);
@@ -307,8 +312,10 @@ function objSteps(o, taken) {
       // Des sites publics en effectif fixe sous leur maximum : les porter au maximum (fait à la validation)
       for (const f of publicSites(t).filter(f => !f.ruin && staffMode(f) === 'fixed' && Object.keys(def.max).some(q => (f.wanted[q] || 0) < maxOf(f, q))))
         out.push(actionStep('staff:' + f.id, `Porter l’effectif de ${facilityName(f)} au maximum`, 'fait à la validation', { do: 'staffMax', facilityId: f.id }));
-      out.push(...siteSteps(t, gap() * GOODS[a].tons, taken));
-      for (const g of Object.keys(inputsOf(def))) if (goodMonth(g).prod < 1) out.push(actionStep('input:' + g,
+      const raw = rawMissing(t); // la matière d'abord : son site entre dans la marche à suivre, avant l'usine
+      for (const g of raw) { const xs = siteSteps(produceFacility(g), gap() * inputsOf(def)[g] * GOODS[g].tons, taken); out.push(...(xs.length ? xs : [actionStep('raw:' + g, `Trouver ${ofGood(g).replace(/^de |^d’/, m => m === 'de ' ? 'du ' : 'de l’')} d’abord : aucun lieu connu pour en produire`, 'Mines › Prospection')])); }
+      if (rawPossible(t)) out.push(...siteSteps(t, gap() * GOODS[a].tons, taken)); // sans sa matière, l'usine attend
+      for (const g of Object.keys(inputsOf(def))) if (!raw.includes(g) && goodMonth(g).prod < 1) out.push(actionStep('input:' + g,
         `Intrant : ${GOODS[g].name.toLowerCase()} n’est pas produit dans le pays${GOODS[g].localOnly ? ' et ne s’importe pas : bâtir aussi sa filière' : ' : il sera importé'}`, GOODS[g].localOnly ? 'à prévoir' : 'automatique'));
       break;
     }

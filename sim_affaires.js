@@ -86,7 +86,7 @@ function affStaff(goods, on, text) {
   if (fxS('entDoctrine') === 'mixte') return null; // les entreprises publiques règlent elles-mêmes leurs effectifs
   const F = state.facilities.filter(f => !f.firm && !f.ruin && goods.includes(FACILITIES[f.type].output) && maxOf(f, 'N') > (f.wanted.N || 0)), n = F.reduce((t, f) => t + maxOf(f, 'N') - (f.wanted.N || 0), 0);
   if (n < 3) return null;
-  return { id: 'staff', label: 'Sites publics à effectif plein', when: 'Dans les semaines qui viennent', month: n * WAGES.N, monthBy: 'les entreprises', on: on && unemploymentRate() > 0.02,
+  return { id: 'staff', label: 'Sites publics à effectif plein', when: 'Dans les semaines qui viennent', month: n * WAGES.N, monthBy: 'les entreprises', on: on && freeHands() > 0.02,
     text: `${fmtP(n)} embauches sur ${fmt(F.length)} site${F.length > 1 ? 's' : ''}, payées par les entreprises publiques. ${text || ''}`, run: () => { setSitesStaff(F.map(f => f.id), 1e6); return null; } };
 }
 const affMission = (c, kind, on, text) => { const free = hqBuilt('foreign') ? freeDiplomats() > 0 : !envoyMissions().length && kind === 'explore'; return { id: `mission:${c}`, label: `${kind === 'study' ? 'Une étude de marché' : 'Un envoyé'} vers ${MARKETS[c].name}`, when: 'Il part cette semaine', cost: Math.round((MISSIONS[c].cost[0] + MISSIONS[c].cost[1]) / 200) * 100, x: 'envoy', on, why: free ? '' : !hqBuilt('foreign') && kind !== 'explore' ? 'Il faut d’abord le Bureau des relations extérieures.' : 'Aucun envoyé n’est libre.', text, run: () => launchMission(c, { kind }) }; };
@@ -299,9 +299,10 @@ const AFFAIRS = {
     after: () => [['Cette année', 'nous continuons d’acheter dehors, au prix des autres']],
     options(a) {
       const g = a.key.split(':')[1], t = produceFacility(g); if (!t) return [];
-      const per = siteOutputMonth(FACILITIES[t]), b = goodMonth(g), cd = constructionDemand(g), miss = Math.max(b.imp + exportDemandMonth(g).q, cd ? (cd.total - cd.cap) / 12 : 0), n = clamp(Math.ceil(miss / Math.max(1e-9, per)), 1, AFF.build), type = facilityTemplate(t), needs = Object.keys(inputsOf(FACILITIES[t]));
+      const per = siteOutputMonth(FACILITIES[t]), b = goodMonth(g), cd = constructionDemand(g), miss = Math.max(b.imp + exportDemandMonth(g).q, cd ? (cd.total - cd.cap) / 12 : 0), n = clamp(Math.ceil(miss / Math.max(1e-9, per)), 1, AFF.build), type = facilityTemplate(t), needs = Object.keys(inputsOf(FACILITIES[t])), raw = rawMissing(t);
       const txt = k => `Environ ${affQ(g, per * k)} par mois une fois ouvert${k > 1 ? 's' : ''}.${needs.length ? ` Il faudra ${affList(needs.map(g => affWhat(g)))}.` : ''}`;
-      return [affBuild(type, 1, { x: n > 1 ? 'n' : undefined, on: n === 1, text: txt(1) }), n > 1 && affBuild(type, n, { x: 'n', on: true, text: txt(n) })];
+      const src = raw.map(m => { const s = produceFacility(m), k = clamp(Math.ceil((inputsOf(FACILITIES[t])[m] || 0) * per / Math.max(1e-9, siteOutputMonth(FACILITIES[s]))), 1, AFF.build); return affBuild(facilityTemplate(s), k, { on: true, first: true, text: `Personne ne produit ${ofGood(m)} chez nous : ce site d’abord, sinon l’autre n’aura rien à travailler.` }); }).filter(Boolean); // la matière avant l'usine
+      return [...src, affBuild(type, 1, { x: n > 1 ? 'n' : undefined, on: n === 1 || raw.length > 0, text: txt(1) }), n > 1 && affBuild(type, n, { x: 'n', on: !raw.length, text: txt(n) })];
     },
   },
   export: {
@@ -315,7 +316,7 @@ const AFFAIRS = {
     options(a) {
       const g = a.key.split(':')[1], P = buyerSearchPlan(g), known = P.countries.slice(0, 3);
       if (known.length) return known.map((c, i) => ({ ...affMission(c, 'sell', i === 0, `Il propose ${affQ(g, P.monthly)} par mois, à ${fmt(Math.round(P.price))} l’unité.`), label: `Un vendeur vers ${MARKETS[c].name}`, run: () => launchMission(c, { kind: 'sell', good: g, monthly: P.monthly, price: Math.round(P.price) }) }));
-      return Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k]).slice(0, 2).map((k, i) => affMission(k, 'study', i === 0, 'Aucune étude n’achète ce bien : il faut d’abord aller voir.'));
+      return Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k]).slice(0, 2).map((k, i) => affMission(k, 'study', i === 0, 'Aucun pays connu n’achète ce bien : il faut d’abord aller voir.'));
     },
   },
   tech: {
