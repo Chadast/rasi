@@ -143,7 +143,7 @@ const AFFAIRS = {
         run: () => { state.taxRate = Math.min(taxMax(), state.taxRate + 0.02); addDiscontent({ founders: 10 }); state.dossiers = state.dossiers.filter(d => d.type !== 'tax'); state.cooldown.tax = state.day + DOSSIER.cooldownAcceptWeeks * 7; return null; } },
       customsRate() + 0.05 <= customsMax() + 1e-9 && imp > 200 && { id: 'customs', label: `Douane à ${fmt(customsRate() * 100 + 5)} %`, when: 'Dès le prochain navire', month: -imp * 0.05, on: false, text: 'Cinq points de plus sur ce qui entre. Les prix importés montent d’autant.', run: () => { state.customsRate = Math.min(customsMax(), customsRate() + 0.05); return null; } },
       over.length > 0 && { id: 'over', label: 'Ramener les budgets au besoin', when: 'Tout de suite', month: -over.reduce((t, id) => t + opexNeed(id) * (budgetShare(id) - 1), 0), on: true, text: `${over.map(bureauName).join(', ')} : ${over.length > 1 ? 'ils reçoivent' : 'il reçoit'} plus que le fonctionnement ne demande.`, run: () => { for (const id of over) setBudgetFull(id); computeCoverage(); return null; } },
-      !works && staff > 0 && !state.corpsDismissed && { id: 'corps', label: 'Renvoyer le corps des ouvriers', when: 'Cette semaine', month: -staff * WAGES.N, on: true, text: `${fmtP(staff)} ouvriers payés sans chantier. Ils reviendront avec le prochain.`, run: () => dismissCorps() || null }];
+      !works && staff > 0 && !state.corpsDismissed && !corpsGone() && { id: 'corps', label: 'Renvoyer le corps des ouvriers', when: 'Cette semaine', month: -staff * WAGES.N, on: true, text: `${fmtP(staff)} ouvriers payés sans chantier. Ils reviendront avec le prochain.`, run: () => dismissCorps() || null }];
     },
   },
   budgets: {

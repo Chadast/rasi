@@ -327,7 +327,7 @@ function constructionHtml() {
     const n = xs.length, pr = xs.filter(inProg).length, sp = n && pr && pr < n ? ` <small>(${fmt(pr)} au programme, ${fmt(n - pr)} hors programme)</small>` : n && pr === n ? ' <small>(tous au programme)</small>' : '';
     return `<div class="cahier-row"><span>${label}</span><b class="${n ? cls : ''}">${fmt(n)}</b>${sp}</div>`;
   };
-  const sl0 = worksSlots();
+  const sl0 = worksSlots(), order0 = state.projects.filter(p => p.type !== 'segment');
   html += `<div class="cahier"><div class="cahier-col"><h4>Les chantiers</h4>`
     + line('Chantiers en tout', open)
     + line('En préparation', open.filter(p => p.status === 'draft'))
@@ -337,13 +337,18 @@ function constructionHtml() {
     + line('Arrêtés', open.filter(p => p.status === 'active' && !p.working && !p.hold), 'neg')
     + line('Impayés', open.filter(p => p.status === 'active' && p.hold), 'neg')
     + `<p class="cahier-foot">${fmt(count(p => p.status === 'done'))} chantiers achevés depuis la fondation.</p></div>`
-    + `<div class="cahier-col"><h4>Le personnel</h4>`
+    + (corpsGone() ? `<div class="cahier-col"><h4>Les entreprises</h4>`
+    + `<div class="cahier-row"><span>Leurs chantiers</span><b>${fmt(order0.filter(p => p.btp && p.status === 'active').length)}</b></div>`
+    + `<div class="cahier-row"><span>Appels d’offres ouverts</span><b>${fmt(order0.filter(p => p.tender && p.status === 'queued').length)}</b></div>`
+    + `<div class="cahier-row"><span>Encore à l’État</span><b>${fmt(regieLeft().length)}</b> <small>commencés avant la loi, ou sans preneur</small></div>`
+    + `<p class="cahier-foot">${goBtn('Les marchés publics', 'works', 'Entreprises')}</p></div></div>`
+    : `<div class="cahier-col"><h4>Le personnel</h4>`
     + `<div class="cahier-row"><span>Ouvriers N sur chantier</span><b>${fmtP(used.N || 0)}</b> <small>sur ${fmtP(corpsSize('N'))} du corps</small></div>`
     + `<div class="cahier-row"><span>Ouvriers Q sur chantier</span><b>${fmtP(used.Q || 0)}</b> <small>sur ${fmtP(corpsSize('Q'))} du corps</small></div>`
     + `<div class="cahier-row"><span>Techniciens</span><b>${fmt(sl0.techs)}</b> <small>chantiers menés en même temps</small></div>`
     + `<div class="cahier-row"><span>Places de chantier</span><b>${fmt(sl0.n)}</b> <small>la plus basse des limites : techniciens, budget, équipes</small></div>`
     + `<div class="cahier-row"><span>Productivité</span><b class="${efficiency('works') < 1 ? 'neg' : ''}">${fmt(Math.round(efficiency('works') * 100))} %</b></div>`
-    + '</div></div>';
+    + '</div></div>');
 
   // Une seule liste des chantiers publics : la file des Travaux publics (rang, raison de l'attente, priorité) et ceux en préparation
   html += '<h3>Projets</h3>';
@@ -351,7 +356,7 @@ function constructionHtml() {
   // Revue de l'interface : la capacité en une ligne, sans filtre ; un lien venu d'un ministère peut encore filtrer la liste
   const flt = ui.projFilter || '';
   const fl = flt ? (projFilterOptions(list).find(([v]) => v === flt) || [])[1] : '';
-  html += `<p>En cours : <b>${fmt(running)}</b> / ${fmt(sl.n)}${fl ? ` · <small>seulement ${fl}</small> ${button('proj-unfilter', 'tout afficher', 'class="small"')}` : ''}</p>`;
+  html += `<p>En cours : <b>${fmt(corpsGone() ? order0.filter(p => p.status === 'active' && (p.btp || order.includes(p))).length : running)}</b>${corpsGone() ? '' : ` / ${fmt(sl.n)}`}${fl ? ` · <small>seulement ${fl}</small> ${button('proj-unfilter', 'tout afficher', 'class="small"')}` : ''}</p>`;
   // Les chantiers prévus au programme de l'année qui vient (objectifs annuels) suivent la file, dans l'ordre du programme
   const plannedList = (planOf(planYearNow() + 1) || planOf(planYearNow()) || { order: [] }).order.map(projectById).filter(p => p && p.status === 'planned' && list.includes(p));
   const live = [...order, ...plannedList, ...list.filter(p => p.status === 'draft' || (p.status === 'planned' && !plannedList.includes(p)) || (p.status === 'active' && !order.includes(p)))].filter(p => projMatch(p, flt));

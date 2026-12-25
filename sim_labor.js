@@ -44,7 +44,7 @@ function adminPosts() {
   { const n = hqPosts(); if (n) add('industry', 'D', n); const e = epPosts(); for (const q in e) add('finance', q, e[q]); } // les sièges des groupes privés ; l'Épargne populaire (payés par eux)
   { const s = cellStaff(); for (const q in s) if (s[q]) add('works', q, s[q]); } // les cellules de marchés publics
   for (const k in state.secOffices || {}) for (const q in state.secOffices[k]) add('finance', q, state.secOffices[k][q]); // les secrétariats du Cabinet (sim_session.js)
-  add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
+  add('works', 'T', worksTechsKept()); // techniciens permanents des chantiers
   { const n = teamsOut(); if (n) for (const q in SURVEY.team) add('mines', q, SURVEY.team[q] * n); } // les équipes de prospection
   if (state.defense) for (const c in state.defense.staff) for (const q in state.defense.staff[c]) if (state.defense.staff[c][q]) add('defense', q, state.defense.staff[c][q]); // lot R13a : les corps de la Défense (douane, gardes-pêche, gardes forestiers, troupes)
   return by;

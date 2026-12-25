@@ -1994,3 +1994,9 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - Une société de plusieurs métiers décide métier par métier, le principal d'abord, d'après ce que coûte une unité de ce métier sur ses propres sites (`groupUnitCost`). Sa cible de production porte sur le bien de son métier principal ; sa cible d'emplois, sur tous ses sites.
 - Un site neuf se bâtit dans son district, dans un de ses métiers, et lui appartient (`launchEntSite`, `openFacility`). Ses agrandissements et ses modernisations sont payés par sa caisse ; avant, l'entreprise nationale du même métier payait.
 - Quand tous les sites d'une entreprise partent dans une société de district, sa cible les suit.
+
+## Les entreprises seules : plus de corps des ouvriers (25 décembre 2026, `corpsGone`, `regieLeft`, `worksTechsKept`, `sim_construction.js`)
+
+- Quand la loi sur la construction dit « les entreprises seules », la page Corps des ouvriers disparaît des Travaux publics. Elle revient si la loi change ; l'effectif réglé est gardé.
+- L'État ne garde un technicien et des ouvriers que pour les chantiers commencés avant la loi et ceux que personne n'a voulus, un technicien par chantier. Les autres techniciens redeviennent libres, par exemple pour les cellules de marchés publics.
+- Le résumé des Travaux publics et celui des Chantiers parlent alors des entreprises, et plus personne ne propose d'embaucher au corps.

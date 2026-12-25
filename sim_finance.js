@@ -92,7 +92,7 @@ const opexConsumed = id => opexNeed(id) * funded(id);
 const corpsWage = q => WAGES[q] * (q === 'N' ? fxM('corpsNWage') : 1) * (1 + fxA('worksMargin'));
 // Productivité des chantiers publics : l'efficacité des Travaux publics et le mode d'exécution choisi à leur fondation
 const worksProd = () => efficiency('works') * fxM('worksProd');
-const worksStaffNeed = () => opexNeed('works') > 0 ? Object.keys(state.corps).reduce((s, q) => s + corpsPayroll(q) * corpsWage(q), 0) + (state.worksTechs || 0) * WAGES.T : 0;
+const worksStaffNeed = () => opexNeed('works') > 0 ? Object.keys(state.corps).reduce((s, q) => s + corpsPayroll(q) * corpsWage(q), 0) + worksTechsKept() * WAGES.T : 0;
 const worksStaffPaid = () => worksStaffNeed() * funded('works');   // par mois
 // Fonctionnement réel d'un ministère (par mois) : ce qu'il consomme, hors personnel de chantier
 const opexRunning = id => Math.max(0, opexConsumed(id) - (id === 'works' ? worksStaffPaid() : 0));

@@ -443,7 +443,7 @@ const REC_GEN = {
     }
     const active = state.projects.some(p => publicWork(p) && p.status === 'active');
     const staff = Object.values(state.corpsStaff || {}).reduce((t, n) => t + n, 0);
-    if (!active && !queued.length && staff > 0) out.push({ key: 'idlecorps', prio: 40, title: 'Corps des ouvriers sans chantier',
+    if (!corpsGone() && !active && !queued.length && staff > 0) out.push({ key: 'idlecorps', prio: 40, title: 'Corps des ouvriers sans chantier',
       text: `${fmtP(staff)} ouvriers du corps sont payés sans chantier. Les renvoyer dans la réserve, ou commander un chantier utile.`, go: goTo('works', 'Corps des ouvriers') });
     return out;
   },

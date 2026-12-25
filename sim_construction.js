@@ -6,14 +6,19 @@
 const publicWork = p => !selfBuilt(p) && p.type !== 'segment';
 const prioOf = p => p.priority ?? p.id;
 const worksOrder = () => state.projects.filter(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')).sort((a, b) => prioOf(a) - prioOf(b));
+// Les entreprises seules (loi sur la construction) : la régie n'a plus d'équipe à elle. Elle ne garde un technicien et des ouvriers que le temps des chantiers
+// déjà commencés et de ceux que personne n'a voulus ; la page du corps disparaît (25 décembre 2026, décision de l'auteur)
+const corpsGone = () => founded('works') && worksLaw() === 'entreprises';
+const regieLeft = () => worksOrder().filter(p => !p.btp && !p.tender && (p.status === 'active' || p.noBid > state.day));
+const worksTechsKept = () => corpsGone() ? Math.min(state.worksTechs || 0, regieLeft().length) : state.worksTechs || 0;
 const crewSize = () => hqBuilt('works') ? WORKS.crewPerSiteHq : WORKS.crewPerSite;
 function worksSlots() {
   const fillT = state.labor ? state.labor.fill.T ?? 1 : 1;
-  const techs = Math.floor((state.worksTechs || 0) * fillT + 1e-9);          // techniciens présents (postes pourvus)
+  const techs = Math.floor(worksTechsKept() * fillT + 1e-9);          // techniciens présents (postes pourvus)
   const budget = Math.floor(techs * funded('works') + 1e-9);                  // techniciens payés si le budget suit
   const crews = Math.floor(corpsWanted('N') / crewSize());                    // une équipe du corps par chantier
   const n = Math.min(techs, budget, crews) + (budget > 0 ? fxA('worksSlots') : 0); // les entrepreneurs encadrent des chantiers en plus
-  const why = n >= techs && n >= crews && n >= budget ? '' : techs <= crews && techs <= budget ? 'manque de techniciens'
+  const why = corpsGone() ? '' : n >= techs && n >= crews && n >= budget ? '' : techs <= crews && techs <= budget ? 'manque de techniciens'
     : budget <= crews ? 'manque de budget' : 'manque d’ouvriers';
   return { techs, budget, crews, n, why };
 }
@@ -28,7 +33,7 @@ function startQueued() {
     if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
     if (ministryPaused(p.ministry)) { p.blockers = [`en file d’attente : ministère en pause jusqu’au ${shortDate(state.pauses[p.ministry])}`]; continue; }
-    if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
+    if (running >= slots.n) { p.blockers = [corpsGone() ? 'aucune entreprise n’en veut : les Travaux publics cherchent un technicien pour le prendre' : `en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
     const month = projectMonthNeed(p); if (month > openRoom) { p.blockers = [`en file d’attente : le compte Investissement ne couvre pas son premier mois (${fmt(Math.round(month))})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
@@ -60,7 +65,7 @@ function opexNeed(id) {
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D + embsCost(); // les envoyés, puis nos postes à l'étranger (sim_postes.js)
   if (id === 'finance') m += secCostNow(); // les secrétariats du Cabinet
   if (id === 'works' && live) m += cellsMonth(); // les cellules de marchés publics
-  if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
+  if (id === 'works') m += worksTechsKept() * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.defense) m += defenseOpexMonth(); // lot R13a : salaires des quatre corps, entretien des postes et des chaloupes
   if (o.training) m += trainingMonthCost(); // bourses des lycéens et des futurs techniciens, payées aux ménages
   if (o.camps) m += roadUpkeep(roadKm(null)); // lot D : pistes et routes empierrées hors de tout district (dans un district, c'est sa caisse)

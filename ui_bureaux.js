@@ -57,7 +57,7 @@ function ministryHtml(host) {
   const ports = portfoliosOf(host);
   ui.portfolio = ui.portfolio || {};
   const id = ports.includes(ui.portfolio[host]) ? ui.portfolio[host] : host;
-  const b = BUREAUS.find(x => x.id === host), secs = SECRETARIATS[id];
+  const b = BUREAUS.find(x => x.id === host), secs = SECRETARIATS[id].filter(([n]) => n !== 'Corps des ouvriers' || !corpsGone()); // les entreprises seules : plus de corps à régler
   const cur = secs.find(([n]) => n === ui.secs[id]) ? ui.secs[id] : secs.find(([n]) => n === SEC_RENAMED[id + '|' + ui.secs[id]]) ? SEC_RENAMED[id + '|' + ui.secs[id]] : secs[0][0];
   const n = ports.reduce((t, p) => t + visibleDossiers(p).length, 0);
   const portTabs = ports.length > 1 ? `<nav class="portfolios"><span>Portefeuilles</span>${ports.map(p => { const k = visibleDossiers(p).length + (p === 'commerce' || (p === host && host === 'commerce') ? licPending().length : 0);
