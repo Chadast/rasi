@@ -372,7 +372,7 @@ function machineReplacements() {
       const p = newProjectRecord({ type: 'expand', name: `Remplacement : ${machineOf(k).name} (${facilityName(f)})`, ministry: PROJECTS[facilityTemplate(f.type)].ministry, x: f.x, y: f.y,
         materials: { machines: n }, labor: { N: { monthMen: RESEARCH.modernCrew.N * RESEARCH.modernWeeks / WEEKS_PER_MONTH, max: RESEARCH.modernCrew.N } }, facilityId: f.id, techKey: k, replace: true });
       if (!owner || owner.closed || owner.cash < projectPlan(p).total) continue;
-      if (f.firm) { p.private = true; p.firmId = f.firm; } else p.entType = f.type;
+      if (f.firm) { p.private = true; p.firmId = f.firm; } else p.entType = entKeyOf(f);
       state.projects.push(p);
       const err = launchProject(p);
       if (err) state.projects = state.projects.filter(x => x !== p);
@@ -392,7 +392,7 @@ function adoptBlock(f, k) {
   const c = modernCost(f, k) + (kind === 'process' ? gain * RESEARCH.processMonths / 8 : 0); // le creux d'un procédé coûte environ 1,5 mois de gain
   // Le bond technologique d'un conglomérat (13 décembre 2026) : Irin accepte 3 ans de remboursement, Visiwani 2, Bahari 1 (comme une société)
   if (gain * (x.profile ? { productivity: 36, workers: 24, margin: 12 }[x.profile] : 12) <= c) return 'pay';
-  const keep = f.firm ? x.wagesMonth || 0 : siteWagesMonth(publicSites(entKeyOf(f))) + state.projects.filter(p => p.type === 'expand' && p.techKey && p.entType === f.type && !p.private && ['active', 'queued'].includes(p.status)).length * c;
+  const keep = f.firm ? x.wagesMonth || 0 : siteWagesMonth(publicSites(entKeyOf(f))) + state.projects.filter(p => p.type === 'expand' && p.techKey && p.entType === entKeyOf(f) && !p.private && ['active', 'queued'].includes(p.status)).length * c;
   return x.cash > c + keep ? '' : 'cash';
 }
 // Pour adopter une amélioration, un site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
@@ -538,7 +538,7 @@ function startModernization(f, k) {
   const sp = stoneSpec(spec, stoneOfFacility(f));
   const p = newProjectRecord({ type: 'expand', name: `Modernisation : ${TECHS[k].name.toLowerCase()} (${facilityName(f)})`, ministry: tpl.ministry, x: f.x, y: f.y,
     materials: sp.materials, labor: sp.labor, stoneT: spec.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, techKey: k });
-  if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; } else p.entType = f.type; // le propriétaire paie : la société, ou l'entreprise du site
+  if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; } else p.entType = entKeyOf(f); // le propriétaire paie : la société, ou l'entreprise du site
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); if (f.firm) R[k] = { until: state.day + RESEARCH.refusedRetryDays, why: err }; return err; } // une société ne retente qu'au bout de 6 mois

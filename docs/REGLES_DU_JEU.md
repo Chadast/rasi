@@ -1987,3 +1987,10 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 ## La paie dite avant d'embaucher (25 décembre 2026, `hireCost` et `payHint`, `ui_secretariats.js`)
 
 - Pendant qu'on tape un effectif, une bulle dit les personnes en plus ou en moins et la paie par mois. Les boutons d'embauche (équipes des ministères, envoyés, cellules) portent leur prix.
+
+## Une société de district garde les droits de son métier (25 décembre 2026, `entInvestStatus`, `tradeInvestStatus`, `goalOf`, `entCallOffers`)
+
+- Réunir des sites dans une société de district ne change pas leur régime. En doctrine mixte, elle embauche seule, s'agrandit sur ses bénéfices, reçoit une cible de l'État et emprunte à l'Épargne populaire, comme l'entreprise d'où viennent ses sites.
+- Une société de plusieurs métiers décide métier par métier, le principal d'abord, d'après ce que coûte une unité de ce métier sur ses propres sites (`groupUnitCost`). Sa cible de production porte sur le bien de son métier principal ; sa cible d'emplois, sur tous ses sites.
+- Un site neuf se bâtit dans son district, dans un de ses métiers, et lui appartient (`launchEntSite`, `openFacility`). Ses agrandissements et ses modernisations sont payés par sa caisse ; avant, l'entreprise nationale du même métier payait.
+- Quand tous les sites d'une entreprise partent dans une société de district, sa cible les suit.

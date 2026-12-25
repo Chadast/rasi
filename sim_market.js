@@ -731,8 +731,13 @@ const recentUnitCost = e => ucSum(e, 'full');                // coût complet d'
 const operatingUnitCost = e => ucSum(e, 'c');                // charges d'exploitation d'une unité, sans amortissement (comptes annuels : valeur des stocks)
 // Lot R10, partie 4 : un agrandissement se décide si la marge complète du producteur, avant amortissement (c'est le remboursement du chantier), le rembourse en
 // GROWTH.paybackYears ans : ce que produit de plus le site (un niveau, ou un site neuf à l'effectif de départ) × (prix − charges d'exploitation d'une unité) × 5 ≥ le coût.
+// Une société de plusieurs métiers : ce que coûte une unité de ce métier-là, sur ce site ou sur ses sites du même métier
+function groupUnitCost(e, f) {
+  const S = f.ucHist ? [f] : state.facilities.filter(x => x.co && state.enterprises[x.co] === e && x.type === f.type && !x.ruin); let c = 0, q = 0;
+  for (const x of S) { const s = siteCostSummary(x); if (s && s.out > 1e-6) { c += s.variable + s.cost.idle; q += s.out; } } return q > 1e-6 ? c / q : null;
+}
 function growthPaysBack(e, f, cost, newSite = false) {
-  const def = FACILITIES[f.type], lvl = f.level || 1, c = operatingUnitCost(e);
+  const def = FACILITIES[f.type], lvl = f.level || 1, c = e.co ? groupUnitCost(e, f) : operatingUnitCost(e);
   if (c === null) return { ok: false, years: Infinity, why: 'pas encore de coût de revient' };
   const extraYear = 12 * (newSite ? siteOutputMonth(def)
     : siteOutputMonth(def, Object.fromEntries(Object.keys(def.max).map(q => [q, maxOf({ ...f, level: lvl + 1 }, q)]))) - siteOutputMonth(def, Object.fromEntries(Object.keys(def.max).map(q => [q, maxOf(f, q)]))));

@@ -402,19 +402,19 @@ function entCapWeek() {
 // Doctrine mixte (et programme d'expansion) : l'entreprise choisit elle-même où bâtir un nouveau site. Parmi les cases possibles,
 // celles où quelqu'un habite à moins d'une case (sinon ses postes restent vides), au plus près en charrette d'un entrepôt ou d'un
 // port qui prend sa production ; à égalité, la case qui a le plus de terre libre.
-function entSiteCell(t) {
-  const tpl = PROJECTS[facilityTemplate(t)], g = FACILITIES[t].output;
-  const cells = state.cells.filter(c => isLandCell(c) && !siteError(tpl, c));
+function entSiteCell(t, y = t) { // y : le métier du site, pour une société de district ; elle ne bâtit que dans son district
+  const tpl = PROJECTS[facilityTemplate(y)], g = FACILITIES[y].output, at = isGroup(t) ? state.enterprises[t].district || 0 : null;
+  const cells = state.cells.filter(c => isLandCell(c) && !siteError(tpl, c) && (at === null || ((districtOf(c) || {}).id || 0) === at));
   if (!cells.length) return null;
   const dests = warehouses().filter(w => takesOutput(w, g)).map(cellOf), port = cellOf(portDepot());
   const score = new Map(cells.map(c => [c, (housedNear(c) ? 0 : 1e6) + (dests.length ? Math.min(...dests.map(d => cartDays(d, c))) : travelDays(port, c))]));
   return cells.sort((a, b) => score.get(a) - score.get(b) || freeHa(b) - freeHa(a))[0];
 }
 // Lance un nouveau site d'une entreprise publique à l'endroit qu'elle choisit ; renvoie l'erreur, ou null
-function launchEntSite(t) {
-  const c = entSiteCell(t);
+function launchEntSite(t, y = mainType(t)) {
+  const c = entSiteCell(t, y);
   if (!c) return 'aucune case ne convient';
-  const p0 = createProject(facilityTemplate(t));
+  const p0 = createProject(facilityTemplate(y));
   p0.x = c.x; p0.y = c.y;
   const err = launchProject(p0);
   if (err) state.projects = state.projects.filter(x => x !== p0);

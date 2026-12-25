@@ -230,7 +230,7 @@ function createExpansion(f, byEnt = false) {
   const tpl = PROJECTS[facilityTemplate(f.type)];
   const p = newProjectRecord({ type: 'expand', name: g.name, ministry: tpl.ministry, x: f.x, y: f.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, ...(g.kind === 'extension' ? { extension: true } : {}) });
   if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; }
-  else if (byEnt) p.entType = f.type; // lot R14b : le chantier est celui de l'entreprise dès sa création, jamais dans la file des Travaux publics
+  else if (byEnt) p.entType = entKeyOf(f); // lot R14b : le chantier est celui de l'entreprise dès sa création, jamais dans la file des Travaux publics
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
@@ -269,13 +269,14 @@ function openFacility(p, type) {
     return;
   }
   // L'entreprise publique du thème reçoit du Trésor son fonds de roulement : trois mois de salaires du site
-  const ent = enterpriseFor(type);
+  const co = isGroup(p.entType) && state.enterprises[p.entType] ? p.entType : null, key = co || type, ent = enterpriseFor(key); // le site bâti par une société de district est à elle
+  if (co) { f.co = co; groupRefresh(co); }
   const capital = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) * ENTERPRISE.capitalMonths;
-  stateBrings(type, capital + (p.entType ? 0 : p.spent || siteWorth(f)), true); // une société mixte : le site bâti par l'État se paie en actions
+  stateBrings(key, capital + (p.entType ? 0 : p.spent || siteWorth(f)), true); // une société mixte : le site bâti par l'État se paie en actions
   ent.cash += capital;
   ent.capital += capital;
   if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= capital; agencySpent(agencyById(p.agency), capital); } else state.pendingCapital += capital;
-  addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[type].name} (capital versé par ${p.agency ? 'son agence' : 'le Trésor'} : ${fmt(capital)}).`);
+  addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[key].name} (capital versé par ${p.agency ? 'son agence' : 'le Trésor'} : ${fmt(capital)}).`);
 }
 // Vocation d'un entrepôt (Transports › Entrepôts) : polyvalent ; collecte (il reçoit la production des sites, sans réserves) ;
 // distribution (ses réserves servent chantiers, camps et ateliers ; il ne reçoit pas la production) ; dédié (les biens cochés seulement).

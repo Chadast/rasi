@@ -100,7 +100,7 @@ function epCallMonth() {
 function entCallOffers() {
   if (!epCall() || !['etat', 'mixte'].includes(fxS('entDoctrine'))) return []; const out = [], K = PATRONS.ep.ent;
   for (const t of Object.keys(state.enterprises)) {
-    const e = state.enterprises[t]; if (!FACILITIES[t] || isGroup(t) || (e.advance || 0) > 0 || e.epLate > 0 || state.projects.some(p => p.entType === t && p.epCredit && ['active', 'queued'].includes(p.status))) continue;
+    const e = state.enterprises[t]; if (!FACILITIES[t] || (e.advance || 0) > 0 || e.epLate > 0 || state.projects.some(p => p.entType === t && p.epCredit && ['active', 'queued'].includes(p.status))) continue;
     const L = publicSites(t).filter(f => !f.ruin && (f.level || 1) < siteMaxLevel(f) && nextGrowth(f).kind === 'level' && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)))
       .map(f => ({ f, cost: specCost(nextLevelSpec(f)) })).filter(x => growthPaysBack(e, x.f, x.cost).ok).sort((a, b) => a.cost - b.cost), S = []; let v = 0;
     for (const x of L) { if (v >= PROG.minProject) break; S.push(x.f); v += x.cost * K.margin; }

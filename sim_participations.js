@@ -53,6 +53,7 @@ function moveSites(ids, to) {
       O.stock -= stock; D.stock += stock2; O.dotations -= net; D.dotations += net; O.reserves -= stock + cash - debt; D.reserves += stock2 + cash - debt;
     }
     if (isGroup(k)) groupRefresh(k);
+    if (e.goal && !dest.goal && !publicSites(k).some(f => !f.ruin)) { dest.goal = e.goal; delete e.goal; } // tous ses sites partent : la cible les suit
     if (e.shares && !publicSites(k).some(f => !f.ruin)) delete e.shares; // plus aucun site : ses actionnaires ont été payés, la société redevient une coquille de l'État
   }
   if (isGroup(to)) groupRefresh(to);
