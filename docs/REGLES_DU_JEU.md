@@ -1878,3 +1878,25 @@ Décisions de l’auteur du 25 décembre ; camps, besoins logistiques et réserv
 - **Frontière** (`raidsMonth`) : une bande peut piller un lieu habité près de la frontière ; une section complète et armée l’arrête presque toujours. L’argent sort du pays (`extOut('raids')`).
 - **Douanes** : une brigade pour les plages habitées loin d’un port. L’État des forces dit ce que chaque corps laisse perdre.
 - Partie antérieure : `migrateOrdre`, SAVE_VERSION 104.
+
+## La fin des « biens de consommation » (25 décembre 2026, version 20261434)
+
+Chaînes de l’auteur du 16 décembre ; décision du 25 décembre : l’ancien bien meurt partout. Cette section l’emporte sur toute ligne plus ancienne qui le cite.
+
+- **Biens** : `cotton`, `cloth`, `clothes`, `fineClothes`, `leather`, `pottery`, `furniture`, `appliances`. La poterie ne voyage pas (`localOnly`). Prix d’import : ce que vendent des pays avancés. Au palier 1, la confection vit avec du tissu importé ; tissage, coton, meubles et appareils reviennent plus cher qu’à l’étranger.
+- **Bâtiments** (`FACILITIES`) : champ de coton (4,5 kg par ouvrier et par mois, 1 ha par ouvrier), tissage (9 kg), confection (40 tenues), maison de couture (2,2), tannerie (60 kg ; une peau donne 5 kg), poterie (260 pièces), usine de meubles (1,2 ; 60 kg de planches), usine d’appareils (0,6 ; 40 kg de fer). Un arbre de neuf paliers chacun (`COT-01`, `TIS-01`, `COU-01`, `COU-02`, `TAN-01`, `POT-01`, `MEU-01`, `APP-01`), dont les gains cumulés rendent le palier 10 des chaînes.
+- **Investisseurs** : un atelier peut compter sur une matière importée (`IMPORT_INPUTS` : coton, tissu, cuir, fer, sel).
+- **Familles** : habits et poterie dans le panier ; ce qui dure (`HOME_GOODS` : meubles, appareils, habits de fête) suit une part équipée en S selon le niveau de vie, s’use (15, 10 et 5 ans), et se rattrape en trois ans quand une famille monte. Les plus pauvres font leurs meubles eux-mêmes, avec des planches (`planks`).
+- **Autres acheteurs** : l’administration (meubles 40 %, uniformes 30 %, planches 30 %), les essais de recherche (outils et appareils), l’armée (trois tenues et 2 kg de cuir par homme et par an ; bien habillée, elle vaut jusqu’à 10 % de plus).
+- **Importation** (`SHELF_GOODS`, `retailMonth`) : pour ces biens, la Société vise ce que les boutiques demandent vraiment, pas les étagères vides des marchands ; quand un premier atelier du pays en vend, elle importe aussitôt ce qu’il ne fait pas encore.
+- **Politique commerciale** : familles `consumer` (tissu, habits et cuir) et `household` (meubles et appareils).
+- Partie antérieure : `migrateGoods`, SAVE_VERSION 105. Une caisse devient 2,5 habits ; les prix à l’unité baissent d’autant, l’argent ne bouge pas.
+
+## Les marchés en trois zones (25 décembre 2026, version 20261434)
+
+Décision de l’auteur. Cette section remplace « Deux zones au marché » et l’ancienne cible d’une boutique pour 100 habitants.
+
+- **Zones** (`MARKET.zones`) : boutiques de vivres (`shops`), boutiques de la maison (`homes` : habits, poterie, appareils, savon), dépôts (`depots` : bois, matériaux et meubles). Chaque zone a ses places et sa file de candidats : un marchand d’habits ne passe plus après la nourriture.
+- **Ouvrir** : `marketBase`, un seul chantier de 30 places, 10 par zone. La capitale commence avec les mêmes 30.
+- **Allonger** (`zoneTranches`) : une tranche de 10 places dans la zone prise à 80 %, ou dont un candidat attend sans place ; trois tranches au plus à la fois, selon les habitants servis (`per`). Le district paie ; l’État peut bâtir à sa place.
+- Partie antérieure : les marchands d’objets passent dans leur zone, qui prend jusqu’à 10 places aux boutiques vides.

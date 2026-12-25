@@ -37,7 +37,7 @@ const HOUSEHOLDS = {
 
 // ---------- Le panier et le niveau de vie (25 décembre 2026, conception de l'auteur : « demande des ménages par étages », 13 et 14 décembre) ----------
 // q : par unité de consommation et par an, au vital (niveau 1), puis aux tranches I à IV (niveaux 2, 4, 6, 8) ; good : le bien du jeu, et per : combien d'unités du jeu par unité du panier.
-// Sans good, le bien n'existe pas encore : son argent va à l'épargne et sa demande compte comme non servie. by : acheté parmi les biens de consommation, tant que personne ne le fait à part.
+// Sans good, le bien n'existe pas encore : son argent va à l'épargne et sa demande compte comme non servie. dur : un bien qui dure (HOME_GOODS).
 // price : prix de référence ; inland : à l'intérieur, multiplié (x) ou augmenté (add) ; eat : mangé au camp par ceux qui y vivent
 const BASKET = {
   food:      { name: 'Vivres', unit: 'kg', fam: 'food', good: 'food', per: 0.01, price: 1.34, q: [300, 300, 290, 276, 256], eat: true }, // ration doublée (14 décembre)
@@ -56,15 +56,23 @@ const BASKET = {
   tobacco:   { name: 'Tabac', unit: 'kg', fam: 'drink', price: 3, q: [0, 0.5, 1, 1.5, 2] },
   coffee:    { name: 'Café', unit: 'kg', fam: 'drink', price: 3, q: [0, 0, 0.2, 1, 2.5] },
   soap:      { name: 'Savon', unit: 'kg', fam: 'home', good: 'soap', per: 0.001, price: 0.6, q: [2.5, 2.5, 2.8, 3.2, 3.6] },
-  clothes:   { name: 'Habits', unit: 'tenues', fam: 'home', by: 'consumerGoods', price: 6, q: [2, 2, 3, 4, 5] },
-  pottery:   { name: 'Poterie', unit: 'pièces', fam: 'home', by: 'consumerGoods', price: 0.5, q: [1, 1, 1.5, 2, 2] },
+  clothes:   { name: 'Habits', unit: 'tenues', fam: 'home', good: 'clothes', per: 1, price: 8.5, q: [2, 2, 3, 4, 5] },
+  pottery:   { name: 'Poterie', unit: 'pièces', fam: 'home', good: 'pottery', per: 1, price: 0.6, q: [1, 1, 1.5, 2, 2] },
   rawWood:   { name: 'Bois de chauffe', unit: 't', fam: 'fuel', good: 'rawWood', per: 1, price: 8, q: [0.43, 0.43, 0.35, 0.25, 0.15] },
   charcoal:  { name: 'Charbon de bois', unit: 't', fam: 'fuel', good: 'charcoal', per: 1, price: 150, q: [0, 0, 0.02, 0.05, 0.09] },
+};
+// Les biens qui durent (chaînes de l'auteur, 16 décembre 2026) : la part des familles qui en ont monte en S avec le niveau (mid : la moitié en a ; slope : la pente) ;
+// own : combien en a une famille équipée, aux niveaux 1, 2, 4, 6, 8 ; life : années ; raw : la part que la famille fait elle-même, avec des planches et du bois brut.
+// Le panier reçoit ce qu'il faut remplacer chaque année ; la première fois s'ajoute à l'achat (sim_niveau.js)
+const HOME_GOODS = {
+  furniture:   { name: 'Meubles', price: 61, mid: 4.5, slope: 1.2, own: [2, 2, 4, 6, 9], life: 15, raw: [0.9, 0.9, 0.6, 0.3, 0.1] },
+  appliances:  { name: 'Appareils du foyer', price: 32, mid: 6.5, slope: 1.2, own: [1, 1, 1.5, 2.5, 4], life: 10, raw: [0.9, 0.9, 0.6, 0.3, 0.1] },
+  fineClothes: { name: 'Habits de fête', price: 75, mid: 6, slope: 1, own: [1, 1, 2, 4, 6], life: 5, raw: [0, 0, 0, 0, 0] }, // deux adultes par famille
 };
 const LIVING = {
   familySize: 4, familyUC: 2.8, uc: 0.7,     // une famille : quatre personnes, 2,8 unités de consommation
   home: [5, 10, 20, 40, 70],                 // logement, par famille et par mois, aux mêmes niveaux ; suit le prix du bois, puis des briques
-  gear: [0, 1.1, 4.2, 12.3, 30.3],           // meubles et appareils : achetés parmi les biens de consommation, tant qu'aucune usine n'en fait
+  equipYears: 3,                             // une famille qui monte s'équipe en trois ans
   services: [0, 2.7, 7.2, 18, 43.2],         // artisans, porteurs, marchandes : payés aux indépendants
   prudence: 0.1,                             // un dixième du revenu reste de côté
   up: 0.1, down: 0.2, smooth: 0.25,          // par mois : on monte d'un dixième au plus ; l'épargne vide, on descend de deux dixièmes ; le revenu se lit sur un mois

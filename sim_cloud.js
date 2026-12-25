@@ -74,7 +74,7 @@ function cloudMonthlyRows() {
   rows.push(put('societes', soc));
   // commerçants : places, stock (tonnes), caisse, mois de pertes, spécialité (l'épargne propre n'existe pas : voir les groupes)
   const com = {};
-  for (const x of state.merchants || []) com[x.id] = [(x.shops || 0) + (x.depots || 0), cloudR(merchantStockT(x), 1), cloudR(x.cash), x.lossMonths || 0, x.specialty === 'materials' ? 'm' : 'b'];
+  for (const x of state.merchants || []) com[x.id] = [placesOf(x), cloudR(merchantStockT(x), 1), cloudR(x.cash), x.lossMonths || 0, x.specialty === 'materials' ? 'm' : 'b'];
   rows.push(put('commercants', com));
   // biens : production, consommation, importations, exportations, prix, stock total des dépôts, couverture
   const biens = {};

@@ -312,16 +312,19 @@ function households() {
   traderSales += E.spent + S0.spent + S4.spent;
   indepPaid.wood = pay(Math.max(0, wood - E.spent));
   gflow('rawWood', 'households', regieT);
-  // Le savon, puis les biens de consommation : habits, poterie, meubles et appareils, tant que personne ne les fait à part
+  // Le savon, les habits, la poterie, puis ce qui dure : meubles, appareils, habits de fête
   const soapNeed = h.pop * HEALTH.soapKgPerPersonMonth / 1000 / WEEKS_PER_MONTH, S1 = buyOne('soap', 'goods'), soap = S1.got.soap || 0;
   traderSales += S1.spent;
   gflow('soap', 'households', soap);
   state.soapCoverage = soapNeed > 0 ? Math.min(1, soap / soapNeed) : 0;
-  const goods = Math.min(purse, planned('clothes') + planned('pottery') + total.gear), S3 = shop(['consumerGoods'], goods, null, false, 'goods'), palm = 0;
-  const goodsGot = S3.got.consumerGoods || 0; traderSales += S3.spent; pay(S3.spent);
-  gflow('consumerGoods', 'households', goodsGot);
-  // Biens introuvables : les ménages se rabattent sur l'artisanat local (revenu des indépendants) ; les services leur vont aussi
-  indepPaid.crafts = pay(Math.max(0, goods - S3.spent)); indepPaid.services = services;
+  const HG = {}, palm = 0, wants = Math.min(purse, planned('clothes') + planned('pottery')); let goodsSpent = 0, homeSpent = 0;
+  for (const k of ['clothes', 'pottery', 'planks']) { const g = BASKET[k].good, r = buyOne(k, k === 'planks' ? 'materials' : 'goods'); HG[k] = (r.got[g] || 0) / BASKET[k].per; if (k !== 'planks') goodsSpent += r.spent; else homeSpent += r.spent; traderSales += r.spent; gflow(g, 'households', r.got[g] || 0); }
+  // Ce que les familles possèdent s'use ; celles qui montent s'équipent en plus, en trois ans, avec un cinquième au plus de ce qui leur reste
+  { const own = livingState().own = livingState().own || Object.fromEntries(Object.keys(HOME_GOODS).map(k => [k, (total.own[k] || 0) * (state.week > 60 ? 1 : 0.5)])); let more = purse * 0.2;
+    for (const k in HOME_GOODS) { const H = HOME_GOODS[k], raw = homeRawShare(k), base = qty[k], extra = Math.max(0, (total.own[k] || 0) - own[k]) * (1 - raw) / (LIVING.equipYears * WEEKS_PER_YEAR), money = Math.min(purse, planned(k) * 1.2 + more), r = money > 0.01 ? shop([k], money, { [k]: base + extra }, false, k === 'furniture' ? 'materials' : 'goods') : { got: {}, spent: 0 }; pay(r.spent); homeSpent += r.spent; more = Math.max(0, more - Math.max(0, r.spent - planned(k))); traderSales += r.spent; HG[k] = r.got[k] || 0; gflow(k, 'households', HG[k]);
+      own[k] = Math.max(0, own[k] * (1 - 1 / (H.life * WEEKS_PER_YEAR)) + HG[k] + Math.max(0, (total.own[k] || 0) - own[k] + own[k] / H.life / WEEKS_PER_YEAR) * raw / WEEKS_PER_YEAR); } }
+  // Biens introuvables : pour les habits et la poterie, les ménages se rabattent sur les tisserands et les potières du village (revenu des indépendants) ; les services leur vont aussi
+  indepPaid.crafts = pay(Math.max(0, wants - goodsSpent)); indepPaid.services = services;
   let savings = purse; // ce qui reste : la prudence, et ce que le marché n'avait pas
   { const all = Object.values(G).reduce((t, g) => t + g.planned, 0), dis = Object.values(G).reduce((t, g) => t + g.disposable + g.drawn, 0); for (const k in G) G[k].savings = savings * (all > 0 ? G[k].planned / all * 0.5 + (dis > 0 ? (G[k].disposable + G[k].drawn) / dis : 0) * 0.5 : dis > 0 ? (G[k].disposable + G[k].drawn) / dis : 0); }
   // Le garde-manger : une fois la semaine servie, chaque groupe achète des vivres d'avance, sur l'épargne de la semaine puis sur son épargne ; un groupe qui ne paie pas sa semaine n'achète rien d'avance
@@ -335,7 +338,7 @@ function households() {
   }
   gflow('food', 'households', aheadGot);
   state.debt.reserve += savings; // l'épargne alimente la réserve privée (dette locale)
-  livingNote({ ...qty }, { food: total.kindT * 1000 + (F.got.food || 0) * 100, fish: F.got.fish, meat: F.got.meat, milk: F.got.milk, dairy: F.got.dairy, salt: F.got.salt, saltFish: F.got.saltFish, palmOil: (F.got.palmOil || 0) * 1000, soap: soap * 1000, rawWood: regieT, charcoal: S4.got.charcoal || 0, clothes: goods > 0 ? qty.clothes * S3.spent / goods : 0, pottery: goods > 0 ? qty.pottery * S3.spent / goods : 0 });
+  livingNote({ ...qty }, { food: total.kindT * 1000 + (F.got.food || 0) * 100, fish: F.got.fish, meat: F.got.meat, milk: F.got.milk, dairy: F.got.dairy, salt: F.got.salt, saltFish: F.got.saltFish, palmOil: (F.got.palmOil || 0) * 1000, soap: soap * 1000, rawWood: regieT, charcoal: S4.got.charcoal || 0, ...HG });
   // Le poste logement va à la bourse du logement : entretien, construction, puis loyer des locataires (housingWeek)
   state.housingPurse = (state.housingPurse || 0) + rent;
   toHH('indep', indepPaid.food + indepPaid.wood + indepPaid.crafts + indepPaid.services);
@@ -364,9 +367,9 @@ function households() {
     ...h, disposable, needT, gotT, coverage: needT > 0 ? Math.min(1, gotT / needT) : 1, byGroup: G, housing: hs, week: state.week, taxPending: true,
     indepPaid, kindT, kindValue: kindT * marketPrice('food'), remitted,
     // Dépenses en monnaie : leur somme = revenu disponible + épargne puisée. La récolte mangée en nature n'y est pas.
-    spent: { rent, food: food + ahead, energy: S0.spent + S4.spent + E.spent + indepPaid.wood, goods: S1.spent + goods, mobility: services, savings }, drawn: total.drawn + aheadDrawn, pantryAte,
+    spent: { rent, food: food + ahead, energy: S0.spent + S4.spent + E.spent + indepPaid.wood, goods: S1.spent + goodsSpent + homeSpent + indepPaid.crafts, mobility: services, savings }, drawn: total.drawn + aheadDrawn, pantryAte,
     cuts: { mobility: cutMobility, energy: cutEnergy },
-    supply: { indepT, farmT, fishT, meatT, oilT, milkEqT, milkL: F.got.milk || 0, dairyKg: F.got.dairy || 0, importT, regieT, palm, goodsGot },
+    supply: { indepT, farmT, fishT, meatT, oilT, milkEqT, milkL: F.got.milk || 0, dairyKg: F.got.dairy || 0, importT, regieT, palm, goodsGot: HG.clothes || 0 },
     traderSales, traderMargin,
   };
   landIncomeWeek();

@@ -19,7 +19,7 @@ const MARKETS = {
   aarin: { name: 'Aarin', role: 'pays du milieu, par la frontière', buys: {}, sells: {} },
   far: { name: 'Marché lointain', role: 'au-delà des mers',
     buys: { palmOil: [20, 60, 1, 1.15], hides: [50, 200, 1, 1.1] }, // lot R5 : les peaux de l'abattoir s'exportent telles quelles
-    sells: { consumerGoods: [20, 60, 0.8, 0.9] } },
+    sells: { clothes: [50, 150, 0.8, 0.9] } },
 };
 // ---------- Pays voisins et marchés extérieurs (v2 finale, lot 8 ; lot R4 : un profil par pays) ----------
 // Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines à l'intérieur. Rasi : 10 000 km², au bout d'un cap.
@@ -49,10 +49,10 @@ const PRODUCTIVITY = {
   low:      { name: 'faible', factor: 0.6, price: 1.15 },
 };
 // Familles de biens du profil. Bœufs et charbon minéral n'existent pas encore dans le jeu (lot R5) : leurs chiffres sont écrits, sans effet.
-const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'consumerGoods', 'hides', 'dairy', 'salt', 'saltFish'];
+const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'hides', 'dairy', 'salt', 'saltFish', 'cotton', 'cloth', 'clothes', 'fineClothes', 'leather', 'furniture', 'appliances'];
 const FUTURE_GOODS = {}; // lot R5b : les bœufs s'échangent
 const GOOD_SECTOR = { food: 'agriculture', cattle: 'livestock', fish: 'fishery', hides: 'livestock', dairy: 'livestock', salt: 'mining', saltFish: 'fishery', rawWood: 'forestry', sawnWood: 'forestry', charcoal: 'forestry', coal: 'mining',
-  limestone: 'mining', ironOre: 'mining', bricks: 'manufacturing', iron: 'manufacturing', tools: 'manufacturing', soap: 'manufacturing', consumerGoods: 'manufacturing', palmOil: 'cashCrops' };
+  limestone: 'mining', ironOre: 'mining', bricks: 'manufacturing', iron: 'manufacturing', tools: 'manufacturing', soap: 'manufacturing', palmOil: 'cashCrops', cotton: 'cashCrops', cloth: 'manufacturing', clothes: 'manufacturing', fineClothes: 'manufacturing', leather: 'manufacturing', furniture: 'manufacturing', appliances: 'manufacturing' };
 // Le profil de chaque pays : son texte (décision de l'auteur, 21 novembre 2026), sa productivité par secteur, et pour chaque famille
 // deux nombres : consume (propension à consommer, 1 = consommation de référence par habitant) et import (part du besoin achetée à
 // l'étranger, 0 = il produit tout ou il exporte). Mots en chiffres : consommation forte 1,4, moyenne 1, faible 0,6 ; importation
@@ -62,38 +62,38 @@ const FOREIGN_PROFILE = {
     text: 'Nation insulaire en face de Rasi, île de plantations, grosse exportatrice d’huile de palme. Elle achète à l’étranger presque tout le reste. Sans vivres en trop, elle ne fait pas d’élevage : elle importe ses bœufs sur pied et les abat.',
     gdpPerCapita1860: 330, productivityGrowth: 0.006, serviceShare: 0.04, livestockPerCapita: 0.005, consume: 1,
     productivity: { agriculture: 'low', livestock: 'low', fishery: 'low', forestry: 'low', mining: 'low', manufacturing: 'low', cashCrops: 'advanced' },
-    import: { food: 0.6, cattle: 1, dairy: 0.95, salt: 0, saltFish: 0.1, fish: 0.2, rawWood: 0.9, sawnWood: 0.8, charcoal: 0.9, coal: 0.9, limestone: 0.8, bricks: 0.9, ironOre: 0, iron: 1, tools: 1, soap: 0.8, palmOil: 0, consumerGoods: 0.9 },
+    import: { food: 0.6, cattle: 1, dairy: 0.95, salt: 0, saltFish: 0.1, fish: 0.2, rawWood: 0.9, sawnWood: 0.8, charcoal: 0.9, coal: 0.9, limestone: 0.8, bricks: 0.9, ironOre: 0, iron: 1, tools: 1, soap: 0.8, palmOil: 0, cotton: 0, cloth: 1, clothes: 0.9, fineClothes: 0.9, leather: 0.9, furniture: 0.95, appliances: 1 },
     sellScale: { palmOil: 20 },
   },
   agba: {
-    text: 'Ancien État de l’Ouest, tourné vers l’armée et les mines ; un pays minier pauvre, sans être au fond du panier. Il achète un peu de vivres, de matières premières et de biens de consommation, et fabrique une bonne partie de ses outils. Ses principales exportations sont le fer et le charbon minéral ; il n’exporte pas d’outils. Il élève des bœufs mais en achète un peu : il en est importateur net, dans la mesure de ce qu’un pays pauvre mange de viande.',
+    text: 'Ancien État de l’Ouest, tourné vers l’armée et les mines ; un pays minier pauvre, sans être au fond du panier. Il achète un peu de vivres, de matières premières et d’habits, presque tous ses appareils, et fabrique une bonne partie de ses outils. Ses principales exportations sont le fer et le charbon minéral ; il n’exporte pas d’outils. Il élève des bœufs mais en achète un peu : il en est importateur net, dans la mesure de ce qu’un pays pauvre mange de viande.',
     gdpPerCapita1860: 220, productivityGrowth: 0.003, serviceShare: 0.06, livestockPerCapita: 0.15, consume: 0.8, ironExportRatio: 0.8,
     productivity: { agriculture: 'low', livestock: 'low', fishery: 'low', forestry: 'low', mining: 'medium', manufacturing: 'low', cashCrops: 'low' },
-    import: { food: 0.3, cattle: 0.2, dairy: 0.2, salt: 0.4, saltFish: 0.5, fish: 0.1, rawWood: 0.3, sawnWood: 0.5, charcoal: 0.1, coal: 0, limestone: 0.3, bricks: 0.1, ironOre: 0, iron: 0, tools: 0.3, soap: 0.3, palmOil: 0.5, consumerGoods: 0.3 },
+    import: { food: 0.3, cattle: 0.2, dairy: 0.2, salt: 0.4, saltFish: 0.5, fish: 0.1, rawWood: 0.3, sawnWood: 0.5, charcoal: 0.1, coal: 0, limestone: 0.3, bricks: 0.1, ironOre: 0, iron: 0, tools: 0.3, soap: 0.3, palmOil: 0.5, cotton: 0, cloth: 0.3, clothes: 0.3, fineClothes: 0.3, leather: 0, furniture: 0.5, appliances: 0.95 },
   },
   miji: {
-    text: 'Nation commerciale de l’Est, sur une longue bande côtière. Son industrie de transformation, trop grande pour ses ressources, ne fait pour commencer que l’alimentaire et les biens de consommation (savon compris). Elle achète la moitié de ses vivres et de son huile de palme, une bonne part de son bois, massivement du charbon minéral, et du fer en barres pour fabriquer ses outils, dont elle achète encore un peu.',
+    text: 'Nation commerciale de l’Est, sur une longue bande côtière. Son industrie de transformation, trop grande pour ses ressources, ne fait pour commencer que l’alimentaire, le tissu, les habits et le savon. Elle achète la moitié de ses vivres et de son huile de palme, une bonne part de son bois, massivement du charbon minéral, et du fer en barres pour fabriquer ses outils, dont elle achète encore un peu.',
     gdpPerCapita1860: 400, productivityGrowth: 0.005, serviceShare: 0.18, livestockPerCapita: 0.08, consume: 1,
     productivity: { agriculture: 'low', livestock: 'low', fishery: 'medium', forestry: 'low', mining: 'low', manufacturing: 'medium', cashCrops: 'low' },
-    import: { food: 0.5, cattle: 0.3, dairy: 0.5, salt: 0, saltFish: 0, fish: 0, rawWood: 0.4, sawnWood: 0.4, charcoal: 0, coal: 0.9, limestone: 0.3, bricks: 0.3, ironOre: 0, iron: 0.7, tools: 0.2, soap: 0, palmOil: 0.5, consumerGoods: 0 },
+    import: { food: 0.5, cattle: 0.3, dairy: 0.5, salt: 0, saltFish: 0, fish: 0, rawWood: 0.4, sawnWood: 0.4, charcoal: 0, coal: 0.9, limestone: 0.3, bricks: 0.3, ironOre: 0, iron: 0.7, tools: 0.2, soap: 0, palmOil: 0.5, cotton: 0.8, cloth: 0, clothes: 0, fineClothes: 0, leather: 0.3, furniture: 0.6, appliances: 0.9 },
   },
   aarin: {
-    text: 'Pays du milieu, coupé en deux et en guerre, sur la plaine ; peu productif. Il produit tous ses vivres et vit de l’élevage : les bœufs sont sa principale exportation. Pays de plaine intérieure, il vend du bois brut mais achète ses planches. Presque sans industrie, il achète presque tous ses outils et massivement ses biens de consommation ; il exporte peu. Une petite savonnerie fait 10 % de ses besoins en savon, il importe les 90 % restants ; il achète à l’étranger l’huile de palme de cette savonnerie (il n’a pas de palmiers).',
+    text: 'Pays du milieu, coupé en deux et en guerre, sur la plaine ; peu productif. Il produit tous ses vivres et vit de l’élevage : les bœufs sont sa principale exportation. Pays de plaine intérieure, il vend du bois brut mais achète ses planches. Presque sans industrie, il achète presque tous ses outils ses meubles et ses appareils, et la moitié de ses habits ; il exporte peu. Une petite savonnerie fait 10 % de ses besoins en savon, il importe les 90 % restants ; il achète à l’étranger l’huile de palme de cette savonnerie (il n’a pas de palmiers).',
     gdpPerCapita1860: 150, productivityGrowth: 0.002, serviceShare: 0.03, livestockPerCapita: 0.6, consume: 0.6,
     productivity: { agriculture: 'low', livestock: 'medium', fishery: 'low', forestry: 'low', mining: 'low', manufacturing: 'low', cashCrops: 'low' },
-    import: { food: 0, cattle: 0, dairy: 0, salt: 1, saltFish: 0.9, fish: 0.7, rawWood: 0, sawnWood: 0.7, charcoal: 0.5, coal: 0.5, limestone: 0.5, bricks: 0.5, ironOre: 0, iron: 0.9, tools: 0.9, soap: 0.9, palmOil: 1, consumerGoods: 0.9 },
+    import: { food: 0, cattle: 0, dairy: 0, salt: 1, saltFish: 0.9, fish: 0.7, rawWood: 0, sawnWood: 0.7, charcoal: 0.5, coal: 0.5, limestone: 0.5, bricks: 0.5, ironOre: 0, iron: 0.9, tools: 0.9, soap: 0.9, palmOil: 1, cotton: 0, cloth: 0.5, clothes: 0.5, fineClothes: 0.9, leather: 0, furniture: 0.9, appliances: 1 },
   },
   irin: {
-    text: 'Grande puissance du continent, très peuplée, sans accès à la mer ; industrielle, minière et riche. Elle achète ses vivres et ses matières premières, car sa population dépasse ses ressources ; elle exporte du fer, des outils et des biens de consommation. Avancée dans l’industrie et dans ce qui la touche directement, moyenne ailleurs (agriculture, coupe du bois, matières premières). Elle élève des bœufs, mais en achète un peu.',
+    text: 'Grande puissance du continent, très peuplée, sans accès à la mer ; industrielle, minière et riche. Elle achète ses vivres et ses matières premières, car sa population dépasse ses ressources ; elle exporte du fer, des outils, des meubles et des appareils. Avancée dans l’industrie et dans ce qui la touche directement, moyenne ailleurs (agriculture, coupe du bois, matières premières). Elle élève des bœufs, mais en achète un peu.',
     gdpPerCapita1860: 1900, productivityGrowth: 0.010, serviceShare: 0.22, livestockPerCapita: 0.2, consume: 1.4, ironExportRatio: 0.3,
     productivity: { agriculture: 'medium', livestock: 'medium', fishery: 'medium', forestry: 'medium', mining: 'medium', manufacturing: 'advanced', cashCrops: 'medium' },
-    import: { food: 0.6, cattle: 0.2, dairy: 0.2, salt: 0.6, saltFish: 0.7, fish: 0.5, rawWood: 0.5, sawnWood: 0.4, charcoal: 0.5, coal: 0.4, limestone: 0.4, bricks: 0.2, ironOre: 0.3, iron: 0, tools: 0, soap: 0.4, palmOil: 0.7, consumerGoods: 0 },
+    import: { food: 0.6, cattle: 0.2, dairy: 0.2, salt: 0.6, saltFish: 0.7, fish: 0.5, rawWood: 0.5, sawnWood: 0.4, charcoal: 0.5, coal: 0.4, limestone: 0.4, bricks: 0.2, ironOre: 0.3, iron: 0, tools: 0, soap: 0.4, palmOil: 0.7, cotton: 0.8, cloth: 0.3, clothes: 0.2, fineClothes: 0, leather: 0.2, furniture: 0, appliances: 0 },
   },
   bahari: {
     text: 'Puissance maritime, commerciale et financière, tutelle de Rasi. Performante partout : aucun secteur n’est en retard. Riche et très peuplée, elle consomme de tout ; elle achète ses vivres et ses matières premières et vend des produits finis.',
     gdpPerCapita1860: 2350, productivityGrowth: 0.009, serviceShare: 0.42, livestockPerCapita: 0.15, consume: 1.4, ironExportRatio: 0.3,
     productivity: { agriculture: 'advanced', livestock: 'advanced', fishery: 'advanced', forestry: 'advanced', mining: 'advanced', manufacturing: 'advanced', cashCrops: 'advanced' },
-    import: { food: 0.5, cattle: 0.3, dairy: 0.3, salt: 0, saltFish: 0, fish: 0, rawWood: 0.5, sawnWood: 0.3, charcoal: 0.3, coal: 0, limestone: 0.2, bricks: 0.2, ironOre: 0.3, iron: 0, tools: 0, soap: 0, palmOil: 0.9, consumerGoods: 0 },
+    import: { food: 0.5, cattle: 0.3, dairy: 0.3, salt: 0, saltFish: 0, fish: 0, rawWood: 0.5, sawnWood: 0.3, charcoal: 0.3, coal: 0, limestone: 0.2, bricks: 0.2, ironOre: 0.3, iron: 0, tools: 0, soap: 0, palmOil: 0.9, cotton: 1, cloth: 0, clothes: 0, fineClothes: 0, leather: 0.5, furniture: 0, appliances: 0 },
   },
 };
 // Chaque famille reçoit sa propension à consommer (celle du pays, sauf exception) : fait une fois au chargement
@@ -109,10 +109,10 @@ const FOREIGN_GROWTH = {
   populationByGdp: [[250, 0.018], [500, 0.014], [1000, 0.011], [1800, 0.008], [Infinity, 0.006]], // [PIB par habitant au plus, croissance annuelle]
 };
 const DEMAND = {
-  // Consommation de référence par habitant et par an (t ; briques en milliers, outils et biens de consommation en caisses ; bœufs en têtes)
+  // Consommation de référence par habitant et par an (t ; briques en milliers, outils en caisses, habits en tenues, meubles et appareils en pièces ; bœufs en têtes)
   perCapitaYear: { food: 0.2, rawWood: 0.5, sawnWood: 0.02, fish: 0.008, limestone: 0.03, bricks: 0.01, soap: 0.002, charcoal: 0.03, palmOil: 0.003, tools: 0.05,
-    consumerGoods: 1, cattle: 0.02, coal: 0.02, hides: 0.02, dairy: 0.003, salt: 0.0022, saltFish: 0.0012 }, // peaux : 0,02 par habitant et par an = les bêtes que l'on mange (une peau par bête, comme le bœuf)
-  countedInUnits: ['bricks', 'tools', 'consumerGoods', 'hides', 'cattle'],
+    cotton: 0.0012, cloth: 0.0011, clothes: 2.5, fineClothes: 0.15, leather: 0.0003, furniture: 0.1, appliances: 0.06, cattle: 0.02, coal: 0.02, hides: 0.02, dairy: 0.003, salt: 0.0022, saltFish: 0.0012 }, // peaux : 0,02 par habitant et par an = les bêtes que l'on mange (une peau par bête, comme le bœuf)
+  countedInUnits: ['bricks', 'tools', 'clothes', 'fineClothes', 'furniture', 'appliances', 'hides', 'cattle'],
   // Effet de la richesse : (PIB par habitant ÷ celui de 1860) à la puissance 0,35 ; la viande est un produit de luxe (1,5)
   wealthExponent: 0.35, wealthExponentBy: { cattle: 1.5, hides: 1.5, dairy: 1 },
   // Produits laitiers (22 décembre 2026) : 3 kg par habitant et par an ; chaque pays fait ce qu'il n'importe pas, avec le lait de son cheptel (litres par kg)
@@ -142,12 +142,12 @@ const DEMAND = {
 const BUY_PRICE = { demandBase: 0.9, demandSlope: 0.2, livingExponent: 0.2, min: 0.7, max: 1.5, range: [0.9, 1.1] };
 // Prix de vente des pays (facteur sur le prix mondial) : ils ne changent pas dans le lot R4, ce sont ceux de la table d'avant
 const SELL_FACTORS = {
-  visiwani: { consumerGoods: [0.9, 1], palmOil: [0.95, 1.05] },
-  bahari:   { tools: [0.85, 0.95], consumerGoods: [0.9, 1], iron: [0.9, 1] },
-  irin:     { iron: [0.75, 0.85], tools: [0.75, 0.85] },
-  miji:     { consumerGoods: [0.95, 1.05], tools: [0.9, 1] },
+  visiwani: { cotton: [0.9, 1], palmOil: [0.95, 1.05] },
+  bahari:   { tools: [0.85, 0.95], cloth: [0.9, 1], clothes: [0.9, 1], furniture: [0.9, 1], appliances: [0.9, 1], iron: [0.9, 1] },
+  irin:     { iron: [0.75, 0.85], tools: [0.75, 0.85], furniture: [0.85, 0.95], appliances: [0.8, 0.9] },
+  miji:     { cloth: [0.9, 1], clothes: [0.95, 1.05], tools: [0.9, 1] },
   agba:     { food: [0.8, 0.9] },
-  aarin:    { food: [0.8, 0.95] },
+  aarin:    { food: [0.8, 0.95], cotton: [0.8, 0.95] },
 };
 // Accord de transit (nécessaire pour Irin) : poste frontière, puis accord avec un pays de passage
 const TRANSIT = {

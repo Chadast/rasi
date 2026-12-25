@@ -691,7 +691,7 @@ function adminWeek() {
   let spent = 0;
   const bought = {};
   if (budget > 1e-6 && state.snd) for (const [g, w] of Object.entries(A.goods)) {
-    const r = shop([g], budget * w, null, false, 'goods');
+    const r = shop([g], budget * w, null, false, specialtyOf(g) || 'goods');
     spent += r.spent; bought[g] = r.got[g] || 0;
     gflow(g, 'state', r.got[g] || 0);
   }
@@ -843,7 +843,7 @@ const AUDIT_STEPS = {
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
   housingWeek: 'Logement (achats de bois par les ménages, abris du quai)',
   agenciesWeek: 'Agences des grands programmes', leviesWeek: 'Levées', sharesWeek: 'Ouvertures de capital', exchangeWeek: 'La Bourse (paie, aide du Trésor)',
-  adminWeek: 'Achats de l’administration (biens de consommation et bois scié)',
+  adminWeek: 'Achats de l’administration (meubles, uniformes et bois scié)',
   reserveReleaseWeek: 'Réserve stratégique (déblocages vendus à la Société nationale)', reserveBuyWeek: 'Réserve stratégique (achats au marché)',
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
   workSites: 'Chantiers (salaires, matériaux, vivres des camps)', settleStateUse: 'Rapprochement des stocks',

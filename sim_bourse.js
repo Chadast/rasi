@@ -488,7 +488,7 @@ function bourseWeek() {
       const sp = a.f.kind && a.f.specs ? a.f.specs.find(x => x.g === a.good) : null; // une centrale n'importe pas plus que son stock visé
       if (sp) want = Math.min(want, Math.max(0, sp.T) + (a.f.kind === 'ville' ? sp.flowMonthly / WEEKS_PER_MONTH * (lead + 3) : 0)); // le stock visé ; la centrale de ville y ajoute ce que ses commerçants consomment pendant le voyage de la commande (sinon elle ne l'a jamais en stock)
       const room = (sd.stock[a.good] || 0) + freeSpace(sd) / GOODS[a.good].tons; // la place libre de son entrepôt, sans compter ce qui s'y trouve déjà
-      if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: sd.id, good: a.good, qty: Math.min(want, room), noBuy: cheap, unmet });
+      if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: sd.id, good: a.good, qty: Math.min(want, room), noBuy: cheap || SHELF_GOODS.includes(a.good) && a.site < 0, unmet });
     }
     a.b.B.unmet.push({ good: a.good, site: a.site, flowMonthly: a.res });
   }

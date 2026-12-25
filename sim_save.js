@@ -110,7 +110,7 @@ function migrateCommerceR2() {
     x.lossMonths = 0; x.monthMargin = 0; x.monthCost = 0; x.monthWeeks = 0;
   }
   for (const m of Object.values(state.markets)) { m.shops = Math.max(placesUsedShops(m), m.shops || 0); m.depots = Math.max(placesUsedDepots(m), m.depots || 0); }
-  addLog(`Commerce : les marchés ont deux zones, des boutiques (vivres, biens de consommation) et des dépôts (matériaux) ; les ménages et le privé achètent leurs matériaux chez les marchands ; une sortie demande six mois de pertes d’affilée${negos ? `, et ${fmtP(negos)} négociant${negos > 1 ? 's redeviennent' : ' redevient'} commerçant${negos > 1 ? 's' : ''} (fonction en pause)` : ''}.`);
+  addLog(`Commerce : les marchés ont deux zones, des boutiques (vivres, habits, objets de la maison) et des dépôts (matériaux) ; les ménages et le privé achètent leurs matériaux chez les marchands ; une sortie demande six mois de pertes d’affilée${negos ? `, et ${fmtP(negos)} négociant${negos > 1 ? 's redeviennent' : ' redevient'} commerçant${negos > 1 ? 's' : ''} (fonction en pause)` : ''}.`);
 }
 
 // Lot R3 (financement privé), une seule fois : le prêt restant de chaque société devient un prêt à mensualité fixe sur 36 mois, à partir
@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 104; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 105; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -550,6 +550,32 @@ function stripMarkup(o) {
     else if (v && typeof v === 'object') stripMarkup(v);
   }
 }
+// Une partie d'avant les vrais biens (25 décembre 2026) : une caisse de « biens de consommation » (20) devient 2,5 habits (8) ; les quantités montent, les prix à l'unité baissent, l'argent ne bouge pas
+function migrateGoods() {
+  const OLD = 'consumerGoods', K = 2.5, PRICE = ['cost', 'avg', 'price', 'ask', 'bid', 'lastPaid', 'unitCost', 'unitPrice', 'transportCost', 'lo', 'hi', 'askLo', 'bidHi', 'netHi', 'landed', 'reference', 'n'],
+    KEEP = ['id', 'factor', 'revenue', 'salesG', 'paidCost', 'soldWk', 'delays', 'delayHist', 'flux', 'since', 'lead', 'delay', 'clearance', 'months', 'month', 'regularity', 'over', 'spread', 'coefs', 'late', 'paidMoney', 'project', 'facility', 'contract', 'order', 'buyerBourse', 'renewStart'],
+    keep = k => KEEP.includes(k) || /Day$|^day$|V$|^site|^from$|^to$|^portId$|^forDepot$|depotId/.test(k);
+  const num = (v, k) => PRICE.includes(k) ? v / K : keep(k) ? v : v * K, one = (v, k) => typeof v === 'number' ? num(v, k) : Array.isArray(v) ? keep(k) ? v : v.map(x => one(x, k)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, x]) => [a, keep(a) ? x : one(x, a)])) : v;
+  const walk = (o, key) => {
+    if (Array.isArray(o)) { o.forEach((x, i) => { if (typeof x === 'string') { if (x.includes(OLD)) o[i] = x.replace(OLD, 'clothes'); } else if (x && typeof x === 'object') walk(x, key); }); return; }
+    if (OLD in o) { o.clothes = one(o[OLD], key); delete o[OLD]; }
+    const mine = o.good === OLD || o.g === OLD, contract = mine && 'unitPrice' in o;
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if (typeof v === 'string') { if (v.includes(OLD)) o[k] = v.replace(OLD, 'clothes'); }
+      else if (mine && !(contract && k === 'paid')) { o[k] = one(v, k); if (['qty', 'total', 'delivered'].includes(k)) o[k] = Math.round(o[k]); }
+      else if (v && typeof v === 'object') walk(v, k);
+    }
+  };
+  walk(state, '');
+  // Trois zones au marché : les marchands d'objets passent dans la leur, avec jusqu'à 10 places prises aux boutiques vides
+  for (const m of Object.values(state.markets || {})) {
+    const L = (state.merchants || []).filter(x => x.market === m.key); m.homes = m.homes || 0; m.homeQueue = (m.shopQueue || []).filter(x => x.specialty === 'goods'); m.shopQueue = (m.shopQueue || []).filter(x => x.specialty !== 'goods');
+    for (const x of L) { x.homes = x.homes || 0; if (x.specialty === 'goods') { x.homes += x.shops || 0; m.homes += x.shops || 0; m.shops -= x.shops || 0; x.shops = 0; } }
+    const free = Math.max(0, m.shops - L.reduce((t, x) => t + (x.shops || 0), 0)), k = Math.min(free, Math.max(0, 10 - m.homes)); m.homes += k; m.shops -= k;
+  }
+  addLog('Les « biens de consommation » n’existent plus : le pays achète et fabrique de vrais habits, de la poterie, des meubles et des appareils. Les anciennes caisses sont devenues des habits.');
+}
 function applyState(s) {
   if (!s || !Array.isArray(s.cells) || s.cells.length !== S * S || !s.landing) throw new Error('format');
   stripMarkup(s);
@@ -558,6 +584,7 @@ function applyState(s) {
   const fromVersion = s.version || 0;
   state = s;
   state.version = SAVE_VERSION;
+  if (fromVersion < 105) migrateGoods(); // la fin des « biens de consommation », avant tout le reste
   if (older) setTimeout(() => toast('Partie d’une version antérieure : chargée, mais certains éléments récents peuvent manquer'), 2100);
   if (!state.snd) {
     const inKind = createDistribution();

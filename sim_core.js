@@ -83,7 +83,7 @@ const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;
 // Tonnes ↔ unités d'un bien (vivres en sacs de 100 kg, poisson en kg)
 const tOf = (g, q) => q * GOODS[g].tons;
 const qOf = (g, t) => t / GOODS[g].tons;
-// Poids d'une cargaison quand le bien ne se compte pas en tonnes (outils, biens de consommation : caisses de 50 kg)
+// Poids d'une cargaison quand le bien ne se compte pas en tonnes (outils : caisses de 50 kg)
 const tonsNote = (good, q) => GOODS[good].unit === 't' || GOODS[good].migrants ? '' : ` (${fmt(q * GOODS[good].tons)} t)`;
 // « 300 t de planches », mais « 5 charrettes à bœufs » et « 1 équipe de 5 ouvriers qualifiés (Q) »
 const cargo = (good, q) => GOODS[good].fleet || GOODS[good].migrants ? `${fmt(q)} × ${GOODS[good].name.charAt(0).toLowerCase() + GOODS[good].name.slice(1)}` : `${qtyLabel(good, q)} ${ofGood(good)}`;

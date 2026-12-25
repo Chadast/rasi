@@ -39,7 +39,7 @@ function armyPay() {
 function armyForce() {
   const M = armyMen(), K = ORDER.army, v = (state.defense || {}).view; if (!(M.men > 0)) return { ...M, armed: 0, force: 0 };
   const rifles = Math.min(1, armyState().arms / M.men), S = armyDepot(), ammo = Math.min(1, S.cart / (M.men * K.pouch)), armed = rifles * ammo, hungry = M.mob > 0 && S.food < M.mob * K.sacksYear / 52, res = v ? v.needs.filter(n => n.kind === 'reserve') : [], roof = res.length ? res.filter(n => n.housed).length / res.length : 1;
-  return { ...M, rifles, ammo, armed, roof, hungry, force: (M.career * K.worth.career + M.drafted * K.worth.drafted + M.mob * K.worth.mob) * (0.3 + 0.7 * armed) * (0.85 + 0.15 * roof) * (0.85 + 0.15 * S.drill) * (hungry ? 0.7 : 1) * defenseFactor('troops') };
+  return { ...M, rifles, ammo, armed, roof, hungry, force: (M.career * K.worth.career + M.drafted * K.worth.drafted + M.mob * K.worth.mob) * (0.3 + 0.7 * armed) * (0.85 + 0.15 * roof) * (0.85 + 0.15 * S.drill) * (0.9 + 0.1 * (S.dress ?? 0.5)) * (hungry ? 0.7 : 1) * defenseFactor('troops') };
 }
 const foreignArmy = c => Math.round(countryPop(c) * (ORDER.armies[c] || 0) / 1000);
 const riflesShort = () => (n => n < Math.max(3, armyMen().men * 0.05) ? 0 : n)(Math.ceil(armyMen().men - armyState().arms - armyState().orders.filter(o => o.k !== 'cart').reduce((t, o) => t + o.n, 0)));
@@ -60,6 +60,7 @@ function armyStoresWeek() {
   if (w) { const r = publicTake(w, 'food', want); S.food += r.got; flow('stateBuys', r.paid); gflow('food', 'state', r.got); }
   for (const k in D.camps) { const c = D.camps[k]; if (c.corps === 'troops' && c.fed < 1) { const need = qOf('food', c.n * DEFENSE.campFoodTPerAgentWeek) * (1 - c.fed), q = Math.min(need, S.food); S.food -= q; if (need > 0) c.fed += (1 - c.fed) * q / need; } } // un camp mal ravitaillé puise dans la réserve
   if (M.mob > 0) S.food = Math.max(0, S.food - M.mob * K.sacksYear / 52); // une armée en campagne mange sur sa réserve
+  { const wd = campDepotFor(homeCell()); let ok = 0; for (const g of ['clothes', 'leather']) { const need = M.men * K.wearYear[g] / 52, r = wd && need > 0 && state.treasury > 0 ? publicTake(wd, g, need) : { got: 0, paid: 0 }; flow('stateBuys', r.paid); gflow(g, 'state', r.got); ok += need > 0 ? Math.min(1, r.got / need) / 2 : 0.5; } S.dress = (S.dress ?? 0.5) + (ok - (S.dress ?? 0.5)) / 13; } // les tenues et le cuir s'usent en service
   S.food *= 1 - K.spoil * 12 / 52;
   const shoot = M.men * K.drillYear / 52, spare = Math.max(0, S.cart - M.men * K.pouch), q = Math.min(shoot, spare); S.cart -= q; S.drill += ((shoot > 0 ? q / shoot : 0) - S.drill) / 26;
   const aim = armyAims().cart, road = A.orders.filter(o => o.k === 'cart').reduce((t, o) => t + o.n, 0);

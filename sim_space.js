@@ -16,7 +16,7 @@ const townsAt = c => state.towns.filter(t => t.x === c.x && t.y === c.y);
 const levelFactor = lvl => 1 + SPACE.levelShare * ((lvl || 1) - 1);
 // Emprise d'un site (ha utiles) : la ferme selon ses postes, les autres selon leur base et leur niveau
 function siteHa(type, level = 1) {
-  if (type === 'farm') return Math.round(FACILITIES.farm.max.N * (1 + EXPAND.perLevel * ((level || 1) - 1))) * SPACE.farmHaPerWorker;
+  if (type === 'farm' || type === 'cottonField') return Math.round(FACILITIES[type].max.N * (1 + EXPAND.perLevel * ((level || 1) - 1))) * SPACE.farmHaPerWorker;
   return (SPACE.footprint[type] ?? 1) * levelFactor(level);
 }
 // Ce qu'un chantier en cours ou en attente réserve déjà sur sa case

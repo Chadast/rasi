@@ -72,7 +72,7 @@ function goodsWanted() {
   const Q = {}; for (const B of allBourses()) for (const [g, w] of Object.entries(B.week || {})) if (GOODS[g] && !GOODS[g].well) { const q = Math.max(0, (w.demandQ || 0) - (w.offerQ || 0)); if (q > 0) Q[g] = (Q[g] || 0) + q; }
   return Object.entries(Q).map(([g, q]) => ({ g, v: q * marketPrice(g) })).filter(x => PRIVATE_TYPE_LIST.some(t => FACILITIES[t].output === x.g)).sort((a, b) => b.v - a.v).slice(0, PATRONS.ep.themes);
 }
-const shopsMissing = d => { const pops = marketPops(); return districtMarkets(d).reduce((t, m) => t + Math.max(0, marketTarget(m, pops) - (m.shops || 0) - 10 * marketWorks(m, 'marketShops')), 0); };
+const shopsMissing = d => { const pops = marketPops(); return districtMarkets(d).reduce((t, m) => t + (placesTotal(m) ? (zoneTranches(m, 'shops', pops) + zoneTranches(m, 'homes', pops)) * MARKET.step : marketWorks(m, 'marketBase') ? 0 : 20), 0); };
 function epCallMonth() {
   const P = poolState(), K = PATRONS.ep, G = gameDate(), y = G.getUTCFullYear();
   if (G.getUTCMonth() >= K.callMonth && G.getUTCMonth() < K.callMonth + 6 && P.callYear !== y && poolFree() * K.share >= K.callMin) {

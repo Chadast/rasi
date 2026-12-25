@@ -90,7 +90,7 @@ function projectWhat(type) {
   if (eff.office && OFFICE_TYPES[eff.office]) { const O = OFFICE_TYPES[eff.office]; return [O.noCoverage ? 'service sans couverture du territoire' : `couvre ${fmt(O.fullKm)} km autour`, '']; }
   if (tpl.hq) return [MINISTRY_HQ.peripheral[tpl.ministry] ? `crée le ministère ${bureauName(tpl.ministry)}` : `${bureauName(tpl.ministry)} à pleine capacité`, ''];
   if (eff.town) return [`${fmt(TOWN.housing)} places de logement`, ''];
-  if (eff.market) return [eff.market.shops ? `${fmt(eff.market.shops)} boutiques de plus` : `${fmt(eff.market.depots)} dépôts de plus`, ''];
+  if (eff.market) return [Object.keys(eff.market).length > 1 ? '30 places, 10 par zone' : `10 ${MARKET.zones[Object.keys(eff.market)[0]].name} de plus`, ''];
   if (tpl.kind === 'road') return [`charrettes à ${fmt(CART_SURFACE.track.speed * 30)} km par jour`, ''];
   return [firstSentence(tpl.description).replace(/\.$/, ''), '', true];
 }
@@ -161,6 +161,13 @@ const STAMP_MOTIFS = {
   bricks: '<path d="M3 8h18v12H3zM3 12h18M3 16h18M9 8v4M15 8v4M6 12v4M12 12v4M18 12v4M9 16v4M15 16v4"/>',
   pan: '<path d="M3 12h18l-2 6H5zM7 9c0-2 2-2 2-4M12 9c0-2 2-2 2-4M17 9c0-2 2-2 2-4"/>',
   smoke: '<path d="M4 21V9l8-5 8 5v12zM7 12h10M9 12c-1 3-1 5 0 7 1-2 1-4 0-7zM15 12c-1 3-1 5 0 7 1-2 1-4 0-7z"/>',
+  boll: '<circle cx="9" cy="8" r="3.5"/><circle cx="15" cy="8" r="3.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 15v6M12 19l-4-3M12 19l4-3"/>',
+  loom: '<path d="M4 3v18M20 3v18M4 6h16M4 18h16M7 6v12M10 6v12M13 6v12M16 6v12M4 12h16"/>',
+  shirt: '<path d="M8 4l-5 4 2 4 2-1v9h10v-9l2 1 2-4-5-4c-2 2-6 2-8 0z"/>',
+  needle: '<path d="M4 20L18 6M18 6a2 2 0 013-3 2 2 0 01-3 3zM4 20c4 2 6-4 10-2s4-3 7-2"/>',
+  hide: '<path d="M6 4c2 2 10 2 12 0l2 5-2 3 2 5-3 3c-3-2-7-2-10 0l-3-3 2-5-2-3z"/>',
+  chair: '<path d="M7 3v18M7 12h10v9M7 5h2v7M17 12v9M7 16h10"/>',
+  lampS: '<path d="M9 9c0-3 3-3 3-6 0 3 3 3 3 6zM8 9h8l1 8H7zM6 17h12v4H6z"/>',
   churn: '<path d="M8 9h8l2 12H6zM7 13h10M12 9V2M9 2h6"/>',
   cleaver: '<path d="M4 5h11v8H4zM15 9h6"/>',
   wheel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5"/><path d="M12 4v16M4 12h16M6 6l12 12M18 6L6 18"/>',
@@ -187,10 +194,10 @@ const STAMP_MOTIFS = {
   cart: '<path d="M3 13h14v4H3zM17 15h4"/><circle cx="7" cy="19" r="2"/><circle cx="14" cy="19" r="2"/>',
 };
 const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', coalMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
-  charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn', saltworks: 'pan', curing: 'smoke',
+  charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn', saltworks: 'pan', curing: 'smoke', cottonField: 'boll', weaving: 'loom', tailor: 'shirt', fineTailor: 'needle', tannery: 'hide', pottery: 'pot', furnitureWorks: 'chair', applianceWorks: 'lampS',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
   juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', hospital: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', arrest: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
-  waterLink: 'drop', sewerLink: 'drop', waterMain: 'drop', sewerMain: 'drop', town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };
+  waterLink: 'drop', sewerLink: 'drop', waterMain: 'drop', sewerMain: 'drop', town: 'houses', road: 'road', reserveAgency: 'star', marketBase: 'stall', marketShops: 'stall', marketHomes: 'stall', marketDepots: 'stall' };
 const tierOf = type => Object.keys(PROJECT_TIERS).find(k => PROJECT_TIERS[k].types.includes(type));
 function stampHtml(type) {
   const tpl = PROJECTS[type];

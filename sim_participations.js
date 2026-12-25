@@ -296,7 +296,7 @@ function openShares(t, pct, kind) {
 // Qui a de l'argent qui dort : les commerçants, les sociétés privées, les familles des propriétaires
 function shareBuyers() {
   const out = [];
-  for (const x of state.merchants || []) out.push({ k: 'm:' + x.id, name: x.name, who: 'commerçant', free: (x.cash - (x.shops || 0) * MERCHANTS.startCapital - (x.depots || 0) * MERCHANTS.depotCapital) * SHARES.idle });
+  for (const x of state.merchants || []) out.push({ k: 'm:' + x.id, name: x.name, who: 'commerçant', free: (x.cash - ((x.shops || 0) + (x.homes || 0)) * MERCHANTS.startCapital - (x.depots || 0) * MERCHANTS.depotCapital) * SHARES.idle });
   for (const x of state.firms || []) if (!x.closed) out.push({ k: 'f:' + x.id, name: x.name, who: 'société privée', free: (x.cash - 2 * protectedCash(x)) * SHARES.idle });
   for (const p of patrons()) if (!p.atelier && !p.country) out.push({ k: 'p:' + p.id, name: p.L.name, who: PATRONS.amb[p.amb].name.toLowerCase(), free: p.purse * (p.amb === 'fin' ? 0.8 : 0.3) });
   return out.filter(b => b.free >= SHARES.minBuy);

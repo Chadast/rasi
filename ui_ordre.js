@@ -36,7 +36,8 @@ function armyStoresHtml() {
   const b = `<h3>La réserve militaire</h3><table class="grid even free"><tr><th>Bien</th><th>En dépôt</th><th>Voulu</th><th>En route</th><th>Votre consigne</th></tr>
     <tr><td>Vivres</td><td>${eN(S.food)} sacs</td><td>${eN(X.food)}</td><td>${armyFoodBuy() > 0 ? `${eN(armyFoodBuy())} par semaine` : '—'}</td><td>${sel('months', [0, 1, 2, 3, 4, 6], X.months, due.months, 'mois')}</td></tr>
     <tr><td>Cartouches</td><td>${eN(S.cart)}</td><td>${eN(X.cart)}</td><td>${road('cart')}</td><td>${sel('per', [50, 100, 200, 300], X.per, due.per, 'par homme')}</td></tr>
-    <tr><td>Fusils</td><td>${eN(A.arms)}</td><td>${fmtP(M.men)}</td><td>${road('rifle')}</td><td>un par homme</td></tr></table>
+    <tr><td>Fusils</td><td>${eN(A.arms)}</td><td>${fmtP(M.men)}</td><td>${road('rifle')}</td><td>un par homme</td></tr>
+    <tr><td>Tenues et cuir</td><td>fournis à ${oPc(S.dress ?? 0.5)}</td><td>${eN(M.men * K.wearYear.clothes)} tenues par an</td><td>—</td><td>trois par homme</td></tr></table>
     ${X.wantFood > X.food + 1 || X.wantCart > X.cart + 1 ? '<p><span class="warn">Les dépôts sont trop petits pour cette consigne : il faut un camp.</span></p>' : ''}
     <p>${['irin', 'bahari'].filter(c => routeOpen(c)).map(c => button('army-buy', `${fmt(need || 100)} fusils à ${MARKETS[c].name}, ${fmt((need || 100) * K.rifle[c])}`, `data-c="${c}" data-n="${need || 100}"`)).join(' ')}</p>
     <h3>À quoi elle sert</h3><table>${row('Les vivres', 'nourrissent les mobilisés, et un poste mal ravitaillé')}${row('Les cartouches', `${fmt(K.pouch)} par homme pour se battre, le reste pour s’exercer`)}${row('Un fusil sans cartouches', 'ne vaut rien')}</table>

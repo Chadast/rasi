@@ -15,7 +15,17 @@ const GOODS = {
   limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
   food:      { name: 'Vivres',             unit: 'sacs',       tons: 0.1,  importPrice: 134.4 }, // sac de 100 kg (128 + 5 %, 21 novembre 2026 : une ferme gagne 21 % au plafond) ; rendu au port (fret, douane) ≈ 1 470 la tonne
-  consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
+  // Habits et objets de la maison (25 décembre 2026, chaînes de l'auteur du 16 décembre) : de vrais biens, à la place des « biens de consommation ».
+  // importPrice : ce que vendent des pays déjà avancés. La confection vit dès 1860 avec du tissu importé ; le tissage et le champ de coton attendent la recherche ;
+  // un meuble ou un appareil importé coûte bien moins que le premier fait ici
+  cotton:    { name: 'Coton égrené',       unit: 'kg',         tons: 0.001, importPrice: 6 },
+  cloth:     { name: 'Cotonnade',          unit: 'kg',         tons: 0.001, importPrice: 13 },
+  clothes:   { name: 'Habits',             unit: 'tenues',     tons: 0.0004, importPrice: 8.5 },
+  fineClothes: { name: 'Habits de fête',   unit: 'tenues',     tons: 0.0008, importPrice: 75 },
+  leather:   { name: 'Cuir',               unit: 'kg',         tons: 0.001, importPrice: 8 },
+  pottery:   { name: 'Poterie',            unit: 'pièces',     tons: 0.003, importPrice: 0.6, localOnly: true, noTrade: true }, // trop fragile et trop lourde pour son prix
+  furniture: { name: 'Meubles',            unit: 'pièces',     tons: 0.06, importPrice: 61 },
+  appliances: { name: 'Appareils du foyer', unit: 'pièces',    tons: 0.04, importPrice: 32 }, // marmites, lampes, poêles, horloges
   // Lot R5 : le poisson, la viande et le lait ne s'importent ni ne s'exportent (pas de froid en 1860) : localOnly (le plafond de leur prix
   // est leur prix de référence) et noTrade (jamais dans les contrats, accords, offres ni études de marché)
   fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2, localOnly: true, noTrade: true, perishable: true }, // au kilo ; 13 décembre 2026 (décision du 10 décembre) : périssable, vendu deux semaines à l'avance (S-2), la pêche réglée sur ce qui est vendu
@@ -85,6 +95,14 @@ const ENTERPRISES = {
   saltworks: { name: 'Salines publiques' },
   curing:    { name: 'Saloirs publics' },
   oilMill:   { name: 'Huileries publiques' },
+  cottonField: { name: 'Champs de coton publics' },
+  weaving:   { name: 'Tissages publics' },
+  tailor:    { name: 'Ateliers de confection publics' },
+  fineTailor: { name: 'Maisons de couture publiques' },
+  tannery:   { name: 'Tanneries publiques' },
+  pottery:   { name: 'Poteries publiques' },
+  furnitureWorks: { name: 'Usines de meubles publiques' },
+  applianceWorks: { name: 'Usines d’appareils publiques' },
   cartwright: { name: 'Charronneries publiques' },
 };
 // ---------- Secteur privé (investisseurs) ----------
@@ -173,7 +191,7 @@ const FRICHE = {
 // sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
 const EXPAND = { maxLevel: 10,
   maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10, coalMine: 10,
-    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, saltworks: 10, curing: 10, oilMill: 10 },
+    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, saltworks: 10, curing: 10, oilMill: 10, cottonField: 10, weaving: 10, tailor: 10, fineTailor: 10, tannery: 10, pottery: 10, furnitureWorks: 10, applianceWorks: 10 },
   forestMinYears: 1,
   mineLevel: 1,               // une mine ou une carrière : dix ouvriers par niveau (auteur, 23 décembre 2026)
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
@@ -255,7 +273,7 @@ const SHARES = {
   opposeDays: 60,      // sans réponse, l'ordre tombe
   hurtYears: 3,        // passer outre se paie : pendant trois ans…
   hurt: 0.12,          // … les acheteurs offrent 12 % de moins
-  per: { farm: 3, fishery: 3, logging: 3, charcoal: 3, sawpit: 3, palm: 4, ranch: 4, slaughterhouse: 4, dairyWorks: 4, saltworks: 4, curing: 4, quarry: 5, clayPit: 5, ironMine: 5, coalMine: 5, other: 5 }, // bénéfice d'un an × ce nombre
+  per: { farm: 3, fishery: 3, logging: 3, charcoal: 3, sawpit: 3, palm: 4, ranch: 4, slaughterhouse: 4, dairyWorks: 4, saltworks: 4, curing: 4, cottonField: 4, weaving: 4, tailor: 4, fineTailor: 4, tannery: 4, pottery: 4, furnitureWorks: 4, applianceWorks: 4, quarry: 5, clayPit: 5, ironMine: 5, coalMine: 5, other: 5 }, // bénéfice d'un an × ce nombre
 };
 
 // Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;
@@ -319,6 +337,22 @@ const FACILITIES = {
   // Saloir-fumoir, sur la plage : 3 kg de poisson frais pour 1 kg ; une moitié se sale (0,25 kg de sel par kg), l'autre se fume (3 kg de bois par kg) ; 60 kg par ouvrier et par mois
   curing: { name: 'Saloir-fumoir', short: 'W', color: '#7a4a2e', output: 'saltFish', inputs: { fish: 3, salt: 0.125, rawWood: 0.0015 },
              crew: { N: 1 }, crewOutputMonth: 60, max: { N: 10 }, start: { N: 4 } },
+  // Coton, tissu, habits, cuir, poterie, meubles, appareils (25 décembre 2026) ; quantités et ouvriers : chaînes de l'auteur, palier 1
+  cottonField: { name: 'Champ de coton', short: 'T', color: '#c9c4ae', output: 'cotton', perWorkerMonth: 4.5, max: { N: 20 }, start: { N: 8 } }, // cueilli et égrené sur place, 1 ha par ouvrier
+  weaving: { name: 'Tissage', short: 'T', color: '#6f6a9a', output: 'cloth', inputs: { cotton: 1.1 },
+             crew: { N: 1 }, crewOutputMonth: 9, max: { N: 10 }, start: { N: 4 } },
+  tailor:  { name: 'Atelier de confection', short: 'H', color: '#8a4a6a', output: 'clothes', inputs: { cloth: 0.4 },
+             crew: { N: 1 }, crewOutputMonth: 40, max: { N: 10 }, start: { N: 4 } },
+  fineTailor: { name: 'Maison de couture', short: 'H', color: '#a03a5a', output: 'fineClothes', inputs: { cloth: 0.4, leather: 0.3 },
+             crew: { N: 1 }, crewOutputMonth: 2.2, max: { N: 8 }, start: { N: 3 } },
+  tannery: { name: 'Tannerie', short: 'U', color: '#6a4a30', output: 'leather', inputs: { hides: 0.2, salt: 0.25 },
+             crew: { N: 1 }, crewOutputMonth: 60, max: { N: 8 }, start: { N: 3 } },
+  pottery: { name: 'Poterie', short: 'O', color: '#a8623a', output: 'pottery', inputs: { clay: 0.003, rawWood: 0.002 },
+             crew: { N: 1 }, crewOutputMonth: 260, max: { N: 8 }, start: { N: 2 } },
+  furnitureWorks: { name: 'Usine de meubles', short: 'G', color: '#7d5a34', output: 'furniture', inputs: { sawnWood: 0.06 },
+             crew: { N: 1 }, crewOutputMonth: 1.2, max: { N: 10 }, start: { N: 4 } },
+  applianceWorks: { name: 'Usine d’appareils', short: 'G', color: '#4f5a66', output: 'appliances', inputs: { iron: 0.04 },
+             crew: { N: 1 }, crewOutputMonth: 0.6, max: { N: 10 }, start: { N: 4 } },
   // Huilerie (dès 1860) : 6,67 t de noix (15 % d'huile) et un peu de bois brut par tonne d'huile ; 3 t d'huile par équipe et par mois
   oilMill: { name: 'Huilerie', short: 'U', color: '#d19a2a', output: 'palmOil', inputs: { palmFruit: 6.67, rawWood: 0.5, sawnWood: 0.15 },
              crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4 }, start: { N: 2 } },

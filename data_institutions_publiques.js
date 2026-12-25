@@ -65,6 +65,7 @@ const ORDER = {
     worth: { career: 1, drafted: 0.6, mob: 0.4 }, rifle: { irin: 15, bahari: 18 },
     camp: 180,                                             // les places d'un camp de garnison (consigne de l'auteur, 21 novembre 2026)
     room: { camp: { food: 800, cart: 150000 }, post: { food: 45, cart: 10000 } }, // ce que gardent le dépôt d'un camp et le magasin d'un poste frontière
+    wearYear: { clothes: 3, leather: 2 }, // tenues et kg de cuir par soldat et par an
     sacksYear: 4.5, drillYear: 200, pouch: 50, cartPrice: { irin: 18, bahari: 22 }, spoil: 0.01, rifleYears: 15, // par soldat et par an : 4,5 sacs, 200 cartouches d'exercice (chaînes, 16 décembre) ; giberne : 50 cartouches ; prix du millier
     stores: [[1866, 1, 50], [1871, 2, 100], [1877, 3, 200], [1881, 4, 200], [9999, 6, 300]], // ce que la tutelle attend : jusqu'à l'année, mois de vivres, cartouches par homme
     lead: 8, call: [0.02, 0.04], mobAnger: 4,              // un soldat de métier encadre huit mobilisés ; les classes d'âge appelées, en part des habitants
@@ -90,8 +91,9 @@ const FISHING = {
 };
 
 // Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
-const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', ranch: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', coalMine: 'primary', clayPit: 'primary', saltworks: 'primary',
-  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', dairyWorks: 'secondary', curing: 'secondary', oilMill: 'secondary' };
+const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', ranch: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', coalMine: 'primary', clayPit: 'primary', saltworks: 'primary', cottonField: 'primary',
+  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', dairyWorks: 'secondary', curing: 'secondary', oilMill: 'secondary',
+  weaving: 'secondary', tailor: 'secondary', fineTailor: 'secondary', tannery: 'secondary', pottery: 'secondary', furnitureWorks: 'secondary', applianceWorks: 'secondary' };
 const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
 // PIB par type de produit (Finances, PIB et ratios, vue par défaut) : une ligne par type, qui se déplie sur les produits qui le forment.
 // sites : les types de sites (publics et privés) dont la valeur ajoutée va à ce type, un produit par bien fabriqué.
@@ -103,6 +105,8 @@ const GDP_PRODUCT_TYPES = {
   metal:        { name: 'Fer et outils', sites: ['ironMine', 'bloomery', 'toolworks'] },
   coal:         { name: 'Charbon minéral', sites: ['coalMine'] },
   oil:          { name: 'Huile de palme et savon', sites: ['palm', 'oilMill', 'soapworks'] },
+  textile:      { name: 'Tissu, habits et cuir', sites: ['cottonField', 'weaving', 'tailor', 'fineTailor', 'tannery'] },
+  household:    { name: 'Poterie, meubles et appareils', sites: ['pottery', 'furnitureWorks', 'applianceWorks'] },
   construction: { name: 'Construction' },
   trade:        { name: 'Commerce et transport' },
   publicServices: { name: 'Services publics' },
@@ -157,7 +161,8 @@ const TRADE_FAMILIES = {
   materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
   metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },
   oil:       { name: 'Huile et savon', goods: ['palmOil', 'soap'] },
-  consumer:  { name: 'Biens de consommation', goods: ['consumerGoods'] },
+  consumer:  { name: 'Tissu, habits et cuir', goods: ['cotton', 'cloth', 'clothes', 'fineClothes', 'leather'] },
+  household: { name: 'Meubles et appareils', goods: ['furniture', 'appliances', 'pottery'] },
 };
 const TRADE_POLICY = {
   regimes: { licence: 'Sous licence', open: 'Libre', capped: 'Plafonné', closed: 'Fermé' },
@@ -174,13 +179,15 @@ const DIRECTIONS = {
   industry: [
     { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'brickworks', 'soapworks'] },
     { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks', 'cartwright'] },
+    { id: 'textile', name: 'Textile et cuir', sites: ['weaving', 'tailor', 'fineTailor', 'tannery'] },
+    { id: 'home', name: 'Maison et mobilier', sites: ['pottery', 'furnitureWorks', 'applianceWorks'] },
     { id: 'food', name: 'Transformation alimentaire', sites: ['slaughterhouse', 'dairyWorks', 'saltworks', 'curing', 'oilMill'] },
   ],
   mines: [
     { id: 'quarries', name: 'Mines et carrières', sites: ['quarry', 'clayPit', 'ironMine', 'coalMine'] }, // une seule direction (23 décembre 2026)
   ],
   agriculture: [
-    { id: 'agroforestry', name: 'Agroforesterie', sites: ['logging', 'palm'] },
+    { id: 'agroforestry', name: 'Agroforesterie', sites: ['logging', 'palm', 'cottonField'] },
     { id: 'farms', name: 'Agriculture vivrière', sites: ['farm'] },
     { id: 'livestock', name: 'Élevage', sites: ['ranch'] },
     { id: 'fisheries', name: 'Pêcheries', sites: ['fishery'] },
@@ -927,7 +934,7 @@ const MINISTRY_OPEX = {
   transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Suivi des ports, des navires et des stocks', floor: 0 },
 };
 // Lot R8 : l'administration achète des biens avec une part de son fonctionnement (l'archive : 8 %, ici 20 %), répartie entre ces biens
-const ADMIN_CONSUMPTION = { share: 0.20, goods: { consumerGoods: 0.7, sawnWood: 0.3 } };
+const ADMIN_CONSUMPTION = { share: 0.20, goods: { furniture: 0.4, clothes: 0.3, sawnWood: 0.3 } }; // des meubles et des uniformes (25 décembre 2026)
 const BUDGET = {
   maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
   underfundedBelow: 0.8,      // sous ce seuil, la confiance du ministre baisse chaque semaine

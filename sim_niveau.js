@@ -10,6 +10,10 @@ function atLevel(T, L) {
   if (L <= 1) return T[0]; if (L >= 8) return Math.max(0, T[4] + (T[4] - T[3]) * (Math.min(10, L) - 8) / 2);
   let i = 1; while (LIVE_AT[i] < L) i++; const a = LIVE_AT[i - 1], b = LIVE_AT[i]; return T[i - 1] + (T[i] - T[i - 1]) * (L - a) / (b - a);
 }
+// Les biens qui durent entrent dans le panier : ce qu'une famille remplace chaque année, et les planches et le bois de ce qu'elle fait elle-même
+const homeOwn = (k, L) => { const H = HOME_GOODS[k]; return atLevel(H.own, L) / (1 + Math.exp(-H.slope * (L - H.mid))); }; // ce qu'a une famille, en moyenne
+for (const k in HOME_GOODS) { const H = HOME_GOODS[k]; BASKET[k] = { name: H.name, unit: GOODS[k].unit, fam: 'home', good: k, per: 1, price: H.price, dur: true, q: LIVE_AT.map((L, i) => homeOwn(k, L) * (1 - H.raw[i]) / H.life / LIVING.familyUC) }; }
+{ const H = HOME_GOODS.furniture, kg = LIVE_AT.map((L, i) => homeOwn('furniture', L) * H.raw[i] / H.life / LIVING.familyUC * 30); BASKET.planks = { name: 'Planches pour la maison', unit: 'kg', fam: 'home', good: 'sawnWood', per: 0.001, price: 0.034, q: kg }; } // un meuble fait à la maison : 30 kg de planches, le reste en bois ramassé
 // La part des habitants qui vivent près de la mer : à quatre cases au plus. Ailleurs, moins de poisson frais, plus de viande et de poisson salé
 let coastMemo = { map: null, near: null };
 function coastShare() {
@@ -29,12 +33,14 @@ function livingPrices() {
 // Quantité d'un bien par unité de consommation et par an, à un niveau, dans le pays tel qu'il est peuplé
 const basketQty = (k, L, W) => { const B = BASKET[k], q = atLevel(B.q, L); return (B.inland ? q * W.cs + (q * (B.inland.x ?? 1) + (B.inland.add || 0)) * (1 - W.cs) : q) * (W.sub[k] || 1); };
 // Le logement, l'équipement et les services d'une famille, par mois
-const familyLines = (L, W) => ({ home: atLevel(LIVING.home, L) * (L < 4 ? W.home[0] : W.home[1]), gear: atLevel(LIVING.gear, L), services: atLevel(LIVING.services, L) });
+const familyLines = (L, W) => ({ home: atLevel(LIVING.home, L) * (L < 4 ? W.home[0] : W.home[1]), services: atLevel(LIVING.services, L) });
 // Ce que coûte un niveau, par unité de consommation et par mois
 function levelCosts(W) {
-  const c = LIVE_AT.map(L => { let s = 0; for (const k in BASKET) s += basketQty(k, L, W) * W.P[k] / 12; const F = familyLines(L, W); return s + (F.home + F.gear + F.services) / LIVING.familyUC; });
+  const c = LIVE_AT.map(L => { let s = 0; for (const k in BASKET) s += basketQty(k, L, W) * W.P[k] / 12; const F = familyLines(L, W); return s + (F.home + F.services) / LIVING.familyUC; });
   for (let i = 1; i < c.length; i++) c[i] = Math.max(c[i], c[i - 1] * 1.02); return [...c, c[4] * c[4] / c[3]];
 }
+// La part des meubles et des appareils que les familles font elles-mêmes, au niveau moyen du pays
+const homeRawShare = k => { const R = livingRows(), n = R.reduce((t, r) => t + r.n, 0); return atLevel(HOME_GOODS[k].raw, n > 0 ? R.reduce((t, r) => t + r.L * r.n, 0) / n : 2); };
 const LEVEL_PTS = [...LIVE_AT, 10];
 function levelFor(y, C) { // le niveau le plus haut que paie y, par unité de consommation et par mois
   if (!(y > 0)) return 0; if (y < C[0]) return y / C[0]; if (y >= C[5]) return 10;
@@ -61,7 +67,7 @@ function familyTypes(k, x) {
 // ---------- La semaine ----------
 // Pour chaque sorte de famille : ce qu'elle gagne, le niveau qu'elle peut payer, le niveau où elle vit, et son panier. Rend, par groupe et en tout, l'argent et les quantités voulues
 function livingWeek(h, atHome, harvest) {
-  const S = livingState(), W = livingPrices(), C = levelCosts(W), G = {}, T = { disposable: 0, needT: 0, kindT: 0, surplusT: 0, drawn: 0, remitted: 0, home: 0, services: 0, gear: 0, planned: 0, qty: {} }, wk = 1 / WEEKS_PER_MONTH, foodKg = W.P.food;
+  const S = livingState(), W = livingPrices(), C = levelCosts(W), G = {}, T = { disposable: 0, needT: 0, kindT: 0, surplusT: 0, drawn: 0, remitted: 0, home: 0, services: 0, own: {}, planned: 0, qty: {} }, wk = 1 / WEEKS_PER_MONTH, foodKg = W.P.food;
   for (const k in BASKET) T.qty[k] = 0; S.cost = C.map(v => v * LIVING.familyUC); S.seen = {};
   for (const k in h.groups) {
     const x = h.groups[k], grp = state.groups[k], remit = k === 'contract' ? Math.max(0, x.income - x.tax - x.dtax) * IMMIGRATION.visiwani.remitShare : 0, disposable = Math.max(0, x.income - x.tax - x.dtax - remit), L = familyTypes(k, x), g = G[k] = { disposable, needT: 0, kindT: 0, food: 0, drawn: 0, planned: 0, uc: 0, needCost: 0 };
@@ -85,7 +91,7 @@ function livingWeek(h, atHome, harvest) {
       const own = crop / Math.max(1e-9, f.uc * atHome * basketQty('food', Math.max(1, buy), W) / 1000 / WEEKS_PER_YEAR), short = Math.min(1, Math.max(LIVING.least, own, buy)), money = Math.min(1, buy); // sous le niveau 1, on rogne sur tout ; jamais sur sa propre récolte
       let foodT = 0, plan = 0;
       for (const b in BASKET) { const eat = BASKET[b].eat ? atHome : 1, q = basketQty(b, buy, W) * uc / WEEKS_PER_YEAR * eat * (b === 'food' ? short : money); T.qty[b] += q; if (b === 'food') foodT = q / 1000; else plan += q * W.P[b]; }
-      const F = familyLines(buy, W); T.home += F.home * f.n * wk * money; T.gear += F.gear * f.n * wk * money; T.services += F.services * f.n * wk * money; plan += (F.home + F.gear + F.services) * f.n * wk * money;
+      const F = familyLines(buy, W); T.home += F.home * f.n * wk * money; T.services += F.services * f.n * wk * money; plan += (F.home + F.services) * f.n * wk * money; for (const b in HOME_GOODS) T.own[b] = (T.own[b] || 0) + homeOwn(b, buy) * uc / LIVING.familyUC;
       const kind = Math.min(crop * f.n, foodT), over = Math.max(0, crop * f.n - kind); let foodM = (foodT - kind) * 1000 * foodKg; foodM = Math.min(foodM, Math.max(0, (inc + draw) * f.n)); // les vivres d'abord
       let left = Math.max(0, (inc + draw) * f.n - foodM - plan);
       if (st.L >= 9.99 && left > 0) { const more = Math.max(0, left - inc * f.n * LIVING.prudence); T.services += more; left -= more; plan += more; } // au plafond, le reste part en services
@@ -96,7 +102,7 @@ function livingWeek(h, atHome, harvest) {
   for (const id in S.fam) if (!S.seen[id]) { S.fam[id].n = 0; if (state.day - (S.fam[id].day || 0) > 730) delete S.fam[id]; } delete S.seen; if (T.menN > 0) { const v = T.payN / T.menN * WEEKS_PER_MONTH; S.payN = S.payN === undefined ? v : S.payN + (v - S.payN) * LIVING.smooth; } S.day = state.day; T.W = W; return { G, T };
 }
 // Ce que coûte le panier d'une famille à un niveau, par mois
-function levelMoney(L, W, f, atHome = 1) { let s = 0; for (const b in BASKET) s += basketQty(b, L, W) * (BASKET[b].eat ? atHome : 1) * W.P[b] * f.uc / 12; const F = familyLines(L, W); return s + F.home + F.gear + F.services; }
+function levelMoney(L, W, f, atHome = 1) { let s = 0; for (const b in BASKET) s += basketQty(b, L, W) * (BASKET[b].eat ? atHome : 1) * W.P[b] * f.uc / 12; const F = familyLines(L, W); return s + F.home + F.services; }
 // Voulu et trouvé, par mois, lissés sur un mois : ce que le pays cherche au marché
 function livingNote(want, got) { const S = livingState(), r = 1 / WEEKS_PER_MONTH; for (const k in BASKET) { const w = (want[k] || 0) * WEEKS_PER_MONTH, v = (got[k] || 0) * WEEKS_PER_MONTH; S.want[k] = S.want[k] === undefined ? w : S.want[k] + (w - S.want[k]) * r; S.got[k] = S.got[k] === undefined ? v : S.got[k] + (v - S.got[k]) * r; } }
 

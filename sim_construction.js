@@ -789,7 +789,7 @@ function completeProject(p) {
     if (SCHOOL.level[o.type]) { schoolFill(); updateLabor(); } // ses premières classes ouvrent
     computeCoverage();
   }
-  if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; botOpen(p, m); addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
+  if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); for (const z in MARKET.zones) m[z] = (m[z] || 0) + (tpl.effect.market[z] || 0); botOpen(p, m); addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques de vivres, ${fmt(m.homes)} de la maison et ${fmt(m.depots)} dépôts.`); }
   if (tpl && tpl.effect && tpl.effect.office === 'borderPost') {
     const d = depotById(p.depotId), k = borderCountryOf(p);
     if (d && !d.warehouse) d.name = `Poste frontière ${cellName(d)}`;

@@ -118,6 +118,14 @@ const TECH_ART = {
   dairyClean: 'kettle', dairyCool: 'basin', dairyChurn: 'churn', dairyMoulds: 'mould', dairyRennet: 'flask', dairyPress: 'press', dairyCellar: 'vault', dairySkim: 'crank', dairyPlant: 'works',
   saltPans: 'basin', saltClay: 'paving', saltBasins: 'tanks', saltGates: 'ditches', saltRakes: 'barrow', saltPumps: 'mill', saltSeason: 'calendar', saltRails: 'railcar', saltPlan: 'salt',
   cureRacks: 'stack', cureSalt: 'salt', cureSmoke: 'furnace', cureCut: 'cleaver', cureSort: 'basket', cureVinegar: 'flask', cureKilns: 'bigKiln', cureOil: 'can', curePlant: 'works',
+  cotSeed: 'sprout', cotGin: 'crank', cotRows: 'rows', cotManure: 'heap', cotOx: 'plough', cotPress: 'press', cotVar: 'wheat', cotPest: 'flame', cotEstate: 'calendar',
+  weavWarp: 'stack', weavWheel: 'crank', weavFly: 'slide', weavShed: 'shed', weavJenny: 'gear', weavMill: 'mill', weavCard: 'gear', weavBleach: 'basin', weavMillPlan: 'works',
+  cutLay: 'stack', cutPattern: 'ruler', cutBench: 'bench', cutTeams: 'people', cutShop: 'shed', cutSew: 'crank', cutBand: 'saw', cutSizes: 'ruler', cutPlan: 'works',
+  fineDraw: 'notebook', fineTools: 'bench', fineDye: 'flask', fineLeather: 'cleaver', fineSchool: 'people', fineSew: 'crank', fineSeason: 'calendar', fineHouse: 'lens', fineName: 'works',
+  tanSort: 'basket', tanKnives: 'cleaver', tanPits: 'tanks', tanLime: 'basin', tanDry: 'shed', tanDrum: 'drum', tanSplit: 'saw', tanExtract: 'flask', tanPlan: 'works',
+  potClay: 'basin', potWheel: 'crank', potKiln: 'furnace', potGlaze: 'flask', potDry: 'shed', potMill: 'mill', potPress: 'press', potPack: 'basket', potPlan: 'works',
+  furnDry: 'stack', furnTools: 'bench', furnJoint: 'ruler', furnLathe: 'crank', furnShop: 'shed', furnSaw: 'saw', furnSet: 'notebook', furnSteam: 'gear', furnPlan: 'works',
+  appSheet: 'anvil', appCast: 'ladle', appDies: 'mould', appShop: 'bench', appPress: 'press', appParts: 'nut', appSteam: 'gear', appEnamel: 'furnace', appPlan: 'line',
   cottonNets: 'net', fishCrews: 'people', sailCanoe: 'boat', fishPro: 'fish', beachSeine: 'seine', seaCanoes: 'rowboat', freshFish: 'basket', fishCalendar: 'calendar', fishFleet: 'fleet',
   forestCare: 'billhook', seedTrees: 'acorn', forestNursery: 'potplant', silviculture: 'tree', forestInventory: 'notebook', fastTrees: 'tallTree', fireBreaks: 'flame', lineRegen: 'rows', forestPlan: 'map',
   axes: 'axe', oxSkidding: 'yoke', crosscutSaw: 'crosscut', skidTracks: 'road', fellingTools: 'twoAxes', logWinches: 'winch', timberSlides: 'slide', fellingCrews: 'people', lightRail: 'railcar',
@@ -134,7 +142,7 @@ const TECH_ART = {
   screwPress: 'press', clarifying: 'drop', millPrep: 'kettle', millPress: 'gear', fruitStripper: 'mill', fruitDigester: 'drum', millResidues: 'scrap', settlingTanks: 'tanks', millIntegrated: 'line', millComplex: 'works',
   ashLye: 'basin', soapCraft: 'flask', soapFormula: 'scales', soapKettles: 'kettle', soapSemi: 'crank', moldedSoap: 'soap', soapMech: 'gear', soapSupply: 'cart', soapIndustry: 'works',
 };
-const SECTOR_INK = { 'Bois': '#4f6b3a', 'Palmier': '#8a5a2b', 'Cultures et élevage': '#6d6420', 'Pêche': '#1f4e6b', 'Construction': '#8a4a2b', 'Sidérurgie': '#7a2f24', 'Outils': '#5b4a7a' };
+const SECTOR_INK = { 'Bois': '#4f6b3a', 'Palmier': '#8a5a2b', 'Cultures et élevage': '#6d6420', 'Pêche': '#1f4e6b', 'Textile et cuir': '#6f4a7a', 'Maison': '#7d5a34', 'Construction': '#8a4a2b', 'Sidérurgie': '#7a2f24', 'Outils': '#5b4a7a' };
 
 // Un timbre d'amélioration, dans la direction artistique des timbres des bâtiments (stampHtml) : son dessin à elle, l'encre de son secteur, et le stade
 // en guise de valeur faciale. Au point : imprimé plein ; en attente : gris ; sinon : le trait sur papier clair.

@@ -628,6 +628,8 @@ const marketUnmetMonthlyValue = (g, weeks = 4) => marketUnmetUnits(g, weeks) * W
 // Lot R10, partie 7 : chaque signal est lu dans la perspective du bien (goodOutlook) ; ses composantes sont gardées une à une (privateSignalParts) pour la page
 // « Signaux d'investissement ». Le signal d'une filière reste la plus forte de ses composantes, moins ce que produiront les sites en chantier ou demandés ;
 // une composante de plus vient de la perspective : le manque entre ce que le pays peut produire (capacité installée) et la demande attendue, moins les invendus.
+// Les matières qu'un atelier peut faire venir de l'étranger : on peut coudre du tissu importé (chaînes de l'auteur, 16 décembre 2026)
+const IMPORT_INPUTS = ['cotton', 'cloth', 'leather', 'iron', 'salt'];
 function privateSignalParts() {
   const m = WEEKS_PER_MONTH, parts = {};
   const h = state.hh;
@@ -661,7 +663,7 @@ function privateSignalParts() {
     const P = parts[t] = parts[t] || {};
     P.chantiers = (building + queued) * perSite * marketPrice(def.output); // à retrancher
     // Un atelier sans intrant produit sur place ne trouve pas d'investisseur
-    P.sansIntrant = Object.entries(inputsOf(def)).some(([g, per]) => localOutput(g) * m < perSite * per);
+    P.sansIntrant = Object.entries(inputsOf(def)).some(([g, per]) => !IMPORT_INPUTS.includes(g) && localOutput(g) * m < perSite * per);
   }
   return parts;
 }

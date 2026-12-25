@@ -88,7 +88,7 @@ function practiceTechs(f, active) {
 }
 // Un programme (choix fondateurs revus, lot 2) : une quantité de travail (l'effort qui reste), menée par 1, 2 ou 3 équipes, à un
 // rythme (normal, urgent, très urgent). Une équipe seule au rythme normal coûte ses salaires (RESEARCH.programTeam) et ses essais
-// (l'effort étalé sur le rythme normal), achetés en outils et en biens de consommation. Avec plus d'équipes, le temps ne baisse que
+// (l'effort étalé sur le rythme normal), achetés en outils et en appareils. Avec plus d'équipes, le temps ne baisse que
 // jusqu'à RESEARCH.teamTime (elles refont en partie les mêmes essais). L'urgence : le même travail en moins de semaines, avec les
 // mêmes équipes, payé en heures supplémentaires et en prime de stress, et des biens achetés d'un coup (RESEARCH.paces).
 const nominalWeeks = k => TECHS[k].months * WEEKS_PER_MONTH;
@@ -274,7 +274,7 @@ function researchWeek() {
   // Chaque programme garde ses gens du lancement à la fin (24 décembre 2026, demande de l'auteur) : ni les ministères, ni les sites, ni les chantiers ne peuvent les
   // prendre, et il ne s'abandonne pas. Budget voté épuisé, ministère en pause ou Trésor à sec : l'équipe passe en chômage technique (demi-salaire, RESEARCH.idleDays) et une
   // rallonge est demandée au parapheur (affaire « extra », sim_session.js) ; si rien ne vient, elle part vers d'autres emplois, et l'avancement est gardé.
-  // Les essais prennent des outils et des biens de consommation au dépôt de la recherche : s'ils manquent, l'équipe attend (payée) et le programme avance d'autant moins.
+  // Les essais prennent des outils et des appareils au dépôt de la recherche : s'ils manquent, l'équipe attend (payée) et le programme avance d'autant moins.
   crewLosses();
   const staff = {};
   if (R.programs.length) researchDepot(true);

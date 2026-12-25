@@ -203,10 +203,16 @@ function marketPops() {
   return out;
 }
 const districtMarkets = d => Object.values(state.markets || {}).filter(m => districtOf(marketCell(m)) === d);
-const marketTarget = (m, pops = marketPops()) => Math.ceil((pops[m.key] || 0) / DISTRICT.peoplePerShop);
+const zoneTarget = (m, z, pops, growth = 1) => Math.ceil((pops[m.key] || 0) * growth / MARKET.zones[z].per);
+// Les tranches de 10 places qu'il faut à une zone : seulement si elle est presque pleine, ou si quelqu'un attend sans place
+function zoneTranches(m, z, pops = marketPops(), growth = 1) {
+  const tot = m[z] || 0, used = zoneUsed(m, z), Z = MARKET.zones[z], wait = zoneQueue(m, z).length > 0 && used >= tot;
+  if (marketWorks(m, Z.type) || marketWorks(m, 'marketBase') || !wait && used < tot * MARKET.fullAt) return 0;
+  return clamp(Math.max(wait ? 1 : 0, Math.ceil((zoneTarget(m, z, pops, growth) - tot) / MARKET.step)), 0, MARKET.maxTranches);
+}
 // Un chantier d'extension de ce marché, de n'importe quel maître d'ouvrage (le district ou l'État), déjà prévu ou en cours
 const marketWork = (m, type) => state.projects.find(p => p.type === type && p.x === m.x && p.y === m.y && ['planned', 'queued', 'active'].includes(p.status));
-const MARKET_EXT = { marketShops: '10 boutiques', marketDepots: '2 dépôts' };
+const MARKET_EXT = { marketBase: '30 places', marketShops: '10 boutiques de vivres', marketHomes: '10 boutiques de la maison', marketDepots: '10 dépôts' };
 // ---------- Les halles en concession (24 décembre 2026, décision de l'auteur) ----------
 // Quand la dotation votée dépasse ses recettes propres, un district ne bâtit plus ses boutiques seul : un commerçant qui a de l'épargne paie d'avance les loyers
 // de plusieurs années de la nouvelle halle, le district bâtit, garde le reste en caisse, et la halle lui revient à la fin.
@@ -254,26 +260,23 @@ function districtLaunch(d, m, type) {
   addLog(`${d.name} : extension du ${marketName(m)} (${MARKET_EXT[type]}), devis ${fmt(quote)}.`);
   return true;
 }
-// Une fois par mois : pour chaque marché de son territoire, d'un coup autant d'extensions de boutiques qu'il en faut pour atteindre une boutique pour 100 habitants
-// servis (moins celles déjà en chantier), une de plus si la file attend sans place libre ; des dépôts si la file le demande. Chacune doit être couverte par la caisse.
+// Une fois par mois : un marché sans place reçoit ses 30 premières places d'un seul chantier ; ensuite, chaque zone presque pleine reçoit ses tranches de 10 (zoneTranches)
+// Chacune doit être couverte par la caisse.
 const marketWorks = (m, type) => state.projects.filter(p => p.type === type && p.x === m.x && p.y === m.y && ['planned', 'queued', 'active'].includes(p.status)).length;
 function districtBuildMarkets(d) {
   const pops = marketPops();
   d.wait = null;
   d.stop = null;
   // Le marché le plus en retard d'abord (boutiques manquantes, puis file d'attente) : c'est lui qui passe en premier sur la caisse
-  const late = m => Math.max(0, marketTarget(m, pops) - (m.shops || 0)) + (m.shopQueue || []).length + (m.depotQueue || []).length;
+  const late = m => (placesTotal(m) ? 0 : 100) + Object.keys(MARKET.zones).reduce((t, z) => t + zoneTranches(m, z, pops) * 10 + zoneQueue(m, z).length, 0);
   // Un district sans marché ouvre le sien, dans son bourg le plus peuplé (24 décembre 2026)
   if (!districtMarkets(d).length) {
-    const c = districtCells(d).filter(c => (isCapital(c) || townsAt(c).length) && c.pop >= DISTRICT.peoplePerShop).sort((a, b) => b.pop - a.pop)[0], m = c && { key: idx(c.x, c.y), x: c.x, y: c.y, shops: 0, depots: 0 };
-    if (m && !marketWork(m, 'marketShops')) districtLaunch(d, m, 'marketShops');
+    const c = districtCells(d).filter(c => (isCapital(c) || townsAt(c).length) && c.pop >= 100).sort((a, b) => b.pop - a.pop)[0], m = c && { key: idx(c.x, c.y), x: c.x, y: c.y, shops: 0, homes: 0, depots: 0 };
+    if (m && !marketWork(m, 'marketBase')) districtLaunch(d, m, 'marketBase');
   }
   for (const m of districtMarkets(d).sort((a, b) => late(b) - late(a) || a.key - b.key)) {
-    const target = marketTarget(m, pops), shops = m.shops || 0, running = marketWorks(m, 'marketShops');
-    let n = Math.max(0, Math.ceil((target - shops - 10 * running) / 10));
-    if (!n && !running && (m.shopQueue || []).length > 0 && placesUsedShops(m) >= shops) n = 1;
-    for (let i = 0; i < n; i++) if (!districtLaunch(d, m, 'marketShops')) break;
-    if ((m.depotQueue || []).length > 0 && placesUsedDepots(m) >= (m.depots || 0) && !marketWork(m, 'marketDepots')) districtLaunch(d, m, 'marketDepots');
+    if (!placesTotal(m)) { if (!marketWork(m, 'marketBase') && (pops[m.key] || 0) >= 100) districtLaunch(d, m, 'marketBase'); continue; }
+    for (const z in MARKET.zones) for (let i = zoneTranches(m, z, pops); i > 0; i--) if (!districtLaunch(d, m, MARKET.zones[z].type)) break;
   }
   if (d.wait) d.waitSince = d.waitSince || state.day; else d.waitSince = null;
 }
@@ -357,24 +360,13 @@ function districtGrowth(d) {
   if (then && then.pop > 0) return { value: clamp(totalPopulation() / then.pop, 1, 2), src: 'du pays' };
   return { value: 1, src: 'aucune' };
 }
-// Le programme chiffré : les extensions de boutiques qu'il faudra pour une boutique pour 100 habitants (population × croissance) moins celles
-// bâties et en chantier, plus autant d'extensions de dépôts qu'il en a lancé ces 12 derniers mois, chacune au devis du jour
+// Le programme chiffré : les places de marché qu'il faudra (population × croissance), au devis du jour
 function districtProgram(d, growth = 1) {
   const pops = marketPops(), items = [], ms = districtMarkets(d).sort((a, b) => a.key - b.key);
   let cost = 0, shops = 0, depots = 0;
   for (const m of ms) {
-    const target = Math.ceil((pops[m.key] || 0) * growth / DISTRICT.peoplePerShop);
-    const n = Math.max(0, Math.ceil((target - (m.shops || 0) - 10 * marketWorks(m, 'marketShops')) / 10));
-    if (!n) continue;
-    const unit = districtQuote(m, 'marketShops');
-    items.push({ market: marketName(m), type: 'marketShops', n, unit });
-    cost += n * unit; shops += n;
-  }
-  const nd = (d.launched || []).filter(l => l.type === 'marketDepots' && state.day - l.day <= 365).length;
-  if (nd && ms.length) {
-    const unit = districtQuote(ms[0], 'marketDepots');
-    items.push({ market: marketName(ms[0]), type: 'marketDepots', n: nd, unit });
-    cost += nd * unit; depots = nd;
+    const L = placesTotal(m) ? Object.keys(MARKET.zones).map(z => [MARKET.zones[z].type, zoneTranches(m, z, pops, growth)]) : [['marketBase', marketWorks(m, 'marketBase') || (pops[m.key] || 0) < 100 ? 0 : 1]];
+    for (const [type, n] of L) if (n) { const unit = districtQuote(m, type); items.push({ market: marketName(m), type, n, unit }); cost += n * unit; if (type === 'marketDepots') depots += n; else shops += n; }
   }
   const sv = districtServicesProgram(d); // lot B : les bâtiments de service prévus, au devis du jour
   items.push(...sv.items);

@@ -965,7 +965,7 @@ function countryDemandParts(c, g) {
   const general = need * G.import / 12, industrial = industry * G.import / 12;
   return { need, industry, general, industrial, imports: general + industrial };
 }
-// Importation mensuelle d'un pays pour un bien (t, ou unités pour les briques, les outils et les biens de consommation)
+// Importation mensuelle d'un pays pour un bien (t, ou unités pour les briques, les outils, les habits et les objets)
 const countryImports = (c, g) => countryDemandParts(c, g).imports;
 const toUnits = (g, v) => DEMAND.countedInUnits.includes(g) ? v : qOf(g, v);
 // Les pays ne s'achètent que ce que Rasi peut fabriquer : le reste n'est pas un débouché
@@ -1044,7 +1044,7 @@ function marketStudy(c) {
     buys.push({ good: g, importsT: imp, outlet: buy ? buy[1] : 0, coefs: { prod: q.prod, demand: q.demand, living: q.living, coef: q.coef }, reference: q.reference, price: [q.price * BUY_PRICE.range[0], q.price * BUY_PRICE.range[1]] });
   }
   for (const [g, f] of Object.entries(M.sells || {})) sells.push({ good: g, factor: f.slice(2) });
-  const competitors = ['Bahari (tout, au prix mondial)', ...Object.keys(COUNTRIES).filter(k => k !== c && k !== 'bahari' && FOREIGN_PROFILE[k].goods.food.import === 0).map(k => `${MARKETS[k].name} (vivres)`), ...(c !== 'miji' ? ['Miji (biens de consommation, savon)'] : [])];
+  const competitors = ['Bahari (tout, au prix mondial)', ...Object.keys(COUNTRIES).filter(k => k !== c && k !== 'bahari' && FOREIGN_PROFILE[k].goods.food.import === 0).map(k => `${MARKETS[k].name} (vivres)`), ...(c !== 'miji' ? ['Miji (tissu, habits, savon)'] : [])];
   const rel = state.relations[c] ?? DIPLOMACY.relationStart;
   const levers = [
     ['Relation', `${fmt(rel)} → facteur ${fmt(cap.f.relation)} ; +10 points de relation : part × ${fmt((0.5 + (rel + 10) / 100) / cap.f.relation)}`],

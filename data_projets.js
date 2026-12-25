@@ -12,9 +12,9 @@ const CONCESSION = { types: ['palm', 'fishery', 'logging', 'quarry', 'clayPit', 
 const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 'Ports', proximite: 'Services publics de proximité', centres: 'Grands centres de services publics', administration: 'Administration publique', urbanisme: 'Urbanisme' };
 // Gabarit des cartes (20 décembre 2026, décision de l'auteur) : la production se range en trois lignes, comme les trois compartiments des industries
 const PROJECT_TIERS = {
-  primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'coalMine', 'farm', 'fishery', 'palm', 'saltworks'] },
-  intermediate: { name: 'Production intermédiaire', types: ['charcoal', 'bloomery', 'sawpit', 'oilMill', 'ranch'] },
-  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'dairyWorks', 'curing', 'cartwright'] },
+  primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'coalMine', 'farm', 'fishery', 'palm', 'saltworks', 'cottonField'] },
+  intermediate: { name: 'Production intermédiaire', types: ['charcoal', 'bloomery', 'sawpit', 'oilMill', 'ranch', 'weaving', 'tannery'] },
+  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'dairyWorks', 'curing', 'cartwright', 'tailor', 'fineTailor', 'pottery', 'furnitureWorks', 'applianceWorks'] },
 };
 const PROJECTS = {
   // Lot V4-L1 : le port grandit par quais. « jetty » est le quai en bois, « port » le quai en pierre (les noms internes restent) : chacun ajoute un quai
@@ -317,6 +317,62 @@ const PROJECTS = {
     labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 1, max: 1 } },
     effect: { facility: 'curing' },
   },
+  cottonField: {
+    cat: 'production', name: 'Champ de coton', ministry: 'agriculture',
+    description: 'En plaine : le coton se cueille et s’égrène sur place, un hectare par ouvrier. À la main, la fibre revient trois fois plus cher qu’à l’étranger ; la recherche change cela vite. Chaque hectare est pris aux vivres.',
+    site: 'plain', repeatable: true,
+    materials: { tools: 8, sawnWood: 8 }, labor: { N: { monthMen: 8, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'cottonField' },
+  },
+  weaving: {
+    cat: 'production', name: 'Tissage', ministry: 'industry',
+    description: 'On file et on tisse : 1,1 kg de coton pour 1 kg de cotonnade. À la main, 9 kg par ouvrier et par mois : le tissu importé coûte moins cher tant que les métiers n’ont pas progressé.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 8, bricks: 3, tools: 4 }, labor: { N: { monthMen: 5, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'weaving' },
+  },
+  tailor: {
+    cat: 'production', name: 'Atelier de confection', ministry: 'industry',
+    description: 'On coupe et on coud des habits de tous les jours : 400 g de cotonnade par tenue, 40 tenues par ouvrier et par mois. Le tissu peut venir de l’étranger.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 6, tools: 4 }, labor: { N: { monthMen: 4, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'tailor' },
+  },
+  fineTailor: {
+    cat: 'production', name: 'Maison de couture', ministry: 'industry',
+    description: 'Des habits de fête, brodés, avec du cuir : neuf fois plus de travail qu’un habit ordinaire. Les familles à l’aise en achètent un de temps en temps.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 6, bricks: 3, tools: 4 }, labor: { N: { monthMen: 4, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'fineTailor' },
+  },
+  tannery: {
+    cat: 'production', name: 'Tannerie', ministry: 'industry',
+    description: 'Les peaux de l’abattoir et du sel deviennent du cuir : une peau en donne 5 kg. Pour les habits de fête et l’armée.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 5, limestone: 6, tools: 3 }, labor: { N: { monthMen: 4, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'tannery' },
+  },
+  pottery: {
+    cat: 'production', name: 'Poterie', ministry: 'industry',
+    description: 'Jarres, bols et marmites d’argile : 260 pièces par ouvrier et par mois. Trop fragile pour voyager, chaque pays fait la sienne.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 3, bricks: 4, tools: 2 }, labor: { N: { monthMen: 3, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'pottery' },
+  },
+  furnitureWorks: {
+    cat: 'production', name: 'Usine de meubles', ministry: 'industry',
+    description: 'Lits, coffres et tabourets : 60 kg de planches par meuble, un peu plus d’un meuble par ouvrier et par mois. Au début, un meuble importé coûte moins cher.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 12, tools: 6 }, labor: { N: { monthMen: 5, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'furnitureWorks' },
+  },
+  applianceWorks: {
+    cat: 'production', name: 'Usine d’appareils', ministry: 'industry',
+    description: 'Marmites, lampes, poêles, horloges : 40 kg de fer par appareil. Au début, un appareil importé coûte trois à cinq fois moins cher : il faut plusieurs paliers de recherche.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 10, bricks: 6, tools: 8 }, labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'applianceWorks' },
+  },
   oilMill: {
     cat: 'production',
     name: 'Huilerie',
@@ -400,12 +456,18 @@ const PROJECTS = {
   hqCommerce: { cat: 'administration', name: 'Bureau du commerce', ministry: 'commerce', site: 'coast', hq: true,
     description: 'Bureau du commerce : licences, commerçants, marchés et commandes spéciales.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
-  marketShops: { cat: 'urbanisme', name: 'Extension de marché (10 boutiques)', ministry: 'commerce', site: 'market', repeatable: true,
-    description: 'Dix boutiques de 12 m² sous auvent, sur le terrain de marché d’un bourg ou de la capitale : des places à louer aux commerçants.',
+  marketBase: { cat: 'urbanisme', name: 'Marché (30 places)', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Un marché complet, en un seul chantier : 10 boutiques de vivres, 10 boutiques de la maison (habits, poterie, appareils, savon) et 10 dépôts (bois, matériaux, meubles). Il s’allonge ensuite par tranches de 10.',
+    materials: { sawnWood: 30, rawWood: 30 }, labor: { N: { monthMen: 50, max: 15 }, Q: { monthMen: 8, max: 4 } }, effect: { market: { shops: 10, homes: 10, depots: 10 } } },
+  marketShops: { cat: 'urbanisme', name: 'Marché : 10 boutiques de vivres', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Dix boutiques de 12 m² sous auvent, pour les marchands de vivres.',
     materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { shops: 10 } } },
-  marketDepots: { cat: 'urbanisme', name: 'Extension de marché (2 dépôts)', ministry: 'commerce', site: 'market', repeatable: true,
-    description: 'Deux dépôts de bois et de matériaux de 100 m² : les marchands de bois y tiennent 50 t chacun.',
-    materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { depots: 2 } } },
+  marketHomes: { cat: 'urbanisme', name: 'Marché : 10 boutiques de la maison', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Dix boutiques pour les marchands d’habits, de poterie, d’appareils et de savon.',
+    materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { homes: 10 } } },
+  marketDepots: { cat: 'urbanisme', name: 'Marché : 10 dépôts', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Dix dépôts de 100 m² pour le bois, les matériaux et les meubles : 50 t chacun.',
+    materials: { sawnWood: 20, rawWood: 20 }, labor: { N: { monthMen: 30, max: 10 }, Q: { monthMen: 5, max: 3 } }, effect: { market: { depots: 10 } } },
   // Lot R8, partie 4 : l'agence de la réserve stratégique (sans elle, pas de réserve), du Commerce
   reserveAgency: { cat: 'administration', name: 'Agence de la réserve stratégique', ministry: 'commerce', site: 'town',
     description: 'L’agence qui gère la réserve stratégique nationale : elle achète, garde et débloque les stocks de l’État (Commerce › Stocks de l’État › Réserve stratégique). Sans elle, pas de réserve ; elle ouvre au catalogue les entrepôts de réserve, un par bien.',
@@ -532,7 +594,7 @@ for (const t of SITE_BUFFER.types) {
   P.labor.N.monthMen += Math.ceil(P.bufferT / 100 * SITE_BUFFER.laborNPerHundredT);
 }
 // Lot R8, partie 4 : un entrepôt de réserve par bien (catalogue ouvert par l'agence), bâti comme un entrepôt ordinaire, près du port
-const RESERVE_GOODS = ['tools', 'food', 'soap', 'consumerGoods', 'iron', 'sawnWood', 'rawWood', 'limestone', 'bricks', 'palmOil', 'charcoal', 'coal', 'clay', 'ironOre'].filter(g => GOODS[g]);
+const RESERVE_GOODS = ['tools', 'food', 'soap', 'clothes', 'cloth', 'iron', 'sawnWood', 'rawWood', 'limestone', 'bricks', 'palmOil', 'charcoal', 'coal', 'clay', 'ironOre'].filter(g => GOODS[g]);
 const RESERVE_STORE_TYPES = RESERVE_GOODS.map(g => 'reserveStore_' + g);
 for (const g of RESERVE_GOODS) PROJECTS['reserveStore_' + g] = {
   cat: 'transport', name: `Entrepôt de réserve : ${GOODS[g].name.toLowerCase()}`, ministry: 'commerce', site: 'land', needsAgency: true,

@@ -30,13 +30,13 @@ const PORT_RESERVES = { food: 200, tools: 10 }; // 200 sacs (20 t)
 // sells : ce que le pays vend, avec un facteur de prix ('all' = la tutelle vend de tout, sauf ce qui ne s'exporte que de Rasi).
 // Routes de terre : seulement par un poste frontière (l'avant-poste nord) ; fret jusqu'à la frontière, puis transport terrestre.
 const ROUTES = {
-  visiwani: { name: 'Visiwani',        mode: 'sea',  weeks: 1, freightPerTon: 6,  sells: { consumerGoods: 1, palmOil: 1 } },
+  visiwani: { name: 'Visiwani',        mode: 'sea',  weeks: 1, freightPerTon: 6,  sells: { cotton: 1, palmOil: 1 } },
   bahari:   { name: 'Bahari',          mode: 'sea',  weeks: 4, freightPerTon: 22, sells: 'all' },
-  irin:     { name: 'Irin',            mode: 'land', weeks: 4, freightPerTon: 20, sells: { iron: 0.85, tools: 0.85 }, transit: true }, // par la terre, à travers le col : seulement avec un accord de transit
-  far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { consumerGoods: 0.9 } },
+  irin:     { name: 'Irin',            mode: 'land', weeks: 4, freightPerTon: 20, sells: { iron: 0.85, tools: 0.85, clothes: 1, furniture: 0.9, appliances: 0.85 }, transit: true }, // par la terre, à travers le col : seulement avec un accord de transit
+  far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { clothes: 0.9 } },
   agba:     { name: 'Agba',            mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
-  aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
-  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { consumerGoods: 1, tools: 1 } },
+  aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1, cotton: 0.9 } },
+  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { cloth: 1, clothes: 1, tools: 1 } },
 };
 // Transport terrestre en charrette, compté dans les prix et dans les comptes des entreprises
 const LAND = { costPerTonKm: 0.7 };
@@ -60,7 +60,7 @@ const MERCHANTS = {
   graceMonths: 6,            // six mois de grâce après l'installation : aucune sortie (sauf une place reprise pour loyers impayés)
   lossMonths: 6,             // ensuite, sortie après 6 mois de pertes d'affilée (marge du mois moins loyers, vendeurs et son salaire)
   negociants: false,         // fonctions de négociant en pause (lot R12) : plus aucun commerçant ne le devient
-  seedGoods: ['food', 'fish', 'consumerGoods', 'soap', 'palmOil', 'rawWood', 'sawnWood'], // l'amorce de la première semaine ne remplit pas de stock de calcaire, briques, argile, outils
+  seedGoods: ['food', 'fish', 'clothes', 'soap', 'palmOil', 'rawWood', 'sawnWood'], // l'amorce de la première semaine ne remplit pas de stock de calcaire, briques, argile, outils
   license: 100,              // licence demandée au Commerce
   entryUnservedMonth: 300,   // un candidat se présente quand la demande non servie d'un marché dépasse 300 par mois…
   entryMarginCover: 2,       // … et que la marge de référence sur sa part attendue (ventes de la spécialité et ce qui manque, partagées entre les places) paie deux fois sa place (il vit de l'autre moitié)
@@ -76,8 +76,8 @@ const MERCHANTS = {
   keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
   expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
-  specialties: { food: ['food', 'fish', 'saltFish', 'meat', 'milk', 'dairy', 'palmOil', 'salt'], goods: ['consumerGoods', 'soap'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools', 'coal', 'charcoal'] },
-  specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
+  specialties: { food: ['food', 'fish', 'saltFish', 'meat', 'milk', 'dairy', 'palmOil', 'salt'], goods: ['clothes', 'fineClothes', 'pottery', 'appliances', 'soap'], materials: ['rawWood', 'sawnWood', 'furniture', 'limestone', 'bricks', 'clay', 'tools', 'coal', 'charcoal'] },
+  specialtyNames: { food: 'vivres', goods: 'habits et objets de la maison', materials: 'bois, matériaux et meubles' },
 };
 // Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).
 // Il suit la couverture : invendus des producteurs ÷ demande hebdomadaire moyenne (4 semaines). Pas de plancher : quand
@@ -97,11 +97,15 @@ const DOMESTIC_PRICE = {
 // la couverture qui fait bouger son prix est plafonnée à cette durée (1 semaine), il n'y a pas de soldes différés, et son prix réagit plus vite (jusqu'à 10 % par semaine).
 // Les autres horizons (stock des commerçants, des ateliers) étaient déjà limités à une semaine ; la perte est dans spoilStart / spoilEnd.
 const PERISHABLE = { shelfWeeks: 1, skipClearance: true, priceMaxStep: 0.1 };
-// Marchés : propriété publique du district ; places louées à la semaine ; deux zones : boutiques (5 t : vivres, biens de consommation) et dépôts (50 t : matériaux)
+// Marchés : propriété publique du district ; places louées à la semaine ; deux zones : boutiques (5 t : vivres, habits, objets de la maison) et dépôts (50 t : matériaux)
 const MARKET = {
   placeRentWeek: 10,         // loyer d'une place, par semaine
-  capitalShops: 20,          // marché de départ : 20 boutiques à la capitale…
-  capitalDepots: 2,          // … et 2 dépôts (zone des matériaux)
+  // Trois zones, chacune avec ses places et sa file (décision de l'auteur, 25 décembre 2026) : vivres, objets de la maison, dépôts (matériaux et meubles).
+  // Un marché s'ouvre d'un seul chantier de 30 places, 10 par zone ; ensuite, chaque zone s'allonge par tranches de 10 quand elle se remplit
+  zones: { shops: { spec: 'food', type: 'marketShops', queue: 'shopQueue', name: 'boutiques de vivres', per: 100 }, homes: { spec: 'goods', type: 'marketHomes', queue: 'homeQueue', name: 'boutiques de la maison', per: 300 }, depots: { spec: 'materials', type: 'marketDepots', queue: 'depotQueue', name: 'dépôts', per: 600 } },
+  step: 10, fullAt: 0.8, maxTranches: 3, // une zone prise à 80 % s'allonge ; per : habitants servis par place
+  capitalShops: 10, capitalHomes: 10, // le marché de départ de la capitale : les mêmes 30 places
+  capitalDepots: 10,
   townShops: 0,              // un nouveau bourg a son terrain de marché, à aménager (extension)
   shopT: 5, depotT: 50,      // capacité d'une boutique (12 m², 25 m² avec les allées) et d'un dépôt de bois (100 m², 300 m²)
   maxShare: 0.25,            // pas de place nouvelle au-delà de 25 % des places d'un marché, ni de 25 % des places d'un même type (BV4-2)
@@ -114,13 +118,13 @@ const MARKET = {
   allocation: ['incumbents', 'queue'],
 };
 // Ce que les colons ont apporté en 1860 : le premier stock des commerçants
-const START_MARKET = { food: 400, consumerGoods: 150 };
+const START_MARKET = { food: 400, clothes: 300, appliances: 6 };
 
 // Agrandissement des sites : chaque niveau ajoute 50 % de postes, à prix fixe (BUILDING : bâtiment de 10 niveaux, extensions au-delà)
 // ---------- Société nationale de distribution (entreprise publique) ----------
 // Elle importe ce que l'État commande, détient les stocks du port et des entrepôts (biens d'équipement, intermédiaires,
 // matériaux, vivres des camps) et les revend au coût rendu plus sa marge à qui en a besoin : chantiers de l'État,
-// entreprises publiques, sociétés privées. Les commerçants privés gardent les biens de consommation des ménages.
+// entreprises publiques, sociétés privées. Les commerçants privés gardent les biens des ménages.
 const DISTRIBUTION = {
   name: 'Société nationale de distribution',
   capitalShare: 0.5,     // capital de départ : la moitié du Trésor à son lancement (tout l'approvisionnement passe par elle)
@@ -167,7 +171,7 @@ const QUAY_CATS = {
   timber:  { name: 'Bois et barres',     gear: 'grue à bras et parc à bois',     goods: ['rawWood', 'sawnWood', 'ironBars'],         gain: 0.5, N: 4 },
   liquid:  { name: 'Liquides',           gear: 'cuves, fûts et pompes à bras',   goods: ['palmOil'],                                 gain: 1,   N: 2 },
   sacks:   { name: 'Sacs',               gear: 'palans et magasin couvert',      goods: ['food', 'palmFruit', 'salt'],                       gain: 0.5, N: 4 },
-  crates:  { name: 'Caisses et ballots', gear: 'palans et hangar fermé',         goods: ['tools', 'consumerGoods', 'soap', 'hides', 'dairy', 'saltFish'], gain: 0.5, N: 4 },
+  crates:  { name: 'Caisses et ballots', gear: 'palans et hangar fermé',         goods: ['tools', 'cotton', 'cloth', 'clothes', 'fineClothes', 'leather', 'furniture', 'appliances', 'soap', 'hides', 'dairy', 'saltFish'], gain: 0.5, N: 4 },
 };
 const quayCatOf = g => Object.keys(QUAY_CATS).find(c => QUAY_CATS[c].goods.includes(g)) || null;
 // Un quai décharge au coût de ses dockers plus 10 % (la marge de toute société publique) ; une marchandise laissée au port (hors la Société, dont il est l'entrepôt de départ)
@@ -189,7 +193,7 @@ const ANCHORAGE = { freeWeeks: 2, rate: 0.5 };
 const TRANSPORT = { startCarts: 25, cartTons: 1, get driverWageMonth() { return driverPay(); } };
 // Lots entiers (7 décembre 2026, décision de l'auteur) : ce qui se compte dans ces unités ne bouge que par unités entières (lotUp, lotDown, sim_logistics.js) ;
 // les autres biens (tonnes, milliers de briques…) jamais par moins d'une unité. La fraction reste sur place : une caisse entamée se consomme sur le site.
-const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes', 'carrosses', 'chalands', 'pièces', 'machines'];
+const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes', 'carrosses', 'chalands', 'pièces', 'machines', 'tenues'];
 // Contenants (12 décembre 2026) : dans quoi chaque bien voyage ; ils décident des modes possibles. kg : poids d'un contenant ;
 // porte : un porteur le prend (25 kg au plus) ; wagon : couvert, plat, ouvert ou bestiaux. Les unités et les prix du jeu ne changent pas.
 const PORTER_LOAD_KG = 25;
@@ -200,7 +204,11 @@ const CONTAINERS = {
   coal: { name: 'vrac', kg: 25, wagon: 'ouvert' },
   charcoal: { name: 'sac', kg: 25, wagon: 'couvert' },        bricks: { name: 'charge de 10 briques', kg: 25, wagon: 'ouvert' },
   tools: { name: 'caisse', kg: 50, wagon: 'couvert' },        food: { name: 'sac', kg: 100, wagon: 'couvert' },
-  consumerGoods: { name: 'ballot', kg: 50, wagon: 'couvert' }, soap: { name: 'caisse', kg: 25, wagon: 'couvert' },
+  cotton: { name: 'balle', kg: 100, wagon: 'couvert' },         cloth: { name: 'rouleau', kg: 25, wagon: 'couvert' },
+  clothes: { name: 'ballot', kg: 25, wagon: 'couvert' },       fineClothes: { name: 'ballot', kg: 25, wagon: 'couvert' },
+  leather: { name: 'rouleau', kg: 25, wagon: 'couvert' },      pottery: { name: 'panier', kg: 25, wagon: 'couvert' },
+  furniture: { name: 'meuble', kg: 60, wagon: 'couvert' },     appliances: { name: 'caisse', kg: 40, wagon: 'couvert' },
+  soap: { name: 'caisse', kg: 25, wagon: 'couvert' },
   palmOil: { name: 'fût', kg: 200, wagon: 'couvert' },        palmFruit: { name: 'panier', kg: 25, wagon: 'couvert' },
   fish: { name: 'panier', kg: 25, wagon: 'couvert' },         meat: { name: 'baril', kg: 100, wagon: 'couvert' },
   milk: { name: 'bidon', kg: 20, wagon: 'couvert' },          hides: { name: 'peau', kg: 10, wagon: 'couvert' },
