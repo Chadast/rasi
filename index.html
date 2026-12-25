@@ -781,6 +781,7 @@
   .sess-fin { margin: 12px 0 0; } .sess-back { display: flex; gap: 12px; align-items: center; margin: 0 0 8px; } .sess-back b { font: 400 21px var(--display); } .sess-back span:first-of-type { flex: 1; } .sess-talk { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 8px; } .sess-talk > div { border: 1px solid var(--line); border-top: 3px solid var(--ink); padding: 7px 11px; } .sess-talk p { margin: 4px 0; }
   .sess-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dotted var(--line); } .sess-line.tot { border-top: 2px solid var(--ink); margin-top: 6px; font-size: 17px; } .sess-bar { height: 10px; border: 1px solid var(--ink); margin: 6px 0; } .sess-bar i { display: block; height: 100%; background: var(--ink); } .sess-bar i.over { background: #b23a2e; }
   .found-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+  .slides { display: grid; gap: 4px; max-width: 560px; margin: 6px 0; } .slide { display: grid; grid-template-columns: 200px 1fr 40px; gap: 10px; align-items: center; } .slide b { text-align: right; }
   .found-opt { display: block; border: 1px solid var(--line); padding: 6px 8px; cursor: pointer; }
   .found-opt:has(input:checked) { border: 2px solid var(--ink); background: rgba(0, 0, 0, 0.03); }
   #savesDialog input[type=text] { width: 260px; }
@@ -889,7 +890,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261438';
+    const VERSION = '20261439';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

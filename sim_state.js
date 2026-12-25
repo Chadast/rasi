@@ -64,7 +64,7 @@ function newGame(seed = MAP.seed) {
     groups: JSON.parse(JSON.stringify(START_GROUPS)), // population par groupe : actifs, personnes à charge, épargne
     channels: {          // canaux d'immigration (Intérieur, onglet Réformes)
       bahari: { open: false, subsidized: false, next: 0 },
-      visiwani: { open: false, quotaPerYear: IMMIGRATION.visiwani.quotaPerYear, qualPerYear: 0, years: IMMIGRATION.visiwani.years, wage: IMMIGRATION.visiwani.wage, renew: false, next: 0 },
+      visiwani: { open: false, quotaPerYear: IMMIGRATION.visiwani.quotaPerYear, qualPerYear: IMMIGRATION.visiwani.qualPerYear, years: IMMIGRATION.visiwani.years, wage: IMMIGRATION.visiwani.wage, renew: false, next: 0 },
       continent: { open: false, acc: 0 },
     },
     laborContracts: [],  // lots de travailleurs sous contrat : effectif et fin du contrat

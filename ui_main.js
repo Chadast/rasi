@@ -106,6 +106,7 @@ function setupUi() {
   drawer.addEventListener('input', e => {
     const k = { spGood: 'spGood', spQty: 'spQty' }[e.target.id];
     if (k) { ui[k] = e.target.value; updateQuotes(); }
+    if (e.target.type === 'range' && e.target.dataset.channel) e.target.nextElementSibling.textContent = fmtP(Number(e.target.value)); // le curseur se lit pendant qu'on le tire
   });
   drawer.addEventListener('change', e => {
     if ('bilanYear' in e.target.dataset) { ui.bilY = e.target.value; render(); return; }
@@ -151,7 +152,7 @@ function setupUi() {
       if (e.target.type === 'checkbox') ch[f] = e.target.checked;
       else if (f === 'wage') ch.wage = clamp(Number(e.target.value) || 100, 100, 200) / 100;
       else if (f === 'years') ch.years = clamp(Math.round(Number(e.target.value) || 2), 2, 3);
-      else if (f === 'qualPerYear') ch.qualPerYear = clamp(Math.floor(Number(e.target.value) || 0), 0, IMMIGRATION.visiwani.qualPerYearMax);
+      else if (f === 'qualPerYear' || f === 'quotaPerYear') { const V = visiwaniQuota(), v = clamp(Math.floor(Number(e.target.value) || 0), 0, visiwaniSlide(f)); ch.quotaPerYear = V.n; ch.qualPerYear = V.q; ch[f] = v; }
       else ch[f] = Math.max(0, Math.floor(Number(e.target.value) || 0));
       if (f === 'open' && ch.open) addLog(`L’Intérieur ouvre le canal : ${{ bahari: 'colons de Bahari', visiwani: 'travailleurs sous contrat de Visiwani', continent: 'migrants du continent' }[e.target.dataset.channel]}.`);
       updateLabor();

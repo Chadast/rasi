@@ -399,14 +399,17 @@ function removePeople(n) {
     if (n <= 0) break;
   }
 }
-// Garde-fou : le quota annuel de Visiwani (ouvriers N et qualifiés Q ensemble) ne dépasse pas 10 % de la population ; au-delà, les deux sont ramenés au prorata, en personnes entières
+// Les contrats de Visiwani (25 décembre 2026) : deux curseurs libres, N et Q, dans une même limite de places par an (10 % de la population) ; un Q prend deux places.
+// Quand la population baisse sous ce que les curseurs demandent, les N cèdent leurs places d'abord.
 const visiwaniQuotaMax = () => Math.floor(IMMIGRATION.visiwani.quotaMaxShare * totalPopulation());
+const visiwaniUsed = (C = state.channels.visiwani) => C.quotaPerYear + (C.qualPerYear || 0) * IMMIGRATION.visiwani.qualPlaces;
 function visiwaniQuota() {
-  const C = state.channels.visiwani, max = visiwaniQuotaMax();
-  const N = C.quotaPerYear, Q = C.qualPerYear || 0, asked = N + Q, capped = asked > max;
-  const n = capped ? Math.round(max * N / asked) : N, q = capped ? Math.min(Q, max - n) : Q;
-  return { n, q, max, capped };
+  const C = state.channels.visiwani, max = visiwaniQuotaMax(), k = IMMIGRATION.visiwani.qualPlaces;
+  const q = Math.min(C.qualPerYear || 0, Math.floor(max / k)), n = Math.min(C.quotaPerYear, max - q * k);
+  return { n, q, max, left: Math.max(0, max - n - q * k), capped: visiwaniUsed(C) > max };
 }
+// Jusqu'où va un curseur, l'autre restant où il est
+const visiwaniSlide = f => { const V = visiwaniQuota(), k = IMMIGRATION.visiwani.qualPlaces; return f === 'qualPerYear' ? Math.floor((V.max - V.n) / k) : V.max - V.q * k; };
 // Regroupement familial : au 2e renouvellement, le contractuel fait venir sa famille (3 personnes à charge), devient résident
 // (groupe des migrants) et n'envoie plus de part de son salaire au pays. Sa famille a besoin d'un logement et de vivres.
 function reuniteFamily(lc) {

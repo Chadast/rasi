@@ -232,6 +232,14 @@ function migrateEndowmentR9a() {
   state.endowBase = { year, amount: tier ? tier.amount : 0 };
   addLog(`Dotation de la commission : ${fmt(state.endowBase.amount)} pour ${year} (inchangée) ; à partir du 1er janvier ${year + 1}, ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant, au plus ${fmt(ENDOWMENT.annualCap)}.`);
 }
+// Partie antérieure (SAVE_VERSION 108) : la dotation fond à partir de l'an prochain au plus tôt, et sur dix ans au moins
+function migrateFondsDepart() {
+  const y = gameDate().getUTCFullYear();
+  state.endowFrom = Math.max(ENDOWMENT.fadeFrom, y + 1);
+  addLog(`Dotation de la Commission : ${y < ENDOWMENT.settle.to ? `un fonds d’établissement de ${fmt(ENDOWMENT.settle.amount)} par an s’y ajoute jusqu’en ${ENDOWMENT.settle.to}. ` : ''}À partir de ${state.endowFrom}, elle baisse chaque année, jusqu’à zéro en ${fadeEnd()}.`);
+  if (visiwaniUsed() > visiwaniQuotaMax()) { const V = visiwaniQuota(), C = state.channels.visiwani; C.quotaPerYear = V.n; C.qualPerYear = V.q; }
+  addLog(`Contrats de Visiwani : la limite reste de ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population par an, mais les ouvriers qualifiés n’ont plus de plafond à eux. Un Q y prend ${fmt(IMMIGRATION.visiwani.qualPlaces)} places.`);
+}
 // Lot R9a, point 2 : la Santé et la Défense ne se fondent plus par le dispensaire ni par l'avant-poste (mais par leur bureau) :
 // une partie où l'un d'eux les avait fondées les garde fondées
 function migrateHqHealthDefenseR9a() {
@@ -523,7 +531,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 107; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 108; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -654,6 +662,7 @@ function applyState(s) {
   if (fromVersion < 93) migrateFilieres(); // la prospection par région, le personnel des ministères
   if (fromVersion < 98) migrateDistrictsE(); // chaque chef fixe son taux, une priorité par district, les bureaux commandés en double annulés
   if (fromVersion < 98 && state.wageIndex) migrateWages98();
+  if (fromVersion < 108) migrateFondsDepart(); // la dotation de la Commission, et les deux curseurs de Visiwani
   if (fromVersion < 107) migrateUrban(); // les services de la ville
   if (fromVersion < 106) migrateWorld(); // la vie des pays voisins et les prix du dehors
   if (fromVersion < 104) migrateOrdre(); // police, gendarmerie, armée de terre et loi sur l'armée

@@ -139,11 +139,11 @@ function drawFoundingWizard() {
     const [k, c] = choices[w.step - 2];
     html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen && !c.fresh ? ' <small>(l’usage d’aujourd’hui)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
   } else {
-    const L = f.candidates[w.cand];
+    const L = f.candidates[w.cand], rest = Object.values(FOUNDING_CHOICES[id] || {}).filter(c => c.quiet && c.options[c.default]);
     html += '<h4>Récapitulatif</h4><div class="cahier"><div class="cahier-col">'
       + `<div class="compte-row"><span>${gov ? 'Gouverneur' : 'Ministre'}</span><b>${esc(L.name)}</b></div>`
       + choices.map(([k, c]) => `<div class="compte-row"><span>${esc(c.name)}</span><b>${esc(c.options[w.choices[k]].name)}</b></div>`).join('')
-      + `</div></div>${choices.length ? `<p><small>${many ? 'Ces choix deviennent des lois : le Conseil pourra les changer.' : 'Ce choix devient une loi : le Conseil pourra la changer.'}</small></p>` : ''}`;
+      + `</div></div>${choices.length ? `<p><small>${many ? 'Ces choix deviennent des lois : le Conseil pourra les changer.' : 'Ce choix devient une loi : le Conseil pourra la changer.'}</small></p>` : ''}${rest.length ? `<p><small><b>Laissé à l’usage</b>, à changer au Conseil › Lois : ${rest.map(c => `${esc(c.name.charAt(0).toLowerCase() + c.name.slice(1))} (${esc(c.options[c.default].name.charAt(0).toLowerCase() + c.options[c.default].name.slice(1))})`).join(' ; ')}.</small></p>` : ''}`;
   }
   document.getElementById('foundingBody').innerHTML = html + wizNav(w.step, steps.length - 1, 'Fonder et inscrire au registre');
 }

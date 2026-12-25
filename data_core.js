@@ -13,7 +13,7 @@ const WALK_KM_PER_DAY = 30;
 const START = {
   year: 1860,
   colonists: 800,
-  treasury: 200000,
+  treasury: 240000,
   taxRate: 0.10, // impôt simple sur les revenus (cahier des charges §8.1)
 };
 

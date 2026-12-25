@@ -531,8 +531,8 @@ const FOUNDING_CHOICES = {
     } },
   },
   works: {
-    construction: { name: 'Qui bâtit pour l’État', default: 'regie', quiet: true, options: {
-      regie: { name: 'L’État seul', text: 'Les Travaux publics bâtissent tout, avec leurs ouvriers et leurs techniciens.' },
+    construction: { name: 'Qui bâtit pour l’État', default: 'regie', intro: 'Un appel d’offres dure quatre semaines, et l’entreprise la moins chère l’emporte. Vous payez 30 % à la signature, 30 % à la moitié et 40 % à la livraison. Il faut chez nous une cellule de marchés publics (1 T, 1 Q, 2 N) pour suivre trois chantiers.', options: {
+      regie: { name: 'L’État seul', text: 'Les Travaux publics bâtissent tout, avec leurs ouvriers et leurs techniciens : un technicien par chantier.' },
       mixte: { name: 'L’État et les entreprises', text: `Les Travaux publics prennent la tête de la file ; le reste part en appel d’offres. Une cellule de marchés publics suit ${BTP.cell.projects} chantiers dans sa région.` },
       entreprises: { name: 'Les entreprises seules', text: 'Tout part en appel d’offres. Les Travaux publics ne reprennent que ce que personne ne veut.' },
     } },
@@ -789,9 +789,10 @@ const ROAD = {
   repairBelow: 0.95,
 };
 
-// Dotation annuelle de la commission (lot R9a) : 120 000 la première année, puis 20 % du PIB de l'année civile d'avant,
-// au plus 600 000. Le multiplicateur « endowment » du choix fondateur s'applique par-dessus.
-const ENDOWMENT = { initial: 120000, gdpShare: 0.20, annualCap: 600000 };
+// Dotation annuelle de la commission (lot R9a, revue le 25 décembre 2026) : 20 % du PIB de l'année civile d'avant, jamais moins de 120 000 avant 1865, au plus 600 000 ;
+// de 1865 à 1885, elle fond d'une part égale chaque année, jusqu'à zéro. Le multiplicateur « endowment » du choix fondateur s'applique par-dessus.
+// Le fonds d'établissement : 600 000 en cinq fois, 240 000 à l'arrivée (START.treasury) puis 90 000 par an de 1861 à 1864 ; ni l'avis de la Commission ni le choix fondateur n'y touchent.
+const ENDOWMENT = { initial: 120000, gdpShare: 0.20, annualCap: 600000, fadeFrom: 1865, fadeTo: 1885, fadeMin: 10, settle: { amount: 90000, from: 1861, to: 1864 } };
 // Ancien calendrier (avant R9a) : sert aux parties d'avant et aux relevés anciens qui n'ont pas gardé leur dotation
 const ENDOWMENT_LEGACY = [
   { upToYear: 5, amount: 40000 },

@@ -70,14 +70,17 @@ function gdpOfYear(year) {
   return H.length >= WEEKS_PER_YEAR ? t : t / H.length * WEEKS_PER_YEAR;
 }
 // Dotation de base d'une année (sans le choix fondateur) : fixée au 1er janvier, d'après le PIB de l'année d'avant
-const endowmentBaseFor = (year, gdp) => year <= START.year ? ENDOWMENT.initial : Math.min(ENDOWMENT.annualCap, Math.max(0, gdp) * ENDOWMENT.gdpShare);
+const fadeFrom = () => state.endowFrom || ENDOWMENT.fadeFrom, fadeEnd = () => Math.max(ENDOWMENT.fadeTo, fadeFrom() + ENDOWMENT.fadeMin);
+const endowmentFade = year => year < fadeFrom() ? 1 : clamp((fadeEnd() - year) / (fadeEnd() - fadeFrom() + 1), 0, 1);
+const endowmentBaseFor = (year, gdp) => year <= START.year ? ENDOWMENT.initial : Math.max(year < ENDOWMENT.fadeFrom ? ENDOWMENT.initial : 0, Math.min(ENDOWMENT.annualCap, Math.max(0, gdp) * ENDOWMENT.gdpShare)) * endowmentFade(year);
+const settleGrant = year => year >= ENDOWMENT.settle.from && year <= ENDOWMENT.settle.to ? ENDOWMENT.settle.amount : 0; // le fonds d'établissement, versé au fil de l'année
 function currentEndowment() {
   const year = gameDate().getUTCFullYear();
   if (!state.endowBase || state.endowBase.year !== year) state.endowBase = { year, amount: endowmentBaseFor(year, year <= START.year ? 0 : gdpOfYear(year - 1)) };
-  return state.endowBase.amount * fxM('endowment') * tutorFactor(year); // l'avis de la Commission (sim_commission.js) ; rapport à la tutelle (choix fondateur du Gouverneur)
+  return state.endowBase.amount * fxM('endowment') * tutorFactor(year) + settleGrant(year); // l'avis de la Commission (sim_commission.js) ; rapport à la tutelle (choix fondateur du Gouverneur)
 }
 // Dotation prévue pour une année à venir : le PIB des 12 derniers mois tient lieu de PIB de l'année d'avant
-const endowmentForecast = year => year === gameDate().getUTCFullYear() ? currentEndowment() : endowmentBaseFor(year, gdpYear()) * fxM('endowment') * tutorFactor(year);
+const endowmentForecast = year => year === gameDate().getUTCFullYear() ? currentEndowment() : endowmentBaseFor(year, gdpYear()) * fxM('endowment') * tutorFactor(year) + settleGrant(year);
 // Flux de la semaine en cours (douane, quai, dividendes, ventes de l'État, or…)
 const flow = (k, v) => { state.wk[k] = (state.wk[k] || 0) + v; };
 // Un paiement reçu par les ménages (salaires, bénéfices, ventes des indépendants), noté pour le PIB par les revenus
@@ -545,7 +548,7 @@ function budgetProjection(years = 5) {
     if (i) k.wage *= 1 + wage * d;
     const r = { year: y, from, to, debt: 0, borrow: 0 };
     r.own = (base.activity * k.gdp + base.imports * k.imports + base.exports * k.exports) * share;
-    r.endowment = (i ? endowmentBaseFor(y, gdpBefore) * fxM('endowment') * tutorFactor(y) : currentEndowment()) * share;
+    r.endowment = (i ? endowmentBaseFor(y, gdpBefore) * fxM('endowment') * tutorFactor(y) + settleGrant(y) : currentEndowment()) * share;
     r.opex = base.opex * (1 + (k.pop - 1) * PROJ.popOpex) * k.wage * share + openings.reduce((t, o) => t + o.v * Math.max(0, to - Math.max(from, o.day)) / 365.25, 0);
     const P = planOf(y), next = i && P && P.vote ? P.vote : null, usual = capexShare * gdp0 * k.gdp * share;
     if (!i) r.invest = V ? budgetKeys().reduce((t, x) => t + Math.max(0, Math.min(budgetLeft(x), x === 'works' ? Infinity : usual)), 0) : Math.min(open, Math.max(0, worksCapLeft()), Math.max(usual, open * share));
