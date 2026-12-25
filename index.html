@@ -326,7 +326,7 @@
   #bureau .co-subject { display: block; width: 100%; text-align: left; background: var(--paper); border: 1px solid var(--folder-edge); border-left: 4px solid transparent; padding: 9px 12px; margin-bottom: 7px; }
   #bureau .co-subject.on { border-left-color: var(--accent); background: #f9f5ea; } .co-subject.add { border-style: dashed !important; }
   .co-subject b { display: block; font-size: 15.5px; line-height: 1.2; margin: 1px 0 5px; } .co-subject small { display: block; color: var(--muted); font-size: 13px; }
-  .co-subject .av { display: inline-block; } #bureau .laws .co-subject { padding: 5px 11px; margin-bottom: 4px; } .laws .co-subject b { font-size: 15px; margin: 0 0 1px; } .laws .co-subject small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .co-subject .av { display: inline-block; } #bureau .laws .co-subject { padding: 5px 11px; margin-bottom: 4px; } .laws .co-subject b { font-size: 15px; margin: 0 0 1px; } .co-three.laws { grid-template-columns: 318px 1fr 330px; height: calc(100vh - 262px); min-height: 520px; } #bureau .laws .co-subject { padding: 7px 12px; margin-bottom: 7px; } .laws .co-subject b { margin-bottom: 4px; } .laws .co-subject small { line-height: 1.35; } .laws .co-subject i { font-style: normal; color: var(--ink); } .law-types small { opacity: 0.7; margin-left: 3px; }
   .co-advice { background: var(--paper); border: 1px solid var(--folder-edge); padding: 11px 12px; font-size: 14.5px; line-height: 1.35; }
   .co-law { background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 14px 18px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; overflow-y: auto; min-width: 0; }
   .co-law:has(section:nth-of-type(3)) { padding: 9px 18px; gap: 6px; } .co-law:has(section:nth-of-type(3)) section { padding-top: 5px; } #bureau .co-law:has(section:nth-of-type(3)) .co-opt { padding: 4px 9px; font-size: 13px; line-height: 1.18; } .co-law:has(section:nth-of-type(3)) .co-opt b { font-size: 14px; margin-bottom: 0; } .co-law:has(section:nth-of-type(3)) .co-opt small { padding-top: 1px; } .co-law:has(section:nth-of-type(3)) .co-lawfoot { padding-top: 6px; gap: 6px 12px; }
@@ -892,7 +892,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261457';
+    const VERSION = '20261458';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

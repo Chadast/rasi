@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Les lois sont rangées par type : l’État, les personnes, la justice, l’économie, l’argent, services et force. Chaque loi montre d’un coup ce qu’elle dit aujourd’hui.
 - 25/12/2026 · Au-dessus de 5 000, tout chantier du pays, public ou privé, passe par un appel d’offres : lots, consortiums, trois entreprises de Miji, stocks importés, archives par trimestre ; l’État bloque 80 % du montant dès le lancement.
 - 25/12/2026 · La piste se trace directement sur le bon de commande d’un bâtiment : elle se bâtit la première, de la voie la plus proche jusqu’à lui, et le bâtiment démarre quand elle arrive.
 - 25/12/2026 · La page des missions est refaite, et un envoyé peut négocier des ouvriers qualifiés, des techniciens ou des diplômés ; les paysans comptent comme des bras libres pour les programmes ; un ministre ne propose plus une usine sans sa matière.

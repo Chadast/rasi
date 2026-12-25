@@ -1312,24 +1312,26 @@ const COUNCIL_MAKER = { name: 'Pouvoir de faire la loi', options: {
   avis: { name: 'Après avis du conseil', text: 'Le conseil donne son avis sur la loi organique, la terre, les étrangers et l’impôt. Vous pouvez passer outre, il s’en souviendra. Les autres lois restent à l’ordonnance.' },
   vote: { name: 'Le conseil vote', text: 'Une loi ne change que si le conseil la vote. Entre deux sessions, un décret s’applique tout de suite et tombe si le conseil ne le confirme pas.' } } };
 // Les lois et leurs volets : seulement ce qui a un effet dans le jeu. `key` : ministère.choix (FOUNDING_CHOICES)
+// Les types de lois : ceux du corpus légal de l'auteur (22 décembre 2026) ; rangement de la page demandé le 25 décembre
+const LAW_TYPES = { etat: 'L’État', gens: 'Les personnes', justice: 'La justice', eco: 'L’économie', argent: 'L’argent', service: 'Services et force' };
 const COUNCIL_LAWS = [
-  { id: 'organique', name: 'Loi organique', ministry: 'interior', volets: [['council.maker', 'Pouvoir de faire la loi']] },
-  { id: 'fonciere', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Propriété de la terre']] },
-  { id: 'nationalite', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Droit d’entrer'], ['interior.statut', 'Priorité à l’embauche'], ['interior.refugies', 'Accueil des réfugiés']] },
-  { id: 'ressources', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'Propriété du sous-sol'], ['agriculture.forets', 'Coupe de la forêt'], ['agriculture.peche', 'Règles de pêche']] },
-  { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Emprunts de l’État'], ['finance.reserve', 'Ce que l’épargne garde'], ['finance.priorite', 'Accès à l’épargne']] },
-  { id: 'impots', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
-  { id: 'entreprises', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Direction des entreprises']] },
-  { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Juges'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Accès au juge']] },
-  { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Durée de la détention d’un suspect'], ['justice.peines', 'Les peines']] },
-  { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Recrutement'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Contrôle des ministères']] },
-  { id: 'ecole', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Obligation'], ['school.payeur', 'Frais du primaire'], ['school.programme', 'Ce qu’on y apprend']] },
-  { id: 'soins', name: 'Loi sur les soins', ministry: 'health', volets: [['health.payeur', 'Frais des soins']] },
-  { id: 'societes', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Taille limite d’un groupe'], ['economy.faillite', 'Dettes d’une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
-  { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Bâtisseurs de l’État'], ['works.local', 'Matériaux des chantiers']] },
-  { id: 'armee', name: 'Loi sur l’armée', ministry: 'defense', volets: [['defense.type', 'De qui est faite l’armée'], ['defense.nombre', 'Effectif']] },
-  { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Droit de s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
-  { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
+  { id: 'organique', type: 'etat', name: 'Loi organique', ministry: 'interior', volets: [['council.maker', 'Pouvoir de faire la loi']] },
+  { id: 'fonciere', type: 'eco', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Propriété de la terre']] },
+  { id: 'nationalite', type: 'gens', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Droit d’entrer'], ['interior.statut', 'Priorité à l’embauche'], ['interior.refugies', 'Accueil des réfugiés']] },
+  { id: 'ressources', type: 'eco', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'Propriété du sous-sol'], ['agriculture.forets', 'Coupe de la forêt'], ['agriculture.peche', 'Règles de pêche']] },
+  { id: 'finances', type: 'argent', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Emprunts de l’État'], ['finance.reserve', 'Ce que l’épargne garde'], ['finance.priorite', 'Accès à l’épargne']] },
+  { id: 'impots', type: 'argent', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
+  { id: 'entreprises', type: 'eco', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Direction des entreprises']] },
+  { id: 'justice', type: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Juges'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Accès au juge']] },
+  { id: 'penale', type: 'justice', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Durée de la détention d’un suspect'], ['justice.peines', 'Les peines']] },
+  { id: 'fonction', type: 'etat', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Recrutement'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Contrôle des ministères']] },
+  { id: 'ecole', type: 'service', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Obligation'], ['school.payeur', 'Frais du primaire'], ['school.programme', 'Ce qu’on y apprend']] },
+  { id: 'soins', type: 'service', name: 'Loi sur les soins', ministry: 'health', volets: [['health.payeur', 'Frais des soins']] },
+  { id: 'societes', type: 'eco', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Taille limite d’un groupe'], ['economy.faillite', 'Dettes d’une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
+  { id: 'construction', type: 'service', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Bâtisseurs de l’État'], ['works.local', 'Matériaux des chantiers']] },
+  { id: 'armee', type: 'service', name: 'Loi sur l’armée', ministry: 'defense', volets: [['defense.type', 'De qui est faite l’armée'], ['defense.nombre', 'Effectif']] },
+  { id: 'diplomatie', type: 'etat', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Droit de s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
+  { id: 'travail', type: 'eco', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
 ];
 // Une option en une ligne, pour les cartes ; le texte complet du choix se lit au survol
 const COUNCIL_SHORT = {
