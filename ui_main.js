@@ -147,6 +147,7 @@ function setupUi() {
       render();
       return;
     }
+    if (e.target.dataset.tres) { state.tres.share[e.target.dataset.tres] = clamp(Math.round(Number(e.target.value) || 0), 0, 100); render(); return; } // le partage des recettes du Trésor
     if (e.target.dataset.channel) {
       const ch = state.channels[e.target.dataset.channel], f = e.target.dataset.field;
       if (e.target.type === 'checkbox') ch[f] = e.target.checked;

@@ -109,10 +109,10 @@ const cartsInService = w => w ? Math.floor((w.carts || 0) + 1e-9) : warehouses()
 // Ce que l'État peut engager. Une dépense courante (mission, fonctionnement) peut passer à crédit de trésorerie ;
 // une dépense en capital (chantier, matériaux, prospection, dossier d'équipement, recapitalisation) ne se finance que par
 // la trésorerie : ce que les recettes, les levées et les prêts étrangers y ont mis. Pas de court pour du long.
-const spendable = () => state.treasury - state.pendingImports - state.pendingOther + shortRoom();
-const spendableCapital = () => state.treasury - state.pendingImports - state.pendingOther; // l'épargne commune ne paie plus un chantier toute seule : il faut une levée (sim_epargne.js)
+const spendable = () => { const T = tresSync(); return state.treasury - T.reserve - Math.max(0, T.B.imprevu) - state.pendingImports - state.pendingOther + shortRoom(); }; // ni la réserve d'un mois, ni l'imprévu (sim_tresor.js)
+const spendableCapital = () => Math.min(tresCash('invest'), state.treasury) - state.pendingImports - state.pendingOther; // le compte Investissement, et lui seul ; l'épargne commune ne paie plus un chantier toute seule : il faut une levée (sim_epargne.js)
 const NO_MONEY = 'Trésorerie et crédit épuisés : l’épargne privée ne peut plus rien prêter.';
-const NO_CAPITAL = 'Dépense en capital impossible : la trésorerie ne suffit pas, et les bons à un an ne paient que le fonctionnement. Il faut une levée, un prêt d’un pays (mission « crédit ») ou de la trésorerie.';
+const NO_CAPITAL = 'Dépense en capital impossible : le compte Investissement du Trésor ne suffit pas. Il faut un virement d’un autre compte, une levée ou un prêt d’un pays (mission « crédit »).';
 const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
 
 // Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors dépenses ponctuelles
@@ -203,25 +203,28 @@ function financeDeficit(a) {
       else state.debt.bonds.push({ id: state.nextId++, principal: amount, rate: bond.rate, kind: bond.kind, issueDay: state.day, maturityDay: state.day + Math.round(bond.years * 365.25) });
       state.debt.reserve -= amount;
       state.treasury += amount;
-      a.borrowed += amount;
+      a.borrowed += amount; a.credit = amount;
       if (!(last && state.day - last.issueDay < 31 && last.principal > amount)) addLog(`Bons à un an pris par l’épargne commune : ${fmt(amount)} à ${fmt(DEBT.creditRate * 100)} %, pour les dépenses courantes.`);
     }
   }
   // Rien ne finance le trou : les chantiers publics d'un ministère de plus sont suspendus faute de fonds (un par semaine, STOP_ORDER) ;
   // sinon, les chantiers suspendus reprennent, le plus ancien d'abord, dans la limite des fonds
   state.fundsShort = state.treasury < 0;
-  if (state.treasury < 0) {
-    const holdable = p => p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold;
-    const id = STOP_ORDER.find(m => state.projects.some(p => p.ministry === m && holdable(p)));
-    if (id) {
-      const list = state.projects.filter(p => p.ministry === id && holdable(p));
-      for (const p of list) holdProject(p, 'treasury', 'Trésor vide');
-      addLog(`Trésorerie vide : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} du ministère ${bureauName(id)} suspendu${list.length > 1 ? 's' : ''} faute de fonds (ni ouvriers ni salaires, avancement gardé). Les dépenses en capital ne se financent pas à court terme : il faut une levée, un prêt d’un pays (mission « crédit » aux Relations extérieures) ou des recettes.`);
-    }
-  } else resumeHeldProjects('treasury', Math.min(resumeFunds(monthExp), worksCapLeft())); // dans la limite des fonds et du plafond des Travaux publics
 }
-// Fonds disponibles pour reprendre des chantiers : la trésorerie, moins ce qui reste dû et une réserve d'un mois de dépenses récurrentes
-const resumeFunds = (monthExp = monthlyExpenses()) => state.treasury - (state.arrears || 0) - (state.penaltiesDue || 0) - monthExp * BUDGET.resumeMonths;
+// Le compte Investissement est vide : la caisse paie encore les salaires, mais plus les chantiers
+function holdForFunds() {
+  state.fundsShort = state.fundsShort || tresCash('invest') < 0;
+  if (state.fundsShort) {
+    const holdable = p => p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold;
+    const list = state.projects.filter(holdable); // tous à la fois (25 décembre 2026) : un chantier de plus chaque semaine mangeait la paie
+    if (list.length) {
+      for (const p of list) holdProject(p, 'treasury', 'compte Investissement vide');
+      addLog(`Compte Investissement vide : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} suspendu${list.length > 1 ? 's' : ''} faute de fonds (ni ouvriers ni salaires, avancement gardé). Il faut un virement d’un autre compte, une levée ou un prêt d’un pays.`);
+    }
+  } else resumeHeldProjects('treasury', Math.min(resumeFunds(), worksCapLeft())); // dans la limite des fonds et du plafond des Travaux publics
+}
+// Fonds disponibles pour reprendre des chantiers : le compte Investissement, moins ce qui reste dû
+const resumeFunds = () => spendableCapital() - (state.pendingCapital || 0) - (state.arrears || 0) - (state.penaltiesDue || 0);
 
 // ---------- Chantiers suspendus faute de fonds (correctifs avant la v3, lot 2) ----------
 // Un chantier suspendu garde sa place dans la liste et son avancement, ne prend ni ouvriers, ni salaires, ni vivres,
@@ -307,7 +310,7 @@ function worksCapWeek() {
     return;
   }
   // Trésor en défaut : un chantier libéré du plafond attend la trésorerie avec les autres
-  if (heldProjects('treasury').length) { for (const p of heldProjects('cap')) p.hold = { kind: 'treasury', cause: 'Trésor vide', day: state.day }; return; }
+  if (heldProjects('treasury').length) { for (const p of heldProjects('cap')) p.hold = { kind: 'treasury', cause: 'compte Investissement vide', day: state.day }; return; }
   resumeHeldProjects('cap', left, newYear ? `nouvel exercice ${y} des Travaux publics` : 'le plafond des Travaux publics le permet');
 }
 // ---------- Plafonds annuels de la recherche et de la réserve stratégique (lot R8), sur le modèle des Travaux publics ----------
@@ -708,6 +711,7 @@ function adminWeek() {
 
 // 7. Dépenses et recettes de la semaine, importations et dépenses ponctuelles comprises
 function payAndCollect() {
+  tresSync(); // ce que la semaine a déjà fait entrer ou sortir de la caisse, avant les comptes
   // Garantie activée : une part de la douane de la semaine va au prêteur, jusqu'à apurer les arriérés
   for (const l of (state.loans || []).filter(x => x.stage === 9 && !x.defaulted && x.arrears > 0 && x.guarantee.kind === 'customs')) {
     const seized = Math.min(l.arrears, (state.wk.customs || 0) * l.guarantee.share);
@@ -732,7 +736,7 @@ function payAndCollect() {
   const repaid = [], paidInt = state.debt.bonds.map(b => [b, b.principal * b.rate / WEEKS_PER_YEAR]); // les intérêts de la semaine, obligation par obligation
   state.debt.bonds = state.debt.bonds.filter(b => {
     if (state.day < b.maturityDay) return true;
-    a.repay += b.principal;
+    a.repay += b.principal; if (b.kind === 'crédit de trésorerie') a.repaidShort = (a.repaidShort || 0) + b.principal;
     repaid.push(b);
     archive('bonds', b, 'remboursé');
     return false;
@@ -801,6 +805,8 @@ function payAndCollect() {
     if (state.arrears < 1) { state.arrears = 0; addLog('Les arriérés de salaires et de fonctionnement sont réglés.'); }
   }
   ledgerWeek(a);
+  tresWeek(a);
+  holdForFunds();
   state.lastWeek = a;
   state.lastWk = state.wk;
   state.wk = {};       // les flux suivants (décisions du joueur entre deux semaines comprises) comptent pour la semaine qui vient

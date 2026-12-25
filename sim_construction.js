@@ -21,17 +21,18 @@ function worksSlots() {
 function startQueued() {
   const slots = worksSlots();
   let running = worksOrder().filter(p => p.status === 'active' && !(p.hold && p.hold.kind === 'plan')).length; // suspendu jusqu'au 1er janvier : sa place se libère
-  const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
+  let openRoom = tresOpenRoom(); const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
     if (worksLaw() === 'entreprises' && !(p.noBid > state.day)) { if (!p.tender) p.blockers = ['attend une cellule de marchés publics dans sa région']; continue; } // la loi : tout en appel d'offres ; la régie reprend ce que personne ne veut
-    if (noFunds) { p.blockers = ['en file d’attente : fonds (Trésor vide, des chantiers suspendus attendent avant lui)']; continue; }
+    if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
     if (ministryPaused(p.ministry)) { p.blockers = [`en file d’attente : ministère en pause jusqu’au ${shortDate(state.pauses[p.ministry])}`]; continue; }
     if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
+    const month = projectMonthNeed(p); if (month > openRoom) { p.blockers = [`en file d’attente : le compte Investissement ne couvre pas son premier mois (${fmt(Math.round(month))})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
-    delete p.tender; running++;
+    openRoom -= month; delete p.tender; running++;
   }
 }
 // Changer l'ordre de la file : monter ou descendre d'un rang

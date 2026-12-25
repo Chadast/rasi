@@ -131,7 +131,7 @@ const AFFAIRS = {
       return (held ? `${fmt(held)} chantier${held > 1 ? 's sont déjà arrêtés' : ' est déjà arrêté'}, faute de fonds. ` : '') + `Nos propres recettes rapportent ${fmt(own)} par mois ; faire marcher l’État en coûte ${fmt(opex)}.${own < opex ? ' La dotation et l’emprunt couvrent le reste.' : ' Ce sont les chantiers qui vident la caisse.'}`;
     },
     worse: false,
-    after: () => [['À caisse vide', 'les chantiers s’arrêtent, ministère par ministère'], ['Puis', 'des bons à un an paient les salaires, trois mois au plus'], ['Enfin', 'les paies prennent du retard']],
+    after: () => [['Compte Investissement vide', 'les chantiers de l’État s’arrêtent'], ['Puis', 'la réserve d’un mois paie les salaires, et des bons à un an paient les salaires, trois mois au plus'], ['Enfin', 'les paies prennent du retard']],
     options() {
       const max = Math.min(taxMax(), 0.12), gain = householdEstimate().taxable * WEEKS_PER_MONTH * 0.02 * adminShare() * efficiency('finance'), over = Object.keys(MINISTRY_OPEX).filter(id => ministryActive(id) && budgetShare(id) > 1.05), staff = Object.values(state.corpsStaff || {}).reduce((t, n) => t + n, 0);
       const works = state.projects.some(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')), imp = (state.tradeWeeks || []).reduce((t, w) => t + w.imp, 0) / Math.max(1, (state.tradeWeeks || []).length) * WEEKS_PER_MONTH;
@@ -485,9 +485,9 @@ const affFirst = (p, text) => ({ id: 'first:' + p.id, label: `« ${p.name} » en
 const affMineOf = c => c.found ? { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine', coal: 'coalMine' }[c.found] || null : null;
 const affTechs = queued => { const n = clamp(Math.ceil(queued / 8), 1, 4); return { id: 'techs', label: `${fmt(n)} technicien${n > 1 ? 's' : ''} de plus`, when: 'Dès qu’on en trouve', month: n * WAGES.T, on: true, text: `${fmt(n)} chantier${n > 1 ? 's' : ''} de plus menés en même temps. Un technicien reste payé, avec ou sans chantier.`, run: () => { state.worksTechs = (state.worksTechs || 0) + n; updateLabor(); return null; } }; };
 function affRecap(N) {
-  const room = Math.max(0, Math.floor(spendableCapital())), amount = Math.min(N.amount, room);
+  const room = Math.floor(tresRescueRoom()), amount = Math.min(N.amount, room);
   return { id: 'recap', label: 'Renflouer la Société de distribution', when: 'Tout de suite', cost: amount || N.amount, on: true, why: amount > 0 ? '' : 'Le Trésor ne peut pas payer.', text: `Du capital, versé par le Trésor.${amount < N.amount && amount > 0 ? ` Il en faudrait ${fmt(N.amount)}.` : ''}`,
-    run: () => { state.snd.cash += amount; state.snd.capital += amount; state.snd.recapitalized += amount; state.pendingCapital += amount; addLog(`Le Trésor recapitalise la ${DISTRIBUTION.name} : +${fmt(amount)}.`); return null; } };
+    run: () => { tresRescue(amount, 'Sauvetage de la Société de distribution'); state.snd.cash += amount; state.snd.capital += amount; state.snd.recapitalized += amount; state.pendingCapital += amount; addLog(`Le Trésor recapitalise la ${DISTRIBUTION.name} : +${fmt(amount)}.`); return null; } };
 }
 
 // ---------- Chaque semaine : ouvrir, suivre, éteindre ----------

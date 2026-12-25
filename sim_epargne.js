@@ -197,6 +197,7 @@ function closeLevy(L) {
   state.debt.bonds.push({ id: state.nextId++, principal: got, rate: L.rate, kind: 'obligation', issueDay: state.day, maturityDay: state.day + Math.round(L.years * 365.25), h, use: L.use });
   const ag = L.use.startsWith('agency:') && typeof agencyById === 'function' && agencyById(Number(L.use.slice(7)));
   if (ag) { ag.cash += got; ag.in.levy = (ag.in.levy || 0) + got; } else { state.treasury += got; state.wk.levied = (state.wk.levied || 0) + got; }
+  if (L.use === 'refund' && !ag) { const T = tresSync(); T.B.invest -= got; T.B.courant += got; } // pour solder des paies ou des bons : au compte courant
   if (L.use.startsWith('debt:')) levyClears(L, got);
   if (!/^(agency|debt):/.test(L.use)) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) B.levied = (B.levied || 0) + got; }
   addLog(`Levée close : ${fmt(got)} souscrits sur ${fmt(L.amount)} (${Object.entries(L.by).map(([k, v]) => `${{ pool: 'épargne des habitants', ent: 'entreprises publiques', firm: 'sociétés', ext: 'pays étrangers' }[k]} ${fmt(v)}`).join(', ')}).`);
@@ -221,7 +222,7 @@ function quarterLevy() {
   const V = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null, q = Math.floor(gameDate().getUTCMonth() / 3);
   if (V) return { voted: true, amount: Math.max(0, (V.borrow || 0) - (V.levied || 0)) / (4 - q), left: Math.max(0, (V.borrow || 0) - (V.levied || 0)) };
   // sans programme voté : les chantiers arrêtés, les paies en retard et les emprunts à rendre dans le trimestre, moins ce que la caisse a de trop
-  const due = bondsDue(92), held = heldProjects('treasury').reduce((t, p) => t + projectLeft(p), 0), need = Math.max(0, held + (state.arrears || 0) + due - Math.max(0, state.treasury - monthlyExpenses()));
+  const due = bondsDue(92), held = heldProjects('treasury').reduce((t, p) => t + projectLeft(p), 0), need = Math.max(0, held + (state.arrears || 0) + due - Math.max(0, tresCash('invest')));
   return { voted: false, amount: need, left: need };
 }
 Object.assign(AFFAIRS, {

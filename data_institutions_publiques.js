@@ -1137,7 +1137,8 @@ const BRANCH_HEAD = ['@fn:branchHead', '@fn:askList', '@fn:branchSummary'];
 const MINISTRIES = {
   finance: [
     ['Secrétariat général', [['Résumé', ['@fn:finRecs', '@dossiers', '@fn:treasuryDefault', '@fn:finSummary']]]],
-    ['Trésor', [['Trésorerie', ['@fn:finTreasury']]]],
+    ['Comptes du Trésor', [['Les cinq comptes', ['@fn:tresPage']]]],
+    ['Trésorerie', [['Trésorerie', ['@fn:finTreasury']]]],
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
     ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
     ['Dette', [['Dette', ['@fn:finDebt']]]],

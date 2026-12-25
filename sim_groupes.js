@@ -451,7 +451,7 @@ function fallThreat(x) {
 const fallNeed = x => Math.max(500, Math.round(((x.wagesMonth || 0) + (x.loanPayment || 0)) * PATRONS.fall.help - Math.max(0, x.cash)));
 function fallHelp(id, how) {
   const x = firmById(Number(id)); if (!x || x.closed) return 'Trop tard : elle a fermé.'; x.fallSeen = state.day; if (how === 'non') return null; if (how === 'take') return nationalise(id);
-  const v = fallNeed(x); if (v > spendableCapital()) { x.fallSeen = 0; return NO_CAPITAL; } state.pendingCapital += v; x.cash += v; x.unpaidMonths = 0;
+  const v = fallNeed(x); if (v > tresRescueRoom()) { x.fallSeen = 0; return NO_CAPITAL; } tresRescue(v, 'Sauvetage d’une société'); state.pendingCapital += v; x.cash += v; x.unpaidMonths = 0;
   if (how === 'lend') { (x.notes = x.notes || []).push({ k: 'etat', v, of: v, rate: PATRONS.fall.rate, end: state.day + PATRONS.fall.years * 365 }); noteDeal(patronById(x.boss), `L’État prête ${fmt(v)} à ${x.name} pour la tenir debout.`); }
   else { const s = clamp(v / Math.max(v * 1.2, firmWorth(x)), 0.05, PATRONS.stake.max - etatPart(x)); for (const h of x.sh) h.s *= 1 - s; const h = x.sh.find(z => z.k === 'etat'); if (h) { h.s += s; h.cost = (h.cost || 0) + v; } else x.sh.push({ k: 'etat', s, cost: v, since: state.day }); groupsRefresh(); noteDeal(patronById(x.boss), `L’État entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); } return null;
 }

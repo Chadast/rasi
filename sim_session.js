@@ -110,7 +110,7 @@ function sessionBuild(pl) {
   const debt = state.debt.bonds.reduce((t, b) => t + b.principal * b.rate * clamp((b.maturityDay - from) / 365, 0, 1) + (b.maturityDay >= state.day && b.maturityDay < to ? b.principal : 0), 0) + loanDueMonth() * 12;
   const roll = state.debt.bonds.filter(b => b.maturityDay >= from && b.maturityDay < to).reduce((t, b) => t + b.principal, 0); // ce qu'on peut rendre en empruntant de nouveau
   const D = (state.districts || []).map(d => d.budget).filter(b => b && b.year === pl.year), dAsk = D.reduce((t, b) => t + (b.ask || 0) + (b.opAsk || 0), 0);
-  const cash = Math.max(0, state.treasury - monthlyExpenses() * BUDGET.resumeMonths), reserve = SESSION.spare * (own + endowment);
+  const cash = Math.max(0, state.treasury - Math.max(tresTarget(), tresCash('reserve'))), reserve = SESSION.spare * (own + endowment);
   const rows = {}, row = m => rows[m] = rows[m] || { m, opex: 0, capex: 0, list: [] };
   for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) + crewAsk(m) * 12 + (m === 'finance' ? secAsk() * 12 : 0) - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) { row(m).fair = v; row(m).opex = v * (1 + trustPad(m)); } } // le personnel de chantier est déjà dans le coût des chantiers
   R.rows.forEach((r, i) => { const x = row(r.ministry); x.capex += r.cost; x.list.push({ key: r.key, name: r.name, cost: r.cost, rank: sessionRank(r, i) }); });

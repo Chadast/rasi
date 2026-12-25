@@ -81,8 +81,9 @@ function describeAction(b) {
     case 'transport-decree': return ['Transports', +b.dataset.k ? `ordre public de priorité : ${TRANSPORT_CLASSES[+b.dataset.k].toLowerCase()}` : 'ordre public de priorité levé'];
     case 'recapitalize-ent': return ['Économie', `${b.dataset.loan ? 'prêter' : 'recapitaliser'} : ${b.dataset.type === 'snt' ? NATIONAL_TRANSPORT.name : ENTERPRISES[b.dataset.type].name} (+${fmt(ENT_RECAP)})`];
     case 'recapitalize': {
-      const want = Number(b.dataset.amount) > 0 ? Math.round(Number(b.dataset.amount)) : DISTRIBUTION.recapital, room = Math.max(0, Math.floor(spendableCapital())), amount = Math.min(want, room);
+      const want = Number(b.dataset.amount) > 0 ? Math.round(Number(b.dataset.amount)) : DISTRIBUTION.recapital, room = Math.floor(tresRescueRoom()), amount = Math.min(want, room);
       if (!(amount > 0)) { toast(NO_CAPITAL); break; }
+      tresRescue(amount, 'Sauvetage de la Société de distribution');
       state.snd.cash += amount; state.snd.capital += amount; state.snd.recapitalized += amount;
       state.pendingCapital += amount;
       addLog(`Le Trésor recapitalise la ${DISTRIBUTION.name} : +${fmt(amount)}${amount < want ? ` (le Trésor ne pouvait pas verser les ${fmt(want)} demandés)` : ''}.`);

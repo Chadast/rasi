@@ -45,6 +45,25 @@ function finSummaryHtml() {
   const own = '<h3>Le ministère</h3><table>' + row('Fonctionnement par mois', fmt(Math.round(opexRunning('finance')))) + row('Payé', `${fmtP(funded('finance') * 100)} % du besoin`) + row('Confiance du ministre', `<span title="${esc(trustWhy('finance'))}">${trustWord('finance')}</span>`) + row('Chantiers', cap.length ? goBtn(`${fmt(cap.length)} porté${cap.length > 1 ? 's' : ''}`, 'construction', null, null, 'Projets', 'm:finance') : 'aucun') + row('Tous les ministères', goBtn('Budget par ministère', 'finance', 'Budget', 'Par ministère')) + '</table>';
   return html + `<div class="fin3"><div>${flux}</div><div>${stock}</div><div>${own}</div></div>`;
 }
+// Les cinq comptes du Trésor : ce que chacun a, ce qui y entre et ce qui en sort ; en bas, le partage des recettes et les virements
+const tresLastShare = () => { const T = tresState(), L = T.m.slice(0, 3), v = Object.fromEntries(tresKeys().map(k => [k, L.reduce((t, m) => t + Math.max(0, m.in[k] || 0), 0)])), all = Object.values(v).reduce((t, x) => t + x, 0); return Object.fromEntries(tresKeys().map(k => [k, all > 0 ? Math.round(v[k] / all * 100) : 20])); };
+function tresPageHtml() {
+  const T = tresSync(), N = tresNeed(), goal = tresTarget(), now = T.m[0] || { in: {}, out: {}, d: {} }, was = T.m[1] || { in: {}, out: {}, d: {} }, K = tresKeys(), n = v => Math.abs(v) >= 0.5 ? fmt(Math.round(v)) : '—', sum = o => K.reduce((t, k) => t + (o[k] || 0), 0), prom = tresPromised();
+  const head = finTile([['En caisse', fmt(Math.round(state.treasury)), state.treasury < 1 ? 'neg' : ''], ['Réserve d’un mois', `${fmt(Math.round(T.reserve))} <small>sur ${fmt(Math.round(goal))}</small>`, T.reserve < goal * 0.85 ? 'neg' : 'pos'], ['Entré ce mois', n(sum(now.in))], ['Sorti ce mois', n(sum(now.out))], ['La caisse tient', autonomyText(autonomyMonths()), autonomyMonths() < 6 ? 'neg' : '']]);
+  const S = T.share, L = tresLastShare(), tot = S ? K.reduce((t, k) => t + S[k], 0) || 1 : 1;
+  const part = k => `<div class="part"><span>Part reçue</span>${S ? `<input type="range" min="0" max="100" step="1" value="${S[k]}" data-tres="${k}">` : ''}<b>${fmtP(S ? S[k] / tot * 100 : L[k])} %</b></div>`;
+  const col = k => {
+    const D = Object.entries((gameDate().getUTCDate() > 14 || !T.m[1] ? now : was).d[k] || {}).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]), more = D.slice(3).reduce((t, [, v]) => t + v, 0), b = T.B[k];
+    const extra = k === 'invest' ? row('Déjà promis', `<span class="${prom > b ? 'warn' : ''}">${n(prom)}</span>`) : row('Besoin par mois', k === 'imprevu' ? '—' : n(N[k]));
+    return `<div><h4>${TRES.names[k]}</h4><p class="sub">${TRES.pays[k]}</p><b class="big ${b < -0.5 ? 'neg' : ''}">${fmt(Math.round(b))}</b>${part(k)}<table>${row('Entré ce mois', n(now.in[k] || 0))}${row('Sorti ce mois', n(now.out[k] || 0))}${row('Sorti le mois d’avant', n(was.out[k] || 0))}${extra}</table><h5>Où il part${gameDate().getUTCDate() > 14 || !T.m[1] ? '' : ', le mois d’avant'}</h5><table>${D.length ? D.slice(0, 3).map(([l, v]) => row(l, n(v))).join('') + (more >= 0.5 ? row('Le reste', n(more)) : '') : row('Rien', '—')}</table></div>`;
+  };
+  const share = '<h3>Le partage des recettes</h3>' + (S ? `<p>Vous fixez la part de chaque compte. La réserve se refait le dernier jour du mois, sur ce qui dépasse.</p><p>${button('tres-auto', 'Laisser les Finances partager')}</p>`
+    : `<p>Les Finances donnent d’abord aux trois comptes courants ce qu’ils dépensent, puis à la réserve ; le reste va à l’imprévu et à l’investissement.</p><p>${button('tres-own', 'Régler moi-même')}</p>`);
+  const opt = (id, xs) => `<select id="${id}">${xs.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`;
+  const move = `<h3>Virer d’un compte à l’autre</h3><p class="tres-move">De ${opt('tresFrom', [...K].reverse().map(k => [k, TRES.names[k]]))} à ${opt('tresTo', [...K.map(k => [k, TRES.names[k]]), ['reserve', 'Réserve']])} <input id="tresSum" type="number" min="1" step="100" value="1000"> ${button('tres-move', 'Virer')}</p>`;
+  const keep = `<h3>La réserve</h3><p>Un mois de dépenses courantes, en moyenne sur les 24 derniers mois, sans les chantiers. Elle paie les salaires quand un compte courant est à sec, et se refait le dernier jour du mois.</p>` + (T.log.length ? `<table>${T.log.slice(0, 2).map(x => `<tr><td>${shortDate(x.day)}</td><td class="txt">${x.text}</td></tr>`).join('')}</table>` : '');
+  return head + `<div class="tres">${K.map(col).join('')}</div>` + `<div class="fin3"><div>${share}</div><div>${move}</div><div>${keep}</div></div>`;
+}
 // Trésorerie : la projection et sa courbe, puis les quatre dernières semaines et la caisse sur un an
 function finTreasuryHtml() {
   const P = budgetProjection(), T = P.trends, n = v => fmt(Math.round(v)), s = v => `<span class="${v < -0.5 ? 'neg' : ''}">${fmtSigned(Math.round(v))}</span>`, g = v => `${fmtSigned(Math.round(v * 100)) || '0'} %`;

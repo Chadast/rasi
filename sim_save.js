@@ -531,7 +531,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 108; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 109; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -687,6 +687,7 @@ function applyState(s) {
   if (fromVersion < 83) migrateRefugees(); // office des étrangers, camps ; les réfugiés déjà là sont installés
   if (fromVersion < 79) migrateAffaires(); // le parapheur par sujets : camps gardés, affaires au lieu des alertes et des recommandations
   if (fromVersion < 78) migrateCouncil(); // conseil local : les choix fondateurs deviennent des lois
+  if (fromVersion < 109) migrateTresor(); // les cinq comptes du Trésor, une fois tout le reste en place
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

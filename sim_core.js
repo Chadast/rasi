@@ -108,7 +108,8 @@ function advanceDay() {
   tutorDay(); // Commission de tutelle : demandes, rapport, avis
   councilDay(); // conseil local : sessions, sièges, promesses
   if (state.day % 7 === 0) tick();
-  else { renderHud(); renderMap(); }
+  tresDay(); // le dernier jour du mois : la réserve du Trésor se refait (sim_tresor.js)
+  if (state.day % 7 !== 0) { renderHud(); renderMap(); }
 }
 
 // Reprise après erreur : l'état d'avant la semaine, et l'étape en cours (lus par l'horloge, dans ui.js)

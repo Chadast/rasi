@@ -155,7 +155,7 @@ function refugeeCampsWeek() {
     const need = qOf('food', refugeeFoodT(o.people ?? o.n)), w = campDepotFor(c), r = w && need > 0 ? publicTake(w, 'food', need) : { got: 0, paid: 0 };
     const miss = Math.max(0, need - r.got), haul = landCost('food', capitalDepot(), c), can = Math.min(miss, purse / Math.max(1, marketRetail('food') * 1.2 + haul));
     const S = can > 0.01 ? shop(['food'], can * marketRetail('food') * 1.2, { food: can }, false, null) : { spent: 0, got: {} }, k = S.got.food || 0, carry = k * haul;
-    flow('stateBuys', r.paid + S.spent); state.pendingOther += carry; gflow('food', 'state', r.got + k); paid += r.paid + S.spent + carry; purse -= S.spent + carry;
+    flow('stateBuys', r.paid + S.spent); state.pendingOther += carry; gflow('food', 'state', r.got + k); paid += r.paid + S.spent + carry; purse -= S.spent + carry; tresTag(r.paid + S.spent, 'imprevu', 'Vivres des camps', 'Matériaux et vivres'); tresTag(carry, 'imprevu', 'Vivres des camps', 'Études et recherche');
     o.fed = need > 0 ? Math.min(1, (r.got + k) / need) : 1;
   }
   R.foodPaid = (R.foodPaid || 0) + paid;
