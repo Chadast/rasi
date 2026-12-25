@@ -1183,7 +1183,7 @@ const MINISTRIES = {
     ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Réserve stratégique', [['Réserve stratégique', ['@fn:reserve']]]],
     ['Marché intérieur', [['Districts', ['@fn:districtsTrade']], ['Prix du pays', ['@fn:countryPrices']]]],
-    ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']]]],
+    ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']], ['Archive', ['@fn:contractArchive']]]],
   ],
   transport: [
     ['Secrétariat général', [['Résumé', ['@fn:trSummary']]]],

@@ -1,9 +1,8 @@
 'use strict';
 // Rasi – interface : contrats entre États en cartes, suivi, synthèses des transports et du commerce.
 
-// ---------- Contrats entre États, en cartes (Commerce › Contrats) ----------
-// Une carte courte par engagement, toutes de la même taille : qui, quoi, où en est le mois (barre), les dernières semaines
-// (bâtons), ce qui bloque. Un clic l'ouvre en grand, sur fond flou, avec tout le détail (et « Résilier » pour une livraison).
+// ---------- Contrats entre États (Commerce › Contrats) ----------
+// Une ligne par contrat (qui, quoi, où en est le mois, ce qui coince) ; un clic ouvre sa fiche.
 const contractBadge = st => `<span class="stamp${st === 'late' || st === 'default' ? '' : st === 'notice' ? ' amber' : ' blue'}">${CONTRACT_STATES[st]}</span>`;
 // Clé d'une carte : genre et identifiant (livraison c12, achat sbahari|tools, accord a7, prêt l3)
 const contractKey = x => x.kind === 'Livraison' ? 'c' + x.raw.id : x.kind === 'Achat' ? 's' + x.key : x.kind === 'Accord commercial' ? 'a' + x.raw.id : 'l' + x.raw.id;
@@ -13,72 +12,64 @@ function contractMeter(done, total, label, due = 0) {
   return `<div class="cmeter${due > 0 && done + 1e-9 < due ? ' behind' : ''}"><span style="width:${f(done)}%"></span>`
     + `${due > 0 && due < total ? `<i style="left:${f(due)}%" title="dû à ce jour"></i>` : ''}<b>${label}</b></div>`;
 }
-// Les dernières semaines en bâtons (la plus ancienne à gauche), le rythme d'une semaine en pointillé
-function contractWeekBars(weeks, g, target) {
-  if (!weeks.length) return '<p><small>Aucune expédition encore.</small></p>';
-  const top = Math.max(target, ...weeks.map(w => w.qty)) || 1;
-  return `<div class="cweeks"><div class="cw-bars">${weeks.map(w => `<span style="height:${Math.max(2, w.qty / top * 100)}%" title="${shortDate(w.day)} : ${cargo(g, w.qty)}"></span>`).join('')}`
-    + `${target > 0 ? `<i style="bottom:${target / top * 100}%" title="rythme d’une semaine : ${cargo(g, target)}"></i>` : ''}</div>`
-    + `<div class="cw-days">${weeks.map(w => `<small>${shortDate(w.day).replace(/\s\d{4}$/, '')}</small>`).join('')}</div></div>`;
-}
 const cLabel = t => `<p class="clabel">${t}</p>`;
-// Phase d'une livraison en deux mots
-function contractPhaseShort(c) {
-  const s = contractStart(c), ramp = s + Math.round(DIPLOMACY.rampMonths * 30.44);
-  return state.day < s ? 'préavis' : state.day < ramp ? `montée à ${fmt(DIPLOMACY.rampShare * 100)} %` : 'plein volume';
+// ---------- La fiche d'un contrat (25 décembre 2026) : une phrase dit où il en est, le chemin de la marchandise montre où ça coince, puis ce que ça coûte ----------
+const unitOne = g => GOODS[g].unit === 't' ? 'tonne' : unitOf(g, 1);
+// Une étape du chemin : ce qui y est ; `bad` : c'est ici que ça s'arrête
+const pathHtml = L => `<div class="cpath">${L.map(x => `<div class="${x.bad ? 'bad' : ''}"><small>${x.l}</small><b>${x.v}</b>${x.t ? `<small>${x.t}</small>` : ''}</div>`).join('')}</div>`;
+// Où en est une livraison : la phrase, et l'étape qui bloque (0 production, 1 achat par la centrale d'export, 2 port, 3 départ ; -1 : rien ne bloque)
+function deliveryState(c) {
+  const g = c.good, G = GOODS[g].name.toLowerCase(), req = requiredVolume(c), sent = c.monthDelivered || 0, left = Math.max(0, req - sent), one = unitOne(g), who = MARKETS[c.partner].name, home = marketPrice(g);
+  const bid = (c.price ?? exportPrice(g, c.partner)) * (1 - CENTRALES.exportMargin), prod = localOutput(g) * WEEKS_PER_MONTH, L = activeContracts().filter(k => k.buyer === 'cen:exp' && k.good === g && k.status !== 'done'), bought = L.reduce((t, k) => t + k.flowMonthly, 0);
+  const port = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot(c.partner) : exportPort(g, c.monthly)), held = exportCentralStock(g), road = centralSites().filter(z => z.kind === 'exp').reduce((t, z) => t + contractIncoming(z, g), 0);
+  const X = { g, req, sent, left, prod, bought, held, road, port, bid, home, step: -1 };
+  if (!req) return { ...X, brief: `commence le ${shortDate(contractStart(c))}`, say: `Rien n’est exigé avant le ${shortDate(contractStart(c))}.` };
+  if (left <= 0.5) return { ...X, brief: 'le mois est livré', say: 'Le mois est livré.' };
+  if (!port) return { ...X, step: 2, brief: 'pas de sortie pour ce bien', say: ROUTES[c.partner].mode === 'land' ? 'La route de terre est fermée : il faut un poste frontière.' : 'Il n’y a pas de port : il faut un quai.' };
+  if (held >= 0.5) return { ...X, step: sent > 0.5 || !c.reason ? -1 : 3, brief: sent > 0.5 || !c.reason ? 'au port, prêt à partir' : 'bloqué au port', say: sent > 0.5 || !c.reason ? `${cargo(g, held)} attendent le prochain départ.` : `La marchandise est au port et ne part pas : ${lowerFirst(c.reason)}.` };
+  if (road >= 0.5) return { ...X, brief: 'en route vers le port', say: `${cargo(g, road)} sont en route vers le port.` };
+  if (bought < 0.5) {
+    if (prod < 0.5) return { ...X, step: 0, brief: 'personne n’en produit ici', say: `Personne ne produit ${ofGood(g)} dans le pays.` };
+    const sites = state.facilities.filter(f => !f.ruin && siteGoods(f).includes(g) && siteOut(f, g) > 1e-6), ask = Math.min(...sites.map(f => askPrice(f, g) + landCost(g, depotById(f.depotId), port)));
+    if (home > bid) return { ...X, step: 1, brief: `prix trop bas : ${fmt(Math.round(home))} chez nous`, say: `${who} paie ${fmt(Math.round(c.price))} par ${one}. Ici, ${one === 'tonne' ? 'la tonne' : `l’unité`} se vend ${fmt(Math.round(home))} : nos producteurs préfèrent le pays.` };
+    if (isFinite(ask) && ask > bid) return { ...X, step: 1, brief: `prix trop bas : on en demande ${fmt(Math.round(ask))}`, say: `${who} paie ${fmt(Math.round(c.price))} par ${one}. Le moins cher de nos producteurs en demande ${fmt(Math.round(ask))}, rendu au port.` };
+    return { ...X, step: 1, brief: 'tout est déjà vendu au pays', say: `Tout ce que le pays produit a déjà un acheteur : il n’en reste pas pour ${who}.` };
+  }
+  return { ...X, step: bought < c.monthly * 0.95 ? 1 : -1, brief: bought < c.monthly * 0.95 ? `${fmt(Math.round(bought))} trouvés sur ${fmt(c.monthly)}` : 'la livraison se prépare', say: bought < c.monthly * 0.95 ? `L’export n’a trouvé que ${cargo(g, bought)} par mois sur les ${fmt(c.monthly)} promis.` : 'L’export a trouvé ses vendeurs ; la première livraison se prépare.' };
 }
 // Livraison (contrat ferme d'export)
 function contractPartsDelivery(x) {
-  const c = x.raw, g = c.good, req = requiredVolume(c), dom = gameDate().getUTCDate(), due = req * Math.min(1, dom / 30.44), sent = c.monthDelivered || 0;
-  const left = Math.max(0, req - sent), weeks = (c.weeks || []).slice(0, 5).reverse();
-  const head = `<b>${MARKETS[c.partner].name} · ${GOODS[g].name}</b> ${contractBadge(x.state)}<br><small>Livraison${c.exclusive ? ' · exclusivité' : ''}${c.guaranteeLoan ? ' · garantie d’un prêt' : ''} · ${contractPhaseShort(c)}<br>Rasi livre ${cargo(g, c.monthly)} par mois à ${fmt(c.price)} l’unité, jusqu’au ${x.endText}</small>`;
-  let short = '';
-  if (!req) short += `<p>Rien n’est exigé avant le ${shortDate(contractStart(c))}, puis ${fmt(DIPLOMACY.rampShare * 100)} % du volume pendant ${fmt(DIPLOMACY.rampMonths)} mois.</p>`;
-  else short += cLabel('Ce mois') + contractMeter(sent, req, `${fmt(sent)} / ${cargo(g, req)}`, due)
-    + `<p><small>${cargo(g, due)} dus à ce jour${left > 0.5 ? ` · reste ${cargo(g, left)}` : ' · mois livré'}</small></p>`;
-  short += cLabel('Dernières semaines') + contractWeekBars(weeks, g, (req || c.monthly) / WEEKS_PER_MONTH);
-  if (left > 0.5 && c.reason) short += `<p><span class="stamp">Bloqué</span> <small class="warn">${c.reason}</small></p>`;
-  let detail = '<table>';
-  detail += row('Phase', contractPhase(c));
-  detail += row('Expéditions par semaine', weeks.length ? weeks.map(w => `${shortDate(w.day)} : ${cargo(g, w.qty)}`).join(' · ') : 'aucune encore');
-  if (!c.lastShort || c.lastShort.reason !== c.reason || left <= 0.5) detail += row('Dernier manque', c.lastShort ? `<span class="warn">${c.lastShort.reason}</span> <small>(semaine du ${shortDate(c.lastShort.day)})</small>` : 'aucun');
-  detail += row('Acheminement', `<small>${contractTrack(c)}</small>`);
-  detail += row('Renégociation', `<small>${x.renegotiation}</small>`);
-  detail += row('Pour honorer', `<small>${needsText(g, c.monthly)}</small>`);
-  detail += '</table>' + note(`Partent à l’export les biens que la centrale d’export a achetés à la bourse.`);
-  return { head, short, detail, foot: button('end-contract', 'Résilier', `data-id="${c.id}" class="small"`) };
+  const c = x.raw, g = c.good, D = deliveryState(c), last = c.lastMonth, one = unitOne(g), who = MARKETS[c.partner].name, ramp = contractStart(c) + Math.round(DIPLOMACY.rampMonths * 30.44), n = v => qtyLabel(g, Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
+  const pen = D.left * c.price * DIPLOMACY.penaltyShare, rel = DIPLOMACY.relationLossMax * (D.req ? D.left / D.req : 0) * (embAt(c.partner) ? ABROAD.soften : 1), r = relationOf(c.partner);
+  const path = D.req ? pathHtml([{ l: 'Le pays en produit', v: n(D.prod), t: 'par mois', bad: D.step === 0 }, { l: 'Acheté pour l’export', v: n(D.bought), t: `par mois, à ${fmt(Math.round(D.bid))} au plus`, bad: D.step === 1 }, { l: 'Au port', v: n(D.held), t: D.road >= 0.5 ? `${n(D.road)} en route` : D.port ? esc(D.port.name) : 'aucun', bad: D.step === 2 }, { l: 'Parti ce mois', v: n(D.sent), t: `sur ${n(D.req)}`, bad: D.step === 3 }]) : '';
+  const full = `<div class="csheet"><header><h2>${who} · ${GOODS[g].name}</h2>${contractBadge(x.state)}</header><p class="sub">${cargo(g, c.monthly)} par mois à ${fmt(c.price)} par ${one}, jusqu’au ${x.endText}${state.day < ramp && D.req ? `. La moitié seulement jusqu’au ${shortDate(ramp)}` : ''}${c.exclusive ? '. Exclusivité' : ''}${c.guaranteeLoan ? '. Garantit un prêt' : ''}.</p>
+    <p class="big">${D.say}</p>${path}
+    <div class="ctwo"><div><h4>Si le mois se finit ainsi</h4><table>${D.left > 0.5 && D.sent < D.req * DIPLOMACY.deliveredOk ? row('Pénalité', `<span class="neg">${fmt(Math.round(pen))}</span>`) + row(`Relation avec ${who}`, `<span class="neg">−${fmt(Math.round(rel * 10) / 10)}</span> <small>elle est à ${fmtP(r)} sur 100</small>`) : row('Pénalité', 'aucune')}</table></div>
+      <div><h4>Jusqu’ici</h4><table>${row('Mois bien livrés', c.dueMonths ? `${fmt(c.okMonths || 0)} sur ${fmt(c.dueMonths)}` : 'le premier est en cours')}${last ? row('Le mois dernier', `${n(last.delivered)} sur ${n(last.required)}`) : ''}${row('Pénalités payées', c.penalties >= 0.5 ? fmt(Math.round(c.penalties)) : 'aucune')}</table></div></div>
+    <footer>${button('end-contract', `Résilier (relation −${fmt(DIPLOMACY.terminationLoss)})`, `data-id="${c.id}"`)}<span>${c.renewalOffered ? 'Leur délégation est venue renégocier.' : `Leur délégation viendra renégocier vers le ${shortDate(c.endDay - Math.round(RENEWAL.monthsBefore * 30.44))}.`}</span></footer></div>`;
+  return { full, brief: D.brief, bad: D.step >= 0, done: D.sent, req: D.req, price: c.price, qty: c.monthly };
 }
 // Achat (fournisseur trouvé par une mission) : une cargaison par mois, commandée par la Société nationale
 function contractPartsSupplier(x) {
-  const s = x.raw, g = x.good, hist = s.delayHist || [], reg = supplierRegularity(s);
-  const head = `<b>${MARKETS[x.partner].name} · ${GOODS[g].name}</b> ${contractBadge(x.state)}<br><small>Achat${s.exclusive ? ' · exclusivité' : ''} · Rasi achète ${cargo(g, s.monthly || 0)} par mois à ${fmt(s.factor * GOODS[g].importPrice)}, jusqu’au ${x.endText}</small>`;
-  const ships = state.ships.filter(sh => sh.supplierKey === x.key);
-  const shipText = sh => sh.status === 'order' ? `${sh.name} : commande en cours` : sh.status === 'sea' ? `${sh.name} en route, arrivée prévue le ${shortDate(sh.arriveDay)}`
-    : `<span class="${state.day - sh.arriveDay > RENEWAL.supplierDelayOkDays ? 'warn' : ''}">${sh.name} au mouillage, ${cargo(g, sh.qty)} à décharger (${fmt(Math.max(0, state.day - sh.arriveDay))} jours depuis l’arrivée prévue)</span>`;
-  let short = cLabel('Cargaison du mois') + `<p><small>${ships.length ? ships.map(shipText).join('<br>') : 'aucune en route'}</small></p>`;
-  short += cLabel('Déchargées à l’heure') + (hist.length ? contractMeter(reg, 1, `${fmt(reg * 100)} % des ${fmt(hist.length)} dernières`) : '<p><small>aucune cargaison déchargée pour l’instant</small></p>');
-  let detail = '<table>';
-  detail += row('Volume', `${cargo(g, s.monthly || 0)} par mois, commandés chaque début de mois par la ${DISTRIBUTION.name}`);
-  detail += row('Délai de déchargement', hist.length ? `dernières cargaisons : ${hist.slice(0, 6).map(d => d > RENEWAL.supplierDelayOkDays ? `<span class="warn">${fmt(d)} j</span>` : `${fmt(d)} j`).join(', ')} <small>(à l’heure : moins de ${fmt(RENEWAL.supplierDelayOkDays)} jours de retard)</small>` : '—');
-  detail += row('Renégociation', `<small>${x.renegotiation}</small>`);
-  detail += '</table>' + note(`Le délai de déchargement fait la renégociation : au moins ${fmt(RENEWAL.goodShare * 100)} % des cargaisons à l’heure, jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume ; moins de ${fmt(RENEWAL.badShare * 100)} %, −${fmt(RENEWAL.lessVolume * 100)} %. Un quai saturé ou un entrepôt de port plein retarde le déchargement.`);
-  return { head, short, detail, foot: '' };
+  const s = x.raw, g = x.good, hist = s.delayHist || [], ok = RENEWAL.supplierDelayOkDays, who = MARKETS[x.partner].name, one = unitOne(g), price = s.factor * GOODS[g].importPrice, S = state.ships.filter(sh => sh.supplierKey === x.key), sum = st => S.filter(sh => sh.status === st).reduce((t, sh) => t + sh.qty, 0), wait = S.filter(sh => sh.status === 'anchor'), sea = S.filter(sh => sh.status === 'sea'), days = wait.length ? Math.max(...wait.map(sh => state.day - sh.arriveDay)) : 0, good = hist.filter(d => d <= ok).length;
+  const say = wait.length ? days > ok ? `Une cargaison attend au mouillage depuis ${fmt(days)} jours : le quai ne suit pas.` : 'Une cargaison est au mouillage, elle se décharge.' : sea.length ? `La prochaine cargaison arrive vers le ${shortDate(Math.min(...sea.map(sh => sh.arriveDay)))}.` : S.length ? 'La cargaison du mois se prépare.' : 'Aucune cargaison en route ; la suivante se commande au début du mois.';
+  const full = `<div class="csheet"><header><h2>${who} · ${GOODS[g].name}</h2>${contractBadge(x.state)}</header><p class="sub">Rasi achète ${cargo(g, s.monthly || 0)} par mois à ${fmt(price)} par ${one}, jusqu’au ${x.endText}${s.exclusive ? '. Exclusivité' : ''}.</p><p class="big">${say}</p>
+    ${pathHtml([{ l: 'Commandé', v: qtyLabel(g, sum('order')) }, { l: 'En mer', v: qtyLabel(g, sum('sea')) }, { l: 'Au mouillage', v: qtyLabel(g, sum('anchor')), t: wait.length ? `depuis ${fmt(days)} jour${days > 1 ? 's' : ''}` : '', bad: days > ok }])}
+    <div class="ctwo"><div><h4>Le déchargement</h4><table>${row('À l’heure', hist.length ? `${fmt(good)} cargaison${good > 1 ? 's' : ''} sur ${fmt(hist.length)}` : 'aucune encore')}${row('Un retard compte après', `${fmt(ok)} jours`)}</table></div><div><h4>À la renégociation</h4><table>${row(`${fmt(RENEWAL.goodShare * 100)} % à l’heure ou plus`, `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume`)}${row(`Moins de ${fmt(RENEWAL.badShare * 100)} %`, `−${fmt(RENEWAL.lessVolume * 100)} %`)}</table></div></div>
+    <footer><span>${s.renewalOffered ? 'Leur délégation est venue renégocier.' : `Leur délégation viendra vers le ${shortDate(s.endDay - Math.round(RENEWAL.monthsBefore * 30.44))}.`}</span></footer></div>`;
+  return { full, brief: wait.length ? days > ok ? `au mouillage depuis ${fmt(days)} jours` : 'se décharge' : sea.length ? `arrive vers le ${shortDate(Math.min(...sea.map(sh => sh.arriveDay)))}` : S.length ? 'se prépare' : 'au début du mois', bad: days > ok, price, qty: s.monthly || 0 };
 }
 // Accord commercial : une ligne par produit ; pour ce que le partenaire achète, la vente du mois face au plafond
 function contractPartsAgreement(x) {
-  const a = x.raw;
-  const head = `<b>${MARKETS[a.country].name} · accord commercial</b> ${contractBadge(x.state)}<br><small>${fmt(a.years)} ans, jusqu’au ${x.endText}${a.customsCut ? ` · douane −${fmt(a.customsCut * 100)} %` : ''}</small>`;
-  let short = '', detail = '<table>';
-  for (const l of a.lines) {
-    const g = l.good, key = a.id + '|' + g;
-    if (l.side !== 'buy') { short += `<p><b>${GOODS[g].name}</b> : Rasi achète à ${fmt(l.factor * GOODS[l.good].importPrice)}${l.monthly ? `, au plus ${cargo(g, l.monthly)} par mois` : ''}.</p>`; continue; }
-    const sold = (state.agreementSold || {})[key] || 0, week = (state.agreementWeek || {})[key];
-    short += `<p><b>${GOODS[g].name}</b> : ${MARKETS[a.country].name} achète à ${fmt(l.price)} l’unité.</p>`
-      + (l.monthly ? contractMeter(sold, l.monthly, `${fmt(sold)} / ${cargo(g, l.monthly)} ce mois`) : `<p><small>${cargo(g, sold)} vendus ce mois, sans plafond</small></p>`);
-    detail += row(GOODS[g].name, `cette semaine : ${week ? (week.qty > 0.5 ? `${cargo(g, week.qty)} partis` : `<span class="warn">${week.reason || 'rien parti'}</span>`) : 'pas encore évalué'} · mois dernier : ${cargo(g, l.lastMonth || 0)}`);
-  }
-  detail += '</table>' + note('Le produit couvert par l’accord s’échange seul, chaque semaine, sans mission : l’excédent sur la demande intérieure, dans la limite du plafond et du quai.');
-  return { head, short, detail, foot: '' };
+  const a = x.raw, who = MARKETS[a.country].name, B = a.lines.filter(l => l.side === 'buy'), I = a.lines.filter(l => l.side !== 'buy'), sold = l => (state.agreementSold || {})[a.id + '|' + l.good] || 0, week = l => (state.agreementWeek || {})[a.id + '|' + l.good], price = l => l.side === 'buy' ? l.price : l.factor * GOODS[l.good].importPrice;
+  const go = B.filter(l => sold(l) > 0.5).length, say = !B.length ? `${who} nous vend ${fmt(I.length)} produit${I.length > 1 ? 's' : ''} à prix convenu.` : go ? `${fmt(go)} produit${go > 1 ? 's' : ''} sur ${fmt(B.length)} ${go > 1 ? 'partent' : 'part'} ce mois.` : 'Rien n’est encore parti ce mois.';
+  // Pourquoi rien ne part : le prix d'abord, puis ce que dit la semaine
+  const why = l => { const w = week(l), g = l.good; if (w && w.qty > 0.5) return `${cargo(g, w.qty)} cette semaine`; if (l.monthly && sold(l) >= l.monthly - 0.5) return 'le plafond du mois est atteint'; if (exportCentralStock(g) < 0.5) return localOutput(g) < 1e-6 ? 'personne n’en produit ici' : marketPrice(g) > l.price * (1 - CENTRALES.exportMargin) ? `se vend ${fmt(Math.round(marketPrice(g)))} ici` : 'l’export n’en a pas encore trouvé'; return w && w.reason ? esc(w.reason) : 'au prochain départ'; };
+  const full = `<div class="csheet"><header><h2>${who} · accord commercial</h2>${contractBadge(x.state)}</header><p class="sub">${fmt(a.years)} ans, jusqu’au ${x.endText}${a.customsCut ? `. Douane réduite de ${fmt(a.customsCut * 100)} %` : ''}.</p><p class="big">${say}</p>
+    ${B.length ? `<h4>Ce que nous lui vendons</h4><table class="grid even free"><tr><th>Produit</th><th>Prix</th><th>Ce mois</th><th>Au plus</th><th>Le mois dernier</th><th>Où ça en est</th></tr>${B.map(l => `<tr><td>${GOODS[l.good].name}</td><td>${fmt(l.price)}</td><td>${cargo(l.good, sold(l))}</td><td>${l.monthly ? cargo(l.good, l.monthly) : 'sans limite'}</td><td>${cargo(l.good, l.lastMonth || 0)}</td><td>${why(l)}</td></tr>`).join('')}</table>` : ''}
+    ${I.length ? `<h4>Ce que nous lui achetons</h4><table class="grid even free"><tr><th>Produit</th><th>Prix</th><th>Au plus par mois</th></tr>${I.map(l => `<tr><td>${GOODS[l.good].name}</td><td>${fmt(price(l))}</td><td>${l.monthly ? cargo(l.good, l.monthly) : 'sans limite'}</td></tr>`).join('')}</table>` : ''}
+    <footer><span>Rien n’est obligatoire : seul le surplus du pays part, sans pénalité.</span></footer></div>`;
+  return { full, brief: say.replace(/\.$/, '') };
 }
 // Prêt bilatéral : encours, retard (étapes), garantie, contrat mixte
 function contractPartsLoan(x) {
@@ -99,30 +90,19 @@ function contractParts(x) {
   if (x.kind === 'Accord commercial') return contractPartsAgreement(x);
   return contractPartsLoan(x);
 }
-// La carte d'un engagement (format du catalogue) ; full : en grand, avec le détail et les actions
-function contractCard(x, full = false) {
-  const P = contractParts(x), key = 'contract:' + contractKey(x);
-  const card = catalogCard(key, P.head, P.short + (full ? P.detail : ''), full ? P.foot : button('card-open', 'Détail', `data-card="${key}" class="small"`), full);
-  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="${key}" title="Cliquer pour le détail">`);
+// La fiche d'un engagement, en grand (un prêt garde la carte du catalogue)
+function contractCard(x) {
+  const P = contractParts(x);
+  return P.full ? `<div class="card csheet-card">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}${P.full}</div>` : catalogCard('contract:' + contractKey(x), P.head, P.short + (P.detail || ''), P.foot || '', true);
 }
-function contractTrack(c) {
-  const g = c.good;
-  const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g, c.monthly));
-  if (!from) return ROUTES[c.partner].mode === 'land' ? '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>'
-    : '<span class="warn">Aucun port : il faut un quai (Transports › Ports).</span>';
-  const req = requiredVolume(c), left = Math.max(0, req - (c.monthDelivered || 0));
-  const dest = ROUTES[c.partner].mode === 'land' ? from : exportPort(g, c.monthly) || from; // le port où l'on achemine le volume du mois
-  const enRoute = sumQty(state.transports, o => o.to === dest.id && o.good === g);
-  const src = feedText(g), sent = (c.sentFrom || []).filter(x => depotById(x.id));
-  const parts = [
-    sent.length ? `Parti cette semaine de ${sent.map(x => `${depotById(x.id).name} (${cargo(g, x.qty)})`).join(', ')}` : `Rien n’est parti cette semaine (${from.name} : ${cargo(g, from.stock[g] || 0)} sur place)`,
-    `acheminement vers ${dest.name} (${cargo(g, dest.stock[g] || 0)} sur place) : ${cargo(g, enRoute)} en route`,
-    `acheminé ce mois : ${src || 'rien encore'}`,
-    req ? `reste à livrer ce mois : <b>${cargo(g, left)}</b>` : `préavis jusqu’au ${shortDate(contractStart(c))}`,
-  ];
-  let html = parts.join(' · ');
-  if (c.lastMonth) html += `<br>Mois dernier : ${cargo(g, c.lastMonth.delivered)} livrés sur ${fmt(c.lastMonth.required)} exigés${c.lastMonth.from ? `, venus de ${c.lastMonth.from}` : ''}.`;
-  return html;
+// La liste : une ligne par contrat, ce qui coince d'abord ; un clic ouvre la fiche
+function contractListHtml(list) {
+  const L = list.map(x => ({ x, P: contractParts(x) })), of = k => L.filter(r => r.x.kind === k).sort((a, b) => !!b.P.bad - !!a.P.bad || a.x.partner.localeCompare(b.x.partner)), good = x => x.good || x.raw.good;
+  const open = (x, t) => `<a href="#" class="lk" data-action="card-open" data-card="contract:${contractKey(x)}">${t}</a>`, n = (g, v) => qtyLabel(g, Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10), state = r => `<td class="${r.P.bad ? 'neg' : ''}">${bCap(r.P.brief)}</td>`;
+  const D = of('Livraison'), S = of('Achat'), A = of('Accord commercial'), bad = D.filter(r => r.P.bad).length;
+  return (D.length ? `<p class="csay">${bad ? `${fmt(bad)} livraison${bad > 1 ? 's' : ''} sur ${fmt(D.length)} ${bad > 1 ? 'sont bloquées' : 'est bloquée'}.` : 'Toutes les livraisons avancent.'}</p><h4>Nous livrons</h4><table class="grid even free clist"><tr><th>Contrat</th><th>Par mois</th><th>Prix</th><th>Ce mois</th><th>Où ça en est</th><th>Jusqu’au</th></tr>${D.map(r => `<tr><td>${open(r.x, `${GOODS[good(r.x)].name} pour ${r.x.partner === 'far' ? 'le marché lointain' : MARKETS[r.x.partner].name}`)}</td><td>${n(good(r.x), r.P.qty)}</td><td>${fmt(r.P.price)}</td><td>${r.P.req ? contractMeter(r.P.done, r.P.req, `${n(good(r.x), r.P.done)} sur ${fmt(Math.round(r.P.req))}`) : '—'}</td>${state(r)}<td>${r.x.endText}</td></tr>`).join('')}</table>` : '')
+    + (S.length ? `<h4>Nous achetons</h4><table class="grid even free clist"><tr><th>Contrat</th><th>Par mois</th><th>Prix</th><th></th><th>La cargaison</th><th>Jusqu’au</th></tr>${S.map(r => `<tr><td>${open(r.x, `${GOODS[good(r.x)].name} ${r.x.partner === 'far' ? 'du marché lointain' : affDe(MARKETS[r.x.partner].name)}`)}</td><td>${n(good(r.x), r.P.qty)}</td><td>${fmt(r.P.price)}</td><td></td>${state(r)}<td>${r.x.endText}</td></tr>`).join('')}</table>` : '')
+    + (A.length ? `<h4>Accords commerciaux</h4><table class="grid even free clist"><tr><th>Accord</th><th></th><th></th><th></th><th>Où ça en est</th><th>Jusqu’au</th></tr>${A.map(r => `<tr><td>${open(r.x, `${MARKETS[r.x.partner].name}, ${fmt(r.x.raw.lines.length)} produit${r.x.raw.lines.length > 1 ? 's' : ''}`)}</td><td></td><td></td><td></td>${state(r)}<td>${r.x.endText}</td></tr>`).join('')}</table>` : '');
 }
 // ================= Transports (revue du lot 8, 24 décembre 2026) : résumé, ports, navires, stocks =================
 // Les charrettes et les flux sont chez la Société des charrettes, l'agrandissement d'un entrepôt chez son propriétaire.

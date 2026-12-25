@@ -152,7 +152,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_reserve.js` | 45 | interface : Commerce › Réserve stratégique (lot R8). |
 | `ui_economy.js` | 293 | interface : Économie (structure des coûts, logement, commission, synthèses de l'industrie, des mines et de l'économie). |
 | `ui_enterprises_trade.js` | 356 | interface : fiches d'entreprises, pays et marchés, commerçants, veille économique, entrepôts, politique commerciale, vocations. |
-| `ui_contracts.js` | 252 | interface : contrats entre États en cartes, suivi, synthèses des transports et du commerce. |
+| `ui_contracts.js` | 241 | interface : contrats entre États (liste et fiches), suivi, synthèses des transports et du commerce. |
 | `ui_labor_goods.js` | 303 | interface : listes de projets, marché du travail, emploi (4 vues), demande de la construction, bilan par bien. |
 | `ui_summaries.js` | 299 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
 | `ui_exterieur.js` | 65 | interface des Relations extérieures : nos postes, un poste, la fiche d'un pays, ceux qui s'installent chez nous. |
@@ -447,7 +447,7 @@ Lot R2 : `merchantsHtml` (capacités des deux zones, files, commerçants) et `ma
 
 Lot R2h : `WAREHOUSE_VOCATION_HELP`, `warehousePathNote`, `whCategories`, `warehouseSummary`, `warehouseVocationCell` et `warehouseCardHtml` (le volet « Biens et réserves », ouvert par `card-open` sur `wh:<id>` ; catégorie choisie par `wh-cat` dans `ui_actions.js`, branché dans `cardModalHtml` de `ui_catalog_projects.js`).
 
-### `ui_contracts.js` (252 lignes)
+### `ui_contracts.js` (241 lignes)
 
 Sections : Contrats entre États, en cartes (Commerce › Contrats).
 

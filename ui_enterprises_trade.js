@@ -24,16 +24,17 @@ function expandCell(f) {
 // Lot R14b : les sites d'une entreprise en tableau croisé, une ligne par case ou par niveau, avec les actions du groupe
 const siteMonthMargin = f => { const s = siteCostSummary(f); return s ? (marketPrice(FACILITIES[f.type].output) * s.out - s.variable) / s.weeks * WEEKS_PER_MONTH : null; };
 function entGroupsHtml(t, view) {
-  const def = FACILITIES[t], m = WEEKS_PER_MONTH, sites = publicSites(t), refusal = siteGrowthRefusal(), mixte = fxS('entDoctrine') === 'mixte';
+  const m = WEEKS_PER_MONTH, sites = publicSites(t), many = isGroup(t), refusal = siteGrowthRefusal(), mixte = fxS('entDoctrine') === 'mixte';
   if (!sites.length) return note('Aucun site pour l’instant.');
   const groups = new Map();
   for (const f of sites) {
-    const key = view === 'niveau' ? f.level || 1 : `${f.x},${f.y}`;
+    const key = (many ? f.type + '|' : '') + (view === 'niveau' ? f.level || 1 : `${f.x},${f.y}`); // une société de plusieurs métiers : jamais deux métiers sur une ligne, on additionnerait des planches et du charbon
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(f);
   }
-  const rows = [...groups.values()].sort((a, b) => view === 'niveau' ? (a[0].level || 1) - (b[0].level || 1) : cellName(a[0]).localeCompare(cellName(b[0])));
+  const rows = [...groups.values()].sort((a, b) => (many ? a[0].type.localeCompare(b[0].type) : 0) || (view === 'niveau' ? (a[0].level || 1) - (b[0].level || 1) : cellName(a[0]).localeCompare(cellName(b[0]))));
   const line = (label, list, total) => {
+    const def = FACILITIES[list[0].type];
     const ids = list.map(f => f.id).join(','), live = list.filter(f => !f.ruin);
     const levels = [...list.reduce((mp, f) => mp.set(f.level || 1, (mp.get(f.level || 1) || 0) + 1), new Map())].sort((a, b) => a[0] - b[0]);
     const lv = view === 'niveau' ? fmt(list[0].level || 1) : levels.map(([l, n]) => list.length > 1 && levels.length > 1 ? `${fmt(n)} × ${fmt(l)}` : fmt(l)).join(', ');
@@ -55,8 +56,9 @@ function entGroupsHtml(t, view) {
     return `<tr><td><b>${label}</b></td><td>${fmt(list.length)}</td><td>${lv}</td><td>${fmtP(present)} / ${fmtP(wanted)}</td><td>${cargo(def.output, out)}</td><td>${mg === null ? '—' : fmtSigned(mg)}</td><td>${aimTxt || '—'}</td><td>${act.join(' ')}</td></tr>`;
   };
   return `<table class="grid"><tr><th>${view === 'niveau' ? 'Niveau' : 'Case'}</th><th>Sites</th><th>Niveaux</th><th>Pourvus / voulus</th><th>Production du mois</th><th>Marge du mois</th><th>Agrandissement</th><th>Actions du groupe</th></tr>`
-    + rows.map(list => line(view === 'niveau' ? `Niveau ${fmt(list[0].level || 1)}` : cellName(list[0]), list, false)).join('')
-    + line('Total de l’entreprise', sites, true) + '</table>'
+    + rows.map((list, i) => line((many ? `${FACILITIES[list[0].type].name}, ` : '') + (view === 'niveau' ? `${many ? 'niveau' : 'Niveau'} ${fmt(list[0].level || 1)}` : esc(cityName(cellAt(list[0].x, list[0].y)))), list, false)
+      + (many && (!rows[i + 1] || rows[i + 1][0].type !== list[0].type) && rows.filter(l => l[0].type === list[0].type).length > 1 ? line(`Tout le métier : ${FACILITIES[list[0].type].name.toLowerCase()}`, sites.filter(f => f.type === list[0].type), true) : '')).join('')
+    + (many ? '' : line('Total de l’entreprise', sites, true)) + '</table>'
     + note('Les actions d’une ligne s’appliquent à chacun de ses sites. Un agrandissement commandé ici est un chantier de l’entreprise : hors de la file et du plafond des Travaux publics, ouvriers embauchés et payés par elle, sur sa caisse ; ce qui lui manque au-delà de sa réserve de sécurité, le Trésor l’apporte en capital (dans la limite du budget voté pour les agrandissements), sinon le site attend et la raison est écrite. Pour régler un site à part (effectif, ajustement, démolition), lisez « site par site ».');
 }
 function enterpriseSheetHtml(only) {
@@ -475,12 +477,4 @@ function warehouseCardHtml(id) {
       + `<td>${fmt(Math.max(0, w.stock[g] || 0))} <small>${GOODS[g].unit}</small></td></tr>`;
   }
   return html + '</table></div>';
-}
-// Suivi d'un contrat : départ, stock au départ, en route, acheminé ce mois et d'où, reste à livrer, cause du manque
-// Phase d'un contrat : préavis, montée à 50 %, plein volume (avec les dates)
-function contractPhase(c) {
-  const s = contractStart(c), ramp = s + Math.round(DIPLOMACY.rampMonths * 30.44);
-  if (state.day < s) return `préavis jusqu’au ${shortDate(s)} (rien n’est exigé), puis montée à ${fmt(DIPLOMACY.rampShare * 100)} % jusqu’au ${shortDate(ramp)}`;
-  if (state.day < ramp) return `montée à ${fmt(DIPLOMACY.rampShare * 100)} % du volume (${cargo(c.good, c.monthly * DIPLOMACY.rampShare)} par mois) jusqu’au ${shortDate(ramp)}, plein volume ensuite`;
-  return `plein volume (${cargo(c.good, c.monthly)} par mois) depuis le ${shortDate(ramp)}, jusqu’au ${shortDate(c.endDay)}`;
 }

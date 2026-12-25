@@ -28,7 +28,7 @@ function cardModalHtml() {
     : kind === 'merchant' ? merchantCardHtml(Number(id))
     : kind === 'person' ? personPageHtml(ui.cardOpen.slice(7))
     : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)
-    : kind === 'contract' ? (x => x ? contractCard(x, true) : '')(stateContracts().find(x => contractKey(x) === id)) : '';
+    : kind === 'contract' ? (x => x ? contractCard(x) : '')(stateContracts().find(x => contractKey(x) === id)) : '';
   if (!html) { ui.cardOpen = null; return ''; }
   return `<div class="card-modal">${html}</div>`;
 }

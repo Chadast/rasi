@@ -2014,3 +2014,9 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - Le savon rejoint les meubles et les appareils ; le coton quitte les tissus.
 - Une famille sans douane à elle suit le taux général. Mettre 0 sur les produits agricoles alimentaires les épargne, quelle que soit la hausse générale.
 - Partie antérieure (SAVE_VERSION 114) : chaque nouvelle famille garde les réglages de celle d'où elle vient.
+
+## La fiche d'un contrat et la société de plusieurs métiers (25 décembre 2026, `deliveryState`, `contractListHtml`, `groupTrades`)
+
+- Commerce › Contrats est une liste, une ligne par contrat, ce qui coince d'abord ; l'archive a sa page. Un clic ouvre la fiche : une phrase, le chemin de la marchandise (produit, acheté pour l'export, au port, parti) avec l'étape bloquée en rouge, ce que coûte le mois s'il se finit ainsi, et la résiliation.
+- `deliveryState` compare le prix du contrat, moins la marge de la centrale d'export, au prix du pays, puis à ce que demande le moins cher des producteurs, rendu au port. Règle inchangée : un producteur ne vend pas à l'export sous ce prix.
+- Une société de plusieurs métiers se lit métier par métier, dans l'ordre de sa chaîne : ce qu'il produit, ce qu'il garde pour ses autres sites, son coût, son prix, son résultat. La page Sites ne mélange plus deux métiers sur une ligne ni dans un total.

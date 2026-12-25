@@ -576,17 +576,14 @@ function stateContracts() {
   }
   return out.map(x => ({ ...x, startText: rename(x.start), endText: rename(x.end) }));
 }
-// En cartes courtes, toutes de la même taille (format du catalogue) ; un clic ouvre le détail en grand.
-// Les plus urgents d'abord (en retard ou en défaut, puis en préavis, puis actifs).
+// Une ligne par contrat, ce qui coince d'abord ; un clic ouvre la fiche (ui_contracts.js)
 function stateContractsHtml() {
   const all = stateContracts().filter(x => !x.kind.startsWith('Prêt')), list = all.filter(x => x.state !== 'expired'); // les dettes sont aux Finances (24 décembre 2026)
   let html = '<h3>Contrats en cours</h3>';
-  const arch = archivedContractsHtml(all.filter(x => x.state === 'expired'));
-  if (!list.length) return html + `<p>Aucun contrat. Une mission rapporte des offres à signer : ${goBtn('Missions', 'foreign', 'Missions')}.</p>` + arch;
-  const order = { late: 0, default: 0, notice: 1, active: 2, expired: 3 };
-  html += '<div class="catalog contracts">' + list.sort((a, b) => order[a.state] - order[b.state]).map(x => contractCard(x)).join('') + '</div>';
-  return html + arch;
+  if (!list.length) return html + `<p>Aucun contrat. Une mission rapporte des offres à signer : ${goBtn('Missions', 'foreign', 'Missions')}.</p>`;
+  return html + contractListHtml(list);
 }
+const contractArchiveHtml = () => archivedContractsHtml(stateContracts().filter(x => !x.kind.startsWith('Prêt') && x.state === 'expired')) || '<h3>Archive des contrats</h3><p>Aucun contrat n’est encore arrivé à son terme.</p>';
 // Archive : contrats arrivés à terme ou résiliés, fournisseurs, accords et prêts terminés, obligations remboursées
 function archivedContractsHtml(expired) {
   const A = state.archive || {}, rows = [];
@@ -594,7 +591,7 @@ function archivedContractsHtml(expired) {
   for (const x of A.suppliers || []) rows.push([x.archivedDay, 'Achat', MARKETS[x.country].name, `${GOODS[x.good].name.toLowerCase()} à ${fmt(x.factor * GOODS[x.good].importPrice)}`, x.outcome]);
   for (const x of expired) rows.push([x.end, x.kind, MARKETS[x.partner].name, x.object, 'arrivé à terme']);
   if (!rows.length) return '';
-  return '<h3>Archive des contrats</h3><table class="grid"><tr><th>Fin</th><th>Type</th><th>Partie</th><th>Objet</th><th>Issue</th></tr>'
+  return '<h3>Archive des contrats</h3><table class="grid even free" data-limit="14"><tr><th>Fin</th><th>Type</th><th>Partie</th><th>Objet</th><th>Issue</th></tr>'
     + rows.sort((a, b) => (b[0] || 0) - (a[0] || 0)).map(r => `<tr><td>${r[0] ? shortDate(r[0]) : '—'}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('') + '</table>';
 }
 // Archive des offres et des missions (Relations extérieures)
