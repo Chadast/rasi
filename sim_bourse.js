@@ -32,7 +32,8 @@ function resSite() {
 }
 const sellerOf = f => f.snd ? state.snd : f.res ? null : entOf(f);
 const fixedBid = f => f.acct && (f.kind === 'exp' || f.kind === 'reserve' || f.kind === 'house'); // un acheteur à prix fixe : la centrale d'export, la réserve, une maison de commerce
-const sndOwnAt = (d, g) => Math.max(0, freeStock(d, g) - depotPaid(d, g) - depotOwnHere(d, g) - publicHere(d, g)); // ce que personne d'autre ne possède dans ce dépôt est à la Société (le rapprochement des stocks, settleStateUse)
+// Sans la part que freeStock garde pour les chantiers du même dépôt (siteHold) : un chantier achète à la bourse, et depuis que la Société laisse sa marchandise au port, cette part lui interdisait de la vendre au chantier qui l'attendait (25 décembre 2026)
+const sndOwnAt = (d, g) => Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - centralPaidAtAll(d, g) - depotPaid(d, g) - depotOwnHere(d, g) - publicHere(d, g)); // ce que personne d'autre ne possède dans ce dépôt est à la Société (le rapprochement des stocks, settleStateUse)
 // Ce que la Société a de libre dans chaque entrepôt (à elle, ni promis, ni payé par un acheteur, ni à un producteur), au plus son stock comptable
 function sndOfferSpecs() {
   const out = [], snd = state.snd;

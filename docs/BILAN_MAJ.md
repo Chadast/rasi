@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 25/12/2026 · Les chantiers reçoivent de nouveau leurs matériaux importés : un acheteur trop pauvre bloquait la commande de tous les autres, et la Société ne pouvait pas vendre au port ce qu'un chantier du même port attendait.
 - 25/12/2026 · Avant de valider une embauche, le jeu dit ce qu'elle coûtera par mois : corps des ouvriers, techniciens, effectifs des sites, équipes des ministères, envoyés et cellules de marchés publics.
 - 25/12/2026 · Deux pays de plus au dehors, Baraka et Ugwu, joignables par la mer : leur vie, leurs prix, des missions, des contrats, un comptoir et une maison de commerce.
 - 25/12/2026 · Quand aucun qualifié n'est libre au pays, l'entreprise de travaux fait venir les siens à ses frais et le met dans son prix ; la page des marchés publics dit, chantier par chantier, l'étape et ce qui le retient. Un chantier que la commission fournit ne se paie plus deux fois.

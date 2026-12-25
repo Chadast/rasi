@@ -216,7 +216,7 @@ function stockTargets() {
   const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false, own = false) => {
     if (qty <= 0) return;
     cap = cap && !GOODS[good].well && !GOODS[good].fleet; // l'eau du puits n'a pas de prix ni de vendeur : elle garde son chemin
-    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : '') + (own ? ':own' : ''); // le volume à exporter est un besoin à part, jamais importé
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : '') + (own ? ':own' : '') + (noBuy ? ':noBuy' : ''); // le volume à exporter est un besoin à part, jamais importé ; un acheteur qui ne couvre pas le prix de l'importation aussi (sinon le premier de la liste bloquait l'importation de tous les autres, 25 décembre 2026)
     const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy, own };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
@@ -236,7 +236,7 @@ function stockTargets() {
   }
   // Lot V4A-1a : les intrants et les outils des unités de production ne sont plus acheminés d'office ; seul ce qui est resté sans preneur à la bourse
   // et que le pays peut importer est un besoin (la Société nationale l'importe, sans licence), en plus de ce que le site a déjà payé par contrat
-  for (const n of state.bourseNeeds || []) add(depotById(n.depotId), n.good, n.qty, null, false, false, null, false, !!n.noBuy, true); // noBuy : prix trop bas pour importer, le pays sert ce qu'il a
+  for (const n of [...(state.bourseNeeds || [])].sort((a, b) => !!a.noBuy - !!b.noBuy)) add(depotById(n.depotId), n.good, n.qty, null, false, false, null, false, !!n.noBuy, true); // noBuy : prix trop bas pour importer, le pays sert ce qu'il a ; ceux qui paient l'importation d'abord, le stock est à eux
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
     // Lot V4-B6 : le bois du logement n'a plus de stock du comptoir : les marchands de matériaux s'approvisionnent à la centrale de leur ville
