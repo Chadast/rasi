@@ -131,6 +131,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_btp.js` | 810 | entreprises de travaux : qui passe par un appel d’offres, lots, offres, consortiums, registre, argent bloqué, entreprises du continent et leur installation (`engInstall`), goûts et lignes directes, importations des chantiers, indice de capacité et règles d’attribution, bons, obligations, capital, sociétés communes de matériaux, entrepôts de chantier, cellules, techniciens prêtés (après `sim_programmes.js`) |
 | `sim_groupes.js` | 587 | patrons, parts, caisse commune, rachats, fermetures, Épargne populaire investisseur, obligations, étrangers, fonds et repreneurs, procès entre privés (après `sim_btp.js`) |
 | `sim_incitations.js` | 190 | filières (maillons et manques), incitations par métier, lots en concession et leur cahier des charges, pièces `blocSign` et `blocLate` (après `sim_groupes.js`) ; pages dans `ui_filieres.js` |
+| `sim_eaux.js` | 135 | compagnies des eaux : réseau possible, société commune, chantiers, prix plafonné, entretien, partage, pièce `waterJv`, sa partie de la page Eaux |
 | `ui_groupes.js` | 40 | page des marchés publics, bloc « Marché » d’un chantier, et les groupes privés (après `ui_participations.js`) |
 | `data_programmes.js` | 48 | seuils et tailles des programmes, chantiers d'agence (conduites, maisons, plantation) (après `data_institutions_publiques.js`) |
 

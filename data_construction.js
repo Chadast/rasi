@@ -97,7 +97,7 @@ const BTP = {
   // par quarts et par trimestre, d'un coup pour les deux qui ont fast ; jv : elle propose des sociétés communes de bourgs et de logements, jusqu'à top en portefeuille
   taste: {
     visiwani: { like: ['road', 'plant'], floor: 0.2, top: 200000 }, 'miji-centre': { like: ['road', 'plant'], floor: 0.2, top: 200000 }, ugwu: { like: ['road', 'plant'], floor: 0.2, top: 200000 },
-    irin: { like: ['rail', 'equip', 'iron'], top: 500000, water: true }, 'irin-nord': { like: ['equip'], floor: 0.2, top: 200000 }, bahari: { like: ['build'], top: 500000 }, 'miji-sud': { like: ['plateau'], top: 200000 },
+    irin: { like: ['rail', 'equip', 'iron'], top: 1000000, water: true }, 'irin-nord': { like: ['equip'], floor: 0.2, top: 200000 }, bahari: { like: ['build'], top: 500000 }, 'miji-sud': { like: ['plateau'], top: 200000 },
     baraka: { like: [], top: 200000 }, mashakiri: { like: ['home'], top: 1000000, fast: true, jv: true, water: true }, 'miji-nord': { like: ['home'], top: 1000000, fast: true, jv: true, water: true },
   },
   tasteCut: 0.04, ironShare: 0.2, tasteName: { road: 'les routes', plant: 'les usines', rail: 'le rail', equip: 'les machines', iron: 'les ouvrages en fer et les conduites', build: 'les bâtiments', plateau: 'le plateau nord', home: 'les bourgs, les maisons et les conduites' },

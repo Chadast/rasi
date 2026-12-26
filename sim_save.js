@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 120; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 121; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -696,6 +696,7 @@ function applyState(s) {
     const F = state.foundings || {}, L = ['school', 'justice'].filter(id => F[id]); state.hqGranted = [...new Set([...(state.hqGranted || []), ...L])];
     addLog(`Ministères : une école ou un tribunal n’en tient plus lieu. L’Instruction publique et la Justice ont leur propre bureau à bâtir${L.length ? ` (${L.map(bureauName).join(' et ')} : déjà en place, rien ne change)` : ''}. Une ville peut avoir plusieurs écoles.`);
   }
+  if (fromVersion < 121) migrateWaters();
   if (fromVersion < 120) migrateEngCountries();
   if (fromVersion < 119) { state.blocs = []; state.incents = {}; addLog('Économie : une page Filières montre chaque chaîne et ses maillons manquants. L’État peut encourager un métier, ou mettre un lot en concession avec un cahier des charges.'); }
   if (fromVersion < 118) migrateEng(); // travaux, équipement, clé en main

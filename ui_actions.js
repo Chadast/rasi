@@ -93,6 +93,8 @@ function onAction(btn, ev) {
     case 'defense-unit': ui.defUnit = ui.defUnit === btn.dataset.key ? null : btn.dataset.key; break;
     case 'defense-rank': defenseMoveRank(btn.dataset.rank, Number(btn.dataset.dir) || 0); break;
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
+    case 'water-cap': state.waterCap = Number(btn.dataset.v); for (const w of waterCos()) waterPrice(w); progMemo.k = ''; recordChoice('Travaux publics', 'prix plafonné de l’eau', priceTxt(state.waterCap)); break;
+    case 'water-see': ui.waterCo = Number(btn.dataset.id); break;
     case 'lot-size': state.lotSize = btn.dataset.k; recordChoice('Travaux publics', 'taille d’un lot', lotSize().name); break;
     case 'lot-see': { const r = tenderBook().list.find(x => x.id === id); if (!r) break; ui.lotSel = { id, i: Number(btn.dataset.lot) }; ui.lotY = r.y; ui.lotQ = r.q; const X = tenderBook().list.filter(x => x.y === r.y && x.q === r.q).flatMap(x => x.lots.map(l => [x.id, l.i])); ui.lotPage = Math.floor(Math.max(0, X.findIndex(x => x[0] === id && x[1] === ui.lotSel.i)) / LOT_ROWS); ui.project = null; ui.bureau = 'works'; ui.portfolio = ui.portfolio || {}; if (ministryShown('works')) ui.portfolio.works = 'works'; ui.secs.works = 'Entreprises'; ui.subs = ui.subs || {}; ui.subs['works|Entreprises'] = 'Archives'; break; }
     case 'lot-when': ui.lotY = Number(btn.dataset.y); ui.lotQ = Number(btn.dataset.q) || 0; ui.lotSel = null; ui.lotPage = 0; break;

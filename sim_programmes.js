@@ -94,7 +94,7 @@ function mainPath(c, kind) {
   if (!best) return null;
   const P = shortestPath(best.w, c); return P && P.length <= PROG.main.cells ? P.map(([x, y]) => cellAt(x, y)) : null;
 }
-const mainDry = (kind, min = PROG.main.pop) => bigCells(min).filter(c => !c[kind] && mainPath(c, kind));
+const mainDry = (kind, min = PROG.main.pop) => bigCells(min).filter(c => !c[kind] && !waterOf(c) && mainPath(c, kind));
 const mainItems = (kind, cells) => { const seen = new Set(), out = []; for (const c of cells) { if (seen.has('s' + idx(c.x, c.y))) continue; for (const w of mainPath(c, kind) || []) { for (const n of [w, ...neighbors4(w)]) seen.add('s' + idx(n.x, n.y)); if (!seen.has(idx(w.x, w.y)) && !(w.mains || {})[kind]) { seen.add(idx(w.x, w.y)); out.push({ t: 'p', type: kind + 'Main', x: w.x, y: w.y }); } } } return out; };
 const progDistrictCells = d => state.cells.filter(c => inDistrict(d, c));
 const districtHas = (d, type) => state.offices.some(o => o.type === type && inDistrict(d, cellAt(o.x, o.y))) || state.projects.some(p => p.type === (type === 'dispensary' ? 'dispensaryExtra' : type) && ['active', 'queued', 'planned'].includes(p.status) && inDistrict(d, cellAt(p.x, p.y)));
@@ -312,10 +312,11 @@ function surveyWeek(a, it) {
 }
 const itemOver = it => { if (it.done) return true; if (it.p > 0) { const p = projectById(it.p); if (!p || p.status === 'done' || p.status === 'stopped') { it.done = true; return true; } } return false; };
 function agenciesWeek() {
-  officeYear();
-  let quay = agencies().some(a => a.status === 'works' || a.kind === 'office') ? quayRoom() : 0; const hungry = state.hh && state.hh.coverage < PROG.foodMin;
+  officeYear(); { const m = Math.floor(state.day / 30.44); if (state.waterMonth !== m) { state.waterMonth = m; watersMonth(); } }
+  let quay = agencies().some(a => a.status === 'works' || a.kind === 'office' || a.kind === 'water') ? quayRoom() : 0; const hungry = state.hh && state.hh.coverage < PROG.foodMin;
   for (const a of agencies()) {
     if (a.kind === 'office') { officeWeek(a); continue; }
+    if (a.kind === 'water') { waterWeek(a); continue; }
     if (a.status === 'montage' && a.round === 1 && !a.at && a.rounds[1].late === 'homes' && !a.rounds[0].items.length) { a.round = 0; a.born = state.day; agencyLate(a); } // une agence bloquée par ce plantage repart de la mine
     agencyMoney(a);
     for (const h of a.herds || []) if (!h.in && state.day >= h.day) { h.in = true; let n = 0; for (const id of h.ids) { const f = facilityById(id); if (!f || f.ruin || f.herd > 0) continue; f.herd = PROG.herd; f.herdDay = state.day; f.keepHerd = PROG.herd; f.herdStartMonth = PROG.herd; if (f.herdOrder) f.herdOrder.arrived = true; n++; const v = PROG.herd * marketPrice('cattle'); a.credits.push({ w: f.firm ? 'firm:' + f.firm : 'ent:ranch', bal: v, of: v, day: state.day, herd: true }); const o = entOf(f); if (f.firm && o && o.awaitHerd) { o.awaitHerd = false; o.commissionedDay = o.loanStartDay = state.day; o.loanPayment = privateMonthlyPayment(o.loan); } } addLog(`${a.name} : le bétail est arrivé, ${fmt(n)} ranchs ont leur troupeau.`); }
@@ -434,7 +435,7 @@ const lotsDue = o => lotsLive(o).reduce((t, L) => t + lotLeft(L) * (1 - (L.a ? L
 const planMoney = o => lotsDue(o) + (planLeft(o) > 0 ? planLeft(o) * o.plan.unit * (1 - (o.plan.e || 0)) : 0);
 // Les entreprises d'ingénierie qui proposent des sociétés communes, et ce que chacune peut encore y mettre
 const annuityLeft = l => { const i = PROG.plan.rate / 52; return l.left > 0 ? l.week * (1 - Math.pow(1 + i, -l.left)) / i : 0; };
-const jvHeld = a => { const o = housingOffice(); if (!o) return 0; return o.leases.reduce((t, l) => t + (l.by && l.by.k === 'a:' + a.id ? annuityLeft(l) * l.by.s : 0), 0) + (o.lots || []).filter(L => L.a === a.id && lotLive(L)).reduce((t, L) => t + L.e * (lotLeft(L) + (L.town ? L.townCost * (1 - L.done / L.n) : 0) + L.ids.map(projectById).filter(p => p && p.btp && !['done', 'stopped'].includes(p.status)).reduce((s, p) => s + (p.btpPrice || 0), 0)), 0); };
+const jvHeld = a => { const o = housingOffice(), w = waterHeld(a); if (!o) return w; return w + o.leases.reduce((t, l) => t + (l.by && l.by.k === 'a:' + a.id ? annuityLeft(l) * l.by.s : 0), 0) + (o.lots || []).filter(L => L.a === a.id && lotLive(L)).reduce((t, L) => t + L.e * (lotLeft(L) + (L.town ? L.townCost * (1 - L.done / L.n) : 0) + L.ids.map(projectById).filter(p => p && p.btp && !['done', 'stopped'].includes(p.status)).reduce((s, p) => s + (p.btpPrice || 0), 0)), 0); };
 const jvRoom = a => { const T = tasteOf(a); return T && T.jv && !guestShut(a) ? Math.max(0, T.top - Math.max(jvHeld(a), (a.home || {}).top || 0)) : 0; };
 const jvFirmsHome = () => ateliers().filter(a => (tasteOf(a) || {}).jv);
 // Le brouillon de l'année : les sans-logis des villes et ceux qui vont arriver, ce que les familles peuvent payer, ce que l'Office a, ce qu'il peut lever, et le vide
@@ -486,8 +487,13 @@ function lotBuild(o, L, type, n) {
   const p = newProjectRecord({ type, name: type === 'town' ? T.laterName : `${fmt(n * PROG.house.homes)} maisons`, ministry: 'interior', agency: o.id, x: L.x, y: L.y, jv: L.id, materials: Object.fromEntries(Object.entries(T.materials).map(([g, q]) => [g, q * n])), labor, ...(type === 'houseBlock' ? { lots: n } : {}) });
   if (T.stoneSwap) { p.stoneT = (T.materials[BUILDING.stone.infrastructure] || 0) * n; placeStone(p); } const a = L.a && btpFirm(L.a), drop = () => { state.projects = state.projects.filter(x => x !== p); };
   if (!a) { state.projects.push(p); const e = launchProject(p); if (e) { drop(); return e; } L.ids.push(p.id); return null; }
-  const R = projectRegion(p), P0 = projectPlan(p), men = btpMenCost(a, p), est = Math.round((P0.total * kindRatio(type) + men.cost) / 10) * 10, win = { a, price: est, est, men, need: btpNeed(est, est * (1 - L.e)), free: 0, kind: 'works', weeks: Math.ceil(P0.minWeeks * BTP.slack + Math.max(BTP.startWeeks, supplyLead([p], a))) };
-  homeSend(a, Math.min(btpLine(a), est * L.e)); state.projects.push(p); p.btpShare = 1 - L.e; if (!awardTender(p, win, [win], { total: est, base: P0.total }, R)) { drop(); return 'le terrain ne convient plus'; } L.ids.push(p.id); return null;
+  const e = jvAward(o, a, L.e, p); if (e) return e; L.ids.push(p.id); return null;
+}
+// Un ouvrage confié à l'associé d'une société commune : au prix de revient, sans marge ; il avance sa part (s), la société paie le reste au fil du chantier. Sans associé, l'ouvrage part en appel d'offres
+function jvAward(o, a, s, p) {
+  const drop = () => { state.projects = state.projects.filter(x => x !== p); }; if (!a) { state.projects.push(p); const e = launchProject(p); if (e) drop(); return e || null; }
+  const R = projectRegion(p), P0 = projectPlan(p), men = btpMenCost(a, p), est = Math.round((P0.total * kindRatio(p.type) + men.cost) / 10) * 10, win = { a, price: est, est, men, need: btpNeed(est, est * (1 - s)), free: 0, kind: 'works', weeks: Math.ceil(P0.minWeeks * BTP.slack + Math.max(BTP.startWeeks, supplyLead([p], a))) };
+  homeSend(a, Math.min(btpLine(a), est * s)); state.projects.push(p); p.btpShare = 1 - s; if (!awardTender(p, win, [win], { total: est, base: P0.total }, R)) { drop(); return 'le terrain ne convient plus'; } return null;
 }
 function lotOpen(o, c, a, e) {
   const P = o.plan, L = { id: state.nextId++, year: P.y, x: c.x, y: c.y, a: a ? a.id : null, e: a ? e : 0, n: PROG.plan.blocks, begun: 0, done: 0, ids: [], st: 'town', day: state.day }; (o.lots = o.lots || []).push(L);
@@ -531,7 +537,7 @@ function officeBuild(x, y) {
 // ---------- Un ouvrage d'agence achevé ----------
 function agencyDone(p) {
   const e = (PROJECTS[p.type] || {}).effect || {}, c = cellAt(p.x, p.y);
-  if (e.main) { (c.mains = c.mains || {})[e.main] = true; for (const n of [c, ...neighbors4(c)]) if (isLandCell(n)) n[e.main] = true; }
+  if (e.main) { (c.mains = c.mains || {})[e.main] = true; c.mainsDay = c.mainsDay ?? state.day; for (const n of [c, ...neighbors4(c)]) if (isLandCell(n)) n[e.main] = true; }
   if (e.houses) housesDone(p);
   if (e.renew) renewDone(p);
   if (e.plantation) (state.plantations = state.plantations || []).push({ x: c.x, y: c.y, ha: PROG.plant.ha, day: state.day, ready: state.day + PROG.plant.years * 365 });

@@ -230,7 +230,7 @@ function foundersHtml() {
 const AG_WAIT = { quai: 'attend le quai', vivres: 'attend les vivres', argent: 'attend l’argent', bras: 'ne trouve pas de bras' };
 const AG_STATUS = { montage: 'financement à signer', works: 'travaux', follow: 'résultat à juger', done: 'fermée' };
 function programmesHtml() {
-  const L = agencies().filter(a => a.kind !== 'office').sort((a, b) => agencyLive(b) - agencyLive(a) || b.born - a.born), a = L.find(x => x.id === ui.agency) || L[0], n = v => fmt(Math.round(v));
+  const L = agencies().filter(a => !['office', 'water'].includes(a.kind)).sort((a, b) => agencyLive(b) - agencyLive(a) || b.born - a.born), a = L.find(x => x.id === ui.agency) || L[0], n = v => fmt(Math.round(v));
   const why = { habitants: `le pays n’a pas ${fmt(PROG.minPop)} habitants`, bras: 'personne n’est libre pour y travailler', argent: 'ni le budget ni l’épargne ne peuvent le payer' }, wish = progOnce('wish', () => Object.keys(PROGRAMMES).filter(progPending).map(k => { const c = progCheap(k), D = c && progBest(k), b = D && D.R.length ? progBlock(k, D) : 'petit'; return c && b !== 'petit' ? { n: progName(k, c.g), c: D.cost, b } : null; }).filter(Boolean)).slice(0, 7);
   const later = wish.length ? `<h4>Ce que les ministères ont en tête</h4><table class="grid"><tr><th>Programme</th><th>Coût</th><th>Aujourd’hui</th></tr>${wish.map(w => `<tr><td>${w.n}</td><td>${n(w.c)}</td><td>${w.b ? why[w.b] : 'bientôt au parapheur'}</td></tr>`).join('')}</table>` : '';
   if (!L.length) return later + note(`Aucun programme en cours. Un ministère en propose un quand un problème dépasse ${n(progBar())} (${fmt(PROG.bar * 100)} % de ce que le pays produit en un an) ; la proposition arrive au parapheur.`);

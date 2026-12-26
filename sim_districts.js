@@ -860,7 +860,8 @@ const pipesOf = t => (t ? t.pipes : state.capitalPipes) || {};
 const pipeKm = (c, kind) => (c.mains || {})[kind] ? PROG.link.on : PROG.link.near;
 const cellTowns = c => [...(isCapital(c) ? [{ t: null, name: 'la capitale', lots: HOUSING.capitalLots }] : []), ...townsAt(c).map(t => ({ t, name: t.name, lots: t.housing }))];
 // La part des lots d'une case raccordée à une conduite
-const pipeShare = (c, kind) => { const L = cellTowns(c), n = L.reduce((s, x) => s + x.lots, 0); return n > 0 ? L.reduce((s, x) => s + (pipesOf(x.t)[kind] ? x.lots : 0), 0) / n : 0; };
+const pipeShare = (c, kind) => pipeLots(c, kind) * waterCond(c); // un réseau qui fuit protège moins (sim_eaux.js)
+const pipeLots = (c, kind) => { const L = cellTowns(c), n = L.reduce((s, x) => s + x.lots, 0); return n > 0 ? L.reduce((s, x) => s + (pipesOf(x.t)[kind] ? x.lots : 0), 0) / n : 0; };
 const pipeMatter = (kind, km) => { const { N, Q, ...m } = PROG.link[kind]; return { materials: Object.fromEntries(Object.entries(m).map(([g, q]) => [g, q * km])), labor: { N: N * km, Q: Q * km } }; };
 // Un bourg neuf à portée d'une conduite : le raccordement est dans son chantier, pour n'ouvrir les rues qu'une fois
 function townPipes(p) {
@@ -876,7 +877,7 @@ function townPipes(p) {
 // Ce qu'un district doit encore raccorder : les bourgs les plus peuplés d'abord
 function districtPipeNeeds(d) {
   const out = [];
-  for (const c of districtCells(d).filter(c => isLandCell(c) && (c.sewer || c.water)).sort((a, b) => b.pop - a.pop)) for (const x of cellTowns(c)) {
+  for (const c of districtCells(d).filter(c => isLandCell(c) && (c.sewer || c.water) && !waterOf(c)).sort((a, b) => b.pop - a.pop)) for (const x of cellTowns(c)) { // une compagnie des eaux branche elle-même ses bourgs
     const P = pipesOf(x.t);
     if (c.sewer && !P.sewer) out.push({ c, x, kind: 'sewer' });
     if (c.water && c.sewer && !P.water) out.push({ c, x, kind: 'water' });

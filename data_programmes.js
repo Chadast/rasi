@@ -38,6 +38,9 @@ const PROG = {
   // Les places en bois passent à la brique (24 décembre 2026, décision de l'auteur) : la famille prend un crédit, une entreprise fait le travail. L'Office paie s'il a l'argent (appel d'offres) ;
   // sinon un groupe avance tout, ou le reste (société commune avec l'Office), et se rembourse sur les mensualités
   renew: { years: 10, rate: 0.07, live: 4, share: 0.5, jv: 0.2 }, // crédit ; projets à la fois ; part de ce qui reste du poste logement que les familles peuvent engager ; part de l'Office au moins dans une société commune
+  // Les compagnies des eaux (sim_eaux.js) : cap, le prix plafonné par famille et par mois ; rate, ce que l'argent demande par an (irinRate chez Irin) ; life, la durée d'un réseau en années ; up, upAge, upMax : l'entretien d'un an, en part de la valeur, et ce qu'il gagne avec l'âge ;
+  // land, la part du district ; third, ce que l'État peut mettre ; every, les jours entre deux offres ; live, les chantiers à la fois ; leak, mend : ce que le réseau perd en un mois sans entretien, et reprend quand il est payé ; keep, les mois d'entretien gardés en caisse
+  eaux: { cap: 3, caps: [2, 3, 4], rate: 0.08, irinRate: 0.06, life: 30, up: 0.015, upAge: 0.001, upMax: 0.04, land: 0.1, third: 1 / 3, every: 120, live: 6, leak: 0.05, mend: 0.02, keep: 3 },
   // Le programme annuel de l'Office (décision de l'auteur, 25 décembre 2026) : en janvier il compte les besoins des villes et annonce ses financements ; levy, sa part de ce que l'État peut emprunter à l'Épargne ;
   // le vide se remplit en sociétés communes « bourg et logements » avec une entreprise d'ingénierie : rate par an sur l'argent avancé, aucune marge ; land, la part du district qui apporte la terre ;
   // max, min : la part de l'entreprise ; blocks, per : lots de dix maisons par bourg, et par chantier ; live : bourgs en chantier par entreprise ; families : la part d'un bourg ordinaire laissée aux familles

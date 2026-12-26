@@ -148,6 +148,7 @@ function housingWeek() {
     if (done < 0.999) rec.why = 'entretien incomplet : matériaux ou épargne manquent, des places se dégradent';
   }
   spend(rec.lease = leasePay(Math.max(0, budget))); // les maisons en crédit-bail de l'office du logement
+  spend(rec.water = waterPay(Math.max(0, budget))); // l'eau des compagnies
   // 2. Construction : les places qui manquent (avec une petite marge pour les arrivants), là où l'État est présent
   const hs = housingState();
   let want = Math.min(H.maxPlacesPerWeek, Math.max(0, Math.ceil(hs.pop * (1 + H.vacancy) - hs.usable)));
