@@ -606,7 +606,7 @@ function affMonth() {
 }
 // Le corps d'un côté, les entreprises de l'autre : en cours, finis, arrêtés, en retard sur la date du contrat, versé dans le mois, reste à payer, lots ouverts et sans preneur
 function worksSplit(active, ended, stop, from) {
-  const firm = p => !!p.btp, n = (L, f) => L.filter(p => firm(p) === f).length, wait = state.projects.filter(p => worksOf(p) && p.status === 'queued'), R = active.filter(firm), late = R.filter(p => state.day > p.btpDue), due = p => Math.max(0, p.btpPrice * (p.btpShare ?? 1) - (p.btpPaid || 0));
+  const firm = p => !!p.btp, n = (L, f) => L.filter(p => firm(p) === f).length, wait = state.projects.filter(p => worksOf(p) && p.status === 'queued'), R = active.filter(firm), late = R.filter(p => state.day > p.btpDue), due = p => Math.max(0, fullPrice(p) * (p.btpShare ?? 1) - fullPaid(p));
   const names = {}; for (const p of late) { const a = btpBySite(p); if (a) names[a.name] = (names[a.name] || 0) + 1; }
   const near = stop.filter(p => (p.blockMat || []).length && p.blockMat.every(x => materialChain(x.good, depotById(p.depotId), p).stage !== 'none')).length, lack = stop.filter(p => (p.blockMat || []).length).length;
   const paid = allLots().filter(({ r }) => r.who !== 'prive').reduce((t, { L }) => t + (L.pays || []).reduce((s, [d, v]) => s + (d >= from ? v : 0), 0), 0);

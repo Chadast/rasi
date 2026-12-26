@@ -98,7 +98,7 @@ function districtPay(p, cost) {
 }
 // Ce que les chantiers en cours du district doivent encore dépenser (devis moins dépensé) : l'argent déjà promis
 const districtProjects = d => state.projects.filter(p => p.district === d.id && ['active', 'queued'].includes(p.status));
-const districtCommitted = d => districtProjects(d).filter(p => p.type !== 'road' && !p.btp).reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0) + districtProjects(d).filter(p => p.btp).reduce((t, p) => t + Math.max(0, (p.btpPrice || 0) - (p.btpPaid || 0)), 0); // un marché signé : ce qui reste à verser ; une concession bâtie par une entreprise ne coûte rien à la caisse
+const districtCommitted = d => districtProjects(d).filter(p => p.type !== 'road' && !p.btp).reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0) + districtProjects(d).filter(p => p.btp).reduce((t, p) => t + Math.max(0, fullPrice(p) - fullPaid(p)), 0); // un marché signé : ce qui reste à verser ; une concession bâtie par une entreprise ne coûte rien à la caisse
 // La caisse peut-elle payer la semaine de ce chantier ? (sinon il attend, la caisse ne descend jamais sous zéro)
 function districtCanPay(p) {
   const d = districtById(p.district);

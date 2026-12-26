@@ -8,7 +8,7 @@ const agencyById = id => agencies().find(a => a.id === id);
 const agencyLive = a => ['montage', 'works', 'follow'].includes(a.status);
 const agencyOf = kind => agencies().find(a => a.kind === kind && agencyLive(a));
 const agencyProjects = a => state.projects.filter(p => p.agency === a.id && p.type !== 'segment' && ['active', 'queued'].includes(p.status));
-const agencyLeft = a => agencyProjects(a).reduce((t, p) => t + (p.type === 'road' ? roadCostLeft(p) : p.btp ? Math.max(0, p.btpPrice * (p.btpShare ?? 1) - (p.btpPaid || 0)) : Math.max(0, projectPlan(p).total - (p.spent || 0))), 0);
+const agencyLeft = a => agencyProjects(a).reduce((t, p) => t + (p.type === 'road' ? roadCostLeft(p) : p.btp ? Math.max(0, fullPrice(p) * (p.btpShare ?? 1) - fullPaid(p)) : Math.max(0, projectPlan(p).total - (p.spent || 0))), 0);
 const roadCostLeft = p => p.segments.map(projectById).filter(s => s && s.status !== 'done').reduce((t, s) => t + Math.max(0, projectPlan(s).total - (s.spent || 0)), 0);
 const agencyCash = () => agencies().reduce((t, a) => t + a.cash, 0);
 function agencyPay(p, v) { const a = agencyById(p.agency); if (!a || !(v > 0)) return; a.cash -= v; agencySpent(a, v); }
@@ -299,7 +299,7 @@ const FEEDS = ['vivrier', 'refugies', 'ranchs'];
 // ---------- Chaque semaine ----------
 function agencyStart(a, it) { // lancer un ouvrage ; rend null, ou pourquoi il ne part pas
   const mk = (type, o) => newProjectRecord({ type, name: PROJECTS[type].laterName && state.projects.some(x => x.type === type) ? PROJECTS[type].laterName : PROJECTS[type].name, ministry: a.ministry, agency: a.id, x: it.x, y: it.y, materials: { ...(PROJECTS[type].materials || {}) }, labor: JSON.parse(JSON.stringify(PROJECTS[type].labor || {})), ...o });
-  const go = p => { if (PROJECTS[p.type].stoneSwap) { p.stoneT = PROJECTS[p.type].materials[BUILDING.stone.infrastructure] || 0; placeStone(p); } state.projects.push(p); const e = launchProject(p); if (e) { state.projects = state.projects.filter(x => x !== p && x.parent !== p.id); return e; } it.p = p.id; return null; };
+  const go = p => { if (PROJECTS[p.type].stoneSwap) { p.stoneT = PROJECTS[p.type].materials[BUILDING.stone.infrastructure] || 0; placeStone(p); } state.projects.push(p); if (a.whole && wholeAward(a, p)) { it.p = p.id; return null; } const e = launchProject(p); if (e) { state.projects = state.projects.filter(x => x !== p && x.parent !== p.id); return e; } it.p = p.id; return null; };
   if (it.t === 'p') { const c = cellAt(it.x, it.y), e = siteError(PROJECTS[it.type], c, AG); if (e) { const s = progSites(it.type, 1, [c])[0]; if (!s) return e; it.x = s.x; it.y = s.y; } return go(mk(it.type, it.more || {})); }
   if (it.t === 'road') { const p = mk('road', { name: it.paved ? 'Route empierrée' : 'Piste', x: it.from.x, y: it.from.y, from: it.from, dest: it.dest, via: it.via, paved: !!it.paved, segments: [], plan: [], route: [], materials: {}, labor: {} }); planRoad(p); if (!p.plan.length) { it.done = true; return null; } return go(p); }
   if (it.t === 'rail') { const S = railSpec(it.a, it.b); return go(mk('railLine', { name: `Chemin de fer ${placeName(cellAt(it.a.x, it.a.y))} – ${placeName(cellAt(it.b.x, it.b.y))}`, x: it.a.x, y: it.a.y, path: S.path, km: S.km, pass: S.pass, materials: S.materials, labor: S.labor })); }
@@ -377,7 +377,7 @@ function officeStart(o, c) {
 }
 function housesDone(p) { const o = housingOffice(true), H = PROG.house, m = p.lots || 1, k = idx(p.x, p.y), J = p.jv && lotById(p.jv); if (o.plan) o.plan.done = (o.plan.done || 0) + H.places * m;
   if (J) { // une maison de société commune : son prix compte sa part du bourg et la terre du district, à 8 % sur vingt ans ; les mensualités vont à chacun selon ce qu'il a apporté
-    const K = PROG.plan, land = J.d ? K.land : 0, v = ((p.btpPrice || p.spent || typeCost('houseBlock') * m) + (J.townCost || 0) * m / J.n) / (1 - land), a = J.a && p.btp ? J.a : null;
+    const K = PROG.plan, land = J.d ? K.land : 0, v = ((fullPrice(p) || p.spent || typeCost('houseBlock') * m) + (J.townCost || 0) * m / J.n) / (1 - land), a = J.a && p.btp ? J.a : null;
     state.places[k] = (state.places[k] || 0) + H.places * m; (state.placesDurable = state.placesDurable || {})[k] = (state.placesDurable[k] || 0) + H.places * m; J.done += m; o.homes += H.homes * m;
     o.leases.push({ week: leaseWeek(v, K.rate, K.years), left: K.years * 52, x: p.x, y: p.y, homes: H.homes * m, jv: J.id, by: a ? { k: 'a:' + a, s: J.e * (1 - land), got: 0 } : null, d: land ? { id: J.d, s: land } : null }); return;
   }
@@ -403,7 +403,7 @@ function renewWeek(o) {
   const K = PROG.renew, n = renewLots(), size = n * PROG.house.places, L = renewing(o); o.renewWhy = '';
   if (L.length >= K.live) return; if (quayRoom() < 40) { o.renewWhy = 'le quai est trop chargé'; return; }
   const c = settled().filter(c => urbanCell(c) && woodPlaces(c) - L.filter(p => p.x === c.x && p.y === c.y).length * size >= size).sort((a, b) => woodPlaces(b) - woodPlaces(a))[0]; if (!c) { o.renewWhy = 'plus assez de maisons en bois dans les bourgs'; return; }
-  const est = typeCost('houseRenew') * n, wk = v => leaseWeek(v, K.rate, K.years), booked = L.reduce((t, p) => t + wk(p.btpPrice || est), 0); if (wk(est * 1.3) + booked > K.share * (state.houseLeft || 0)) { o.renewWhy = 'les familles ne peuvent pas rembourser davantage'; return; }
+  const est = typeCost('houseRenew') * n, wk = v => leaseWeek(v, K.rate, K.years), booked = L.reduce((t, p) => t + wk(fullPrice(p) || est), 0); if (wk(est * 1.3) + booked > K.share * (state.houseLeft || 0)) { o.renewWhy = 'les familles ne peuvent pas rembourser davantage'; return; }
   const T = PROJECTS.houseRenew, labor = JSON.parse(JSON.stringify(T.labor)); for (const q in labor) { labor[q].monthMen *= n; labor[q].max *= n; }
   const homes = n * PROG.house.homes, p = newProjectRecord({ type: 'houseRenew', name: `${fmt(homes)} maisons à passer en briques`, ministry: 'interior', agency: o.id, x: c.x, y: c.y, lots: n, materials: Object.fromEntries(Object.entries(T.materials).map(([g, q]) => [g, q * n])), labor });
   const free = o.cash - agencyLeft(o) - (planLeft(o) >= housePlaces() ? Infinity : planMoney(o)), R = projectRegion(p), P0 = projectPlan(p), plan = { ...P0, total: P0.total * worksRatio(), base: P0.total }, bidsRaw = s => worksOpen() ? btpAll().map(a => btpBid(a, p, plan, R, btpAll().length, s)).filter(Boolean) : [], bidsAt = s => rankBids(bidsRaw(s), 'agence');
@@ -419,7 +419,7 @@ function renewWeek(o) {
   o.renewWhy = worksOpen() ? full.length || !btpAll().length || !btpAll().some(a => btpMax(a) >= plan.total) ? full.length ? 'ni l’Office ni un groupe n’a l’argent d’un projet' : 'le projet est trop gros pour les entreprises d’aujourd’hui' : btpWhyNone(p, plan, R) : 'l’Office n’a pas l’argent d’un projet';
 }
 function renewDone(p) {
-  const o = housingOffice(true), K = PROG.renew, k = idx(p.x, p.y), n = (p.lots || 1) * PROG.house.places, v = p.btpPrice || p.spent || typeCost('houseRenew') * (p.lots || 1), by = p.leaseBy && (p.btp || p.leaseBy.k.startsWith('p:')) ? { ...p.leaseBy, got: 0 } : null; // une entreprise qui abandonne perd ce qu'elle avait avancé
+  const o = housingOffice(true), K = PROG.renew, k = idx(p.x, p.y), n = (p.lots || 1) * PROG.house.places, v = fullPrice(p) || p.spent || typeCost('houseRenew') * (p.lots || 1), by = p.leaseBy && (p.btp || p.leaseBy.k.startsWith('p:')) ? { ...p.leaseBy, got: 0 } : null; // une entreprise qui abandonne perd ce qu'elle avait avancé
   state.placesDurable = state.placesDurable || {}; state.placesDurable[k] = Math.min(placesAt(cellAt(p.x, p.y)), (state.placesDurable[k] || 0) + n);
   o.leases.push({ week: leaseWeek(v, K.rate, K.years), left: K.years * 52, x: p.x, y: p.y, homes: (p.lots || 1) * PROG.house.homes, renew: true, by }); o.renewed = (o.renewed || 0) + (p.lots || 1) * PROG.house.homes;
 }

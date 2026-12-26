@@ -84,7 +84,7 @@ const BTP = {
   from: 5000, hold: 0.8, tries: 2, waitMax: 26, payWait: 13, bookMax: 1500,
   lots: { small: { name: 'Petits', max: 10000 }, mid: { name: 'Moyens', max: 20000 }, big: { name: 'Grands', max: 50000 } }, lotSites: 5, lotCut: 0.01, lotCutMax: 0.04, // des ouvrages pareils font un marché, découpé en lots ; un lot de plusieurs ouvrages coûte un peu moins cher
   group: { max: 3, over: 20000, margin: 0.01, size: 1.5 }, // un consortium : trois entreprises au plus, quand le lot est gros ou que personne ne peut le prendre seul
-  margin: { workers: 0.2, margin: 0.27, productivity: 0.23 }, marginMin: 0.15, marginMax: 0.3, rivalCut: 0.015, loadUp: 0.06, homeUp: 0.05, usual: 1.2, // la marge baisse avec les concurrents, monte avec le carnet d'ici et celui de chez elle
+  margin: { home: 0.17, workers: 0.2, margin: 0.27, productivity: 0.23 }, marginMin: 0.15, marginMax: 0.3, rivalCut: 0.015, loadUp: 0.06, homeUp: 0.05, usual: 1.2, // la marge baisse avec les concurrents, monte avec le carnet d'ici et celui de chez elle
   // Les entreprises d'ingénierie des autres pays (décision de l'auteur, 25 décembre 2026 au soir) : chacune a les deux métiers, vit d'abord chez elle (home : turn, ses travaux d'une année ; cash, sa caisse là-bas),
   // et demande un jour à s'installer (ask : année et mois), une pièce au parapheur. Celles de Bahari, d'Irin et de Visiwani sont là dès le départ (ATELIERS.founders). Agba et Aarin n'en ont pas
   guests: [
@@ -99,12 +99,22 @@ const BTP = {
   askEvery: 60, askAgain: 730, // deux demandes à deux mois au moins d'écart ; refusée, elle redemande deux ans plus tard
   // Ce que chacune cherche (décision de l'auteur) : like, les ouvrages où elle baisse sa marge de cut ; floor, la marge sous laquelle elle ne travaille pas ailleurs ; top, ce que sa maison peut avancer au plus,
   // par quarts et par trimestre, d'un coup pour les deux qui ont fast ; jv : elle propose des sociétés communes de bourgs et de logements, jusqu'à top en portefeuille
-  taste: {
-    visiwani: { like: ['road', 'plant'], floor: 0.2, top: 200000 }, 'miji-centre': { like: ['road', 'plant'], floor: 0.2, top: 200000 }, ugwu: { like: ['road', 'plant'], floor: 0.2, top: 200000 },
-    irin: { like: ['rail', 'equip', 'iron'], top: 1000000, water: true }, 'irin-nord': { like: ['equip'], floor: 0.2, top: 200000 }, bahari: { like: ['build'], top: 500000 }, 'miji-sud': { like: ['plateau'], top: 200000 },
-    baraka: { like: [], top: 200000 }, mashakiri: { like: ['home'], top: 1000000, fast: true, jv: true, water: true }, 'miji-nord': { like: ['home'], top: 1000000, fast: true, jv: true, water: true },
+  // Cinq profils (Charles, 26 décembre 2026, 12 h 46 à 13 h 02) : la bâtisseuse et la loueuse, les grands travaux d'Irin, l'industrielle de Miji du nord, la maison de métier
+  kind: { bahari: 'build', mashakiri: 'build', 'miji-centre': 'rent', ugwu: 'rent', irin: 'grand', 'irin-nord': 'grand', 'miji-nord': 'plant', visiwani: 'craft', 'miji-sud': 'craft', baraka: 'craft' },
+  kinds: {
+    build: { name: 'Bâtisseuse', text: 'elle bâtit le plus possible de logements, d’entrepôts et de projets qui rapportent, et confie l’exécution aux entreprises d’ici', load: 0 }, // load : ce que son carnet plein ajoute à sa marge
+    rent: { name: 'Loueuse', text: 'elle garde son argent libre et revend ses chantiers publics à des entreprises d’ici : elle gagne l’écart entre les deux prix' },
+    grand: { name: 'Grands travaux', text: 'routes, rail, ports, conduites et usines lourdes ; les petits ouvrages ne l’intéressent pas', T: 4 },
+    plant: { name: 'Industrielle', text: 'elle monte des usines ordinaires clé en main, et confie les murs aux entreprises d’ici' },
+    craft: { name: 'Maison de métier', text: 'elle bâtit avec ses propres équipes, sans sous-traiter : plus chère, plus rapide, et ses techniciens s’installent après un an', margin: 0.03, load: 2, pace: 1.15, years: 1 },
   },
-  tasteCut: 0.04, ironShare: 0.2, tasteName: { road: 'les routes', plant: 'les usines', rail: 'le rail', equip: 'les machines', iron: 'les ouvrages en fer et les conduites', build: 'les bâtiments', plateau: 'le plateau nord', home: 'les bourgs, les maisons et les conduites' },
+  resale: { gap: 0.06, home: 0.08 }, heavy: 50000, whole: { from: 100000, cut: 0.03 }, // l'écart d'une loueuse, et la marge d'une locale à qui on revend un chantier : plus basse, elle n'a ni offre à gagner ni client à suivre ; une usine lourde ; un programme confié en un seul contrat, et ce que son prix baisse
+  taste: {
+    visiwani: { like: [], floor: 0.2, top: 200000 }, 'miji-centre': { like: [], floor: 0.2, top: 200000 }, ugwu: { like: [], floor: 0.2, top: 200000 },
+    irin: { like: ['rail', 'road', 'port', 'iron', 'heavy'], floor: 0.27, top: 1000000, water: true }, 'irin-nord': { like: ['rail', 'road', 'port', 'iron', 'heavy', 'equip'], floor: 0.27, top: 200000 }, bahari: { like: ['home', 'build'], top: 500000, jv: true }, 'miji-sud': { like: ['plateau'], floor: 0.2, top: 200000 },
+    baraka: { like: [], floor: 0.2, top: 200000 }, mashakiri: { like: ['home', 'build'], top: 1000000, fast: true, jv: true, water: true }, 'miji-nord': { like: ['plant', 'equip'], floor: 0.2, top: 1000000, fast: true, water: true },
+  },
+  tasteCut: 0.04, ironShare: 0.2, tasteName: { port: 'les ports', heavy: 'les usines lourdes', road: 'les routes', plant: 'les usines', rail: 'le rail', equip: 'les machines', iron: 'les ouvrages en fer et les conduites', build: 'les bâtiments', plateau: 'le plateau nord', home: 'les bourgs, les maisons et les conduites' },
   // Sa ligne directe : ce que son pays vend lui vient de chez elle. land, sea : le fret par tonne, sur terre jusqu'au port de Miji du centre puis par mer ; sans ces deux chiffres, la route de mer ordinaire de son pays
   // Elle vaut sans contrat ni accord : toutes les entreprises d'ingénierie importent depuis leur marché domestique (décision de l'auteur, 26 décembre 2026), au prix qui a cours chez elles. place : le fer qu'Irin veut placer, au prix du moins cher ; sa maison paie l'écart
   lines: { irin: { r: 'irin', land: 95, sea: 14, weeks: 7, place: ['iron'] }, 'irin-nord': { r: 'irin', land: 95, sea: 14, weeks: 7 }, 'miji-nord': { r: 'miji', land: 20, sea: 14, weeks: 4 }, 'miji-centre': { r: 'miji', land: 0, sea: 14, weeks: 3 }, 'miji-sud': { r: 'miji', land: 0, sea: 14, weeks: 3 },
@@ -131,8 +141,8 @@ const BTP = {
   eng: { kinds: { works: 'Travaux', equip: 'Équipement', turnkey: 'Clé en main' }, equip: 0.5, turnkey: 0.01, fit: 3, merge: 2, rel: 40, quit: 0.07, seek: [13, 26], slow: 0.6, keep: 3000, full: { halls: 6, stock: 2000, sites: 3, plants: 3 } },
   store: { every: 182, works: 4, days: 1, months: 1.5, cash: 0.3, members: 3 },
   // Les entreprises de travaux nées au pays (Charles, 26 décembre 2026) : years, l'ancienneté avant de partir à son compte (sa règle). Le reste, valeurs de départ : capital, own la part du fondateur ; size, son plus gros ouvrage au début ;
-  // small, le plus petit chantier qu'elle prend, dear, ce que son client accepte de payer de plus que le devis ; sub : fee, sa part sur les salaires d'un chantier sous-traité, tech, ce qu'il prend à un technicien de l'étrangère face à un chantier mené en direct (règle de Charles), place, celles qui sous-traitent tout pour prendre plus de marchés, cut, la marge qu'elles laissent alors, until, l'avancement au-delà duquel on ne le confie plus, fault, sa part d'une pénalité ; merge : shared, les biens tenus ensemble qui mènent à la fusion, premium, ce qu'un copropriétaire qui sort touche en plus de la valeur ; expat : des gens d'Irin, au plus une fois tous les years
-  locals: { years: 2, capital: 6000, own: 0.3, size: 15000, every: 60, small: 600, dear: 1.35, keep: 1500, loanMonths: 60, closeMonths: 9, sub: { fee: 0.3, tech: 0.25, cut: 0.04, place: ['mashakiri', 'miji-nord', 'bahari', 'irin'], until: 0.1, fault: 0.3 }, jv: 0.03, store: { works: 3, days: 0.5, join: 2, every: 91 }, merge: { shared: 2, premium: 0.1 }, expat: { capital: 12000, people: 8, years: 3 } },
+  // small, le plus petit chantier qu'elle prend, dear, ce que son client accepte de payer de plus que le devis ; sub : fee, sa part sur les salaires d'un chantier sous-traité, tech, ce qu'il prend à un technicien de l'étrangère face à un chantier mené en direct (règle de Charles), until, l'avancement au-delà duquel on ne le confie plus, fault, sa part d'une pénalité ; merge : shared, les biens tenus ensemble qui mènent à la fusion, premium, ce qu'un copropriétaire qui sort touche en plus de la valeur ; expat : des gens d'Irin, au plus une fois tous les years
+  locals: { years: 2, capital: 6000, own: 0.3, size: 15000, every: 60, small: 600, dear: 1.35, keep: 1500, loanMonths: 60, closeMonths: 9, sub: { fee: 0.3, tech: 0.25, until: 0.1, fault: 0.3 }, jv: 0.03, store: { works: 3, days: 0.5, join: 2, every: 91 }, merge: { shared: 2, premium: 0.1 }, expat: { capital: 12000, people: 8, years: 3 } },
   margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
   sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus
   stallWeeks: 13, far: { Q: 350, T: 700, D: 1500 }, // ce que coûte par mois quelqu'un venu de l'étranger (Charles, 26 décembre 2026) : ils viennent librement, mais la facture gonfle

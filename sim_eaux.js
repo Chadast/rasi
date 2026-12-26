@@ -62,7 +62,7 @@ function waterBuild(w, it) {
 const waterReady = (w, it) => { const c = cellAt(it.x, it.y); return it.link === undefined ? it.k === 'sewer' || !w.items.some(z => z.k === 'sewer' && z.link === undefined && !z.done) : c[it.k] && (it.k === 'sewer' || c.sewer); };
 function waterWeek(w) {
   const K = PROG.eaux; w.wait = '';
-  for (const it of w.items) if (it.p && !it.done) { const p = projectById(it.p); if (!p || p.status === 'stopped') { delete it.p; continue; } if (p.status === 'done') { it.done = true; w.value += p.btpPrice || p.spent || 0; } }
+  for (const it of w.items) if (it.p && !it.done) { const p = projectById(it.p); if (!p || p.status === 'stopped') { delete it.p; continue; } if (p.status === 'done') { it.done = true; w.value += fullPrice(p) || p.spent || 0; } }
   const todo = w.items.filter(it => !it.done && !it.p), open = w.items.filter(it => it.p && !it.done).length, left = w.items.some(it => !it.done && !it.own); // un bourg né après la signature ne retarde pas l'ouverture
   if (todo.length && open < K.live) for (const it of todo.filter(z => waterReady(w, z)).slice(0, K.live - open)) { const a = btpFirm(w.a), v = it.own ? linkCost(cellAt(it.x, it.y), it.k) : 0; if (it.own && (!a || waterRoom(a) < v)) { if (!left) w.wait = 'un bourg neuf attend son argent'; continue; } const e = waterBuild(w, it); if (e) { w.wait = e; break; } w.cost += Math.round(v); }
   if (w.st === 'works' && !left) { w.st = 'run'; w.open = state.day; waterPrice(w); addLog(`${w.name} : le réseau est fini. ${fmtP(waterFamilies(w) * LIVING.familySize)} habitants ont l’eau propre et l’égout.`); }

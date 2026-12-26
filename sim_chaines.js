@@ -112,7 +112,26 @@ function seriesCompany(a) {
   const F = [], seen = new Set(); for (const it of a.rounds.flatMap(R => R.items)) { const t = itemTrade(it); if (!t || !(it.p > 0) || it.fail) continue; const f = state.facilities.find(z => z.type === t && z.x === it.x && z.y === it.y && !z.firm && !z.ruin && !seen.has(z.id) && !isGroup(entKeyOf(z))); if (f) { seen.add(f.id); F.push(f); } }
   if (F.length < 2 || new Set(F.map(f => f.type)).size < 2) return; const no = createGroup(F.map(f => f.id), `Compagnie ${ofGood(a.good)}`.slice(0, 40), true); a.company = no ? null : Object.keys(state.enterprises).filter(isGroup).pop(); if (no) addLog(`${a.name} : ses sites restent aux entreprises de leur métier. ${no}`);
 }
+// ---------- Un complexe en un seul contrat : une chaîne signée peut être confiée entière à une maison de grands travaux (Charles, 26 décembre 2026) ----------
+const grandFirms = () => btpAll().filter(a => kindOf(a) === 'grand' && !guestShut(a));
+const wholeKinds = a => new Set(a.rounds.flatMap(R => R.items).map(itemTrade).filter(Boolean)).size;
+const wholeAsk = a => a.series && a.status === 'works' && a.whole === undefined && (a.total || 0) >= BTP.whole.from && wholeKinds(a) >= 2 && worksOpen() && grandFirms().length > 0;
+// Ce que coûteraient ses ouvrages : au devis, avec la marge de la maison moins la remise du contrat unique
+const wholePrice = (a, g) => Math.round(a.rounds.flatMap(R => R.items).filter(it => !it.p && !it.done && !['fill', 'pay', 'herd'].includes(it.t)).reduce((t, it) => t + itemCost(it), 0) / BTP.usual * (1 + btpMargin(g, 1, 5)) * (1 - BTP.whole.cut) / 100) * 100;
+// Un ouvrage de la chaîne va droit à elle, sans appel d'offres ; si elle ne peut pas le prendre, il suit la voie ordinaire
+function wholeAward(a, p) {
+  const g = btpFirm(a.whole); if (!g || guestShut(g) || p.type !== 'road' && siteError(PROJECTS[p.type], cellAt(p.x, p.y), p)) return false; const plan = lotPlan([p]), R = projectRegion(p), b = lotBids([p], plan, R, 'agence').find(x => x.a === g && !(x.with || []).length); if (!b) return false;
+  const win = { ...b, price: Math.round(b.price * (1 - BTP.whole.cut) / 10) * 10, out: false }; return !clientShort(p, win.price) && awardTender(p, win, [win], plan, R);
+}
 Object.assign(AFFAIRS, {
+  progwhole: { // une grande chaîne vient d'être signée : un seul contrat, ou des appels d'offres maillon par maillon
+    subject: 'works', ministry: 'works', with: 'economy', sort: () => 'pros', check: () => agencies().filter(wholeAsk).map(a => ({ key: `progwhole:${a.id}`, prio: 70, v: Math.round(a.total), d: { n: a.name } })),
+    ag: a => agencyById(Number(a.key.split(':')[1])), title(a) { const g = this.ag(a); return `${g ? g.name : 'Programme'} : qui bâtit la chaîne`; }, open: ['la chaîne est signée. Une maison de grands travaux peut la bâtir en entier, sur un seul contrat.'],
+    cause(a) { const g = this.ag(a); if (!g) return ''; return `Ses maillons : ${g.rounds.map(R => R.name.toLowerCase()).join(', ')}. Par appels d’offres, chaque ouvrage attend ${fmt(BTP.tenderWeeks)} semaines avant de commencer.`; },
+    after: () => [['Sans réponse', 'chaque ouvrage part en appel d’offres']],
+    options(a) { const g = this.ag(a); if (!g || g.whole !== undefined) return []; return [{ id: 'no', x: 'w', on: true, label: 'Des appels d’offres', when: 'Ouvrage par ouvrage', text: 'Plusieurs entreprises se partagent la chaîne, et les prix se comparent.', run: () => { g.whole = null; return null; } },
+      ...grandFirms().map(x => ({ id: 'w' + x.id, x: 'w', on: false, label: `Un seul contrat avec ${x.name}`, when: 'Dès maintenant, sans appel d’offres', text: `Environ ${fmt(wholePrice(g, x))} pour les ouvrages, soit ${fmt(BTP.whole.cut * 100)} % de moins que son prix ordinaire. Elle répond de tous les retards. Aucun autre prix à comparer.`, run: () => { g.whole = x.id; addLog(`${g.name} : ${x.name} bâtit toute la chaîne, sur un seul contrat.`); return null; } }))]; },
+  },
   progover: { // le devis de la chaîne déborde de plus de 15 % : l'agence ne prend pas l'argent sans une autre signature
     subject: 'treasury', ministry: 'finance', sort: () => 'budget', check: () => agencies().filter(a => a.status === 'works' && a.more > 0).map(a => ({ key: `progover:${a.id}:${a.round}`, prio: 84, v: Math.round(a.more), d: { n: a.name, c: fmt(Math.round(a.more)) } })),
     ag: a => agencyById(Number(a.key.split(':')[1])), title(a) { const g = this.ag(a); return `${g ? g.name : 'Programme'} : le devis déborde`; }, open: ['les travaux coûtent plus que ce que vous aviez signé. Il manque {c}.'],

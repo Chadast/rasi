@@ -7,12 +7,13 @@ const homeTechMax = a => 1 + a.btp.cls + (a.extra || 0); // une jeune entreprise
 const homeSpace = a => BTP.sitesPerT * Math.min(homeTechMax(a), btpTechs(a).home + localT() + foreignTechs()) - btpLots(a).length; // ce qu'elle peut encore suivre
 const foreignTechs = () => btpAll().reduce((t, b) => t + (homeBtp(b) ? 0 : btpTechs(b).home), 0); // les techniciens d'ici chez les étrangères : une locale peut les reprendre
 const homeFull = a => btpLots(a).length >= BTP.sitesPerT * homeTechMax(a);
-const homeStuck = a => homeFull(a) || homeSpace(a) < 1;
+const homeStuck = a => homeFull(a) || homeSpace(a) < 2; // la dernière place reste pour un marché à elle, ou un chantier qu'on lui revend
 
 // ---------- Naître ----------
 // L'ancienneté des techniciens d'ici chez une entreprise étrangère : le jour où chacun y est entré
 function techsSince(a) { const X = btpTechs(a), L = X.since = X.since || []; while (L.length < Math.floor(X.home)) L.push(state.day); if (L.length > X.home) L.length = Math.max(0, Math.floor(X.home)); }
-const techReady = () => btpAll().filter(a => !homeBtp(a) && btpTechs(a).home >= 1 && ((btpTechs(a).since || [])[0] ?? Infinity) <= state.day - BTP.locals.years * 365).sort((x, y) => btpTechs(x).since[0] - btpTechs(y).since[0])[0] || null;
+const homeYears = a => Math.min(BTP.locals.years, kindInfo(a).years || BTP.locals.years); // une maison de métier forme plus vite
+const techReady = () => btpAll().filter(a => !homeBtp(a) && btpTechs(a).home >= 1 && ((btpTechs(a).since || [])[0] ?? Infinity) <= state.day - homeYears(a) * 365).sort((x, y) => btpTechs(x).since[0] - btpTechs(y).since[0])[0] || null;
 const expatsReady = () => ownLaw('etrangers') !== 'ferme' && relationOf('irin') >= BTP.homeRun.relMin && !(state.expatNext > state.day);
 function homeBirth() {
   if (!worksOpen() || !state.patrons || state.homeNext > state.day) return; const N = nationals(); if (N.some(a => !homeStuck(a))) return;
@@ -31,7 +32,7 @@ function homeResign(from) {
   const own = savingsOut(K.capital * K.own); if (own < K.capital * K.own * 0.5) { if (own > 0) savingsIn(own); return; }
   if (by === 'ep') state.debt.reserve -= need; else payHolder(by, -need, false);
   const L = makeLeader(false); L.age = clamp(L.age, 26, 45); const X = btpTechs(from); X.home--; X.since.shift(); const a = homeFound(L, { cash: own + need, own, loan: need, lender: by, from: `technicien de ${from.name}` });
-  addLog(`${L.name}, technicien de ${from.name} depuis ${fmt(K.years)} ans, démissionne et s’installe : ${a.name}. ${by === 'ep' ? 'L’Épargne populaire lui prête' : by === 'vc' ? 'Le fonds des diplômés lui avance' : `${patronById(Number(by.slice(2))).L.name} lui avance`} ${fmt(Math.round(need))}. ${from.name} doit trouver un autre technicien.`);
+  addLog(`${L.name}, technicien de ${from.name} depuis ${homeYears(from) === 1 ? 'un an' : `${fmt(homeYears(from))} ans`}, démissionne et s’installe : ${a.name}. ${by === 'ep' ? 'L’Épargne populaire lui prête' : by === 'vc' ? 'Le fonds des diplômés lui avance' : `${patronById(Number(by.slice(2))).L.name} lui avance`} ${fmt(Math.round(need))}. ${from.name} doit trouver un autre technicien.`);
   homeEvent(a, `un technicien de ${from.name} part à son compte`);
 }
 // Des gens d'Irin viennent travailler à leur compte, avec leur argent : leur entreprise est de Rasi, sous les mêmes règles que les autres
@@ -52,16 +53,42 @@ function smallWork(p) {
 
 // ---------- La sous-traitance : une étrangère confie un par un les bâtiments d'un lot. Elle fournit les matériaux et paie les ouvriers ; la locale les encadre, contre une part des salaires ----------
 const subFirm = p => p.sub ? (state.btpGuests || []).find(a => a.id === p.sub) || null : null;
-// Deux façons de sous-traiter (Charles, 26 décembre 2026, 12 h 42) : les loueuses confient leurs chantiers publics ; celles de placement confient tout, pour prendre plus de marchés et moins cher
-const subPlaces = a => BTP.locals.sub.place.includes(a.id);
-const subWorth = p => { const g = btpBySite(p); return !!g && !homeBtp(g) && (subPlaces(g) || tenderClient(p) !== 'prive'); };
+// Qui sous-traite quoi, selon son profil (BTP.kinds) : la maison de métier jamais ; la loueuse, ses chantiers publics ; les autres, tout, sauf le rail et les conduites que les grands travaux posent eux-mêmes
+const subOk = (a, p) => { const k = kindOf(a); return !homeBtp(a) && k !== 'craft' && p.type !== 'road' && (k !== 'rent' || tenderClient(p) !== 'prive') && !(k === 'grand' && (p.type === 'railLine' || ((PROJECTS[p.type] || {}).effect || {}).main)); };
+const subWorth = p => { const g = btpBySite(p); return !!g && !p.via && subOk(g, p); };
 const homeRoom = () => nationals().reduce((t, a) => t + Math.max(0, Math.floor(homeSpace(a))), 0);
-const subPlans = (a, ps) => { const L = [].concat(ps); return !homeBtp(a) && L.every(p => p.type !== 'road' && (subPlaces(a) || tenderClient(p) !== 'prive')) && homeRoom() >= L.length; };
+const subPlans = (a, ps) => { const L = [].concat(ps); return L.every(p => subOk(a, p)) && homeRoom() >= L.length; };
+// ---------- La revente : une loueuse gagne le marché et le revend, bâtiment par bâtiment, à des locales. Elle ne garde que l'écart, et répond du marché devant le client ----------
+function rentBid(a, L, plan, R, here) {
+  if (!nationals().length || (plan.kind || 'works') !== 'works' || L.some(p => tenderClient(p) === 'prive' || p.type === 'road')) return null;
+  const N = nationals().map(h => ({ h, left: Math.floor(homeSpace(h)), used: 0 })), out = [];
+  for (const p of L) {
+    const P = lotPlan([p]), z = N.filter(x => x.left >= 1).map(x => ({ x, b: btpBid(x.h, p, P, R, 1) })).filter(q => q.b).map(q => { const v = Math.round(q.b.est * (1 + BTP.resale.home) / 10) * 10; return { ...q, v, need: btpNeed(q.b.est, v) }; }).filter(q => q.b.free - q.x.used >= q.need).sort((q, r) => q.v - r.v)[0]; if (!z) return null;
+    z.x.left--; z.x.used += z.need; out.push({ id: z.x.h.id, q: z.v, est: z.b.est, weeks: z.b.weeks });
+  }
+  const units = L.length * BTP.locals.sub.tech, more = btpTechsIn(a, R, units) - (here ? btpTechsIn(a, R) : 0), pay = localT() >= more ? WAGES.T : farWage('T'), est = out.reduce((t, z) => t + z.q, 0) + fixedShare(a, units, plan.minWeeks) + more * pay * plan.minWeeks / WEEKS_PER_MONTH;
+  return { a, price: Math.round(est * (1 + BTP.resale.gap) / 10) * 10, men: null, est, need: 0, free: Math.max(0, btpFree(a)), weeks: Math.max(...out.map(z => z.weeks)) + 1, resale: out };
+}
+// Le marché signé, le chantier passe à la locale avec sa part du premier versement
+function resell(p, a, z) {
+  const h = btpFirm(z.id); if (!h || !homeBtp(h) || p.btp !== a.id || !(z.q < p.btpPrice)) return; const full = p.btpPrice, paid = p.btpPaid || 0, own = paid * z.q / full;
+  p.via = a.id; p.viaGap = full - z.q; p.viaPaid = paid - own; a.cash -= own; a.btp.sales -= own; a.btp.gain = (a.btp.gain || 0) + p.viaPaid; a.btp.resaleGain = (a.btp.resaleGain || 0) + p.viaPaid; a.btp.resold = (a.btp.resold || 0) + 1;
+  h.cash += own; h.btp.sales += own; Object.assign(p, { btp: h.id, btpPrice: z.q, btpEst: z.est, btpPaid: own }); for (const s of p.segments || []) { const q = projectById(s); if (q) q.btp = h.id; }
+  h.btp.bought = (h.btp.bought || 0) + 1; p.history.unshift({ day: state.day, msg: `${a.name} revend le chantier à ${h.name} pour ${fmt(Math.round(z.q))} et garde ${fmt(Math.round(p.viaGap))}.` });
+}
+// La locale ne peut plus : la loueuse reprend le chantier, avec ce qui restait de l'argent versé
+function viaBack(p) {
+  const g = p.via && btpFirm(p.via), h = btpBySite(p); if (!g || !h || p.status === 'done') return false; const v = Math.min(Math.max(0, h.cash), Math.max(0, (p.btpPaid || 0) - (p.btpSpent || 0))); bonRepay(p, true);
+  const w = Math.min(v, Math.max(0, h.cash)); h.cash -= w; g.cash += w; h.btp.streak = 0; h.btp.dropped = (h.btp.dropped || 0) + 1; Object.assign(p, { btp: g.id, btpPrice: fullPrice(p), btpPaid: fullPaid(p), btpStill: 0 }); delete p.via; delete p.viaGap; delete p.viaPaid;
+  p.history.unshift({ day: state.day, msg: `${h.name} n’a plus de quoi bâtir : ${g.name} reprend le chantier.` }); addLog(`${p.name} : ${h.name} s’arrête, ${g.name} reprend le chantier.`); return true;
+}
+// La loueuse ferme : la locale garde le chantier, à son prix
+function viaDrop(p) { delete p.via; delete p.viaGap; delete p.viaPaid; }
 function subWeek() {
   for (const p of state.projects) if (p.sub && p.status === 'active' && !subFirm(p)) delete p.sub;
   const N = nationals(); if (!N.length) return;
   const P = state.projects.filter(p => { if (!p.btp || p.sub || p.status !== 'active' || p.type === 'segment' || p.type === 'road' || p.btpKind === 'equip' || (p.progress || 0) > BTP.locals.sub.until || homeBtp(btpBySite(p) || {})) return false; return subWorth(p); });
-  for (const p of P) { const a = N.filter(x => homeSpace(x) >= 1).sort((x, y) => btpLoad(x) - btpLoad(y))[0]; if (!a) break; p.sub = a.id; a.btp.subs = (a.btp.subs || 0) + 1; p.history.unshift({ day: state.day, msg: `${btpBySite(p).name} le confie à ${a.name} : elle fournit les matériaux, ${a.name} mène les ouvriers.` }); }
+  for (const p of P) { const a = N.filter(x => homeSpace(x) >= 2).sort((x, y) => btpLoad(x) - btpLoad(y))[0]; if (!a) break; p.sub = a.id; a.btp.subs = (a.btp.subs || 0) + 1; p.history.unshift({ day: state.day, msg: `${btpBySite(p).name} le confie à ${a.name} : elle fournit les matériaux, ${a.name} mène les ouvriers.` }); }
 }
 // Avec la paie de la semaine, la part de la locale
 function subPay(p, wages) { const a = subFirm(p), v = a ? wages * BTP.locals.sub.fee : 0; if (!(v > 0)) return; btpPay(p, v); a.cash += v; a.btp.sales += v; a.btp.gain = (a.btp.gain || 0) + v; p.subPaid = (p.subPaid || 0) + v; }

@@ -409,7 +409,7 @@ function nextCapEstimate() {
 }
 // Ce qui reste à dépenser sur un chantier public
 function projectLeft(p) {
-  const total = p.btp ? p.btpPrice : projectPlan(p).total;
+  const total = p.btp ? fullPrice(p) : projectPlan(p).total;
   if (p.type === 'road' && !p.btp) return Math.max(0, total - p.segments.map(projectById).filter(Boolean).reduce((t, x) => t + (x.spent || 0), 0));
   return Math.max(0, total - (p.spent || 0));
 }

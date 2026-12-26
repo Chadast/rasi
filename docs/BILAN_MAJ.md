@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 26/12/2026 · Les entreprises d'ingénierie ont cinq profils : bâtisseuse, loueuse, grands travaux, industrielle, maison de métier. Les loueuses gagnent des marchés publics et les revendent à des entreprises d'ici ; une chaîne entière peut être confiée à Irin en un seul contrat.
 - 26/12/2026 · Un chantier sous-traité occupe maintenant un quart du travail d'un technicien étranger : une grosse entreprise doit payer du monde pour en suivre beaucoup. Certaines confient leurs chantiers publics aux entreprises d'ici, d'autres confient tout et répondent moins cher.
 - 26/12/2026 · Chaque programme a sa page, comme l'Office du logement (Économie › Programmes) : son but, son argent, ses étapes, et chaque chantier avec l'entreprise qui le bâtit. Le Cabinet liste les programmes en cours.
 - 26/12/2026 · Des entreprises de travaux naissent au pays : un technicien démissionne d'une étrangère après deux ans, ou des gens d'Irin viennent avec leur argent. Elles vivent des petits chantiers, des marchés jusqu'à 15 000 et de la sous-traitance des étrangères ; leur fiche montre ce qu'elles paient plus cher que ces étrangères. Deux locales qui partagent trop de biens fusionnent.

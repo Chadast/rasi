@@ -125,7 +125,7 @@ function tresDay() {
   if (T.short >= 1) tresNote(`Il manque ${fmt(T.short)} à la réserve d’un mois.`);
 }
 // Ce que l'investissement a promis : ce qui reste à payer des chantiers ouverts, et ce qui n'a pas encore quitté la caisse
-const tresPromised = () => state.projects.filter(p => statePaid(p) && p.status === 'active' && p.type !== 'segment').reduce((t, p) => t + Math.max(0, p.btpPrice ? p.btpPrice - (p.btpPaid || 0) : projectLeft(p)), 0) + (state.pendingCapital || 0) + (state.pendingOther || 0) + (state.pendingImports || 0);
+const tresPromised = () => state.projects.filter(p => statePaid(p) && p.status === 'active' && p.type !== 'segment').reduce((t, p) => t + Math.max(0, p.btpPrice ? fullPrice(p) - fullPaid(p) : projectLeft(p)), 0) + (state.pendingCapital || 0) + (state.pendingOther || 0) + (state.pendingImports || 0);
 // De quoi ouvrir un chantier de plus : le compte, moins un mois de travail des chantiers déjà ouverts
 const tresOpenRoom = () => spendableCapital() - (state.pendingCapital || 0) - state.projects.filter(p => statePaid(p) && p.status === 'active' && p.type !== 'segment' && !p.hold && !p.btp).reduce((t, p) => t + projectMonthNeed(p), 0);
 // Partie antérieure (SAVE_VERSION 109)
