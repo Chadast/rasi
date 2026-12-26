@@ -424,6 +424,7 @@
   .tick { border: 0; background: none; font-size: 17px; line-height: 1; padding: 2px 4px; cursor: pointer; color: var(--ink); min-width: 0; box-shadow: none; } .tick.on { color: var(--blue, #2f5a7a); }
   #bureau table.meas td:first-child { width: 30px; text-align: left; } #bureau table.meas td:nth-child(2), #bureau table.co td:nth-child(2) { text-align: left; } #bureau table.meas td { vertical-align: top; } #bureau table.meas tr > td:only-child { width: auto; }
   #bureau table.co td:first-child, #bureau table.co th:first-child { width: 30px; } #bureau table.hold tr > :first-child, #bureau table.cap tr > :first-child { width: 21%; } input.small.wide { width: 74px; } button.go { background: var(--ink); color: var(--paper, #f4eeda); }
+  #bureau .prod2 { display: grid; grid-template-columns: minmax(0, 1fr) 335px; gap: 22px; } #bureau table.prod td, #bureau table.prod th { padding: 2px 0 2px 6px; white-space: nowrap; font-size: 14.5px; } #bureau table.prod td:first-child, #bureau table.prod th:first-child { padding-left: 0; } #bureau table.prod td:last-child, #bureau table.prod th:last-child { text-align: left; } #bureau .pale { color: #7a7263; }
   #bureau table.goals .g1 td { border-bottom: 0; padding-bottom: 0; } #bureau table.goals .g2 td { text-align: left; white-space: normal; padding-top: 0; padding-left: 0; }
   #bureau table.grid.even.free { table-layout: auto; } #bureau table.grid.even.free tr > :first-child { width: auto; } #bureau table.grid.even.free tr > * { padding-left: 10px; } #bureau table.grid.even.free tr > :first-child { padding-left: 0; } #bureau table.free.lt tr > :last-child { text-align: left; padding-left: 22px; }
   #planDialog table.plan.even { width: 100%; } #planDialog table.plan.even th { font: 500 14px var(--sans); color: var(--muted); text-align: right; } #planDialog table.plan.even td { text-align: right; padding: 3px 0 3px 10px; } #planDialog table.plan.even tr > :first-child { text-align: left; padding-left: 0; }
@@ -895,7 +896,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261468';
+    const VERSION = '20261469';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

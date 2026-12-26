@@ -164,10 +164,14 @@ const AFFAIRS = {
     cause() { const v = vacancies(), L = [['l’administration', v.admin], ['les exploitations', v.sites], ['le corps des ouvriers', v.corps]].sort((a, b) => b[1] - a[1]); return `Le manque se sent d’abord dans ${L[0][0]} (${fmtP(L[0][1])})${L[1][1] >= 1 ? `, puis dans ${L[1][0]} (${fmtP(L[1][1])})` : ''}. Le chômage est à ${fmt(Math.round(unemploymentRate() * 100))} % : le pays n’a presque plus de bras libres.`; },
     worse: true,
     after: () => [['Ce trimestre', 'chantiers et services tournent au ralenti'], ['Plus tard', 'les sites qu’on bâtit ouvrent sans personne pour y travailler']],
-    options() {
-      const O = IMMIGRATION.countries, shut = O.filter(o => !countryOpen(o) && !(immigPolicy() === 'qualifiee' && isLandOrigin(o) && o !== 'irin')), open = O.filter(countryOpen).filter(o => effortOf(o) < 80 && IMMIGRATION.origin[o].effortPerHead);
-      return [...shut.slice(0, 3).map((o, i) => ({ id: 'ch:' + o, label: `Ouvrir le canal ${affDe(IMMIGRATION.names[o])}`, when: 'Les premiers arrivent dans quelques mois', on: i === 0, text: `${fmtP(Math.round(originModel(o).year))} arrivants attendus par an. Il faudra les loger.`, run: () => { state.channels[o].open = true; updateLabor(); addLog(`L’Intérieur ouvre le canal ${affDe(IMMIGRATION.names[o])}.`); return null; } })),
-        ...open.slice(0, shut.length ? 1 : 3).map(o => ({ id: 'eff:' + o, label: `Attirer plus de monde ${affDe(IMMIGRATION.names[o])}`, when: 'Au fil des arrivées', month: originModel(o).year / 12 * IMMIGRATION.origin[o].effortPerHead * 0.2, on: !shut.length, text: 'Recruteurs, passages payés et guides : effort relevé de 20 points.', run: () => { state.channels[o].effort = Math.min(100, (state.channels[o].effort || 0) + 20); return null; } }))];
+    options(a) {
+      // Chaque ministère dit ce qu'il peut faire, avec le délai et le nombre de gens (26 décembre 2026)
+      const O = IMMIGRATION.countries, N = foreignNeeds(), sk = N.find(x => x.k === 'skilled'), I = idleTrades(Math.max(3, a ? a.v || 0 : 0))[0], H = hqBuilt('research') ? handsTech() : null, plan = H ? programPlan(H.k, 1, 'normal') : null, shut = O.filter(o => !countryOpen(o) && !(immigPolicy() === 'qualifiee' && isLandOrigin(o) && o !== 'irin')), open = O.filter(countryOpen).filter(o => effortOf(o) < 80 && IMMIGRATION.origin[o].effortPerHead);
+      return [...shut.slice(0, 2).map((o, i) => ({ id: 'ch:' + o, label: `Intérieur : ouvrir le canal ${affDe(IMMIGRATION.names[o])}`, when: 'Les premiers arrivent dans quelques mois', on: i === 0, text: `${fmtP(Math.round(originModel(o).year))} arrivants attendus par an. Il faudra les loger.`, run: () => { state.channels[o].open = true; updateLabor(); addLog(`L’Intérieur ouvre le canal ${affDe(IMMIGRATION.names[o])}.`); return null; } })),
+        ...open.slice(0, shut.length ? 1 : 2).map(o => ({ id: 'eff:' + o, label: `Intérieur : attirer plus de monde ${affDe(IMMIGRATION.names[o])}`, when: 'Au fil des arrivées', month: originModel(o).year / 12 * IMMIGRATION.origin[o].effortPerHead * 0.2, on: !shut.length, text: 'Recruteurs, passages payés et guides : effort relevé de 20 points.', run: () => { state.channels[o].effort = Math.min(100, (state.channels[o].effort || 0) + 20); return null; } })),
+        ...(sk.v >= 1 ? [affNeed(sk, sk.L.find(x => x.md), sk.v >= 3)].filter(Boolean).map(o => ({ ...o, label: 'Relations extérieures : ' + o.label.replace(/^./, c => c.toLowerCase()) })) : []),
+        I && { id: 'idle:' + I.t, label: `Économie : une équipe de moitié, ${FACILITIES[I.t].name.toLowerCase()}`, when: 'Dans les semaines qui viennent', month: -I.save, on: false, text: `${fmtP(I.n)} ouvriers libérés sur ${fmt(I.F.length)} site${I.F.length > 1 ? 's' : ''} qui perd${I.F.length > 1 ? 'ent' : ''} de l’argent avec un stock que personne n’achète. Ils prendront les postes vides.`, run: () => { for (const f of I.F) setSitesStaff([f.id], Math.ceil(f.workers.N / 2)); return null; } },
+        H && { id: 'tech:' + H.k, label: `Recherche : ${TECHS[H.k].name.toLowerCase()}`, when: `Dans environ ${fmt(Math.max(1, Math.round(plan.months)))} mois`, cost: plan.cost, on: false, why: teamMissing(H.k, 1) ? `Il manque ${teamMissing(H.k, 1)}.` : '', text: `${fmtSigned(Math.round(H.o * 100))} % de production à effectif égal : comme ${fmtP(H.n)} ouvriers de plus dans le métier « ${FACILITIES[H.t].name.toLowerCase()} ».`, run: () => startProgram(H.k, 1, 'normal') }].filter(Boolean);
     },
   },
   unemp: {
@@ -280,13 +284,17 @@ const AFFAIRS = {
     subject: 'trade', ministry: 'foreign', sort: () => 'pros',
     check() {
       const free = hqBuilt('foreign') ? freeDiplomats() : 0, U = Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k] && !state.missions.some(m => m.country === k));
-      return free > 0 && U.length && spendableCapital() > 2000 ? [{ prio: 42, v: free, d: { c: U.slice(0, 3).map(k => MARKETS[k].name).join(', ') } }] : [];
+      const N = free > 0 ? foreignNeeds().filter(n => n.v >= 1 && n.L.some(x => x.md && !x.bad && !state.missions.some(m => m.country === x.c))) : [];
+      return free > 0 && (U.length || N.length) && spendableCapital() > 2000 ? [{ prio: 42, v: free, d: { c: U.length ? U.slice(0, 3).map(k => MARKETS[k].name).join(', ') : 'l’étranger', b: N.length ? affList(N.map(n => ({ hands: 'des ouvriers', skilled: 'des gens qualifiés', clients: 'des clients', herds: 'du bétail', money: 'de l’argent' })[n.k])) : 'savoir ce que valent nos voisins' } }] : [];
     },
     title: () => 'Un envoyé attend sa mission',
-    open: ['un de mes envoyés attend à la capitale. On ne sait presque rien de {c}.', 'nous payons un envoyé qui n’a nulle part où aller, et nous ignorons ce qu’achètent {c}.', 'le monde est grand et nos dossiers sont minces : rien, ou presque, sur {c}.'],
-    cause: () => 'Une étude de marché dit ce qu’un pays achète, ce qu’il vend, et à quel prix.',
+    open: ['un de mes envoyés attend à la capitale. Il nous faut {b}.', 'nous payons un envoyé qui n’a nulle part où aller, et il nous faut {b}.', 'un envoyé est libre. Voici où trouver ce qui nous manque : {b}.'],
+    cause: () => foreignNeeds().filter(n => n.v >= 1).map(n => n.say).slice(0, 3).join(' ') || 'Rien ne nous manque aujourd’hui. Une étude de marché dit ce qu’un pays achète, ce qu’il vend, et à quel prix.',
     after: () => [['En attendant', 'un salaire pour rien, et des débouchés qu’on ignore']],
-    options() { return Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k] && !state.missions.some(m => m.country === k)).slice(0, 3).map((k, i) => affMission(k, 'study', i === 0, 'Il rapporte un dossier de marché.')); },
+    options() {
+      const away = c => state.missions.some(m => m.country === c), A = foreignNeeds().filter(n => n.v >= 1).map(n => affNeed(n, n.L.find(x => x.md && !x.bad && !away(x.c)), false)).filter(Boolean); if (A[0]) A[0].on = true;
+      return [...A, ...Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k] && !away(k)).slice(0, A.length ? 1 : 3).map((k, i) => affMission(k, 'study', !A.length && i === 0, 'Il rapporte un dossier de marché.'))];
+    },
   },
   subst: {
     subject: 'output', ministry: a => produceMinistry(a.key.split(':')[1]), sort: () => 'pros',

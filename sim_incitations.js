@@ -14,6 +14,24 @@ function chainLinks(C) {
 const chainGaps = X => X.filter(x => ['absent', 'short', 'slow'].includes(x.state));
 // Qui achète ce bien au dehors, combien et à quel prix
 const chainBuyers = g => Object.keys(WORLD.land).filter(c => (MARKETS[c].buys || {})[g]).map(c => { const b = MARKETS[c].buys[g]; return { c, max: Math.max(b[0], b[1]), price: b[2] * GOODS[g].importPrice, open: routeOpen(c), known: c === 'bahari' || countryKnown(c) }; }).sort((a, b) => b.max * b.price - a.max * a.price);
+// ---------- Un produit en une ligne (26 décembre 2026) : ce qu'on en fait, ce qu'on en consomme, ce qui reste, ce qu'on pourrait faire, qui l'achète et le verdict ----------
+// Coût : celui d'un site qui tourne à plein, avec nos techniques d'aujourd'hui (theoCost) ; le coût réel de nos producteurs, avec leurs heures vides, se lit à côté. Le prix d'un pays est celui qu'il paie à notre port.
+const PRODUCT = { gain: 0.05, spare: 0.2, rest: 0.05 }; // gain minimal pour dire « se vend bien », part des sites à remplir, part de la production qui fait un surplus
+const productGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].exportOnly && produceFacility(g));
+function productState(g) {
+  const b = goodMonth(g), G = goodGap(g), o = goodOutlook(g), t = G.t, real = avgUnitCost(g), th = theoCost(g), cost = th ? th.total : real, trade = !GOODS[g].noTrade;
+  const signed = c => (state.contracts || []).filter(k => k.good === g && k.partner === c && k.endDay > state.day).reduce((s, k) => s + k.monthly, 0);
+  const B = trade ? chainBuyers(g).map(x => ({ ...x, signed: signed(x.c), gain: cost === null ? null : x.price - cost })) : [], open = B.filter(x => x.open), left = open.reduce((s, x) => s + Math.max(0, x.max - x.signed), 0), best = open[0] ? open.slice().sort((a, b) => b.price - a.price)[0] : null;
+  const rest = b.prod - b.use, imp = importableGood(g) ? importParity(g) : null, wins = !!best && cost !== null && best.price > cost * (1 + PRODUCT.gain), cheap = imp > 0 && cost !== null && cost < imp, raw = G.sites ? [] : rawMissing(t);
+  const x = { g, t, prod: b.prod, use: b.use, imp: b.imp, exp: b.exp, rest, cap: Math.max(o.cap, b.prod), coming: G.coming, spare: Math.min(G.spare, Math.max(0, o.cap - b.prod)), sites: G.sites, cost, real, B, left, best, wins, parity: imp, cheap, raw, trade };
+  const free = rest - b.exp, want = b.imp > Math.max(0.5, b.use * 0.05) || rest < -b.use * 0.1 || wins && left > 0.5;
+  x.say = !G.sites && !(b.prod > 0.5) ? raw.length ? ['no', `D’abord ${GOODS[raw[0]].name.toLowerCase()}`] : G.coming > 0 ? ['wait', 'En chantier'] : wins && left > 0.5 ? ['do', 'À lancer'] : b.imp > 0.5 ? cheap ? ['do', 'À faire ici'] : ['no', 'À importer'] : ['no', 'Pas demandé']
+    : free > Math.max(0.5, b.prod * PRODUCT.rest) ? wins && left > 0.5 ? ['do', 'À vendre dehors'] : best && left > 0.5 ? ['bad', 'Trop cher à faire'] : ['bad', 'Sans acheteur']
+    : x.spare > Math.max(0.5, x.cap * PRODUCT.spare) ? want ? ['do', 'Sites à remplir'] : ['wait', 'Des sites en trop']
+    : b.imp > Math.max(0.5, b.use * 0.05) ? G.coming >= b.imp * 0.8 ? ['wait', 'En chantier'] : cheap || cost === null ? ['do', 'Il en manque'] : ['no', 'À importer']
+    : wins && left > 0.5 ? ['do', 'À agrandir'] : ['ok', b.exp > 0.5 ? 'Se vend dehors' : 'Suffit'];
+  return x;
+}
 // Les filières qui forment des gens et servent le public : le même tableau, en personnes
 function serviceLinks(k) {
   const fill = q => { const L = laborMarket()[q]; return { have: L.filled, need: L.filled + L.vacant }; }, out = [];

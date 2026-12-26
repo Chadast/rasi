@@ -99,10 +99,13 @@ function onAction(btn, ev) {
     case 'lot-see': { const r = tenderBook().list.find(x => x.id === id); if (!r) break; ui.lotSel = { id, i: Number(btn.dataset.lot) }; ui.lotY = r.y; ui.lotQ = r.q; const X = tenderBook().list.filter(x => x.y === r.y && x.q === r.q).flatMap(x => x.lots.map(l => [x.id, l.i])); ui.lotPage = Math.floor(Math.max(0, X.findIndex(x => x[0] === id && x[1] === ui.lotSel.i)) / LOT_ROWS); ui.project = null; ui.bureau = 'works'; ui.portfolio = ui.portfolio || {}; if (ministryShown('works')) ui.portfolio.works = 'works'; ui.secs.works = 'Entreprises'; ui.subs = ui.subs || {}; ui.subs['works|Entreprises'] = 'Archives'; break; }
     case 'lot-when': ui.lotY = Number(btn.dataset.y); ui.lotQ = Number(btn.dataset.q) || 0; ui.lotSel = null; ui.lotPage = 0; break;
     case 'lot-page': ui.lotPage = (ui.lotPage || 0) + Number(btn.dataset.d); ui.lotSel = null; break;
-    case 'works-firm': ui.worksFirm = btn.dataset.id; if (btn.dataset.go) { ui.subs = ui.subs || {}; ui.subs['works|Entreprises'] = 'Entreprises de travaux'; } break;
+    case 'works-firm': ui.worksFirm = btn.dataset.id; if (btn.dataset.go) { ui.bureau = 'works'; ui.secs.works = 'Entreprises'; ui.subs = ui.subs || {}; ui.subs['works|Entreprises'] = 'Entreprises de travaux'; } break;
     case 'chain-kind': ui.chainK = btn.dataset.k; ui.chainId = null; break; // Économie, Filières
     case 'chain-pick': ui.chainId = btn.dataset.id; break;
     case 'incent-dir': ui.incD = btn.dataset.id; break;
+    case 'need-go': Object.assign(ui.mission, { price: 0, factor: 0 }, JSON.parse(btn.dataset.md), { country: btn.dataset.c }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Nos besoins : la mission est déjà remplie
+    case 'chain-go': ui.chainK = btn.dataset.k; ui.chainId = btn.dataset.id; ui.bureau = 'economy'; ui.secs.economy = 'Filières'; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Filières'; break;
+    case 'sell-go': Object.assign(ui.mission, { country: btn.dataset.c, kind: 'sell', good: btn.dataset.good, monthly: Number(btn.dataset.n) || 1, price: 0, factor: 0 }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Produits : partir vendre
     case 'incent-go': ui.incD = (INCENT_DIRS().find(d => d.sites.includes(btn.dataset.t)) || {}).id; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Incitations'; break;
     case 'incent-set': { const err = incentSet(btn.dataset.t, btn.dataset.k); toast(err || `${INCENT.tools[btn.dataset.k].name} : accordée`); break; }
     case 'incent-stop': { const err = incentStop(btn.dataset.t, btn.dataset.k); toast(err || 'Mesure arrêtée'); break; }
@@ -175,7 +178,7 @@ function onAction(btn, ev) {
     case 'conc-call': toast(concCall() || 'Appel ouvert'); break;
     case 'tres-own': state.tres.share = tresLastShare(); recordChoice('Finances', 'partage des recettes', 'réglé à la main'); break;
     case 'tres-auto': state.tres.share = null; recordChoice('Finances', 'partage des recettes', 'selon les besoins'); break;
-    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'caseSee', 'defNote', 'callSee', 'founderSee', 'votesSee', 'stakeSee', 'famT'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
+    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'caseSee', 'defNote', 'callSee', 'founderSee', 'votesSee', 'stakeSee', 'famT', 'prodGood', 'prodTab', 'pvTab', 'pvType', 'needK'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
     case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
     case 'cap-open': openCapDialog(btn.dataset.k); return;

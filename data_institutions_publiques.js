@@ -1168,7 +1168,7 @@ const MINISTRIES = {
     ['Trésorerie', [['Trésorerie', ['@fn:finTreasury']]]],
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
     ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
-    ['Dette', [['Dette', ['@fn:finDebt']]]],
+    ['Dette', [['Dette', ['@fn:finDebt']], ['Levées internationales', ['@fn:intlLevies']]]],
     ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Obligations', ['@fn:poolBondsPage']], ['Crédits', ['@fn:poolCredits']], ['Participations', ['@fn:poolStakes']], ['Appel à projets', ['@fn:poolCall']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],
     ['Fonction publique', [['Personnel des ministères', ['@fn:civilService']]]],
@@ -1185,6 +1185,7 @@ const MINISTRIES = {
     ['Institut', [['L’Institut des statistiques', ['@fn:institute']], ['Séries', ['@fn:series']]]],
   ],
   commerce: [
+    ['Produits', [['Produits', ['@fn:productsPage']]]],
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Réserve stratégique', [['Réserve stratégique', ['@fn:reserve']]]],
@@ -1230,6 +1231,7 @@ const MINISTRIES = {
     ['Réfugiés', [['Leurs lieux de vie', ['@fn:refugeesWhere']], ['Office des étrangers', ['@fn:refugeesOffice']], ['Camps de réfugiés', ['@fn:refugeesCamps']], ['Arrivées', ['@fn:refugeesYears']]]],
   ],
   foreign: [
+    ['Nos besoins', [['Nos besoins', ['@fn:needsPage']]]],
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
     ['Nos postes', [['Nos postes', ['@fn:postList']], ['Un poste', ['@fn:postPage']]]],
     ['Les pays', [['La fiche', ['@fn:placePage']], ['Sa vie', ['@fn:lifePage']], ['Côte à côte', ['@fn:sideBySide']], ['Les prix du dehors', ['@fn:outsidePrices']], ['Transit vers Irin', ['@fn:transit']]]],
