@@ -97,16 +97,18 @@ const BTP = {
   // par quarts et par trimestre, d'un coup pour les deux qui ont fast ; jv : elle propose des sociétés communes de bourgs et de logements, jusqu'à top en portefeuille
   taste: {
     visiwani: { like: ['road', 'plant'], floor: 0.2, top: 200000 }, 'miji-centre': { like: ['road', 'plant'], floor: 0.2, top: 200000 }, ugwu: { like: ['road', 'plant'], floor: 0.2, top: 200000 },
-    irin: { like: ['rail', 'equip', 'iron'], top: 500000 }, 'irin-nord': { like: ['equip'], floor: 0.2, top: 200000 }, bahari: { like: ['build'], top: 500000 }, 'miji-sud': { like: ['plateau'], top: 200000 },
-    baraka: { like: [], top: 200000 }, mashakiri: { like: ['home'], top: 1000000, fast: true, jv: true }, 'miji-nord': { like: ['home'], top: 1000000, fast: true, jv: true },
+    irin: { like: ['rail', 'equip', 'iron'], top: 500000, water: true }, 'irin-nord': { like: ['equip'], floor: 0.2, top: 200000 }, bahari: { like: ['build'], top: 500000 }, 'miji-sud': { like: ['plateau'], top: 200000 },
+    baraka: { like: [], top: 200000 }, mashakiri: { like: ['home'], top: 1000000, fast: true, jv: true, water: true }, 'miji-nord': { like: ['home'], top: 1000000, fast: true, jv: true, water: true },
   },
   tasteCut: 0.04, ironShare: 0.2, tasteName: { road: 'les routes', plant: 'les usines', rail: 'le rail', equip: 'les machines', iron: 'les ouvrages en fer et les conduites', build: 'les bâtiments', plateau: 'le plateau nord', home: 'les bourgs, les maisons et les conduites' },
   // Sa ligne directe : ce que son pays vend lui vient de chez elle. land, sea : le fret par tonne, sur terre jusqu'au port de Miji du centre puis par mer ; sans ces deux chiffres, la route de mer ordinaire de son pays
-  lines: { irin: { r: 'irin', land: 95, sea: 14, weeks: 7 }, 'irin-nord': { r: 'irin', land: 95, sea: 14, weeks: 7 }, 'miji-nord': { r: 'miji', land: 20, sea: 14, weeks: 4, sells: ['tools', 'iron'] }, 'miji-centre': { r: 'miji', land: 0, sea: 14, weeks: 3 }, 'miji-sud': { r: 'miji', land: 0, sea: 14, weeks: 3, sells: ['tools'] } },
+  // Elle vaut sans contrat ni accord : toutes les entreprises d'ingénierie importent depuis leur marché domestique (décision de l'auteur, 26 décembre 2026), au prix qui a cours chez elles. place : le fer qu'Irin veut placer, au prix du moins cher ; sa maison paie l'écart
+  lines: { irin: { r: 'irin', land: 95, sea: 14, weeks: 7, place: ['iron'] }, 'irin-nord': { r: 'irin', land: 95, sea: 14, weeks: 7 }, 'miji-nord': { r: 'miji', land: 20, sea: 14, weeks: 4 }, 'miji-centre': { r: 'miji', land: 0, sea: 14, weeks: 3 }, 'miji-sud': { r: 'miji', land: 0, sea: 14, weeks: 3 },
+    visiwani: { r: 'visiwani' }, bahari: { r: 'bahari' }, ugwu: { r: 'ugwu' }, baraka: { r: 'baraka' }, mashakiri: { r: 'mashakiri' } },
   home: { visiwani: { turn: 260000, cash: 60000 }, bahari: { turn: 900000, cash: 200000 }, irin: { turn: 1100000, cash: 220000 }, 'miji-nord': { turn: 520000, cash: 130000 }, 'miji-centre': { turn: 640000, cash: 180000 }, 'miji-sud': { turn: 380000, cash: 110000 }, 'irin-nord': { turn: 800000, cash: 180000 }, mashakiri: { turn: 1000000, cash: 250000 }, ugwu: { turn: 420000, cash: 110000 }, baraka: { turn: 200000, cash: 50000 } },
   homeRun: { grow: 0.015, fixed: 0.1, line: 0.5, keep: 8000, relMin: 30, years: 6 }, // croissance de ses travaux, frais fixes, part de sa caisse de là-bas qu'elle peut engager ici, ce qu'elle garde ici, relation minimale, cycle de ses commandes
   // Ce que les chantiers n'ont pas trouvé dans le pays, elle le fait venir elle-même et le garde en stock au port
-  supply: { spare: 0.15, localWeeks: 8, localShare: 0.5, dear: 1.05, min: 250, cash: 0.8, everyDays: 28 },
+  supply: { spare: 0.15, localWeeks: 8, localShare: 0.5, dear: 1.05, homeDear: 1.3, /* au-delà, elle achète au marché de Rasi plutôt que de faire venir de chez elle */ min: 250, cash: 0.8, everyDays: 28 },
   // Un ouvrage qui dépasse à lui seul `unique` part en lot unique : les entreprises s'entendent (jusqu'à uniqueGroup) et l'État signe au parapheur (décision de l'auteur, 25 décembre 2026)
   unique: 50000, uniqueGroup: 5,
   // Qui emporte un marché (décision de l'auteur, 25 décembre 2026) : le prix, l'indice de capacité, le carnet le plus léger, ou les trois ensemble (mix). Une offre à plus de `over` au-dessus de la moins chère ne gagne pas :

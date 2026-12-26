@@ -127,7 +127,7 @@ function homeMonth(a) {
 // L'argent passe d'une caisse à l'autre : de chez elle vers ses chantiers d'ici, et retour quand il ne sert plus
 // La rallonge du siège : au plus top, par quarts et par trimestre, d'un coup chez celles qui ont fast. Ce qu'une entreprise a déjà dans des sociétés communes compte dans son plafond
 const topSpent = a => { const h = a.home, q = Math.floor(state.day / 91); return h && h.tq === q ? h.tu || 0 : 0; };
-const jvOut = a => (tasteOf(a) || {}).jv ? jvHeld(a) : 0;
+const jvOut = a => (tasteOf(a) || {}).water ? jvHeld(a) : 0;
 function topLeft(a) { const T = tasteOf(a), h = a.home; if (!T || !h || guestShut(a)) return 0; return Math.max(0, Math.min(T.top - Math.max(h.top || 0, jvOut(a)), T.fast ? Infinity : T.top / 4 - topSpent(a))); }
 function homeSend(a, v) {
   const h = a.home; if (!h) return 0; const own = Math.min(Math.max(0, v), Math.max(0, h.cash)), up = Math.min(Math.max(0, v - own), topLeft(a)); v = own + up; if (!(v > 1)) return 0;
@@ -166,10 +166,12 @@ function btpOpen(a) {
   addLog(`${a.name} ouvre une entreprise de travaux${v > 1 ? ` ; ses fondateurs y mettent ${fmt(Math.round(v))} venus de l’étranger` : ''}. Elle répondra aux appels d’offres de l’État.`);
 }
 // Une réponse à un appel d'offres, ou rien. ps : l'ouvrage, ou les ouvrages du lot ; s : la part du prix versée au fil du chantier ; le reste, l'entreprise l'avance
+// Ce que ses propres importations lui coûtent de plus ou de moins que le devis : une maison dont le pays vend le fer bon marché répond moins cher
+const supplyGap = (a, L) => lineOf(a) ? L.reduce((t, p) => t + Object.entries(p.type === 'road' ? {} : p.materials || {}).reduce((s, [g, q]) => { if (!worksGood(g) || !(q > 0)) return s; const w = supplyAbroad(g, q, a); return w && w.line ? s + q * (w.unit - sndPrice(g)) : s; }, 0), 0) : 0;
 function btpBid(a, ps, plan, R, n, s = 1, solo = true) {
   const B = a.btp, L = [].concat(ps), here = B.regions.includes(R); if (!here && B.regions.length >= Object.keys(PROG.regions).length || guestShut(a)) return null;
   if (btpLots(a).filter(q => projectRegion(q) === R).length + L.length > BTP.sitesPerT * (a.home && a.home.load > 1 ? 0.6 : 1) * dirPace(a, 'works') || solo && plan.total > btpMax(a)) return null;
-  const men = btpMenCost(a, L), all = plan.total + men.cost, price = Math.round(all * (1 + btpMargin(a, n, L.length, L)) / 10) * 10, free = btpFree(a) + btpLine(a) + bonAhead(a, price * s), need = btpNeed(all, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6) + (s < 1 ? ATELIERS.dry.keep : 0);
+  const men = btpMenCost(a, L), all = Math.max(plan.total * 0.5, plan.total + men.cost + supplyGap(a, L)), price = Math.round(all * (1 + btpMargin(a, n, L.length, L)) / 10) * 10, free = btpFree(a) + btpLine(a) + bonAhead(a, price * s), need = btpNeed(all, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6) + (s < 1 ? ATELIERS.dry.keep : 0);
   if (solo && free < need) { a.btp.miss = Math.max(a.btp.miss || 0, need - free); return null; } // un ouvrage qu'elle avance se rembourse en dix ans : elle garde de quoi prendre d'autres marchés
   return { a, price, men, est: all, need, free: Math.max(0, free), weeks: Math.ceil(plan.minWeeks * BTP.slack * (1 + 0.1 * (L.length - 1)) + Math.max(BTP.startWeeks, supplyLead(L, a))) };
 }
@@ -475,21 +477,25 @@ const worksCover = (p, g) => { const a = btpBySite(p); if (!a || !worksGood(g)) 
 const worksCovers = (p, g) => { const a = btpBySite(p); return !!a && worksGood(g) && worksStock(a, g) + worksSea(a, g) > 0.5; }; // son stock ou son navire y pourvoit : le chantier ne le demande pas à la bourse
 // La ligne directe d'une entreprise d'ingénierie avec son pays (décision de l'auteur, 25 décembre 2026) : le prix de chez elle, la terre jusqu'au port de Miji du centre, puis la mer
 const lineOf = a => a && BTP.lines[a.id] || null;
-const lineSells = (l, g) => l.sells && l.sells.includes(g) ? 1 : sellsAt(l.r, g);
+// Le prix d'un bien sur son marché à elle, en part du prix de référence : ce que son pays en fait, ou ce qu'il l'a payé à un voisin
+function lineFactor(l, g) { if (!WORLD.goods[g]) return 1; const f = landFactor(l.r, g); if (f > 0) return f; const P = worldNow().P; return Math.min(...LANDS.filter(j => wCan(j, g)).map(j => wLanded(P, j, l.r, g))) * WORLD.margin / GOODS[g].importPrice; }
+const lineWeeks = l => l.weeks ? l.weeks + IMPORT.loadingWeeks : leadWeeks(l.r); // la commande part de sa maison : pas de voyage pour la passer
 function lineQuote(l, g, q) {
-  const G = GOODS[g], tons = q * G.tons, value = q * G.importPrice * (lineSells(l, g) || 1), freight = tons * (l.land + l.sea), full = (value + freight) * customsFor(l.r, g), customs = full * customsKept(state.port.depotId, l.r);
-  return { route: l.r, tons, value, freight, customs, customsLost: full - customs, cost: value + freight + customs, orderWeeks: 0, arriveDay: state.day + (l.weeks + IMPORT.loadingWeeks) * 7 };
+  const G = GOODS[g], tons = q * G.tons, value = q * G.importPrice * lineFactor(l, g), freight = tons * (l.weeks ? l.land + l.sea : routeFreight(l.r)), full = (value + freight) * customsFor(l.r, g), customs = full * customsKept(state.port.depotId, l.r);
+  return { route: l.r, tons, value, freight, customs, customsLost: full - customs, cost: value + freight + customs, orderWeeks: 0, arriveDay: state.day + lineWeeks(l) * 7 };
 }
-// Le navire le moins cher, d'un pays qui vend ce bien ; une entreprise d'ingénierie compare avec sa ligne directe
+// Une entreprise d'ingénierie importe depuis son marché domestique, et de nulle part ailleurs. Une entreprise sans maison dehors, ou dont la route est fermée, prend le navire le moins cher d'un pays qui vend ce bien
 function supplyRoute(g, a = null) {
   if (regimeOf(g) === 'closed' || state.importBlocked && state.importBlocked[g]) return null; let best = null; const l = lineOf(a);
-  if (l && !guestShut(a) && lineSells(l, g)) best = { r: l.r, unit: lineQuote(l, g, 10).cost / 10, line: l, weeks: l.weeks + IMPORT.loadingWeeks };
-  for (const r in ROUTES) { if (ROUTES[r].mode !== 'sea' || !sellsAt(r, g) || !routeOpen(r)) continue; const c = importQuote(g, 10, r).cost / 10; if (!best || c < best.unit) best = { r, unit: c }; } return best;
+  const own = l && !guestShut(a) && (l.weeks || routeOpen(l.r)) ? { r: l.r, unit: lineQuote(l, g, 10).cost / 10, line: l, weeks: lineWeeks(l) } : null; if (own && !(l.place || []).includes(g)) return own;
+  for (const r in ROUTES) { if (ROUTES[r].mode !== 'sea' || !sellsAt(r, g) || !routeOpen(r)) continue; const c = importQuote(g, 10, r).cost / 10; if (!best || c < best.unit) best = { r, unit: c }; }
+  if (own) return best && own.unit > best.unit && a.home && a.home.cash > 20000 ? { ...own, unit: best.unit, gap: own.unit - best.unit } : own; // Irin place son fer : au prix du concurrent, sa maison paie la différence
+  return best;
 }
 const madeHere = g => localOutput(g) > 1e-6;
 const unsoldHere = g => sellersOf(g).reduce((t, e) => t + (e.unsold[g] || 0), 0);
 // Le pays ne suffit pas : personne n'en produit, trop peu, ou plus cher que le navire. La loi « Acheter au pays d'abord » ne laisse que la première raison
-function supplyAbroad(g, need, a = null) { const w = supplyRoute(g, a); if (!w) return null; if (!madeHere(g)) return w; if (localLaw()) return null; return localOutput(g) * BTP.supply.localWeeks + unsoldHere(g) < need * BTP.supply.localShare || marketPrice(g) > w.unit * BTP.supply.dear ? w : null; }
+function supplyAbroad(g, need, a = null) { const w = supplyRoute(g, a); if (!w || w.line && w.unit > sndPrice(g) * BTP.supply.homeDear) return null; /* trop cher chez elle : elle achète au marché de Rasi */ if (!madeHere(g)) return w; if (localLaw()) return null; return localOutput(g) * BTP.supply.localWeeks + unsoldHere(g) < need * BTP.supply.localShare || marketPrice(g) > w.unit * BTP.supply.dear ? w : null; }
 const siteLeft = (p, g) => { const z = chantierSiteOf(p); return Math.max(0, (p.materials[g] || 0) - (p.consumed[g] || 0) - commissionCover(p, g) - (z ? ownedBy(z, g) : 0)); };
 // Les semaines d'attente de ses matériaux, promises dans l'offre : la traversée, s'il faut un navire
 function supplyLead(ps, a = null) { let w = 0; for (const p of ps) if (p.materials && p.materials.machines > 0) { const q = projectMachineQuote(p); w = Math.max(w, q ? (q.due - state.day) / 7 + 3 : ATELIERS.autoMaxWeeks); } /* ses machines viennent des Ateliers, à leur date */ for (const p of ps) for (const M of p.type === 'road' ? p.plan : [p]) for (const g in M.materials || {}) { if (!worksGood(g) || !(M.materials[g] > 0)) continue; if (a && worksStock(a, g) >= M.materials[g]) continue; const x = supplyAbroad(g, M.materials[g], a); if (x) w = Math.max(w, (x.weeks || orderedLeadWeeks(x.r)) + 2); } return w; }
@@ -510,7 +516,7 @@ function supplyWeek(a) {
   for (const g in need) {
     const left = need[g] * (1 + S.spare) - worksStock(a, g) - worksSea(a, g); if (!(left > 0) || !(need[g] > worksStock(a, g) + worksSea(a, g) + 0.01) || state.ships.some(s => s.owner === 'works:' + a.id && s.good === g && state.day - s.orderDay < S.everyDays)) continue;
     const w = supplyAbroad(g, need[g], a); if (!w) continue; let q = Math.ceil(left); const cost = q * w.unit; if (cost < S.min && need[g] * w.unit < S.min * 0.4) continue;
-    if (cost > a.cash * S.cash) homeSend(a, Math.min(btpLine(a), cost / S.cash - Math.max(0, a.cash))); q = Math.min(q, Math.floor(Math.max(0, a.cash) * S.cash / w.unit)); if (q < 1) continue; worksImport(a, g, q, w.r, w.line);
+    if (cost > a.cash * S.cash) homeSend(a, Math.min(btpLine(a), cost / S.cash - Math.max(0, a.cash))); q = Math.min(q, Math.floor(Math.max(0, a.cash) * S.cash / w.unit)); if (q < 1) continue; worksImport(a, g, q, w.r, w.line, w.gap);
   }
 }
 // Les deux branches d'une entreprise d'ingénierie partagent leur stock : l'atelier prend d'abord dans celui des chantiers, au même port. Rend ce qui lui manque encore, bien par bien
@@ -523,11 +529,12 @@ function shopShare(a) {
     if (miss > 1e-6 && (a.stall[g] || 0) > 0) out[g] = miss; }
   return out;
 }
-function worksImport(a, g, q, r, line = null) {
+function worksImport(a, g, q, r, line = null, gap = 0) {
   const Q = line ? lineQuote(line, g, q) : importQuote(g, q, r), P = state.port, per = IMPORT.shipCapacityT / GOODS[g].tons; worksSite(a, true);
-  a.cash -= Q.cost; a.btp.supply = (a.btp.supply || 0) + Q.cost; flow('customs', Q.customs); if (Q.customsLost > 0) { flow('customsLost', Q.customsLost); if (state.defense) state.defense.leak = (state.defense.leak || 0) + Q.customsLost; }
+  const gift = gap > 0 ? Math.min(gap * q, Math.max(0, a.home.cash)) : 0; if (gift > 0) { a.home.cash -= gift; a.home.gift = (a.home.gift || 0) + gift; a.cash += gift; flow('goldIn', gift); extIn('investment', gift); }
+  a.cash -= Q.cost; a.btp.supply = (a.btp.supply || 0) + Q.cost - gift; flow('customs', Q.customs); if (Q.customsLost > 0) { flow('customsLost', Q.customsLost); if (state.defense) state.defense.leak = (state.defense.leak || 0) + Q.customsLost; }
   flow('goldOutPrivate', Q.value + Q.freight); extOut('imports', Q.value + Q.freight); worldTrade(Q.route, g, -q); gflow(g, 'importPrivate', q);
-  for (let left = q; left > 0.5; left -= per) state.ships.push({ id: state.nextId++, name: IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length], good: g, qty: Math.min(left, per), orderDay: state.day, arriveDay: Q.arriveDay, status: Q.orderWeeks > 0 ? 'order' : 'sea', orderUntil: state.day + Q.orderWeeks * 7, route: Q.route, owner: 'works:' + a.id, land: false, forDepot: null, portId: P.depotId, unitCost: Q.cost / q });
+  for (let left = q; left > 0.5; left -= per) state.ships.push({ id: state.nextId++, name: IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length], good: g, qty: Math.min(left, per), orderDay: state.day, arriveDay: Q.arriveDay, status: Q.orderWeeks > 0 ? 'order' : 'sea', orderUntil: state.day + Q.orderWeeks * 7, route: Q.route, owner: 'works:' + a.id, land: false, forDepot: null, portId: P.depotId, unitCost: (Q.cost - gift) / q });
   addLog(`${a.name} fait venir ${cargo(g, q)} de ${ROUTES[Q.route].name} pour ses chantiers : ${madeHere(g) ? 'le pays n’en produit pas assez' : 'le pays n’en produit pas'}.`);
 }
 const worksFee = (o, fee) => { const a = worksOwner(o); if (a) { a.cash -= fee; a.btp.cost += fee; } };
