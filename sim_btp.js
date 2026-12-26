@@ -572,7 +572,7 @@ function supplyWeek(a) {
   // 2. Du dehors au port : un navire par bien et par mois, payé de sa caisse, sa caisse de là-bas avançant ce qui manque
   for (const g in shop) need[g] = (need[g] || 0) + shop[g]; // et ce que son atelier n'a trouvé ni chez elle ni au pays
   for (const g in need) {
-    const left = need[g] * (1 + S.spare) - worksStock(a, g) - worksSea(a, g); if (!(left > 0) || !(need[g] > worksStock(a, g) + worksSea(a, g) + 0.01) || state.ships.some(s => s.owner === 'works:' + a.id && s.good === g && state.day - s.orderDay < S.everyDays)) continue;
+    const left = need[g] * (1 + S.spare) - worksStock(a, g) - worksSea(a, g) - ((state.pacts || []).length ? pactShield(P, g) : 0); if (!(left > 0) || !(need[g] > worksStock(a, g) + worksSea(a, g) + 0.01) || state.ships.some(s => s.owner === 'works:' + a.id && s.good === g && state.day - s.orderDay < S.everyDays)) continue;
     const w = supplyAbroad(g, need[g], a); if (!w) continue; let q = Math.ceil(left); const cost = q * w.unit; if (cost < S.min && need[g] * w.unit < S.min * 0.4) continue;
     if (cost > a.cash * S.cash) homeSend(a, Math.min(btpLine(a), cost / S.cash - Math.max(0, a.cash))); q = Math.min(q, Math.floor(Math.max(0, a.cash) * S.cash / w.unit)); if (q < 1) continue; worksImport(a, g, q, w.r, w.line, w.gap);
   }

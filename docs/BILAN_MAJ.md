@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 26/12/2026 · L'Office du logement annonce en mars un programme mois par mois, ouvre ses bourgs en société commune toute l'année et peut acheter ses fournisseurs ; les programmes ont aussi leur calendrier, partent en paquets et peuvent se monter en société commune ; et les maisons publiques signent des pactes de fournisseurs, même entre elles.
 - 26/12/2026 · Les pays voisins produisent de tout un peu : un palier par ligne de production, des artisans de village, un parc de machines, des services de ville, l'entretien de leurs routes et de leur eau. Leur demande de fer est multipliée par 2,6, et Irin redevient le premier vendeur de fer et d'outils.
 - 26/12/2026 · Des ouvrages commandés ensemble (huit fermes, par exemple) partent en un seul paquet au lieu de se casser en petits appels d'offres : jusqu'à 250 000, signé avec une grande entreprise qui redistribue aux entreprises d'ici ; une commande déjà éparpillée se réunit au chargement.
 - 26/12/2026 · Trois canaux et une agence permanente du fleuve, au ministère des Transports : la lagune s’ouvre aux chalands, le canal de l’ouest (F18) et celui du centre (K15, K16, K19) font entrer les navires dans la lagune et relient le fleuve à la mer ; l’agence cure le delta, creuse le lit, coupe la boucle, encaisse les péages et fait draguer tous les ans.

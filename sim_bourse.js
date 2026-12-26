@@ -508,7 +508,10 @@ function freshLeft(g, offers, demands) {
   return Math.max(0, O.reduce((t, o) => t + o.res, 0) - fresh);
 }
 function bourseMatch(offers, demands, scope) {
-  const todo = offers.filter(o => o.res > 0.01).sort((a, b) => a.price - b.price);
+  const PX = pactBook(), who = new Map(), buyer = f => { if (!who.has(f)) who.set(f, pactBuyer(f)); return who.get(f); }, tied = new Set(); // les pactes de fournisseur : ceux qui en ont un signent les premiers, jusqu'au volume promis
+  if (PX.size) { const B = new Set(demands.filter(d => d.res > 0.01).map(d => d.good + '|' + buyer(d.f))); for (const [k, v] of PX) { const [s, g, b] = k.split('|'); if (v > 0.01 && B.has(g + '|' + b)) tied.add(s + '|' + g); } }
+  const isTied = o => tied.size > 0 && o.site > 0 && tied.has(o.actor + '|' + o.good);
+  const todo = offers.filter(o => o.res > 0.01).sort((a, b) => isTied(b) - isTied(a) || a.price - b.price);
   for (const o of todo) {
     const cands = [], pals = jvMembers(o.site > 0 ? entOf(o.f) : null); let keep = pals ? jvKeep(pals, o.good) : 0; // une société commune sert d'abord ses associés, et leur garde ce que leurs chantiers attendent encore
     for (const dm of demands) {
@@ -518,16 +521,18 @@ function bourseMatch(offers, demands, scope) {
       const tc = landCost(o.good, o.depot, dm.depot);
       if (dm.price + 1e-9 < o.price + tc) continue; // prix maximal ≥ prix de l'offre + transport (règle actuelle)
       const pal = !!pals && pals.includes(worksBuyer(dm.f));
-      cands.push({ dm, tc, kin, pal, rank: (dm.price - tc) * (kin ? BOURSE.kinRank : 1) + (pal ? 1e6 : 0) });
+      const rank = (dm.price - tc) * (kin ? BOURSE.kinRank : 1) + (pal ? 1e6 : 0), pk = isTied(o) ? `${o.actor}|${o.good}|${buyer(dm.f)}` : '';
+      if (pk && PX.get(pk) > 0.01) cands.push({ dm, tc, kin, pal, pk, rank: rank + 2e6 });
+      cands.push({ dm, tc, kin, pal, rank });
     }
     // Un contrat de l'État passe avant une maison de commerce, même si elle offre plus
-    { const st = cands.filter(x => x.dm.actor === 'cen:exp'); if (st.length) { const lo = Math.min(...st.map(x => x.rank)); for (const x of cands) if (x.dm.f.house) x.rank = Math.min(x.rank, lo - 1e-6); } }
+    { const st = cands.filter(x => x.dm.actor === 'cen:exp'); if (st.length) { const lo = Math.min(...st.map(x => x.rank)); for (const x of cands) if (x.dm.f.house && !x.pk) x.rank = Math.min(x.rank, lo - 1e-6); } }
     cands.sort((a, b) => b.rank - a.rank);
     for (const x of cands) {
       if (o.res <= 0.01) break;
       // Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités ; arrondi au-dessus
       // si le vendeur l'a, sinon au-dessous ; seule la consommation entame une unité
-      let raw = Math.min(o.res - (x.pal ? 0 : keep), x.dm.res); if (raw <= 0.01) continue;
+      let raw = Math.min(o.res - (x.pal ? 0 : keep), x.dm.res, x.pk ? PX.get(x.pk) : Infinity); if (raw <= 0.01) continue;
       const fbs = x.dm.site > 0 ? facilityById(x.dm.site) : null, fs = o.site > 0 ? facilityById(o.site) : null;
       // Un producteur à flux tendu signe avec plusieurs fournisseurs : un contrat ne couvre que 60 % de sa demande de la semaine
       if (fbs && siteHasCat(fbs, 'tenseProd')) raw = Math.min(raw, Math.max(lotUp(o.good, 0.01), x.dm.flowMonthly * SUPPLY_RULES.firstSupplierShare));
@@ -539,7 +544,7 @@ function bourseMatch(offers, demands, scope) {
       if (isWholeGood(o.good)) { q = Math.ceil(raw - 1e-6); if (q > o.res + 1e-6) q = Math.floor(raw + 1e-6); if (q < 1) continue; }
       if (q <= 0.01) continue;
       bourseSign(x.kin ? { ...o, ask: o.price, price: Math.min(o.price, siteMarginalCost(o.f) ?? o.price) } : o, x.dm, q, x.tc, x.kin ? 'inner' : scope, offtake); // entre soi, à prix coûtant
-      o.res -= q; x.dm.res = Math.max(0, x.dm.res - q); if (x.pal) keep = Math.max(0, keep - q);
+      o.res -= q; x.dm.res = Math.max(0, x.dm.res - q); if (x.pk) PX.set(x.pk, Math.max(0, PX.get(x.pk) - q)); if (x.pal) keep = Math.max(0, keep - q);
     }
   }
 }

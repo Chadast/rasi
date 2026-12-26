@@ -124,6 +124,9 @@ function onAction(btn, ev) {
     case 'works-cell': state.worksCellsSet = true; setCells(btn.dataset.region, worksCells(btn.dataset.region) + Number(btn.dataset.d)); recordChoice('Travaux publics', `cellules de marchés publics, ${PROG.regions[btn.dataset.region]} : ${fmt(worksCells(btn.dataset.region))}`); break;
     case 'agency-see': ui.agency = Number(btn.dataset.id); ui.progSee = null; if (ui.bureau !== 'economy') { ui.bureau = 'economy'; ui.portfolio = ui.portfolio || {}; if (ministryShown('economy')) ui.portfolio.economy = 'economy'; ui.secs.economy = 'Programmes'; } break;
     case 'office-build': toast(officeBuild(Number(btn.dataset.x), Number(btn.dataset.y)) || 'Maisons commandées'); break;
+    case 'pact-sign': { const d = btn.dataset; toast(pactSign(d.b, d.g, d.s) || 'Pacte signé'); break; }
+    case 'pact-end': toast(pactEnd(id) || 'Le préavis court'); break;
+    case 'office-buy': toast(officeBuy(id) || 'Société achetée par l’Office'); break;
     case 'office-fund': toast(officeFund(Number(btn.dataset.v)) || 'Somme versée à l’office'); break;
     case 'session-pay': sessionPay(btn.dataset.key, btn.dataset.on === '1'); refreshPlanDialog(); return;
     case 'session-group': ui.sessGroup = btn.dataset.k || null; refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return;

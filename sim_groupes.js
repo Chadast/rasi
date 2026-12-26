@@ -7,7 +7,7 @@
 const patrons = () => state.patrons || [];
 const patronById = id => patrons().find(p => p.id === Number(id)) || null;
 const liveFirms = () => (state.firms || []).filter(x => !x.closed);
-const holderName = k => { const [w, id] = k.split(':'); return w === 'p' ? (patronById(id) || { L: { name: 'une famille' } }).L.name : w === 'f' ? (firmById(Number(id)) || { name: 'une société' }).name : w === 'a' ? (btpFirm(id) || { name: 'une entreprise de travaux' }).name : w === 'ep' ? 'Épargne populaire' : w === 'vc' ? 'Fonds des techniciens et des diplômés' : w === 'etat' ? 'L’État' : 'inconnu'; };
+const holderName = k => { const [w, id] = k.split(':'); return w === 'p' ? (patronById(id) || { L: { name: 'une famille' } }).L.name : w === 'f' ? (firmById(Number(id)) || { name: 'une société' }).name : w === 'a' ? (btpFirm(id) || { name: 'une entreprise de travaux' }).name : w === 'ep' ? 'Épargne populaire' : w === 'vc' ? 'Fonds des techniciens et des diplômés' : w === 'etat' ? 'L’État' : w === 'ag' ? (agencyById(Number(id)) || { name: 'une agence' }).name : 'inconnu'; };
 const holderThe = k => k === 'ep' ? 'l’Épargne populaire' : k === 'vc' ? 'le fonds des techniciens et des diplômés' : holderName(k);
 const shareOfK = (x, k) => (x.sh || []).filter(h => h.k === k).reduce((t, h) => t + h.s, 0);
 
@@ -59,6 +59,7 @@ function payHolder(k, v, income = true) {
   if (w === 'f') { const x = firmById(Number(id)); if (x && !x.closed) { x.cash += v; if (income) x.divIn = (x.divIn || 0) + v; return; } }
   if (w === 'a') { const a = btpFirm(id); if (a) { a.cash += v; if (income) a.btp.divIn = (a.btp.divIn || 0) + v; return; } } // une entreprise de travaux, associée d'une société commune
   if (w === 'ep') { state.debt.reserve += v; if (income) poolEarn('shares', v); return; }
+  if (w === 'ag') { const a = agencyById(Number(id)); if (a) { a.cash += v; a.in.shares = (a.in.shares || 0) + v; return; } } // une société que l'Office a achetée
   if (w === 'vc' && state.vc) { state.vc.cash += v; return; }
   if (w === 'etat') { state.treasury += v; state.wk.shares = (state.wk.shares || 0) + v; return; } // au registre : « Ventes et parts de l'État »
   state.ownersCash = (state.ownersCash || 0) + v; // une famille sans nom

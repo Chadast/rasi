@@ -23,6 +23,8 @@ const PROG = {
   herd: 25, herdYears: 5, // bêtes par ranch vide ; leur valeur se rend par cinquièmes
   serviceMonths: 24,      // un service public : ses bâtiments et deux ans de salaires
   // Le montage : ce que chaque source peut donner au plus
+  pact: { share: 0.5, years: 3, notice: 90, hedge: 2, floor: 0.05 }, // un pacte de fournisseur : la part de la production promise, sa durée, le préavis en jours, les mois d'importation qu'il remplace, la part minimale d'une production pour en parler
+  jv: { s: 0.4, min: 0.15, years: 20 }, // un programme en société commune : la part de l'entreprise, et les années pendant lesquelles elle touche sa part du gain des sites
   mount: { budget: 0.3, budgetMix: 0.4, levy: 0.5, foreign: 1.25, partner: 0.4, partnerYears: 15, partnerRel: 45, years: 8 },
   // Les grandes conduites (Charles, 22 décembre) : 20 km au plus, soit quatre cases ; la case traversée et ses deux voisines sont servies
   main: { cells: 4, pop: 1000,

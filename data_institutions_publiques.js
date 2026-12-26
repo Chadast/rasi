@@ -1209,7 +1209,7 @@ const MINISTRIES = {
   holdings: [
     ['Secrétariat général', [['Résumé', ['@fn:holdSummary', '@dossiers']]]],
     ['Entreprises publiques', [['Entreprises publiques', ['@fn:holdings']], ['Holdings', ['@fn:holdTree']]]],
-    ['Participations', [['Participations', ['@fn:stakes']]]],
+    ['Participations', [['Participations', ['@fn:stakes']], ['Pactes de fournisseurs', ['@fn:pactPage']]]],
     ['Comptes annuels', [['Comptes annuels', ['@fn:accounts']]]],
     ['Restructuration', [['Diagnostic et mesures', ['@fn:restr']], ['Sociétés de district', ['@fn:groupPage']]]],
     ['Capital', [['Dividende et caisse', ['@fn:capitalPolicy']], ['Ouverture du capital', ['@fn:shares']]]],
@@ -1226,7 +1226,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', ['@fn:intSummary']]]],
     ['Population et statistiques', [['Groupes', ['@fn:popGroups']], ['Démographie', ['@fn:demography']], ['Répartition des habitants', ['@fn:residence']]]],
     ['Logement', [['Logement', ['@fn:housingStats']]]],
-    ['Office du logement', [['Programme de l’année', ['@fn:officePlan']], ['Maisons et comptes', ['@fn:housingOffice']]]],
+    ['Office du logement', [['Programme de l’année', ['@fn:officePlan']], ['Calendrier et fournisseurs', ['@fn:officeCal']], ['Maisons et comptes', ['@fn:housingOffice']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Camps', ['@fn:camps']]]],
     ['Police', [['Les faits et les agents', ['@fn:policePage']], ['Affaire par affaire', ['@fn:policeCases']]]],
     ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']]]],

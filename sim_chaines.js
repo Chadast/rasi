@@ -61,7 +61,7 @@ const menText = M => Object.entries(M).filter(([, n]) => n > 0).map(([q, n]) => 
 // ---------- L'argent d'une série : signé en une fois, appelé maillon par maillon ----------
 function openLink(a, i) { const R = a.rounds[i]; if (!R || R.signed !== undefined) return; Object.assign(R, { parts: a.parts, cost: roundCost(R) * 1.05 + (R.items.length ? PROG.staffMonth * 6 : 0) + (R.extra || 0), called: 0, calls: 0, spent: 0, signed: state.day }); agencyCall(a, R); }
 function signSeries(a, parts, X) {
-  a.parts = parts; a.total = X.cost; a.status = 'works'; a.signed = state.day; if (parts.partner) a.partner = { c: X.partner, s: parts.partner, until: state.day + PROG.mount.partnerYears * 365 };
+  a.parts = parts; a.total = X.cost; a.status = 'works'; a.signed = state.day; mountDeal(a, parts, X); calPlan(a);
   openLink(a, a.round); addLog(`${a.name} : une signature pour toute la chaîne, ${fmt(Math.round(X.cost))} en ${fmt(a.rounds.length)} maillon${a.rounds.length > 1 ? 's' : ''}.${a.lab && a.lab.length ? ` L’équipe de l’agence commence « ${TECHS[a.lab[0]].name} ».` : ''}`); return null;
 }
 const buyerOk = a => !a.buyer || (state.contracts || []).some(c => c.good === a.good && c.endDay > state.day && c.id > a.id) || activeAgreements().some(g => g.id > a.id && (g.lines || []).some(l => l.side === 'buy' && l.good === a.good));
