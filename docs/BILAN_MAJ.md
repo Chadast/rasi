@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 26/12/2026 · Le bouton « Mettre à jour le jeu » ne fait plus croire que la partie recommence : la fenêtre de fondation d'une partie neuve restait devant la vôtre. La partie d'avant la mise à jour reste aussi gardée, et se reprend depuis le menu Partie.
 - 26/12/2026 · La chaux et le ciment : ce qui se bâtit en briques demande de la chaux, qu'un four fait avec du calcaire et du bois ; la recherche ouvre la cimenterie, et les chantiers passent au ciment quand il revient moins cher. Une briqueterie sans charbon ne s'arrête plus un mois sur deux.
 - 26/12/2026 · L'eau en société commune : Irin d'abord, puis Mashakiri et Miji du nord, proposent de bâtir l'égout, la conduite et les branchements d'une ville. Les familles paient chaque mois sous un plafond que vous fixez, le district touche sa part, et les conduites demandent maintenant de l'entretien.
 - 26/12/2026 · Chaque entreprise d'ingénierie importe maintenant depuis son propre pays, à ses prix ; quand c'est trop cher, elle achète au marché de Rasi. Son devis en tient compte.

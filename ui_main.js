@@ -53,6 +53,7 @@ function setupUi() {
   };
   partieBtn.addEventListener('click', () => { showPartie(partieMenu.hidden); if (!partieMenu.hidden) updateCheck(); });
   document.getElementById('update').addEventListener('click', updateGame);
+  document.getElementById('updateBack').addEventListener('click', () => askReplace('Revenir à la partie d’avant la mise à jour', updateBackLoad));
   partieMenu.addEventListener('click', e => { if (e.target.closest('button')) showPartie(false); });
   partieVeil.addEventListener('click', () => showPartie(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !partieMenu.hidden) showPartie(false); });
@@ -378,6 +379,7 @@ function setupUi() {
 const updateSay = t => { const e = document.getElementById('updateState'); if (e) e.textContent = t; };
 const onlineVersion = () => fetch('index.html?maj=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => (t.match(/const VERSION = '(\d+)'/) || [])[1] || null).catch(() => null);
 function updateCheck() {
+  document.getElementById('updateBack').hidden = !updateBack;
   updateSay('Recherche d’une nouvelle version…');
   onlineVersion().then(n => updateSay(!n ? `Version ${VERSION}. Pas de connexion : impossible de vérifier.` : n > VERSION ? `Nouvelle version ${n} (vous jouez à la ${VERSION})` : `Version ${VERSION}, la dernière`));
 }
@@ -393,11 +395,17 @@ async function updateGame() {
   try { await updateStore('readwrite', s => s.put(saveJson(), 'partie')); } catch (e) { toast('La partie n’a pas pu être gardée. Exportez-la, puis rechargez la page.'); return; }
   location.reload();
 }
+let updateBack = null; // la partie gardée à la dernière mise à jour
+// La partie nouvelle créée au démarrage ouvre la fenêtre de fondation du Gouverneur : elle se ferme quand l'ancienne partie revient, et la page se redessine (sans cela, le jeu semblait recommencer)
+function updateShow(t) { applyState(JSON.parse(t)); setSpeed(0); for (const d of document.querySelectorAll('dialog[open]')) d.close(); render(); resizeCanvas(); }
+function updateBackLoad() { if (!updateBack) { toast('Aucune partie gardée.'); return; } try { updateShow(updateBack); toast('La partie d’avant la mise à jour est revenue.'); } catch (e) { console.error(e); toast('Cette copie ne se charge pas.'); } }
 async function updateResume() {
-  let t = null; try { if (!(await indexedDB.databases?.() || [{ name: 'rasi-maj' }]).some(d => d.name === 'rasi-maj')) return; t = await updateStore('readonly', s => s.get('partie')); } catch (e) { return; }
+  let t = null; try { if (!(await indexedDB.databases?.() || [{ name: 'rasi-maj' }]).some(d => d.name === 'rasi-maj')) return; t = await updateStore('readonly', s => s.get('partie')); updateBack = t || await updateStore('readonly', s => s.get('avant')); } catch (e) { return; }
   if (!t) return;
-  try { applyState(JSON.parse(t)); setSpeed(0); toast(`Jeu mis à jour (version ${VERSION}) : votre partie reprend.`); await updateStore('readwrite', s => s.delete('partie')); }
-  catch (e) { console.error(e); newGame(); render(); toast('La partie n’a pas pu être reprise. Chargez votre dernière sauvegarde.'); }
+  try { updateShow(t); toast(`Jeu mis à jour (version ${VERSION}) : votre partie reprend.`); }
+  catch (e) { console.error(e); newGame(); render(); toast('La partie n’a pas pu être reprise. Elle est gardée : menu Partie, « Reprendre la partie d’avant la mise à jour ».'); }
+  // la copie reste sous un autre nom jusqu'à la mise à jour suivante : si quelque chose tourne mal, on peut encore y revenir
+  try { await updateStore('readwrite', s => s.put(t, 'avant')); await updateStore('readwrite', s => s.delete('partie')); } catch (e) { console.warn('Copie de la partie', e); }
 }
 
 // Démarrage : l'horloge part en premier, pour qu'aucune erreur d'interface ne puisse l'empêcher de tourner
