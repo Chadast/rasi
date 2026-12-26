@@ -66,4 +66,5 @@ Object.assign(PROJECTS, {
   plantation: { cat: 'production', name: 'Plantation d’arbres', ministry: 'agriculture', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Des arbres plantés sur des terres vides. La première coupe attend vingt-cinq ans.',
     materials: { tools: Math.ceil(PROG.plant.ha * PROG.plant.tools) }, labor: { N: { monthMen: PROG.plant.ha * PROG.plant.N, max: 40 } }, effect: { plantation: true } },
 });
-{ const T = PROJECTS.town; T.materials = { ...T.materials, ...PROG.townDrains }; T.description = (T.description || '') + ' L’eau, les branchements des maisons et l’évacuation des rues sont posés avec le bourg, pour n’ouvrir les rues qu’une fois.'; }
+for (const T of Object.values(PROJECTS)) if (!T.stoneSwap && T.effect && !T.effect.houses && !T.effect.renew) addMortar(T.materials || {}); addMortar(ATELIERS.build.materials); // le mortier des chantiers en briques (MORTAR) ; ceux qui choisissent leur pierre le reçoivent dans stoneSpec
+{ const T = PROJECTS.town; T.materials = addMortar({ ...T.materials, ...PROG.townDrains }); T.description = (T.description || '') + ' L’eau, les branchements des maisons et l’évacuation des rues sont posés avec le bourg, pour n’ouvrir les rues qu’une fois.'; }

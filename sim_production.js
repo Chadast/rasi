@@ -32,10 +32,11 @@ function coalWeek() {
     const d = depotById(f.depotId);
     if (f.coal) {
       f.coalMiss = d && inputStock(f, 'coal', d) < 1e-6 && (f.noInputWeeks || 0) > 0 ? (f.coalMiss || 0) + 1 : 0;
-      if (f.coalMiss >= COAL.missWeeks || coalRatio(old) > COAL.backAt) { f.coal = false; f.coalMiss = 0; addLog(`${facilityName(f)} revient au ${GOODS[old].name.toLowerCase()} : le charbon minéral ${coalRatio(old) > COAL.backAt ? 'coûte trop cher' : 'manque'}.`); }
+      if (f.coalMiss >= COAL.missWeeks || coalRatio(old) > COAL.backAt) { if (f.coalMiss >= COAL.missWeeks) f.coalNo = state.day + COAL.retryDays; f.coal = false; f.coalMiss = 0; addLog(`${facilityName(f)} revient au ${GOODS[old].name.toLowerCase()} : le charbon minéral ${coalRatio(old) > COAL.backAt ? 'coûte trop cher' : 'manque'}.`); }
       continue;
     }
-    const want = ok && coalRatio(old) < COAL.switchAt; if (!want) { delete f.hearth; continue; }
+    // Il faut un mois de charbon dans le pays, et un an d'attente après une panne (26 décembre 2026 : sans charbon à acheter, une briqueterie s'arrêtait quatre semaines sur huit)
+    const want = ok && !(f.coalNo > state.day) && physicalStock('coal') >= siteOutputMonth(FACILITIES[f.type]) * (inputsBase(FACILITIES[f.type])[old] || 0) * COAL.per[old] && coalRatio(old) < COAL.switchAt; if (!want) { delete f.hearth; continue; }
     if (f.grate >= (f.level || 1)) { f.coal = true; continue; }
     f.hearth = Math.max(1, (f.level || 1) - (f.grate || 0)); // sa grille : les caisses d'outils à recevoir (siteSpecs)
     const ent = entOf(f);
@@ -128,11 +129,22 @@ const stoneOfType = type => (PROJECTS[type] && PROJECTS[type].stoneKind) || BUIL
 const stoneOfFacility = f => stoneOfType(facilityTemplate(f.type));
 const stoneOfDepot = w => isPortDepot(w) ? BUILDING.stone.infrastructure : BUILDING.stone.building; // les docks d'un port : calcaire
 function stoneSpec(s, kind) {
-  const out = cloneSpec(s), lime = BUILDING.stone.infrastructure, q = out.materials[lime] || 0;
-  if (!q || kind === lime) return out;
-  delete out.materials[lime];
-  out.materials[kind] = (out.materials[kind] || 0) + Math.ceil(q * GOODS[lime].importPrice / GOODS[kind].importPrice - 1e-9);
+  const out = cloneSpec(s), rock = BUILDING.stone.infrastructure, q = out.materials[rock] || 0;
+  if (!q || kind === rock) { out.materials = mortarNow(addMortar(out.materials)); return out; }
+  delete out.materials[rock];
+  out.materials[kind] = (out.materials[kind] || 0) + Math.ceil(q * GOODS[rock].importPrice / GOODS[kind].importPrice - 1e-9);
+  out.materials = mortarNow(addMortar(out.materials));
   return out;
+}
+// Le mortier (26 décembre 2026) : la chaux d'une fiche devient du ciment quand le pays l'a adopté (state.cement)
+function mortarNow(M, whole = true) { if (!state.cement || !(M.lime > 0)) return M; const { lime, ...R } = M, q = lime * MORTAR.cement; return { ...R, cement: (R.cement || 0) + (whole ? Math.ceil(q - 1e-9) : q) }; }
+const brickHome = () => mortarNow(HOUSING.durable.perPlace, false); // une place en briques, avec le mortier du jour
+const cementRatio = () => marketPrice('cement') * MORTAR.cement / Math.max(1e-9, marketPrice('lime'));
+function mortarWeek() {
+  const made = localOutput('cement') > 0; state.cementMiss = made ? 0 : (state.cementMiss || 0) + 1; const r = cementRatio();
+  const long = state.day - (state.cementDay ?? -1e9) >= MORTAR.keepDays; // le mortier du pays tient au moins un an, sauf si le ciment manque
+  if (!state.cement && long && made && techDone('limeCement') && r < MORTAR.switchAt) { state.cement = true; state.cementDay = state.day; addLog('Les chantiers neufs passent au ciment : une tonne en remplace deux de chaux, et elle revient moins cher.'); }
+  else if (state.cement && (long && r > MORTAR.backAt || state.cementMiss >= MORTAR.missWeeks)) { addLog(`Les chantiers neufs reviennent à la chaux : le ciment ${state.cementMiss >= MORTAR.missWeeks ? 'manque' : 'coûte trop cher'}.`); state.cement = false; state.cementDay = state.day; }
 }
 // La pierre d'un chantier de bâtiment qui n'est pas encore commandé (brouillon, programme) : p.stoneT garde son calcaire d'origine
 function projectStone(p) {
@@ -143,7 +155,7 @@ function projectStone(p) {
 function placeStone(p) {
   if (!p || p.stoneT === undefined || !['draft', 'planned'].includes(p.status)) return;
   const { building, infrastructure } = BUILDING.stone, m = { ...p.materials };
-  delete m[infrastructure]; delete m[building];
+  delete m[infrastructure]; delete m[building]; delete m.lime; delete m.cement;
   if (p.stoneT > 0) m[infrastructure] = p.stoneT;
   p.materials = stoneSpec({ materials: m, labor: {} }, projectStone(p)).materials;
   p.consumed = Object.fromEntries(Object.keys(p.materials).map(g => [g, (p.consumed || {})[g] || 0]));

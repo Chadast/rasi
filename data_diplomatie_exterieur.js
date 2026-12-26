@@ -38,7 +38,7 @@ const COUNTRIES = {
   bahari:   { position: 'hors carte (mer)', role: 'puissance maritime, tutelle', areaKm2: 0, pop1860: 3500000 },
 };
 // Les biens que les pays s'échangent
-const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'hides', 'dairy', 'salt', 'saltFish', 'cotton', 'cloth', 'clothes', 'fineClothes', 'leather', 'furniture', 'appliances'];
+const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'lime', 'cement', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'hides', 'dairy', 'salt', 'saltFish', 'cotton', 'cloth', 'clothes', 'fineClothes', 'leather', 'furniture', 'appliances'];
 // Le portrait de chaque pays (l'auteur, 21 novembre 2026). Ses chiffres sont dans WORLD
 const FOREIGN_PROFILE = {
   visiwani: {
@@ -92,14 +92,14 @@ const WORLD = {
   // Un bien : part des salaires dans son coût, combien de fois il coûte moins cher du palier 1 au palier 10, métier. Au palier et au salaire du meilleur vendeur de 1860, il vaut le prix d'import du jeu
   goods: {
     food: [0.6, 2.5, 'farm'], cattle: [0.6, 1.8, 'herd'], fish: [0.7, 3.5, 'fish'], saltFish: [0.6, 2.5, 'fish'], dairy: [0.5, 1.8, 'herd'], palmOil: [0.75, 2.85, 'cash'], cotton: [0.75, 2.2, 'cash'],
-    salt: [0.7, 2.5, 'mine'], soap: [0.3, 4, 'fab'], rawWood: [0.8, 3, 'wood'], charcoal: [0.45, 1.9, 'wood'], sawnWood: [0.4, 3, 'fab'], limestone: [0.8, 2.5, 'mine'], bricks: [0.4, 2.7, 'fab'],
+    salt: [0.7, 2.5, 'mine'], soap: [0.3, 4, 'fab'], rawWood: [0.8, 3, 'wood'], charcoal: [0.45, 1.9, 'wood'], sawnWood: [0.4, 3, 'fab'], limestone: [0.8, 2.5, 'mine'], bricks: [0.4, 2.7, 'fab'], lime: [0.4, 2.5, 'fab'], cement: [0.35, 3.5, 'fab'],
     clothes: [0.5, 5, 'fab'], fineClothes: [0.5, 4, 'fab'], furniture: [0.45, 4, 'fab'], appliances: [0.4, 5, 'fab'], tools: [0.45, 4, 'fab'], cloth: [0.4, 6, 'fab'], leather: [0.4, 3, 'herd'], iron: [0.3, 3, 'mine'], coal: [0.7, 2.5, 'mine'], ironOre: [0.7, 2.5, 'mine'],
   },
   // Ce qu'un bien fabriqué demande, par unité : les recettes de nos ateliers
   parts: { saltFish: { salt: 0.2 }, soap: { palmOil: 0.4 }, clothes: { cloth: 0.4 }, fineClothes: { cloth: 0.4, leather: 0.3 }, furniture: { sawnWood: 0.06 }, appliances: { iron: 0.04 }, tools: { iron: 0.025 }, cloth: { cotton: 1.1 }, iron: { coal: 1.2, ironOre: 0.5 } },
   // Ce que le pays consomme hors des familles, par an, au niveau 5, et comment cela monte avec le niveau : par habitant
-  works: { tools: [0.0175, 0.5], bricks: [0.006, 1.5], sawnWood: [0.02, 1.2], limestone: [0.03, 1.2], iron: [0.002, 1] },
-  never: { palmOil: ['irin', 'bahari', 'aarin', 'baraka', 'ugwu', 'mashakiri'], cotton: ['bahari', 'miji', 'baraka', 'mashakiri'], fish: ['irin', 'aarin'], saltFish: ['irin', 'aarin'], salt: ['irin', 'aarin'], ironOre: ['visiwani', 'aarin'], coal: ['visiwani', 'aarin', 'miji'], iron: ['visiwani'], cattle: ['visiwani'], leather: ['visiwani'] },
+  works: { tools: [0.0175, 0.5], bricks: [0.006, 1.5], lime: [0.0015, 1.5], cement: [0.0003, 3], sawnWood: [0.02, 1.2], limestone: [0.03, 1.2], iron: [0.002, 1] },
+  never: { palmOil: ['irin', 'bahari', 'aarin', 'baraka', 'ugwu', 'mashakiri'], cotton: ['bahari', 'miji', 'baraka', 'mashakiri'], fish: ['irin', 'aarin'], saltFish: ['irin', 'aarin'], salt: ['irin', 'aarin'], ironOre: ['visiwani', 'aarin'], coal: ['visiwani', 'aarin', 'miji'], iron: ['visiwani'], cement: ['visiwani', 'agba', 'aarin', 'baraka'], cattle: ['visiwani'], leather: ['visiwani'] },
   stays: ['fish', 'dairy'], // ne voyagent pas
   // La ferme : ce que coûte un sac, puis ce que donne un hectare (tonnes), du palier 1 au palier 10
   farm: { cost: [100, 90.3, 81.6, 73.7, 66.5, 60.1, 54.3, 49, 44.3, 40], yield: [0.6, 0.75, 0.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.5, 2.8] },

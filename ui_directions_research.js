@@ -124,6 +124,8 @@ const TECH_ART = {
   fineDraw: 'notebook', fineTools: 'bench', fineDye: 'flask', fineLeather: 'cleaver', fineSchool: 'people', fineSew: 'crank', fineSeason: 'calendar', fineHouse: 'lens', fineName: 'works',
   tanSort: 'basket', tanKnives: 'cleaver', tanPits: 'tanks', tanLime: 'basin', tanDry: 'shed', tanDrum: 'drum', tanSplit: 'saw', tanExtract: 'flask', tanPlan: 'works',
   potClay: 'basin', potWheel: 'crank', potKiln: 'furnace', potGlaze: 'flask', potDry: 'shed', potMill: 'mill', potPress: 'press', potPack: 'basket', potPlan: 'works',
+  limeSort: 'rocks', limeDraw: 'furnace', limePits: 'tanks', limeWater: 'basin', limeCement: 'flask', limeLift: 'hoist', limeBattery: 'battery', limeSacks: 'sack', limePlan: 'works',
+  cemDose: 'scales', cemMill: 'mill', cemKiln: 'bigKiln', cemTest: 'lens', cemPaste: 'drum', cemRooms: 'battery', cemSteam: 'gear', cemSacks: 'sack', cemPlan: 'works',
   furnDry: 'stack', furnTools: 'bench', furnJoint: 'ruler', furnLathe: 'crank', furnShop: 'shed', furnSaw: 'saw', furnSet: 'notebook', furnSteam: 'gear', furnPlan: 'works',
   appSheet: 'anvil', appCast: 'ladle', appDies: 'mould', appShop: 'bench', appPress: 'press', appParts: 'nut', appSteam: 'gear', appEnamel: 'furnace', appPlan: 'line',
   cottonNets: 'net', fishCrews: 'people', sailCanoe: 'boat', fishPro: 'fish', beachSeine: 'seine', seaCanoes: 'rowboat', freshFish: 'basket', fishCalendar: 'calendar', fishFleet: 'fleet',

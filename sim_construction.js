@@ -314,7 +314,7 @@ function newProjectRecord(fields) {
     depotId: null, camp: null, spent: 0, startDay: null, endDay: null, history: [],
     ...fields,
   };
-  for (const m in p.materials) p.consumed[m] = 0;
+  p.materials = mortarNow(p.materials); for (const m in p.materials) p.consumed[m] = 0;
   for (const q in p.labor) { p.laborDone[q] = 0; p.workers[q] = 0; }
   return p;
 }

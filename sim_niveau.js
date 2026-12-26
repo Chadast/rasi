@@ -28,7 +28,7 @@ function livingPrices() {
   const prot = Object.keys(BASKET).filter(k => BASKET[k].fam === 'protein' && BASKET[k].good), rel = k => P[k] / BASKET[k].price, mean = prot.reduce((t, k) => t + rel(k), 0) / prot.length;
   for (const k of prot) sub[k] = clamp(2 - rel(k) / mean, k === 'fish' ? 1 - (1 - LIVING.fishFloor) : 0.5, 1.5);
   const H = HOUSING, cost = (R, f) => Object.entries(R).reduce((t, [g, q]) => t + q * f(g), 0), hm = R => clamp(cost(R, sndPrice) / Math.max(1e-9, cost(R, g => GOODS[g].importPrice)), 0.5, 2);
-  return { P, cs, sub, home: [hm(H.perPlace), hm(H.durable.perPlace)] };
+  return { P, cs, sub, home: [hm(H.perPlace), hm(brickHome())] };
 }
 // Quantité d'un bien par unité de consommation et par an, à un niveau, dans le pays tel qu'il est peuplé
 const basketQty = (k, L, W) => { const B = BASKET[k], q = atLevel(B.q, L); return (B.inland ? q * W.cs + (q * (B.inland.x ?? 1) + (B.inland.add || 0)) * (1 - W.cs) : q) * (W.sub[k] || 1); };

@@ -40,7 +40,7 @@ function councilPick(block, list) {
 
 // ---------- Les sièges : ouverts quand leur couche existe, tenus par une personne du jeu quand il y en a une ----------
 const councilSum = (o, qs) => qs.reduce((t, q) => t + (o[q] || 0), 0);
-const ATELIER_TYPES = ['toolworks', 'cartwright', 'charcoal', 'bloomery', 'brickworks', 'soapworks', 'oilMill', 'sawpit', 'slaughterhouse', 'dairyWorks', 'saltworks', 'curing', 'weaving', 'tailor', 'fineTailor', 'tannery', 'pottery', 'furnitureWorks', 'applianceWorks'];
+const ATELIER_TYPES = ['toolworks', 'cartwright', 'charcoal', 'bloomery', 'brickworks', 'limeKiln', 'cementWorks', 'soapworks', 'oilMill', 'sawpit', 'slaughterhouse', 'dairyWorks', 'saltworks', 'curing', 'weaving', 'tailor', 'fineTailor', 'tannery', 'pottery', 'furnitureWorks', 'applianceWorks'];
 const councilTroops = () => { const p = state.defense && state.defense.view && state.defense.view.present; return p && p.troops ? councilSum(p.troops, ['N', 'Q']) : 0; };
 // Combien de gens (ou de sociétés) parlent par ce siège
 function councilCount(seat) {

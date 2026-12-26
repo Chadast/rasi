@@ -92,7 +92,7 @@ const FISHING = {
 
 // Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
 const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', ranch: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', coalMine: 'primary', clayPit: 'primary', saltworks: 'primary', cottonField: 'primary',
-  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', dairyWorks: 'secondary', curing: 'secondary', oilMill: 'secondary',
+  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', limeKiln: 'secondary', cementWorks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', dairyWorks: 'secondary', curing: 'secondary', oilMill: 'secondary',
   weaving: 'secondary', tailor: 'secondary', fineTailor: 'secondary', tannery: 'secondary', pottery: 'secondary', furnitureWorks: 'secondary', applianceWorks: 'secondary' };
 const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
 // PIB par type de produit (Finances, PIB et ratios, vue par défaut) : une ligne par type, qui se déplie sur les produits qui le forment.
@@ -101,7 +101,7 @@ const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: '
 const GDP_PRODUCT_TYPES = {
   food:         { name: 'Vivres et pêche', sites: ['farm', 'fishery', 'ranch', 'slaughterhouse', 'dairyWorks', 'saltworks', 'curing'] },
   wood:         { name: 'Bois et charbon de bois', sites: ['logging', 'sawpit', 'charcoal'] },
-  materials:    { name: 'Matériaux de construction', sites: ['quarry', 'clayPit', 'brickworks'] },
+  materials:    { name: 'Matériaux de construction', sites: ['quarry', 'clayPit', 'brickworks', 'limeKiln', 'cementWorks'] },
   metal:        { name: 'Fer et outils', sites: ['ironMine', 'bloomery', 'toolworks'] },
   coal:         { name: 'Charbon minéral', sites: ['coalMine'] },
   oil:          { name: 'Huile de palme et savon', sites: ['palm', 'oilMill', 'soapworks'] },
@@ -161,7 +161,7 @@ const TRADE_FAMILIES = {
   foodMid:   { name: 'Aliments intermédiaires', goods: ['palmOil', 'salt'] },
   foodEnd:   { name: 'Aliments finis', goods: ['meat', 'fish', 'saltFish', 'dairy'] },
   wood:      { name: 'Bois et charbon', goods: ['rawWood', 'sawnWood', 'charcoal', 'coal'] },
-  materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
+  materials: { name: 'Matériaux de construction', goods: ['limestone', 'lime', 'cement', 'bricks', 'clay'] },
   metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },
   consumer:  { name: 'Tissu, habits et cuir', goods: ['cloth', 'clothes', 'fineClothes', 'leather'] },
   household: { name: 'Savon, meubles et appareils', goods: ['soap', 'furniture', 'appliances', 'pottery'] },
@@ -179,7 +179,8 @@ const DEMOLITION = { cost: 300 };
 // leur recherche et leurs statistiques ; un directeur à sa tête
 const DIRECTIONS = {
   industry: [
-    { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'brickworks', 'soapworks'] },
+    { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'soapworks'] },
+    { id: 'building', name: 'Matériaux', sites: ['brickworks', 'limeKiln', 'cementWorks'] },
     { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks', 'cartwright'] },
     { id: 'textile', name: 'Textile et cuir', sites: ['weaving', 'tailor', 'fineTailor', 'tannery'] },
     { id: 'home', name: 'Maison et mobilier', sites: ['pottery', 'furnitureWorks', 'applianceWorks'] },
@@ -234,7 +235,7 @@ const MED = {
   drainCut: 0.25,                  // une ville dont les eaux sont évacuées
   water: { town: { cases: 0.05, death: 0.005 }, land: { cases: 0.02, death: 0.002 }, pipe: 0.6, sewer: 0.5, soap: 0.4 }, // maladies de l'eau ; ce que l'eau propre, l'évacuation et le savon évitent
   birth: 0.14,                     // enfants perdus à la naissance ou dans les premières semaines, sans soins
-  accident: { year: { ironMine: 0.10, coalMine: 0.12, quarry: 0.08, clayPit: 0.05, logging: 0.07, fishery: 0.05, sawpit: 0.05, bloomery: 0.06, toolworks: 0.05, brickworks: 0.04 }, other: 0.02, works: 0.07, death: 0.08, watch: 0.4 }, // blessés par ouvrier et par an ; morts parmi eux ; ce que l'inspection du travail évite
+  accident: { year: { ironMine: 0.10, coalMine: 0.12, quarry: 0.08, clayPit: 0.05, logging: 0.07, fishery: 0.05, sawpit: 0.05, bloomery: 0.06, toolworks: 0.05, brickworks: 0.04, limeKiln: 0.05, cementWorks: 0.06 }, other: 0.02, works: 0.07, death: 0.08, watch: 0.4 }, // blessés par ouvrier et par an ; morts parmi eux ; ce que l'inspection du travail évite
   // Ce que chaque soin évite de morts, à pleine portée : dispensaire (disp), puis le service de l'hôpital
   cut: { malaria: { disp: 0.45, med: 0.25 }, water: { disp: 0.4, med: 0.2 }, birth: { disp: 0.15, mat: 0.5 }, accident: { disp: 0.1, chir: 0.6 }, epidemic: { cont: 0.6 } },
   healed: 0.5,                     // jours de travail rendus par un soin

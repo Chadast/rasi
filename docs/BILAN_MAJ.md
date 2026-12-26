@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 26/12/2026 · La chaux et le ciment : ce qui se bâtit en briques demande de la chaux, qu'un four fait avec du calcaire et du bois ; la recherche ouvre la cimenterie, et les chantiers passent au ciment quand il revient moins cher. Une briqueterie sans charbon ne s'arrête plus un mois sur deux.
 - 26/12/2026 · L'eau en société commune : Irin d'abord, puis Mashakiri et Miji du nord, proposent de bâtir l'égout, la conduite et les branchements d'une ville. Les familles paient chaque mois sous un plafond que vous fixez, le district touche sa part, et les conduites demandent maintenant de l'entretien.
 - 26/12/2026 · Chaque entreprise d'ingénierie importe maintenant depuis son propre pays, à ses prix ; quand c'est trop cher, elle achète au marché de Rasi. Son devis en tient compte.
 - 26/12/2026 · Chaque pays a son entreprise d'ingénierie : trois au départ, six qui demandent à s'installer en 1861 et 1862, chacune avec ses goûts, sa ligne directe et l'argent de sa maison. L'Office du logement annonce chaque année un programme et ses financements, et ouvre des bourgs entiers en société commune avec Mashakiri ou Miji du nord ; le district apporte la terre.

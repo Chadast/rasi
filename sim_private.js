@@ -421,10 +421,12 @@ function newcomerBlock(type, c) {
   return idleNear(c) >= crew ? null : 'crew';
 }
 // Ce que coûte une unité dans un site neuf ici, mensualité du bâtiment comprise ; I : ce que les incitations en retirent
+// Ce qu'un atelier paierait sa matière à cet endroit : une carrière du pays qui vend moins cher, charroi compris, passe avant le prix du marché (26 décembre 2026)
+const inputQuote = (g, site) => Math.min(marketPrice(g), ...(MINING_TYPES.some(t => FACILITIES[t].output === g) ? state.facilities.filter(f => !f.ruin && FACILITIES[f.type].output === g).map(f => askPrice(f, g) + landCost(g, cellOf(f), site)) : []));
 function siteUnitCost(type, site, buildCost = null, I = incentView(type)) {
   const def = FACILITIES[type], g = def.output, out = Math.max(1e-9, siteOutputMonth(def));
   const wagesM = Object.entries(def.start || {}).reduce((t, [q, n]) => t + n * Math.max(0, usualWage(q, site) - I.wage), 0);
-  const inputsU = Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * marketPrice(i), 0);
+  const inputsU = Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * inputQuote(i, site), 0);
   const buyers = [...warehouses(), portDepot()].filter(Boolean);
   const haulU = buyers.length ? Math.min(...buyers.map(w => landCost(g, site, w))) : 0;
   const build = (buildCost ?? specCost(PROJECTS[facilityTemplate(type)])) * I.build;
@@ -659,6 +661,8 @@ function privateSignalParts() {
     if (peak > 1e-9) P.pic = Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - o.stock / 12) * marketPrice(g);
     P.capacité = capGap(o);
   }
+  // Une cimenterie n'a pas de clients tant qu'elle n'existe pas : sa demande est la chaux qu'elle remplacerait (26 décembre 2026)
+  if (parts.cementWorks && !state.cement && techDone('limeCement')) { const L = goodOutlook('lime').construction; if (L) parts.cementWorks.construction = Math.max(parts.cementWorks.construction || 0, L.total / 12 * MORTAR.cement * marketPrice('cement')); }
   // Moins ce que produiront les sites en chantier (publics ou privés) ou déjà demandés : on n'investit pas deux fois sur la même demande
   for (const t of PRIVATE_TYPE_LIST) {
     const def = FACILITIES[t];
@@ -668,14 +672,21 @@ function privateSignalParts() {
     const P = parts[t] = parts[t] || {};
     P.chantiers = (building + queued) * perSite * marketPrice(def.output); // à retrancher
     // Un atelier sans intrant produit sur place ne trouve pas d'investisseur
-    P.sansIntrant = Object.entries(inputsOf(def)).some(([g, per]) => !IMPORT_INPUTS.includes(g) && localOutput(g) * m < perSite * per);
+    P.sansIntrant = Object.entries(inputsOf(def)).some(([g, per]) => !IMPORT_INPUTS.includes(g) && Math.max(localOutput(g) * m, ['limestone', 'clay'].includes(g) ? capYear(g) / 12 : 0) < perSite * per); // une carrière sans client a peu d'ouvriers : ce qu'elle peut sortir compte, pas ce qu'elle sort
+  }
+  // Ni briqueterie sans argile, ni argilière sans briqueterie : quand l'atelier attend sa matière, la carrière qui la donnerait reçoit sa demande (26 décembre 2026)
+  for (const up of ['quarry', 'clayPit']) if (parts[up]) {
+    const g = FACILITIES[up].output; let v = 0;
+    for (const t of PRIVATE_TYPE_LIST) { const def = FACILITIES[t], per = inputsOf(def)[g], P = parts[t]; if (!per || !P.sansIntrant || localOutput(g) * m >= siteOutputMonth(def) * per || (def.needsTech && !techDone(def.needsTech))) continue;
+      const want = Math.max(0, ...['manque', 'marché', 'construction', 'capacité'].map(k => P[k] || 0)); if (want - P.chantiers >= PRIVATE.minSignal) v += Math.max(per * siteOutputMonth(def), localOutput(g) * m) * marketPrice(g); }
+    if (v > 0) parts[up].aval = v;
   }
   return parts;
 }
 function privateSignals(parts = privateSignalParts()) {
   const sig = {};
   for (const t in parts) {
-    const P = parts[t], best = Math.max(0, ...['manque', 'vivres', 'marché', 'construction', 'pic', 'capacité'].map(k => P[k] || 0));
+    const P = parts[t], best = Math.max(0, ...['manque', 'vivres', 'marché', 'construction', 'pic', 'capacité', 'aval'].map(k => P[k] || 0));
     sig[t] = P.sansIntrant ? 0 : Math.max(0, best - P.chantiers);
   }
   return sig;

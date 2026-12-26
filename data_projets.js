@@ -14,7 +14,7 @@ const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 
 const PROJECT_TIERS = {
   primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'coalMine', 'farm', 'fishery', 'palm', 'saltworks', 'cottonField'] },
   intermediate: { name: 'Production intermédiaire', types: ['charcoal', 'bloomery', 'sawpit', 'oilMill', 'ranch', 'weaving', 'tannery'] },
-  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'dairyWorks', 'curing', 'cartwright', 'tailor', 'fineTailor', 'pottery', 'furnitureWorks', 'applianceWorks'] },
+  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'limeKiln', 'cementWorks', 'slaughterhouse', 'dairyWorks', 'curing', 'cartwright', 'tailor', 'fineTailor', 'pottery', 'furnitureWorks', 'applianceWorks'] },
 };
 const PROJECTS = {
   // Lot V4-L1 : le port grandit par quais. « jetty » est le quai en bois, « port » le quai en pierre (les noms internes restent) : chacun ajoute un quai
@@ -233,6 +233,20 @@ const PROJECTS = {
     materials: { tools: 6, sawnWood: 10, limestone: 10 },
     labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 2, max: 1 } },
     effect: { facility: 'brickworks' },
+  },
+  limeKiln: {
+    cat: 'production', name: 'Four à chaux', ministry: 'industry',
+    description: 'Le calcaire cuit au bois devient de la chaux : 1,8 t de pierre et 0,8 t de bois par tonne, 12 t par ouvrier et par mois. Tout ce qui se bâtit en briques en demande : 1,5 t pour 8 000 briques. Près d’une carrière.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 4, bricks: 8, tools: 3 }, labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'limeKiln' },
+  },
+  cementWorks: {
+    cat: 'production', name: 'Cimenterie', ministry: 'industry', needsTech: 'limeCement',
+    description: 'Calcaire et argile cuits ensemble, puis broyés : une tonne de ciment remplace deux tonnes de chaux. Quand il revient moins cher, les chantiers neufs le prennent.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 10, bricks: 20, tools: 10 }, labor: { N: { monthMen: 14, max: 6 }, Q: { monthMen: 3, max: 2 } },
+    effect: { facility: 'cementWorks' },
   },
   farm: {
     cat: 'production',

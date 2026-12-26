@@ -186,7 +186,7 @@ function propsSum(pl, k) {
 }
 // Ce que le pays peut suivre : les matériaux de tout ce qui est ouvert, commandé ou prévalidé, face au stock et à un an de production ; et les gens formés
 function propsReach(pl) {
-  const need = {}, G = ['sawnWood', 'bricks', 'limestone', 'tools'], add = (M, used, n = 1) => { for (const g of G) if (M && M[g]) need[g] = (need[g] || 0) + Math.max(0, M[g] - ((used || {})[g] || 0)) * n; }, staff = { Q: 0, T: 0, D: 0 };
+  const need = {}, G = ['sawnWood', 'bricks', 'lime', 'cement', 'limestone', 'tools'], add = (M, used, n = 1) => { for (const g of G) if (M && M[g]) need[g] = (need[g] || 0) + Math.max(0, M[g] - ((used || {})[g] || 0)) * n; }, staff = { Q: 0, T: 0, D: 0 };
   const post = t => { const e = (PROJECTS[t] || {}).effect || {}, O = e.office && OFFICE_TYPES[e.office], F = e.facility && FACILITIES[e.facility], st = (O && O.staff) || (F && F.start) || {}; for (const q in staff) staff[q] += st[q] || 0; };
   for (const p of state.projects) if (inWorks(p) && p.type !== 'segment') { add(p.materials, p.consumed); if (p.type !== 'expand') post(p.type); }
   for (const o of pl.objectives) if (o.keep) for (const s of pl.steps[o.id] || []) if (s.kind === 'project' && s.keep) { add(s.materials); if (s.type !== 'expand') post(s.type); }

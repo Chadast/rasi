@@ -862,17 +862,17 @@ const cellTowns = c => [...(isCapital(c) ? [{ t: null, name: 'la capitale', lots
 // La part des lots d'une case raccordée à une conduite
 const pipeShare = (c, kind) => pipeLots(c, kind) * waterCond(c); // un réseau qui fuit protège moins (sim_eaux.js)
 const pipeLots = (c, kind) => { const L = cellTowns(c), n = L.reduce((s, x) => s + x.lots, 0); return n > 0 ? L.reduce((s, x) => s + (pipesOf(x.t)[kind] ? x.lots : 0), 0) / n : 0; };
-const pipeMatter = (kind, km) => { const { N, Q, ...m } = PROG.link[kind]; return { materials: Object.fromEntries(Object.entries(m).map(([g, q]) => [g, q * km])), labor: { N: N * km, Q: Q * km } }; };
+const pipeMatter = (kind, km) => { const { N, Q, ...m } = PROG.link[kind]; return { materials: mortarNow(addMortar(Object.fromEntries(Object.entries(m).map(([g, q]) => [g, q * km])))), labor: { N: N * km, Q: Q * km } }; };
 // Un bourg neuf à portée d'une conduite : le raccordement est dans son chantier, pour n'ouvrir les rues qu'une fois
 function townPipes(p) {
   const T = PROJECTS.town, c = cellAt(p.x, p.y), pipes = {};
-  p.materials = { ...T.materials }; p.labor = JSON.parse(JSON.stringify(T.labor));
+  p.materials = mortarNow({ ...T.materials }); p.labor = JSON.parse(JSON.stringify(T.labor));
   for (const kind of ['sewer', 'water']) if (c && c[kind] && (kind === 'sewer' || c.sewer)) {
     const M = pipeMatter(kind, pipeKm(c, kind)); pipes[kind] = true;
     for (const g in M.materials) p.materials[g] = (p.materials[g] || 0) + M.materials[g];
     for (const q in M.labor) p.labor[q].monthMen += M.labor[q];
   }
-  if (pipes.sewer || pipes.water) p.pipes = pipes; else delete p.pipes;
+  p.consumed = Object.fromEntries(Object.keys(p.materials).map(g => [g, (p.consumed || {})[g] || 0])); if (pipes.sewer || pipes.water) p.pipes = pipes; else delete p.pipes;
 }
 // Ce qu'un district doit encore raccorder : les bourgs les plus peuplés d'abord
 function districtPipeNeeds(d) {

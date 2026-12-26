@@ -159,6 +159,8 @@ const STAMP_MOTIFS = {
   hammer: '<path d="M5 6h9l2 3H5zM10 9l-2 12"/>',
   soap: '<rect x="5" y="11" width="14" height="8" rx="2"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="5" r="1.5"/>',
   bricks: '<path d="M3 8h18v12H3zM3 12h18M3 16h18M9 8v4M15 8v4M6 12v4M12 12v4M18 12v4M9 16v4M15 16v4"/>',
+  kiln: '<path d="M6 21L9 4h6l3 17zM10 21v-4a2 2 0 014 0v4M8 10h8M10 1v1M14 1v1"/>',
+  silo: '<path d="M4 21V9l4-3 4 3v12zM12 21v-8h8v8M12 13l4-3 4 3M4 13h8M4 17h8M15 21v-4h2v4"/>',
   pan: '<path d="M3 12h18l-2 6H5zM7 9c0-2 2-2 2-4M12 9c0-2 2-2 2-4M17 9c0-2 2-2 2-4"/>',
   smoke: '<path d="M4 21V9l8-5 8 5v12zM7 12h10M9 12c-1 3-1 5 0 7 1-2 1-4 0-7zM15 12c-1 3-1 5 0 7 1-2 1-4 0-7z"/>',
   boll: '<circle cx="9" cy="8" r="3.5"/><circle cx="15" cy="8" r="3.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 15v6M12 19l-4-3M12 19l4-3"/>',
@@ -194,7 +196,7 @@ const STAMP_MOTIFS = {
   cart: '<path d="M3 13h14v4H3zM17 15h4"/><circle cx="7" cy="19" r="2"/><circle cx="14" cy="19" r="2"/>',
 };
 const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', coalMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
-  charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn', saltworks: 'pan', curing: 'smoke', cottonField: 'boll', weaving: 'loom', tailor: 'shirt', fineTailor: 'needle', tannery: 'hide', pottery: 'pot', furnitureWorks: 'chair', applianceWorks: 'lampS',
+  charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', limeKiln: 'kiln', cementWorks: 'silo', slaughterhouse: 'cleaver', dairyWorks: 'churn', saltworks: 'pan', curing: 'smoke', cottonField: 'boll', weaving: 'loom', tailor: 'shirt', fineTailor: 'needle', tannery: 'hide', pottery: 'pot', furnitureWorks: 'chair', applianceWorks: 'lampS',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
   juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', hospital: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', arrest: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
   waterLink: 'drop', sewerLink: 'drop', waterMain: 'drop', sewerMain: 'drop', town: 'houses', road: 'road', reserveAgency: 'star', marketBase: 'stall', marketShops: 'stall', marketHomes: 'stall', marketDepots: 'stall' };

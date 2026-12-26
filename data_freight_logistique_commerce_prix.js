@@ -79,7 +79,7 @@ const MERCHANTS = {
   keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
   expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
-  specialties: { food: ['food', 'fish', 'saltFish', 'meat', 'milk', 'dairy', 'palmOil', 'salt'], goods: ['clothes', 'fineClothes', 'pottery', 'appliances', 'soap', 'cloth'], materials: ['rawWood', 'sawnWood', 'furniture', 'limestone', 'bricks', 'clay', 'tools', 'coal', 'charcoal'] },
+  specialties: { food: ['food', 'fish', 'saltFish', 'meat', 'milk', 'dairy', 'palmOil', 'salt'], goods: ['clothes', 'fineClothes', 'pottery', 'appliances', 'soap', 'cloth'], materials: ['rawWood', 'sawnWood', 'furniture', 'limestone', 'lime', 'cement', 'bricks', 'clay', 'tools', 'coal', 'charcoal'] },
   specialtyNames: { food: 'vivres', goods: 'habits et objets de la maison', materials: 'bois, matériaux et meubles' },
 };
 // Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).
@@ -173,7 +173,7 @@ const QUAY_CATS = {
   stacked: { name: 'Matériaux empilés',  gear: 'chaîne de manutention et aire d’empilage', goods: ['bricks'],                  gain: 0.3, N: 6 },
   timber:  { name: 'Bois et barres',     gear: 'grue à bras et parc à bois',     goods: ['rawWood', 'sawnWood', 'ironBars'],         gain: 0.5, N: 4 },
   liquid:  { name: 'Liquides',           gear: 'cuves, fûts et pompes à bras',   goods: ['palmOil'],                                 gain: 1,   N: 2 },
-  sacks:   { name: 'Sacs',               gear: 'palans et magasin couvert',      goods: ['food', 'palmFruit', 'salt'],                       gain: 0.5, N: 4 },
+  sacks:   { name: 'Sacs',               gear: 'palans et magasin couvert',      goods: ['food', 'palmFruit', 'salt', 'lime', 'cement'],                       gain: 0.5, N: 4 },
   crates:  { name: 'Caisses et ballots', gear: 'palans et hangar fermé',         goods: ['tools', 'cotton', 'cloth', 'clothes', 'fineClothes', 'leather', 'furniture', 'appliances', 'soap', 'hides', 'dairy', 'saltFish'], gain: 0.5, N: 4 },
 };
 const quayCatOf = g => Object.keys(QUAY_CATS).find(c => QUAY_CATS[c].goods.includes(g)) || null;
@@ -211,7 +211,7 @@ const CONTAINERS = {
   clothes: { name: 'ballot', kg: 25, wagon: 'couvert' },       fineClothes: { name: 'ballot', kg: 25, wagon: 'couvert' },
   leather: { name: 'rouleau', kg: 25, wagon: 'couvert' },      pottery: { name: 'panier', kg: 25, wagon: 'couvert' },
   furniture: { name: 'meuble', kg: 60, wagon: 'couvert' },     appliances: { name: 'caisse', kg: 40, wagon: 'couvert' },
-  soap: { name: 'caisse', kg: 25, wagon: 'couvert' },
+  soap: { name: 'caisse', kg: 25, wagon: 'couvert' },         lime: { name: 'sac', kg: 25, wagon: 'couvert' },            cement: { name: 'sac', kg: 25, wagon: 'couvert' },
   palmOil: { name: 'fût', kg: 200, wagon: 'couvert' },        palmFruit: { name: 'panier', kg: 25, wagon: 'couvert' },
   fish: { name: 'panier', kg: 25, wagon: 'couvert' },         meat: { name: 'baril', kg: 100, wagon: 'couvert' },
   milk: { name: 'bidon', kg: 20, wagon: 'couvert' },          hides: { name: 'peau', kg: 10, wagon: 'couvert' },
@@ -247,7 +247,7 @@ const RAIL = { volumeT: 200, trainT: 100, wagonT: 10, kmh: 20, hoursPerDay: 11, 
   priceStep: 0.05, fullUse: 0.9, minFactor: 0.05,
   stationCrew: { Q: 1, N: 2 }, shopCrew: { Q: 2 } }; // 13 décembre 2026 : par gare, un chef de gare Q et deux hommes d'équipe N ; par ligne, l'atelier (ajusteur et forgeron Q)
 const FOOD_SITES = ['farm', 'fishery', 'ranch', 'slaughterhouse', 'dairyWorks', 'saltworks', 'curing', 'palm', 'oilMill'];
-const BUILD_SITES = ['logging', 'sawpit', 'quarry', 'clayPit', 'brickworks'];
+const BUILD_SITES = ['logging', 'sawpit', 'quarry', 'clayPit', 'brickworks', 'limeKiln', 'cementWorks'];
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
 // Le gain des routes vient surtout de la charge et de la régularité. Charges relevées de 50 % le 7 décembre 2026 (décision de l'auteur) : le charroi rendait le bien plus cher que lui-même sur 5 à 15 km.
 const CART_SURFACE = {

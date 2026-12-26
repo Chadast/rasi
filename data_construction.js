@@ -24,7 +24,7 @@ const BUILDING = {
                  level: 0.68, levelMix: { wages: 0.4, sawnWood: 0.3, tools: 0.3 } },          // défricher, planter
     mine:      { name: 'Carrières et mines', types: ['quarry', 'clayPit', 'ironMine', 'coalMine'], building: 2.5, buildMix: { wages: 0.6, rawWood: 0.15, sawnWood: 0.15, tools: 0.1 },
                  level: 0.72, levelMix: { wages: 0.3, sawnWood: 0.4, tools: 0.3 } },          // dix ouvriers de plus : étais, front de taille
-    workshop:  { name: 'Ateliers', types: ['sawpit', 'charcoal', 'brickworks', 'bloomery', 'toolworks', 'cartwright', 'soapworks', 'slaughterhouse', 'dairyWorks', 'saltworks', 'curing', 'oilMill', 'weaving', 'tailor', 'fineTailor', 'tannery', 'pottery', 'furnitureWorks', 'applianceWorks'], stone: 'bricks', building: 3, buildMix: { wages: 0.45, stone: 0.25, sawnWood: 0.2, tools: 0.1 },
+    workshop:  { name: 'Ateliers', types: ['sawpit', 'charcoal', 'brickworks', 'limeKiln', 'cementWorks', 'bloomery', 'toolworks', 'cartwright', 'soapworks', 'slaughterhouse', 'dairyWorks', 'saltworks', 'curing', 'oilMill', 'weaving', 'tailor', 'fineTailor', 'tannery', 'pottery', 'furnitureWorks', 'applianceWorks'], stone: 'bricks', building: 3, buildMix: { wages: 0.45, stone: 0.25, sawnWood: 0.2, tools: 0.1 },
                  level: 0.3, levelMix: { wages: 0.1, sawnWood: 0.5, tools: 0.4 } },          // établis, hangars
     fishery:   { name: 'Pêcheries', types: ['fishery'], building: 1.5, buildMix: { wages: 0.4, sawnWood: 0.4, rawWood: 0.2 },
                  level: 0.68, levelMix: { wages: 0.1, sawnWood: 0.6, tools: 0.3 } },          // débarcadère, séchoirs ; la barque
@@ -32,6 +32,10 @@ const BUILDING = {
                  level: 0.7, levelMix: { wages: 0.15, sawnWood: 0.6, stone: 0.25 } },        // rayonnages, charpente
   },
 };
+// Le mortier (26 décembre 2026) : ce qui se bâtit en briques demande de la chaux, 1,5 t pour 8 000 briques (chaînes de l'auteur). Quand le pays sait faire du ciment et qu'il revient moins cher,
+// les chantiers neufs en prennent la moitié du poids (mortarWeek, sim_production.js). switchAt, backAt : prix du ciment face à la chaux qu'il remplace ; keepDays : on ne change pas de mortier pour un prix d'un mois
+const MORTAR = { lime: 0.19, cement: 0.5, switchAt: 0.9, backAt: 1.1, missWeeks: 8, keepDays: 365 };
+const addMortar = M => { if (M.bricks > 0) M.lime = Math.ceil(M.bricks * MORTAR.lime - 1e-9); return M; };
 // Calculé une fois au chargement : P.baseCost (C), P.levelSpec (un niveau), P.extensionSpec (une extension), et le gabarit
 // lui-même devient le bâtiment (ses matériaux et son travail ; l'équipe au plus grandit si le chantier dépasse maxMonths).
 {
@@ -120,7 +124,7 @@ const BTP = {
   bons: { share: 0.6, rate: 0.06, min: 500, holders: 5 },
   capital: { notes: 0.5, min: 2000, keep: 6000, rich: 30000, open: 0.49, step: 0.2, worthMin: 8000, payout: 0.5 },
   // Une société commune de matériaux : use, la part de sa production de départ que ses associés consomment ; own, la part du projet mise en argent propre ; works, la part de cet argent mise par les entreprises de travaux
-  jv: { every: 182, use: 0.4, own: 0.5, works: 0.6, members: 3, small: 0.1, goods: { limestone: 'quarry', sawnWood: 'sawpit', bricks: 'brickworks', tools: 'toolworks', iron: 'bloomery' } },
+  jv: { every: 182, use: 0.4, own: 0.5, works: 0.6, members: 3, small: 0.1, goods: { limestone: 'quarry', sawnWood: 'sawpit', bricks: 'brickworks', lime: 'limeKiln', tools: 'toolworks', iron: 'bloomery' } },
   // Un entrepôt de chantier : works, les ouvrages d'une région en un an ; days, la distance au port ; months, le stock visé ; cash, la part de sa caisse libre qu'elle y met
   // Trois sortes de marchés, et qui peut les prendre (décision de l'auteur, 25 décembre 2026) : les travaux aux entreprises de travaux, l'équipement aux ateliers, l'usine clé en main à une entreprise d'ingénierie
   // ou à un consortium travaux + atelier. equip, turnkey : la part des machines dans le prix. fit : semaines de pose. merge : marchés livrés ensemble avant une fusion ; quit : chance par an qu'un directeur parte ; seek : semaines pour le remplacer ; slow : le rythme de sa branche entre-temps

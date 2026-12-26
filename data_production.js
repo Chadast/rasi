@@ -38,6 +38,9 @@ const GOODS = {
   ironOre:   { name: 'Minerai de fer',     unit: 't',          tons: 1,    importPrice: 40 },
   clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4 },
   bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30, fp: true },
+  // Chaux et ciment (26 décembre 2026) : le mortier de tout ce qui se bâtit en briques (MORTAR). Une tonne de ciment en remplace deux de chaux ; importées par sacs au sec, elles coûtent cher : le four du pays, près de sa carrière, vit sous ce prix
+  lime:      { name: 'Chaux',              unit: 't',          tons: 1,    importPrice: 70 },
+  cement:    { name: 'Ciment',             unit: 't',          tons: 1,    importPrice: 160 },
   soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600 }, // prix de référence 0,6 le kg
   // Lot R5 : élevage et huilerie. Le bétail sur pied s'échange depuis le lot R5b (liveTrade) ; le lait se perd après
   // une semaine, les noix de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
@@ -88,6 +91,8 @@ const ENTERPRISES = {
   bloomery:  { name: 'Fonderies publiques' },
   clayPit:   { name: 'Argilières publiques' },
   brickworks: { name: 'Briqueteries publiques' },
+  limeKiln:  { name: 'Fours à chaux publics' },
+  cementWorks: { name: 'Cimenteries publiques' },
   soapworks: { name: 'Savonneries publiques' },
   ranch:     { name: 'Ranchs publics' },
   slaughterhouse: { name: 'Abattoirs publics' },
@@ -191,7 +196,7 @@ const FRICHE = {
 // sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
 const EXPAND = { maxLevel: 10,
   maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10, coalMine: 10,
-    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, saltworks: 10, curing: 10, oilMill: 10, cottonField: 10, weaving: 10, tailor: 10, fineTailor: 10, tannery: 10, pottery: 10, furnitureWorks: 10, applianceWorks: 10 },
+    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, limeKiln: 10, cementWorks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, saltworks: 10, curing: 10, oilMill: 10, cottonField: 10, weaving: 10, tailor: 10, fineTailor: 10, tannery: 10, pottery: 10, furnitureWorks: 10, applianceWorks: 10 },
   forestMinYears: 1,
   mineLevel: 1,               // une mine ou une carrière : dix ouvriers par niveau (auteur, 23 décembre 2026)
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
@@ -231,7 +236,7 @@ const ENTERPRISE = {
 // qui vient se projette depuis l'année écoulée (part de la construction et du logement dans le PIB, croissance du PIB) et se
 // compare aux capacités installées (sites existants à leur effectif maximal) : c'est la couverture, l'indicateur principal.
 const CONSTRUCTION_DEMAND = {
-  goods: ['limestone', 'bricks', 'tools', 'sawnWood', 'rawWood'],
+  goods: ['limestone', 'lime', 'cement', 'bricks', 'tools', 'sawnWood', 'rawWood'],
   hybrid: ['rawWood', 'tools'], // mi-matériaux, mi-intrants (ateliers, usure des outils sur les sites, essais de la recherche) : indice en deux parts
   weeks: 52,                    // l'année écoulée, en semaines glissantes (et les 52 d'avant pour la croissance du PIB)
   minWeeks: 13,                 // moins d'un trimestre de relevés : pas de projection, les indicateurs d'avant
@@ -316,6 +321,12 @@ const FACILITIES = {
   // Briqueterie : 1 Q + 4 N, 20 000 briques par mois pour environ 40 t d'argile et 15 t de bois brut (combustible)
   brickworks: { name: 'Briqueterie', short: 'Q', color: '#a0442a', output: 'bricks', inputs: { clay: 2, rawWood: 0.75 },
              crew: { N: 5 }, crewOutputMonth: 20, max: { N: 10 }, start: { N: 5 } },
+  // Four à chaux (26 décembre 2026, chaînes de l'auteur : 110 000 t de calcaire pour 60 000 t de chaux ; 12 t par ouvrier et par mois au palier 1) ; 0,8 t de bois par tonne
+  limeKiln: { name: 'Four à chaux', short: 'X', color: '#b9b3a0', output: 'lime', inputs: { limestone: 1.83, rawWood: 0.8 },
+             crew: { N: 1 }, crewOutputMonth: 12, max: { N: 6 }, start: { N: 3 } },
+  // Cimenterie, la seconde gamme : calcaire et argile cuits ensemble puis broyés ; ouverte par la recherche des fours à chaux
+  cementWorks: { name: 'Cimenterie', short: 'Y', color: '#7f8a8c', output: 'cement', inputs: { limestone: 1.5, clay: 0.4, rawWood: 1.2 }, needsTech: 'limeCement',
+             crew: { N: 1 }, crewOutputMonth: 7, max: { N: 8 }, start: { N: 4 } },
   // Savonnerie (phase 6) : 1 Q + 2 N, environ 150 kg de savon par mois ; huile de palme, bois brut (la cendre se fait sur place),
   // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
   soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3, sawnWood: 0.12 },
@@ -364,7 +375,7 @@ const FACILITIES = {
 // Le charbon minéral à la place du bois (22 décembre 2026). per : tonnes de charbon minéral pour une tonne de l'ancien combustible, à chaleur égale.
 // swap : les ateliers qui peuvent changer, et le combustible qu'ils quittent (le bas fourneau, non : le soufre du charbon gâte le fer). Un atelier change si le charbon
 // coûte 10 % de moins, une fois sa grille payée (une caisse d'outils par niveau) ; il revient au bois si le charbon manque 4 semaines ou coûte 25 % de plus
-const COAL = { per: { charcoal: 0.9, rawWood: 0.47 }, swap: { toolworks: 'charcoal', brickworks: 'rawWood', soapworks: 'charcoal' }, switchAt: 0.9, backAt: 1.25, missWeeks: 4,
+const COAL = { per: { charcoal: 0.9, rawWood: 0.47 }, swap: { toolworks: 'charcoal', brickworks: 'rawWood', limeKiln: 'rawWood', cementWorks: 'rawWood', soapworks: 'charcoal' }, switchAt: 0.9, backAt: 1.25, missWeeks: 4, retryDays: 365,
   stoveTools: 1, stovePeople: 5, stoveBudget: 0.05 }; // un poêle : une caisse, pour cinq personnes ; les familles qui en veulent y mettent 5 % de leur budget de bois
 const PRIVATE_TYPE_LIST = PRIVATE.types === 'all' ? Object.keys(FACILITIES) : PRIVATE.types.slice();
 // Tampon des sites primaires (forêts, carrières, mines, argile) : un parc de stockage sur le site, de 3 mois de production à
@@ -464,6 +475,7 @@ const CHAINS = [
   { id: 'savon', k: 'home', name: 'Huile et savon', steps: ['palm', 'oilMill', 'charcoal', 'soapworks'], good: 'soap' },
   { id: 'habits', k: 'home', name: 'Habits', steps: ['cottonField', 'weaving', 'tailor', 'tannery', 'fineTailor'], good: 'clothes' },
   { id: 'batir', k: 'home', name: 'Matériaux pour bâtir', steps: ['quarry', 'clayPit', 'brickworks', 'logging', 'sawpit'], good: 'bricks' },
+  { id: 'chaux', k: 'home', name: 'Chaux et ciment', steps: ['quarry', 'limeKiln', 'clayPit', 'cementWorks'], good: 'lime' },
   { id: 'fer', k: 'home', name: 'Fer et outils', steps: ['ironMine', 'charcoal', 'bloomery', 'toolworks'], good: 'tools' },
   { id: 'maison', k: 'home', name: 'Maison et mobilier', steps: ['clayPit', 'pottery', 'sawpit', 'furnitureWorks', 'applianceWorks'], good: 'furniture' },
   { id: 'charrettes', k: 'home', name: 'Charrettes', steps: ['sawpit', 'bloomery', 'toolworks', 'cartwright'], good: 'carriage' },
@@ -488,5 +500,5 @@ const INCENT = {
   }, sndShare: 0.8, taxMargin: 0.5, gearWeight: 0.3, signal: 1.5,
 };
 // Un lot en concession : jobShare, part de l'effectif plein exigée ; due, années pour chaque promesse ; prime, part du gain d'une année qu'un groupe met sur la table ; weight, ce que chaque exigence retire à l'offre ; fine, amende (part du prix d'un site)
-const BLOC = { types: ['logging', 'palm', 'fishery', 'cottonField', 'farm', 'ranch', 'quarry', 'clayPit', 'ironMine', 'coalMine'], next: { logging: 'sawpit', palm: 'oilMill', fishery: 'curing', cottonField: 'weaving', ranch: 'dairyWorks', clayPit: 'brickworks', ironMine: 'bloomery' },
+const BLOC = { types: ['logging', 'palm', 'fishery', 'cottonField', 'farm', 'ranch', 'quarry', 'clayPit', 'ironMine', 'coalMine'], next: { logging: 'sawpit', palm: 'oilMill', fishery: 'curing', cottonField: 'weaving', ranch: 'dairyWorks', quarry: 'limeKiln', clayPit: 'brickworks', ironMine: 'bloomery' },
   maxLevels: 6, maxOpen: 5, weeks: 6, signDays: 180, years: [15, 25, 40], royalty: [0.05, 0.1, 0.15], jobShare: 0.7, due: { open: 2, levels: 4, next: 5 }, nextFrom: 2, prime: 0.5, weight: { jobs: 0.15, next: 0.3 }, abroad: 0.35, fine: 0.1 };

@@ -204,7 +204,7 @@ const HOUSING = {
   perPlace: { rawWood: 0.5, sawnWood: 0.05 }, // matériaux d'une place (t)
   upkeepYear: 0.05,              // entretien : part du stock refaite chaque année
   // Lot R8 : en ville (capitale, bourg), les ménages bâtissent des places durables en briques quand les matériaux sont là (le bois sinon)
-  durable: { perPlace: { bricks: 0.6, sawnWood: 0.05, limestone: 0.1 }, upkeepYear: 0.01, minPlaces: 5 }, // briques en milliers, planches et calcaire en tonnes
+  durable: { perPlace: { bricks: 0.6, sawnWood: 0.05, lime: 0.11 }, upkeepYear: 0.01, minPlaces: 5 }, // briques en milliers, planches et chaux en tonnes (la chaux à la place du calcaire, 26 décembre 2026)
   maxPlacesPerWeek: 40,          // ce que les ménages bâtissent au plus en une semaine
   vacancy: 0.05,                 // marge de places libres visée pour les arrivants
   reserveShareWeek: 0.01,        // part de la réserve privée que les ménages engagent au plus chaque semaine (en plus de l'épargne de la semaine)

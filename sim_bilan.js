@@ -15,7 +15,7 @@ function bilanMeasure() {
   for (const t of Object.keys(FACILITIES)) { const n = bHeads(t); if (n) heads[t] = n; }
   for (const f of state.firms || []) if (!f.closed) firms[f.type] = (firms[f.type] || 0) + 1;
   for (const k in state.enterprises) ent[k] = Math.round(state.enterprises[k].yMargin || 0);
-  const prod = {}; for (const g of ['food', 'fish', 'sawnWood', 'bricks', 'limestone', 'palmOil', 'tools', 'coal', 'iron']) prod[g] = Math.round(goodMonth(g).prod * 10) / 10;
+  const prod = {}; for (const g of ['food', 'fish', 'sawnWood', 'bricks', 'limestone', 'lime', 'cement', 'palmOil', 'tools', 'coal', 'iron']) prod[g] = Math.round(goodMonth(g).prod * 10) / 10;
   const act = q => Object.values(state.groups).reduce((t, g) => t + (g.actives[q] || 0), 0);
   return { day: state.day, pop: Math.round(totalPopulation()), gdp: Math.round(gdpYear()), food: state.hh ? state.hh.coverage : 1, unemp: unemploymentRate(), cash: Math.round(state.treasury), heads, firms, ent, prod, exp: Math.round(goodMonth('food').exp || 0),
     care: healthCoverage(), hosp: hospitals().length, disp: state.offices.filter(o => o.type === 'dispensary').length, lost: state.med && state.med.month !== undefined ? state.med.lost || 0 : null, pupils: state.school ? state.school.share || 0 : 0, Q: act('Q'), T: act('T'), D: act('D'),

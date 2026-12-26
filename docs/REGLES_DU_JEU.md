@@ -2127,3 +2127,14 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **L'entretien** (`waterUp`) : 1,5 % de la valeur par an, 0,1 point de plus par année d'âge, 4 % au plus. Pas payé, le réseau perd 5 % par mois et protège moins des maladies (`waterCond`, `pipeShare`). Les conduites bâties par l'État seul en demandent aussi, payées par le Trésor.
 - Une compagnie branche elle-même les bourgs de son réseau, ceux d'aujourd'hui comme ceux qui naîtront ; le district ne le fait plus, et les programmes de l'eau ne visent plus ces cases.
 - Page : Travaux publics › Eaux.
+
+## Chaux et ciment (26 décembre 2026, version 20261466, SAVE_VERSION 122 ; `MORTAR`, data_construction.js)
+
+- **Le mortier** (`addMortar`, `stoneSpec`) : tout chantier en briques demande 0,19 t de chaux par millier de briques (1,5 t pour 8 000, chaînes de l'auteur) : bâtiments, bourgs, égouts, maisons. Dans une maison, la chaux remplace le calcaire. Un chantier déjà ouvert garde sa fiche.
+- **Four à chaux** (`limeKiln`) : 1,83 t de calcaire et 0,8 t de bois par tonne, 12 t par ouvrier et par mois. Un four plein fournit environ 380 000 briques de chantier par mois.
+- **Cimenterie** (`cementWorks`, seconde gamme) : 1,5 t de calcaire, 0,4 t d'argile et 1,2 t de bois par tonne, 7 t par ouvrier et par mois. Ouverte par la recherche « Essais de ciment » (`limeCement`, palier 6 de la chaux).
+- **De la chaux au ciment** (`mortarWeek`, `mortarNow`, `state.cement`) : quand une cimenterie du pays produit et que le ciment coûte 10 % de moins que la chaux qu'il remplace (une tonne pour deux), les chantiers neufs passent au ciment. Le pays s'y tient un an au moins, sauf si le ciment manque huit semaines.
+- **Prix du dehors** : chaux 70, ciment 160 la tonne, plus le voyage.
+- **La carrière et l'atelier** (`privateSignalParts`, `aval`) : quand un atelier attend son calcaire ou son argile, la carrière qui les donnerait reçoit sa demande ; et une carrière sans client compte pour ce qu'elle peut sortir. Avant, ni briqueterie sans argile, ni argilière sans briqueterie. Un investisseur regarde le prix de la carrière voisine, charroi compris (`inputQuote`).
+- **Charbon minéral dans les ateliers** (`coalWeek`) : un atelier n'y passe que si le pays en a un mois en stock ; après une panne, il attend un an. Avant, une briqueterie sans charbon s'arrêtait quatre semaines sur huit.
+- Deux arbres de recherche : chaux (CHA-01) et ciment (CIM-01). Direction de l'Industrie : « Matériaux » (briques, chaux, ciment).

@@ -127,7 +127,7 @@ function housingWeek() {
     let done = 1;
     for (const [i, n] of Object.entries(P)) {
       const c = state.cells[i], dur = Math.min(PD[i] || 0, n);
-      for (const [kind, count, recipe, yearRate] of [['wood', n - dur, H.perPlace, H.upkeepYear], ['durable', dur, H.durable.perPlace, H.durable.upkeepYear]]) {
+      for (const [kind, count, recipe, yearRate] of [['wood', n - dur, H.perPlace, H.upkeepYear], ['durable', dur, brickHome(), H.durable.upkeepYear]]) {
         const need = count * yearRate / WEEKS_PER_YEAR;
         if (need <= 1e-9) continue;
         let ok = 1;
@@ -160,7 +160,7 @@ function housingWeek() {
     // et que le poste logement les paie ; sinon en bois. Une demande de briques bloquée reste un signal pour les marchands de matériaux.
     let durable = false;
     if (urbanCell(x.c) && plan > 0) {
-      const D = H.durable.perPlace, few = Math.min(plan, H.durable.minPlaces);
+      const D = brickHome(), few = Math.min(plan, H.durable.minPlaces);
       const short = Object.entries(D).filter(([g, q]) => availableNear(x.c, g) < q * few);
       const afford = budget >= costOf(D); // au moins une place en briques payée par le poste logement de la semaine
       if (!short.length && afford) durable = true;
@@ -169,7 +169,7 @@ function housingWeek() {
         rec.durableShort = `places en briques en ${cellName(x.c)} : ${short.map(([g]) => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))} à portée`).join(', ')} ; bâti en bois en attendant`;
       } else rec.durableShort = rec.durableShort || `places en briques en ${cellName(x.c)} : poste logement des ménages insuffisant ; bâti en bois`;
     }
-    const recipe = durable ? H.durable.perPlace : H.perPlace, unit = costOf(recipe);
+    const recipe = durable ? brickHome() : H.perPlace, unit = costOf(recipe);
     let n = Math.min(plan, Math.floor(budget / Math.max(1e-9, unit)));
     const nWanted = n;
     for (const [g, q] of Object.entries(recipe)) n = Math.min(n, Math.floor(availableNear(x.c, g) / q));

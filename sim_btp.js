@@ -669,7 +669,8 @@ function worksDebtEnd(a) {
 const jvMembers = x => { const L = x && x.private && x.sh ? x.sh.filter(h => h.k.startsWith('a:') && h.s > 1e-6).map(h => h.k.slice(2)) : []; return L.length ? L : null; };
 const worksBuyer = f => f.works || (f.kind === 'build' && (projectById(f.project) || {}).btp) || null; // l'entreprise de travaux derrière un acheteur de la bourse
 const jvKeep = (ids, g) => ids.reduce((t, id) => { const a = btpFirm(id); return t + (a && a.btp.need ? a.btp.need[g] || 0 : 0); }, 0);
-const jvName = (type, c) => { const base = `${FACILITIES[type].name} commune ${dePlace(cellAt(c.x, c.y))}`; return base; };
+const jvOne = type => type === 'limeKiln' ? ['un', 'commun'] : ['une', 'commune'];
+const jvName = (type, c) => { const base = `${FACILITIES[type].name} ${jvOne(type)[1]} ${dePlace(cellAt(c.x, c.y))}`; return base; };
 const jvFirms = () => liveFirms().filter(jvMembers);
 // Ce que chaque entreprise a mis dans ses chantiers depuis un an, par bien
 function worksUse() { const U = {}; for (const p of state.projects) if (p.btp && p.btpKind !== 'equip' && p.materials && p.type !== 'road' && (p.startDay ?? -1e9) > state.day - 365) for (const g in p.materials) { const u = U[p.btp] = U[p.btp] || {}; u[g] = (u[g] || 0) + p.materials[g] / 12; } return U; }
@@ -690,12 +691,12 @@ function jvTry() {
   if (CONCESSION.types.includes(b.type) && !fxS('concessionAuto', false)) { // un gisement : il faut l'accord du ministère
     const N = MINE_ORE[b.type] ? grantAsk(b.type, b.c) : 0, m = siteMinistry(b.type);
     state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0, title: `Demande de concession : ${what} en ${cellName(b.c)}${N ? `, ${fmt(N)} niveaux` : ''}`,
-      text: `${names} ${b.jv.length > 1 ? 'veulent' : 'veut'} ouvrir une ${what} commune ${dePlace(b.c)}, tenue par quelqu’un du métier, pour servir d’abord ${b.jv.length > 1 ? 'leurs' : 'ses'} chantiers.`, effect: N ? `Elle pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans, et verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor.` : `Une ${what} privée ${dePlace(b.c)}.`,
+      text: `${names} ${b.jv.length > 1 ? 'veulent' : 'veut'} ouvrir ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}, tenue par quelqu’un du métier, pour servir d’abord ${b.jv.length > 1 ? 'leurs' : 'ses'} chantiers.`, effect: N ? `Elle pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans, et verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor.` : `Une ${what} privée ${dePlace(b.c)}.`,
       cost: 0, delay: 'chantier privé, sans file des Travaux publics', refusal: `Les entreprises attendent ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander.`, acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type: b.type, x: b.c.x, y: b.c.y, n: N, jv: b.jv } });
-    addLog(`${names} ${b.jv.length > 1 ? 'demandent' : 'demande'} une concession pour une ${what} commune ${dePlace(b.c)}.`); return true;
+    addLog(`${names} ${b.jv.length > 1 ? 'demandent' : 'demande'} une concession pour ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}.`); return true;
   }
   const g = MINE_ORE[b.type] ? grantNew(b.type, b.c, grantAsk(b.type, b.c)) : null, e = startPrivateSite(b.type, b.c, g, b.jv); if (e) { if (g) grantBack(g.id); return false; }
-  addLog(`${names} ${b.jv.length > 1 ? 's’entendent' : 'veut un associé'} pour bâtir une ${what} commune ${dePlace(b.c)}.`); return true;
+  addLog(`${names} ${b.jv.length > 1 ? 's’entendent' : 'veut un associé'} pour bâtir ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}.`); return true;
 }
 // Le jour du financement : les entreprises de travaux mettent leur part, le reste de l'argent propre vient de quelqu'un du métier, qui la dirige
 function jvFund(q, total) {
