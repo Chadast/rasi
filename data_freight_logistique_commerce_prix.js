@@ -236,7 +236,7 @@ const TRANSPORT_CLASSES = ['Ordre public de priorité', 'Vivres', 'Matériaux de
 // Le fleuve (12 décembre 2026) : la Société des transports fluviaux, ses ports et ses chalands de 20 t ; prix calé sur la charrette, baissé de 5 %
 // par mois tant que la demande monte sans que le bénéfice baisse (garde-fous : remonte au-delà de 90 % de remplissage ou après 2 mois de bénéfice en baisse)
 const RIVER = { name: 'Société des transports fluviaux', capital: 5000, bargeT: 20, crew: { N: 8, Q: 1 }, downKmDay: 40, upKmDay: 15,
-  bargeLifeYears: 15, upkeepPlanksYear: 0.2, priceStep: 0.05, fullUse: 0.9, minFactor: 0.1, startBarges: 0 };
+  bargeLifeYears: 15, upkeepPlanksYear: 0.2, priceStep: 0.05, fullUse: 0.9, minFactor: 0.1, startBarges: 0, takes: 0.9, wins: 0.97 }; // takes : la part de ce que la charrette laisse que la compagnie prend ; wins : le fleuve gagne à 3 % de moins
 // Le rail (12 décembre 2026) : projet de l'État, une compagnie par ligne, une gare par case ; voie unique métrique ; trains de 100 t ;
 // double locomotive sur une ligne qui passe par un col ; charbon de bois ; quotas par tronçon et par gare de départ (demande des 6 derniers mois)
 const RAIL = { volumeT: 200, trainT: 100, wagonT: 10, kmh: 20, hoursPerDay: 11, stopHours: 0.25,

@@ -104,6 +104,7 @@ function onAction(btn, ev) {
     case 'chain-pick': ui.chainId = btn.dataset.id; break;
     case 'incent-dir': ui.incD = btn.dataset.id; break;
     case 'need-go': Object.assign(ui.mission, { price: 0, factor: 0 }, JSON.parse(btn.dataset.md), { country: btn.dataset.c }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Nos besoins : la mission est déjà remplie
+    case 'river-fund': if (state.stf) { if (RIVER.capital > spendableCapital()) toast(NO_CAPITAL); else { state.treasury -= RIVER.capital; state.stf.cash += RIVER.capital; state.stf.capital += RIVER.capital; addLog(`Le Trésor apporte ${fmt(RIVER.capital)} de capital à la ${RIVER.name}.`); toast('Capital versé'); } } break;
     case 'chain-go': ui.chainK = btn.dataset.k; ui.chainId = btn.dataset.id; ui.bureau = 'economy'; ui.secs.economy = 'Filières'; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Filières'; break;
     case 'sell-go': Object.assign(ui.mission, { country: btn.dataset.c, kind: 'sell', good: btn.dataset.good, monthly: Number(btn.dataset.n) || 1, price: 0, factor: 0 }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Produits : partir vendre
     case 'incent-go': ui.incD = (INCENT_DIRS().find(d => d.sites.includes(btn.dataset.t)) || {}).id; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Incitations'; break;

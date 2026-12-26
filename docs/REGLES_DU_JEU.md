@@ -2156,3 +2156,11 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Relations extérieures › Nos besoins** (`foreignNeeds`, `needsPageHtml`) : on part de ce qui manque (ouvriers, gens qualifiés, clients, bétail, argent) ; chaque pays dit ce qu'il a, à quel prix, en combien de temps, et ce qui bloque encore. « Préparer la mission » la remplit. La pièce « Un envoyé attend sa mission » suit la même liste.
 - **La pièce « Des postes ne trouvent personne »** compare plusieurs ministères : Intérieur (canaux), Relations extérieures (gens qualifiés sous contrat), Économie (`idleTrades` : sites publics en perte avec un stock invendu, ramenés à la moitié), Recherche (`handsTech` : l'amélioration qui vaut le plus d'ouvriers).
 - **Finances › Dette › Levées internationales** (`intlLeviesHtml`) : chaque levée (usage, pays prêteurs, reçu, taux, reste dû, échéance), ce qu'on doit à chaque pays (obligations et prêts), l'or qui sortira année par année. Un prêt en défaut n'y compte pas de sortie.
+
+## Le fleuve sert à tous les trajets, et sa page (26 décembre 2026)
+
+- **Avant**, un chaland ne prenait qu'une marchandise partant d'un port fluvial et destinée à un autre, et la compagnie ne pouvait pas acheter de chaland quand aucun Atelier n'était au bord du fleuve : elle restait sans bateau.
+- **Le chemin par le fleuve** (`riverRoute`, `riverPorts`, `transportGoods`) : charrette jusqu'à un port fluvial, chaland, charrette jusqu'à l'arrivée. Il est pris quand le trajet entier coûte au moins 3 % de moins que la charrette seule (`RIVER.wins`). La compagnie prend neuf dixièmes de ce que la charrette laisse (`RIVER.takes`), jamais sous son coût. Un bien qui se gâte ne passe par le fleuve que s'il va plus vite. Les charrettes des deux bouts et la place sur les routes comptent.
+- **Le partage du prix** (`carrierBill`, transporteur `stf*part`) : la compagnie du fleuve touche sa part, la Société des charrettes le reste.
+- **Les chalands** (`riverWeek`) : commandés selon la demande moyenne de huit semaines ; importés si aucun Atelier ne peut en bâtir. Seuls ceux qui servent ont un équipage (`armedBarges`), un au moins.
+- **Transports › Fleuve et rail** (`waterRailHtml`) : la compagnie, ses trajets et leur prix face à la charrette, les ports fluviaux, les lignes de chemin de fer et les plus gros flux du mois.

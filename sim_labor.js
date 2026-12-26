@@ -37,7 +37,7 @@ function adminPosts() {
   for (const a of state.ateliers || []) { add('industry', 'Q', a.staffQ || 0); add('industry', 'N', a.staffN || 0); } // les Ateliers et Chantiers
   for (const k of state.cartParks || []) { add('transport', 'Q', CART_PARK.crew.Q); add('transport', 'N', CART_PARK.crew.N); } // les dresseurs et bouviers des parcs à charrettes
   for (const L of state.railLines || []) { add('transport', 'T', L.locos * RAIL.crew.T); add('transport', 'Q', L.locos * RAIL.crew.Q + L.stations.length * RAIL.stationCrew.Q + RAIL.shopCrew.Q); add('transport', 'N', L.locos * RAIL.crew.N + Math.ceil(L.km / RAIL.cantonnierKm) + L.stations.length * RAIL.stationCrew.N); } // équipes des trains, cantonniers, personnel des gares et atelier de la ligne
-  if (state.stf) { add('transport', 'N', state.stf.barges * RIVER.crew.N); add('transport', 'Q', state.stf.barges * RIVER.crew.Q); } // bateliers et patrons des chalands
+  if (state.stf) { add('transport', 'N', armedBarges() * RIVER.crew.N); add('transport', 'Q', armedBarges() * RIVER.crew.Q); } // bateliers et patrons des chalands
   for (const P of allPorts()) { for (const [q, n] of Object.entries(QUAY.staff)) add('transport', q, n * (portQuays(P) - portWild(P))); add('transport', 'N', QUAY.wildStaff.N * portWild(P)); for (const c of quayCats(P)) add('transport', 'N', QUAY_CATS[c].N); } // lot V4-L1 : un chef de quai et douze dockers par quai
   for (const p of (state.abroad ? state.abroad.posts : [])) { const S = p.status === 'open' ? embStaff(p) : ABROAD.base; for (const q in S) add('foreign', q, S[q]); } // nos postes à l'étranger
   if (hqBuilt('foreign')) add('foreign', 'D', state.diplomats); // le corps diplomatique attend le bâtiment des Relations extérieures
