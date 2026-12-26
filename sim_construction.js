@@ -430,6 +430,7 @@ function launchProject(p, promote = false) {
     return null;
   }
   if (!promote && selfBuilt(p) && tenderDue(p)) return awaitTender(p); // un district, une entreprise publique, une agence ou un privé : au-dessus de 5 000, il passe par un appel d'offres
+  if (!promote && selfBuilt(p) && smallWork(p)) return null; // sous 5 000 : une entreprise d'ici, si une a de la place
   if (p.type === 'road') return launchRoad(p);
   const site = cellAt(p.x, p.y);
   const err = p.type === 'segment' ? (isLandCell(site) ? null : 'Le chantier doit être à terre.') : siteError(PROJECTS[p.type], site, p);
@@ -571,7 +572,7 @@ function workSites() {
   const crews = {}; for (const a of [...btpAll(), ...ateliers().filter(z => z.btp && z.btp.shop)]) { const M = guestsOf(a); M.want = M.used = 0; crews[a.id] = M.here; } // les Q venus du dehors avec une entreprise de travaux
   // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
   const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
-  const homeFirst = new Set(btpAll().filter(homeBtp).map(a => a.id)), late = p => homeFirst.size && p.btp && !homeFirst.has(p.btp) ? 1 : 0; // une entreprise d'ici embauche avant les étrangères
+  const homeFirst = new Set(btpAll().filter(homeBtp).map(a => a.id)), late = p => homeFirst.size && p.btp && !homeFirst.has(p.sub || p.btp) ? 1 : 0; // une entreprise d'ici embauche avant les étrangères
   for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b) || late(a) - late(b))) {
     if (p.status !== 'active' || p.type === 'road') continue;
     const d = depotById(p.depotId);
@@ -606,7 +607,7 @@ function workSites() {
       pool[q] = (pool[q] || 0) - p.workers[q];
       if (selfBuilt(p)) state.privateBuilders[q] = (state.privateBuilders[q] || 0) + p.workers[q];
       if (q === 'Q') { // l'entreprise complète avec les siens, payés par le chantier ; ce qui manque encore, elle le fera venir
-        p.guests = 0; const a = p.btp && needed ? btpBySite(p) : null;
+        p.guests = 0; const a = p.btp && needed && !p.sub ? btpBySite(p) : null; // une locale ne travaille qu'avec des gens du pays
         if (a) { const M = guestsOf(a), lack = Math.max(0, p.labor[q].max - p.workers[q]), g = Math.min(lack, crews[a.id] || 0); crews[a.id] -= g; M.used += g; M.want += lack - g; p.guests = g; p.workers[q] += g;
           if (g) { const v = g * menWage(), P = btpTop(p); btpPay(p, v); P.btpMenSpent = (P.btpMenSpent || 0) + v; flow('goldOutPrivate', v); extOut('foreign', v); } }
       }
@@ -686,7 +687,7 @@ function workSites() {
     let wages = 0;
     for (const q in present) wages += Math.max(0, present[q] - (q === 'Q' ? p.guests || 0 : 0)) * (selfBuilt(p) ? WAGES[q] : corpsWage(q)) / WEEKS_PER_MONTH * used;
     siteSpent(p, wages);
-    if (selfBuilt(p)) { payProject(p, wages); toHH('wages', wages); flow('privateBuildWages', wages); } // payés par la société ou l'entreprise, pas par le Trésor
+    if (selfBuilt(p)) { payProject(p, wages); toHH('wages', wages); flow('privateBuildWages', wages); if (p.sub) subPay(p, wages); } // payés par la société ou l'entreprise, pas par le Trésor
     else state.weekWages += wages;
 
     if (advanced !== p.working || (!advanced && blockers.join().replace(/[\d,\s]+/g, '#') !== p.blockers.join().replace(/[\d,\s]+/g, '#'))) {

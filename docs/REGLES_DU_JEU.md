@@ -2181,9 +2181,20 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Le prix d'un étranger** (`BTP.far`, `farWage`), par mois : Q 350, T 700, D 1 500, jamais moins d'une fois et demie notre salaire. Il entre dans le prix de l'offre (`btpMenCost`). Plus de nombre maximal.
 - **Un technicien pour cinq chantiers dans une région** (`btpTechsIn`, `techsWeek`), sans plafond : au-delà, un de plus. Elle prend d'abord un T libre du pays, au salaire du pays ; il remplace un étranger dès qu'il est libre.
 - **Sa charge fixe** (`BTP.core`, `fixedPay`) : un D qui la dirige et deux T au moins, payés même sans chantier. Dans une offre, elle se partage sur les chantiers en main, cinq au moins (`fixedShare`) : une entreprise bien remplie est moins chère.
-- **Une entreprise d'ici** (`homeBtp`) n'a pas d'étrangers et embauche la première ; elle reprend un technicien du pays à une étrangère. Aujourd'hui les sept EI viennent de l'étranger : la règle attend la première entreprise née au pays.
+- **Une entreprise d'ici** (`homeBtp`) n'a pas d'étrangers et embauche la première ; elle reprend un technicien du pays à une étrangère. Voir « Les entreprises de travaux nées au pays ».
 
 ## Les sites ne se croient plus pleins (26 décembre 2026)
 
 - **La cour d'un site** (`siteStorageT`) : chaque site apporte sa place (60 t au niveau 1). Avant, tous ceux d'une même case se partageaient une seule place et s'arrêtaient ensemble.
 - **La Société de distribution vide les sites** (`sndClearSites`, `sndCollect`) : chaque semaine, elle fait enlever ce qui est à elle quand le site est à moitié rempli.
+
+## Les entreprises de travaux nées au pays (26 décembre 2026)
+
+- **Naître** (`homeBirth`, `sim_locales.js`) : un technicien d'ici, après deux ans dans une entreprise étrangère (`techsSince`), démissionne et s'installe ; 30 % de son capital vient de l'épargne, le reste lui est avancé par le fonds des diplômés, un patron ou l'Épargne populaire. Ou des gens d'Irin viennent avec leur argent (au plus une fois tous les trois ans, si la relation et la loi le permettent). La suivante ne naît que si le carnet de toutes les locales est plein.
+- **Sa charge** : un technicien, son fondateur ; pas de diplômé. Un technicien de plus à chaque taille d'ouvrage (`homeTechMax`), cinq chantiers chacun. Premier ouvrage : 15 000 au plus ; trois livraisons à l'heure la font monter.
+- **Les petits chantiers** (`smallWork`) : sous 5 000, un district, une agence ou un privé traite avec elle de gré à gré, si elle a de la place et si le prix reste sous 135 % du devis.
+- **La sous-traitance** (`subWeek`, `subPay`, `subEnd`) : une étrangère confie un par un les bâtiments d'un même marché, ou ce que ses techniciens ne peuvent plus suivre. Elle garde le marché, fournit les matériaux et paie les ouvriers ; la locale touche 30 % des salaires du chantier. En retard, la locale rend 30 % des pénalités, jamais plus que ce qu'elle a touché.
+- **Son approvisionnement** (`homeWeak`, `homeSupply`) : sa fiche compare ce qu'elle paie et ce que paie l'étrangère la mieux placée. Tous les trois mois, elle prend une place dans l'entrepôt de chantier de sa région, ou en bâtit un entre locales ; elle entre dans une société commune de matériaux dès qu'elle use 3 % du bien.
+- **Fusion entre locales** (`homeMerge`, `homeUnite`) : deux locales qui tiennent ensemble deux biens (entrepôts de chantier, sociétés communes) n'en font plus qu'une. Caisses, dettes, chantiers, techniciens et parts s'additionnent ; chaque fondateur garde sa part selon ce que valait sa maison ; elle monte d'une taille. Ensuite (`homeBuyout`), elle rachète une à une les parts des autres entreprises de travaux dans ses sociétés communes, à la valeur plus 10 % : sa caisse d'abord, des obligations ensuite.
+- **Fusion** (`engMerge`) : avec un atelier d'ici, après deux marchés livrés ensemble ; elle monte aussitôt d'une taille.
+- **Sa fin** (`homeClose`) : neuf mois sans chantier ou sans argent.
