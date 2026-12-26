@@ -105,6 +105,10 @@ function onAction(btn, ev) {
     case 'incent-dir': ui.incD = btn.dataset.id; break;
     case 'need-go': Object.assign(ui.mission, { price: 0, factor: 0 }, JSON.parse(btn.dataset.md), { country: btn.dataset.c }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Nos besoins : la mission est déjà remplie
     case 'prog-see': ui.progSee = ui.progSee === btn.dataset.k ? null : btn.dataset.k; break;
+    case 'way-found': { const e = wayFound(1); if (e) toast(e); break; }
+    case 'way-see': ui.wayWork = btn.dataset.k; break;
+    case 'way-sign': { const e = waySign(btn.dataset.k, btn.dataset.f || null); if (e) toast(e); break; }
+    case 'way-level': { const a = riverAgency(); if (a) { a.level = Number(btn.dataset.v); recordChoice('Transports', 'entretien du fleuve payé par l’État', `${fmtP(a.level * 100)} %`); } break; }
     case 'river-fund': if (state.stf) { if (RIVER.capital > spendableCapital()) toast(NO_CAPITAL); else { state.treasury -= RIVER.capital; state.stf.cash += RIVER.capital; state.stf.capital += RIVER.capital; addLog(`Le Trésor apporte ${fmt(RIVER.capital)} de capital à la ${RIVER.name}.`); toast('Capital versé'); } } break;
     case 'chain-go': ui.chainK = btn.dataset.k; ui.chainId = btn.dataset.id; ui.bureau = 'economy'; ui.secs.economy = 'Filières'; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Filières'; break;
     case 'sell-go': Object.assign(ui.mission, { country: btn.dataset.c, kind: 'sell', good: btn.dataset.good, monthly: Number(btn.dataset.n) || 1, price: 0, factor: 0 }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Produits : partir vendre

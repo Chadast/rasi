@@ -143,8 +143,9 @@ function siteError(tpl, c, self = null) {
   if ((state.blocs || []).length) { const t = (tpl.effect || {}).facility, b = t && blocAt(c, t); if (b && !(self && self.bloc === b.id)) return 'Ce lot est en concession.'; }
   if (!(self && (self.district || self.agency)) && DISTRICT_ONLY.includes(Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl))) { const dd = districtOf(c); if (dd) return `Territoire de « ${dd.name} » : c’est le district qui bâtit ici.`; }
   if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
-  if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
-  if (tpl.site === 'river' && c.terrain !== 'river') return 'Ce projet doit être au bord du fleuve.';
+  if (tpl.site === 'coast' && !isCoast(c) && !(tpl.effect && tpl.effect.quay && lagoonPort(c))) return 'Ce projet doit être au bord de la mer.';
+  if (tpl.site === 'river' && !waterSide(c)) return 'Ce projet doit être au bord du fleuve ou de la lagune.';
+  if (tpl.effect && tpl.effect.riverPort && state.depots.some(d => d.riverPort && d.x === c.x && d.y === c.y)) return 'Il y a déjà un port fluvial ici.';
   // Lot R8 : l'agence de la réserve stratégique (une seule, après le bureau du commerce) et ses entrepôts (un par bien, près du port, une fois l'agence bâtie)
   if (tpl.effect && tpl.effect.reserveAgency) {
     if (!hqBuilt('commerce')) return 'Il faut d’abord le bureau du commerce.';
@@ -184,8 +185,8 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
   if (tpl.effect && tpl.effect.quay && portHere && portQuays(portHere) >= quayLimit(portHere)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(portHere))} quai${quayLimit(portHere) > 1 ? 's' : ''} de ${fmt(QUAY.lengthM)} m).`;
-  if (tpl.effect && tpl.effect.quay && !portHere && c.terrain !== 'beach') return 'Un port ne se bâtit que sur la plage du sud.'; // l'auteur, 22 décembre 2026 ; ceux qui existent déjà ailleurs restent
-  if (tpl.effect && tpl.effect.quay && !portHere && coastM(c) < QUAY.lengthM) return 'La côte de cette case est trop courte pour un quai de 100 m.';
+  if (tpl.effect && tpl.effect.quay && !portHere && c.terrain !== 'beach' && !lagoonPort(c)) return 'Un port se bâtit sur la plage du sud, ou au bord de la lagune près d’un canal de mer.'; // l'auteur, 22 décembre 2026 ; ceux qui existent déjà ailleurs restent
+  if (tpl.effect && tpl.effect.quay && !portHere && quayShoreM(c) < QUAY.lengthM) return 'La côte de cette case est trop courte pour un quai de 100 m.';
   if (tpl.site === 'limestone' && c.found !== 'limestone') return 'Il faut un gisement de calcaire confirmé : faire une étude détaillée d’abord.';
   if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
   if (tpl.site === 'coal' && c.found !== 'coal') return 'Il faut un gisement de charbon confirmé par une étude détaillée.';
@@ -851,7 +852,9 @@ function completeProject(p) {
     if (at) at.parkBuilding = null;
     addLog(`Parc à charrettes ouvert à ${d ? d.name : 'l’entrepôt'} : ${fmt(CART_PARK.slots)} charrettes en dressage à la fois.`);
   }
-  if (tpl && tpl.effect && tpl.effect.warehouse && allPorts().some(P => P.depotId === p.depotId) && depotById(p.depotId).warehouse) {
+  if (tpl && tpl.effect && tpl.effect.riverPort && depotById(p.depotId).warehouse) { // sur la case d'un port ou d'un entrepôt : les chalands accostent là, le dépôt garde son nom
+    const d = depotById(p.depotId); d.riverPort = true; riverCompany(); addLog(`${d.name} : les chalands y accostent, au même tarif que dans les autres ports fluviaux.`);
+  } else if (tpl && tpl.effect && tpl.effect.warehouse && allPorts().some(P => P.depotId === p.depotId) && depotById(p.depotId).warehouse) {
     const d = depotById(p.depotId);
     d.annexes = (d.annexes || 0) + 1;
     addLog(`Entrepôt annexe du port ${d.name} : ${fmt(WAREHOUSE.capacityT)} t de plus sur les docks (${fmt(capacityOf(d))} t en tout).`);
@@ -912,10 +915,10 @@ function buildQuay(p, kind) {
   d.carts = d.carts || 0;
   d.name = `Port ${dePlace(cellAt(d.x, d.y))}`;
   state.extraPorts = state.extraPorts || [];
-  const NP = { depotId: d.id, quays: 0, unloadTPerWeek: 0, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true, wild: kind === 'wild' ? 1 : 0 };
+  const NP = { depotId: d.id, quays: 0, unloadTPerWeek: 0, anchorage: lagoonAnchor(d) || findAnchorage(state.cells, d), lastUnloadedT: 0, built: true, wild: kind === 'wild' ? 1 : 0 };
   setQuays(NP, 1);
   state.extraPorts.push(NP);
-  addLog(`${d.name} ouvert : un quai ${what}, ${fmt(NP.unloadTPerWeek)} t par semaine. Choisissez sa vocation aux Transports (polyvalent, import, export) et affectez-lui des charrettes.`);
+  addLog(`${d.name} ouvert : un quai ${what}, ${fmt(quayCapacity(NP))} t par semaine. Il importe et il exporte ; affectez-lui des charrettes.`);
 }
 
 // Premier urbanisme achevé : la case devient un bourg officiel, où les ouvriers peuvent loger

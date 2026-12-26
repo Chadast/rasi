@@ -61,6 +61,12 @@ const PROJECTS = {
     labor: { N: { monthMen: 5, max: 4 }, Q: { monthMen: 1, max: 1 } },
     effect: { riverQuay: true },
   },
+  // Les travaux de l'agence du fleuve (26 décembre 2026) : elle seule les commande
+  riverDelta: { cat: 'ports', name: 'Curage du delta', ministry: 'transport', description: 'On retire la vase et les bancs de sable là où le fleuve entre dans la lagune.', site: 'land', repeatable: true, hidden: true, materials: { sawnWood: 60, tools: 25 }, labor: { N: { monthMen: 500, max: 60 }, Q: { monthMen: 25, max: 4 } }, effect: { waterway: true } },
+  riverBed: { cat: 'ports', name: 'Lit du fleuve creusé', ministry: 'transport', description: 'Un tronçon du fleuve creusé et balisé : les chalands y chargent davantage.', site: 'land', repeatable: true, hidden: true, materials: { sawnWood: 40, tools: 30 }, labor: { N: { monthMen: 700, max: 70 }, Q: { monthMen: 35, max: 5 } }, effect: { waterway: true } },
+  riverLoop: { cat: 'ports', name: 'Boucle du fleuve coupée', ministry: 'transport', description: 'Une tranchée qui évite au fleuve un détour.', site: 'land', repeatable: true, hidden: true, materials: { sawnWood: 60, tools: 40, limestone: 80 }, labor: { N: { monthMen: 900, max: 90 }, Q: { monthMen: 45, max: 6 } }, effect: { waterway: true } },
+  seaCanal: { cat: 'ports', name: 'Canal de mer', ministry: 'transport', description: 'Une passe dans le cordon de sable, entre deux digues de pierre : les navires entrent dans la lagune.', site: 'land', repeatable: true, hidden: true, materials: { limestone: 900, sawnWood: 120, tools: 50, iron: 4 }, labor: { N: { monthMen: 1400, max: 110 }, Q: { monthMen: 90, max: 8 } }, effect: { waterway: true } },
+  hillCanal: { cat: 'ports', name: 'Canal de la colline', ministry: 'transport', description: 'Une moitié de case creusée dans la colline, avec son écluse.', site: 'land', repeatable: true, hidden: true, materials: { limestone: 300, bricks: 60, sawnWood: 110, tools: 70, iron: 8 }, labor: { N: { monthMen: 2200, max: 150 }, Q: { monthMen: 130, max: 10 } }, effect: { waterway: true } },
   quayGear: {
     cat: 'ports',
     name: 'Équipement de quai',
@@ -133,7 +139,7 @@ const PROJECTS = {
     cat: 'ports',
     name: 'Port fluvial',
     ministry: 'transport',
-    description: 'Un appontement de bois et un entrepôt au bord du fleuve : les chalands y chargent. Son autorité publique loue le quai à tous les bateliers, au même tarif. Le premier se bâtit au poste frontière nord, là où le fleuve entre dans Rasi.',
+    description: 'Un appontement de bois et un entrepôt au bord du fleuve ou de la lagune : les chalands y chargent. Son autorité publique loue le quai à tous les bateliers, au même tarif. Le premier se bâtit au poste frontière nord, là où le fleuve entre dans Rasi.',
     site: 'river', repeatable: true,
     materials: { sawnWood: 30, bricks: 6, tools: 5 },
     labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },

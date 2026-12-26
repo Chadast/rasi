@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 26/12/2026 · Trois canaux et une agence permanente du fleuve, au ministère des Transports : la lagune s’ouvre aux chalands, le canal de l’ouest (F18) et celui du centre (K15, K16, K19) font entrer les navires dans la lagune et relient le fleuve à la mer ; l’agence cure le delta, creuse le lit, coupe la boucle, encaisse les péages et fait draguer tous les ans.
 - 26/12/2026 · Le fleuve est ouvert à la concurrence : des patrons achètent des chalands face à la Société des transports fluviaux, et les prix baissent. Les ports fluviaux restent publics : même tarif pour tous, et chaque port bâtit ses appontements sur ses recettes.
 - 26/12/2026 · Les entreprises d'ingénierie ont cinq profils : bâtisseuse, loueuse, grands travaux, industrielle, maison de métier. Les loueuses gagnent des marchés publics et les revendent à des entreprises d'ici ; une chaîne entière peut être confiée à Irin en un seul contrat.
 - 26/12/2026 · Un chantier sous-traité occupe maintenant un quart du travail d'un technicien étranger : une grosse entreprise doit payer du monde pour en suivre beaucoup. Certaines confient leurs chantiers publics aux entreprises d'ici, d'autres confient tout et répondent moins cher.

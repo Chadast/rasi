@@ -229,7 +229,7 @@ function foundersHtml() {
 // ---------- Économie › Programmes : les agences à gauche, celle qu'on regarde à droite ----------
 const AG_WAIT = { quai: 'attend le quai', vivres: 'attend les vivres', argent: 'attend l’argent', acheteur: 'cherche son acheteur', bras: 'ne trouve pas de bras' };
 const AG_STATUS = { montage: 'à signer', works: 'travaux', follow: 'résultat à juger', done: 'fermée' };
-const agencyWorks = () => agencies().filter(a => !['office', 'water'].includes(a.kind)).sort((a, b) => agencyLive(b) - agencyLive(a) || b.born - a.born);
+const agencyWorks = () => agencies().filter(a => !['office', 'water', 'river'].includes(a.kind)).sort((a, b) => agencyLive(b) - agencyLive(a) || b.born - a.born);
 const agencyPart = a => { const I = a.rounds.flatMap(R => R.items).filter(it => it.t !== 'pay'); return I.length ? I.reduce((t, it) => t + (it.done ? 1 : it.p > 0 ? ((projectById(it.p) || {}).progress || 0) : 0), 0) / I.length : 0; };
 // La page d'une agence, comme celle de l'Office du logement (Charles, 26 décembre 2026) : son but, son argent, ses maillons, et chaque chantier
 function agencyPageHtml(a) {
@@ -258,7 +258,7 @@ function programmesHtml() {
   return tabs + (a ? agencyPageHtml(a) : programmesAllHtml());
 }
 function programmesAllHtml() {
-  const L = agencies().filter(a => !['office', 'water'].includes(a.kind)).sort((a, b) => agencyLive(b) - agencyLive(a) || b.born - a.born), n = v => fmt(Math.round(v));
+  const L = agencies().filter(a => !['office', 'water', 'river'].includes(a.kind)).sort((a, b) => agencyLive(b) - agencyLive(a) || b.born - a.born), n = v => fmt(Math.round(v));
   const why = { habitants: `le pays n’a pas ${fmt(PROG.minPop)} habitants`, bras: 'personne n’est libre pour y travailler', argent: 'pas d’argent pour le payer' }, wish = progOnce('wish', () => Object.keys(PROGRAMMES).filter(progPending).map(k => { const c = progCheap(k), D = c && progBest(k), b = D && D.R.length ? progBlock(k, D) : 'petit'; return c && b !== 'petit' ? { k, n: progName(k, c.g), c: D.cost, b } : null; }).filter(Boolean)).slice(0, 7);
   const later = wish.length ? `<h4>Ce que les ministères ont en tête</h4><table class="grid"><tr><th>Programme</th><th>Coût</th><th>Aujourd’hui</th></tr>${wish.map(w => `<tr${ui.progSee === w.k ? ' class="sel"' : ''}><td><a href="#" class="lk" data-action="prog-see" data-k="${w.k}">${w.n}</a></td><td>${n(w.c)}</td><td>${w.b ? why[w.b] : 'bientôt au parapheur'}</td></tr>`).join('')}</table>` : '';
   const seen = ui.progSee && PROGRAMMES[ui.progSee] && progPending(ui.progSee) ? progBest(ui.progSee) : null, plan = seen && seen.R.length ? draftHtml(ui.progSee, seen) : '';

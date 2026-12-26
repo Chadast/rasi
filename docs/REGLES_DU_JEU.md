@@ -2223,3 +2223,16 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **S'arrêter** (`boatOwner`) : caisse vide ou six mois de pertes. La Société lui rachète ses chalands à moitié prix, si elle en a les moyens.
 - **Les ports fluviaux restent publics** (`riverDues`, `riverPortsWeek`) : une autorité et une caisse par port (compte `river:<dépôt>`). Chaque tonne chargée ou déchargée paie 1,2, le même tarif pour tous ; les dockers en touchent 0,8. Un appontement manie 60 t par semaine. Plein à 80 % pendant huit semaines, l'autorité en bâtit un autre (`riverQuay`) sur ses recettes ; ce qui dépasse 2 500 en caisse revient au Trésor.
 - **Transporteur d'un trajet** : `riv|batelier|part|droits|port|port` dans `carrierBill` ; les anciens `stf` restent lus.
+
+## Les canaux, la lagune et l'agence du fleuve (26 décembre 2026)
+
+Valeurs : `WATERWAY` (`data_freight_logistique_commerce_prix.js`). Code : `sim_fleuve.js`. Page : Transports › Agence du fleuve. État : une agence de type `river` dans `state.agencies`, et `state.canals` (les cases ouvertes à l'eau).
+
+- **L'eau navigable** (`waterLinks`, `waterPath`) : le fleuve, tel qu'il est dessiné sur la carte, boucle comprise ; la lagune ; les canaux ouverts. Un port fluvial se bâtit au bord du fleuve, de la lagune ou d'un canal ; sur la case d'un port de mer ou d'un entrepôt, les chalands accostent au dépôt qui existe.
+- **L'agence** (`wayFound`, affaire `wayFound`) : permanente, au ministère des Transports. Chaque mois (`wayMonth`), elle paie son bureau et le dragage avec ses péages ; l'État paie ce qui manque, rien, la moitié ou tout. Au-delà de six mois d'avance, le reste revient au Trésor.
+- **Le dragage** (`dredgeSign`) : un marché de cinq ans, au moins cher. L'entretien coûte 150 par km de fleuve et par an, plus 5 % de la valeur des ouvrages. Payé en entier, le fond remonte de 1,5 point par mois ; sinon il perd jusqu'à 2 points. La charge d'un chaland suit le fond (`bargeLoad`) ; sous 60 %, les navires n'entrent plus dans la lagune.
+- **Les travaux** (`waySign`, `waterwayWeek`, affaire `wayWork`) : curer le delta (un jour de moins à chaque passage), canal de l'ouest F18, creuser le lit (30 t par chaland), couper la boucle H13-G13 (10 km de moins), canaux du centre (K15 et K16 vers la lagune, K19 vers la mer, puis les quais K14, K16 et K19). Confiés entiers à une maison de grands travaux, ou par appels d'offres. L'argent vient du compte Investissement, versement par versement.
+- **Quand ils sont proposés** (`wayNext`) : un à la fois, sous 5 % du PIB d'une année (15 % pour le centre) ; le lit et la boucle quand le fleuve remplit deux chalands par semaine ; le centre à partir de 8 000 habitants entre les colonnes H et O. La page permet de les lancer avant.
+- **Les canaux de mer** (`seaCuts`, `portCalm`) : à trois cases au plus d'un canal ouvert, un port au bord de la lagune débite la moitié de plus, et on peut bâtir un port sur la rive nord de la lagune (`lagoonPort`). Le navire paie 0,6 la tonne, comprise dans le droit de déchargement et reversée par l'autorité du port (`wayShips`).
+- **Le péage des chalands** : 1 la tonne dans la colline, dernière part du transporteur `riv|…`.
+- **Les ports de l'agence** (`waySpot`, `wayLanding`) : tous les trois mois au plus, elle bâtit un port fluvial là où 20 t par mois passent près de l'eau, loin des autres.

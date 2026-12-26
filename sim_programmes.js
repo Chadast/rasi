@@ -322,10 +322,11 @@ function surveyWeek(a, it) {
 const itemOver = it => { if (it.done) return true; if (it.p > 0) { const p = projectById(it.p); if (!p || p.status === 'done' || p.status === 'stopped') { it.done = true; return true; } } return false; };
 function agenciesWeek() {
   officeYear(); { const m = Math.floor(state.day / 30.44); if (state.waterMonth !== m) { state.waterMonth = m; watersMonth(); } }
-  let quay = agencies().some(a => a.status === 'works' || a.kind === 'office' || a.kind === 'water') ? quayRoom() : 0; const hungry = state.hh && state.hh.coverage < PROG.foodMin;
+  let quay = agencies().some(a => a.status === 'works' || ['office', 'water', 'river'].includes(a.kind)) ? quayRoom() : 0; const hungry = state.hh && state.hh.coverage < PROG.foodMin;
   for (const a of agencies()) {
     if (a.kind === 'office') { officeWeek(a); continue; }
     if (a.kind === 'water') { waterWeek(a); continue; }
+    if (a.kind === 'river') { waterwayWeek(a); continue; }
     if (a.status === 'montage' && a.round === 1 && !a.at && a.rounds[1].late === 'homes' && !a.rounds[0].items.length) { a.round = 0; a.born = state.day; agencyLate(a); } // une agence bloquée par ce plantage repart de la mine
     agencyMoney(a); for (const z of a.fills || []) if (z.status === 'run') fillWeek(a, z); // jusqu'au terme, même quand les travaux sont finis
     for (const h of a.herds || []) if (!h.in && state.day >= h.day) { h.in = true; let n = 0; for (const id of h.ids) { const f = facilityById(id); if (!f || f.ruin || f.herd > 0) continue; f.herd = PROG.herd; f.herdDay = state.day; f.keepHerd = PROG.herd; f.herdStartMonth = PROG.herd; if (f.herdOrder) f.herdOrder.arrived = true; n++; const v = PROG.herd * marketPrice('cattle'); a.credits.push({ w: f.firm ? 'firm:' + f.firm : 'ent:ranch', bal: v, of: v, day: state.day, herd: true }); const o = entOf(f); if (f.firm && o && o.awaitHerd) { o.awaitHerd = false; o.commissionedDay = o.loanStartDay = state.day; o.loanPayment = privateMonthlyPayment(o.loan); } } addLog(`${a.name} : le bétail est arrivé, ${fmt(n)} ranchs ont leur troupeau.`); }
@@ -550,6 +551,7 @@ function officeBuild(x, y) {
 function agencyDone(p) {
   const e = (PROJECTS[p.type] || {}).effect || {}, c = cellAt(p.x, p.y);
   if (e.main) { (c.mains = c.mains || {})[e.main] = true; c.mainsDay = c.mainsDay ?? state.day; for (const n of [c, ...neighbors4(c)]) if (isLandCell(n)) n[e.main] = true; }
+  if (e.waterway) waterwayDone(p);
   if (e.houses) housesDone(p);
   if (e.renew) renewDone(p);
   if (e.plantation) (state.plantations = state.plantations || []).push({ x: c.x, y: c.y, ha: PROG.plant.ha, day: state.day, ready: state.day + PROG.plant.years * 365 });

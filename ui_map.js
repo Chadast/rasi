@@ -80,6 +80,15 @@ function drawBase(ctx, k) {
   ctx.stroke();
 }
 
+// Les canaux : trait plein quand l'eau y passe, tirets pendant les travaux
+function drawCanals(ctx, k) {
+  const a = riverAgency(); if (!a) return; const w = Math.max(2.5, k * 0.12), line = (x0, y0, x1, y1, open) => { ctx.strokeStyle = '#2F5A7A'; ctx.lineWidth = w; ctx.setLineDash(open ? [] : [k * 0.18, k * 0.14]); ctx.beginPath(); ctx.moveTo(x0 * k, y0 * k); ctx.lineTo(x1 * k, y1 * k); ctx.stroke(); ctx.setLineDash([]); };
+  for (const W of Object.values(a.works)) { const seen = new Set(); for (const it of W.items) { const key = it.x + ',' + it.y; if (seen.has(key)) continue; const c = cellAt(it.x, it.y);
+    if (it.type === 'seaCanal') { seen.add(key); const side = isLagoon(cellAt(it.x + 1, it.y)); if (side) line(it.x, it.y + 0.5, it.x + 1, it.y + 0.5, cellCut(c)); else line(it.x + 0.5, it.y, it.x + 0.5, it.y + 1, cellCut(c)); }
+    else if (it.type === 'hillCanal') { seen.add(key); line(it.x + 0.5, it.y - (cellAt(it.x, it.y - 1).terrain === 'river' ? 0.5 : 0), it.x + 0.5, it.y + 1, cellCut(c)); }
+    else if (it.type === 'riverLoop') { seen.add(key); line(it.x + 0.5, it.y + 0.5, it.x - 0.5, it.y + 0.5, W.st === 'done'); } } }
+}
+
 // Calques à thème : la valeur produite par mois de chaque case (tous les sites, aux prix du marché) et sa part agricole
 function mapThemeValues() {
   const agri = new Map(), output = new Map();
@@ -109,6 +118,7 @@ function renderMap() {
     ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * view.ox, dpr * view.oy);
   } else drawBase(ctx, k);
   ctx.lineJoin = ctx.lineCap = 'round';
+  drawCanals(ctx, k);
 
   // Calques à thème (revue de l'interface) : la teinte de chaque case, sous les repères ; les chiffres viennent plus bas
   const theme = mapThemeValues();

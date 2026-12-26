@@ -240,6 +240,20 @@ const RIVER = { name: 'Société des transports fluviaux', capital: 5000, bargeT
   // La concurrence et les ports fluviaux publics (Charles, 26 décembre 2026, 11 h 28 et 13 h 02). quay : les tonnes qu'un appontement manie par semaine, son droit à la tonne, chargée ou déchargée, le même pour tous, et ce que gagnent ses dockers à la tonne ;
   // enter : les chalands bien remplis qu'il faut sur le fleuve pour qu'un patron s'y lance ; every : les jours entre deux entrées ; months : ses mois de perte avant de partir ; resale : ce que vaut un chaland revendu
   quay: { t: 60, fee: 1.2, docker: 0.8, full: 0.8, weeks: 8, keep: 2500 }, enter: 2, every: 180, months: 6, resale: 0.5 }; // takes : la part de ce que la charrette laisse que la compagnie prend ; wins : le fleuve gagne à 3 % de moins
+// Les canaux, la lagune et l'agence du fleuve (Charles, 26 décembre 2026, 14 h 09 à 14 h 40). Les cases, les trois canaux et l'agence permanente sont de lui ; les chiffres sont des propositions.
+// lagoonKmDay, canalKmDay : ce que fait un chaland par jour ; deltaDays : ce que la vase du delta lui fait perdre ; lockDays : les écluses de la colline ; load : ce que le lit creusé ajoute à une charge
+// staff : le bureau, par mois ; base : l'entretien d'un km d'eau, par an ; rate : celui d'un ouvrage, en part de sa valeur ; silt, mend : ce que le fond perd et regagne par mois ; close : sous ce niveau, les navires n'entrent plus
+// calm : un port à trois cases d'un canal de mer ouvert travaille à l'abri ; toll : le péage d'une tonne, chaland dans la colline, navire à l'abri ; landing : les tonnes par mois qui valent un port de plus
+const WATERWAY = { name: 'Agence du fleuve', lagoonKmDay: 30, canalKmDay: 20, deltaDays: 1, lockDays: 0.5, load: 1.5, staff: 900, base: 150, rate: 0.05, silt: 0.02, mend: 0.015, floor: 0.4, close: 0.6,
+  dredge: { years: 5, margin: { grand: 0.12, plant: 0.2, other: 0.22, home: 0.17 }, wages: 0.6, alone: 1.3 }, calm: { reach: 3, gain: 0.5 }, toll: { hill: 1, ship: 0.6 }, landing: { t: 20, every: 91 }, live: 3, keepMonths: 6,
+  pop: 5000, ask: 365, share: { small: 0.05, big: 0.15 }, centre: 8000,
+  works: {
+    delta: { name: 'Curer le delta', at: ['G17'], items: [['riverDelta', 'G17']], text: 'La vase n’arrête plus les chalands entre le fleuve et la lagune : un jour de gagné à chaque passage.' },
+    ouest: { name: 'Canal de l’ouest', at: ['F18'], items: [['seaCanal', 'F18']], text: 'La mer rejoint la lagune près d’Uzola : les navires y entrent, et les ports voisins débitent la moitié de plus.' },
+    lit: { name: 'Creuser le lit du fleuve', at: ['O14', 'K14', 'G15'], items: [['riverBed', 'O14'], ['riverBed', 'K14'], ['riverBed', 'G15']], text: 'Un chaland porte 30 tonnes au lieu de 20 : le transport coûte moins cher.' },
+    boucle: { name: 'Couper la boucle', at: ['H14'], items: [['riverLoop', 'H14']], text: 'Le fleuve va droit de H14 à G14 : dix kilomètres de moins.' },
+    centre: { name: 'Canaux du centre', big: true, at: ['K15', 'K16', 'K19'], items: [['seaCanal', 'K19'], ['hillCanal', 'K16'], ['hillCanal', 'K15'], ['hillCanal', 'K16'], ['hillCanal', 'K15'], ['riverPort', 'K14', 1], ['port', 'K16', 1], ['riverPort', 'K16', 1], ['port', 'K19', 1], ['riverPort', 'K19', 1]], text: 'Le fleuve rejoint la lagune en K15 et K16, la lagune rejoint la mer en K19, avec des quais des deux côtés. Le centre exporte et importe sans passer par l’ouest.' },
+  } };
 // Le rail (12 décembre 2026) : projet de l'État, une compagnie par ligne, une gare par case ; voie unique métrique ; trains de 100 t ;
 // double locomotive sur une ligne qui passe par un col ; charbon de bois ; quotas par tronçon et par gare de départ (demande des 6 derniers mois)
 const RAIL = { volumeT: 200, trainT: 100, wagonT: 10, kmh: 20, hoursPerDay: 11, stopHours: 0.25,
