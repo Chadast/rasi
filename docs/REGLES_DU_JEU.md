@@ -2214,3 +2214,12 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Maison de métier** (Visiwani, Miji du sud, Baraka) : jamais de sous-traitance, au moins 20 % de marge, un carnet plein compte double dans son prix, chantiers 15 % plus rapides ; ses techniciens s'installent après un an au lieu de deux.
 - **Un complexe en un seul contrat** (`wholeAsk`, `wholeAward`, affaire `progwhole`) : une chaîne signée d'au moins 100 000 et deux métiers peut être confiée entière à une maison de grands travaux. Ses ouvrages partent sans appel d'offres, 3 % sous son prix ordinaire.
 - **Prix et versements d'un chantier revendu** : `fullPrice` et `fullPaid` donnent ce que le client paie ; `btpPrice` et `btpPaid`, ce que touche la locale.
+
+## Le fleuve ouvert à la concurrence (26 décembre 2026)
+
+- **Les bateliers** (`riverOps`, `boatWeek`, `sim_fleuve.js`) : la Société des transports fluviaux, publique, et des patrons privés. Chacun a sa caisse, ses chalands, ses équipages et son prix. Une cargaison va au moins cher qui a de la place, puis au suivant.
+- **Se lancer** (`boatBirth`) : un patron achète un chaland et garde trois mois de paie, quand le fleuve demande de quoi remplir deux chalands (`RIVER.enter`) et que la flotte ne suffit pas. Un nouveau au plus tous les six mois. Il commence 5 % sous le moins cher.
+- **Le prix** : 5 % de moins par mois quand un autre lui prend ses clients ou quand la demande monte ; 5 % de plus quand ses chalands sont pleins. Jamais sous le coût d'un voyage.
+- **S'arrêter** (`boatOwner`) : caisse vide ou six mois de pertes. La Société lui rachète ses chalands à moitié prix, si elle en a les moyens.
+- **Les ports fluviaux restent publics** (`riverDues`, `riverPortsWeek`) : une autorité et une caisse par port (compte `river:<dépôt>`). Chaque tonne chargée ou déchargée paie 1,2, le même tarif pour tous ; les dockers en touchent 0,8. Un appontement manie 60 t par semaine. Plein à 80 % pendant huit semaines, l'autorité en bâtit un autre (`riverQuay`) sur ses recettes ; ce qui dépasse 2 500 en caisse revient au Trésor.
+- **Transporteur d'un trajet** : `riv|batelier|part|droits|port|port` dans `carrierBill` ; les anciens `stf` restent lus.

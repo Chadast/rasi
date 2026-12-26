@@ -849,7 +849,7 @@ function orderPriorityRank(o) {
   const k = state.atelierPriority || 0;
   if (!k) return 0;
   const p = orderProject(o.client), ty = p && (p.facilityId ? (facilityById(p.facilityId) || {}).type : PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility);
-  const hit = k === 1 ? !!(p && !p.private && !p.district) : k === 2 ? !!(ty && FOOD_SITES.includes(ty)) : ['stf', 'snt'].includes(o.client) || String(o.client).startsWith('rail:');
+  const hit = k === 1 ? !!(p && !p.private && !p.district) : k === 2 ? !!(ty && FOOD_SITES.includes(ty)) : ['stf', 'snt'].includes(o.client) || /^(rail|boat):/.test(String(o.client));
   return hit ? 0 : 1;
 }
 const orderQueue = a => state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => orderPriorityRank(x) - orderPriorityRank(y) || x.dueDay - y.dueDay);
@@ -866,7 +866,7 @@ function atelierMatWait(a, k) {
   return w;
 }
 const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * prodDef(o.product).Q, 0) / Math.max(1e-9, atelierCapQ(a));
-const orderClient = c => c === 'stf' ? state.stf : c === 'snt' ? state.snt : c === 'snd' ? state.snd : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
+const orderClient = c => c === 'stf' ? state.stf : c && c.startsWith && c.startsWith('boat:') ? transportOwner(c) : c === 'snt' ? state.snt : c === 'snd' ? state.snd : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
 // Un chantier est client par son propriétaire (État, district, société, entreprise publique) : il paie comme ses matériaux (payProject)
 const orderProject = c => c && c.startsWith && c.startsWith('proj:') ? projectById(+c.slice(5)) : null;
 function clientPay(c, v) { const p = orderProject(c); if (p) { payProject(p, v); siteSpent(p, v); return; } const C = orderClient(c); if (C) { C.cash -= v; plAdd(C, 'capex', v); } }

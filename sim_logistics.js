@@ -633,12 +633,11 @@ function riverCompany() {
   addLog(`${RIVER.name} fondée (capital ${fmt(RIVER.capital)}, apporté par le Trésor).`);
   return state.stf;
 }
-const armedBarges = () => state.stf ? Math.min(state.stf.barges, state.stf.armed ?? state.stf.barges) : 0;
-function stfBill(amount) { const S = state.stf; S.cash += amount; S.week.revenue += amount; S.cum.revenue += amount; S.cur.revenue += amount; plAdd(S, 'sales', amount); }
 // Le transporteur d'un trajet reçoit son prix : la Société des charrettes, ou la compagnie du fleuve
 function carrierBill(carrier, fee) { if (!(fee > 0)) return; if (carrier && carrier.startsWith && carrier.startsWith('rail:') && carrier.includes('*')) { for (const part of carrier.slice(5).split('+')) { const [id, sh] = part.split('*'), L = railLines().find(x => x.id === +id); if (L) railBill(L, fee * +sh); } return; } // deux lignes par une jonction
-  if (carrier && carrier.startsWith && carrier.startsWith('stf*')) { const s = +carrier.slice(4); if (state.stf) stfBill(fee * s); if (state.snt) sntBill(fee * (1 - s)); else flow('cartage', fee * (1 - s)); return; } // le fleuve, avec une charrette avant ou après
-  const L = carrier && carrier.startsWith && carrier.startsWith('rail:') ? railLines().find(x => 'rail:' + x.id === carrier) : null; if (L) railBill(L, fee); else if (carrier === 'stf' && state.stf) stfBill(fee); else if (state.snt) sntBill(fee); else flow('cartage', fee); }
+  if (carrier && carrier.startsWith && carrier.startsWith('riv|')) { const [, k, s, f, P, Q] = carrier.split('|'), S = transportOwner(k), rest = fee * (1 - s - f); if (S) boatBill(S, fee * s); else if (state.snt) sntBill(fee * s); else flow('cartage', fee * s); for (const id of [P, Q]) riverDues(+id, fee * f / 2); if (rest > 1e-9) { if (state.snt) sntBill(rest); else flow('cartage', rest); } return; } // un batelier, les deux ports fluviaux, et les charrettes des deux bouts
+  if (carrier && carrier.startsWith && carrier.startsWith('stf*')) { const s = +carrier.slice(4); if (state.stf) boatBill(state.stf, fee * s); if (state.snt) sntBill(fee * (1 - s)); else flow('cartage', fee * (1 - s)); return; } // le fleuve, avec une charrette avant ou après
+  const L = carrier && carrier.startsWith && carrier.startsWith('rail:') ? railLines().find(x => 'rail:' + x.id === carrier) : null; if (L) railBill(L, fee); else if (carrier === 'stf' && state.stf) boatBill(state.stf, fee); else if (state.snt) sntBill(fee); else flow('cartage', fee); }
 // Un trajet par le fleuve entre deux ports fluviaux : jours (aller et retour), prix à la tonne (calé sur la charrette, baissé par la compagnie)
 function riverTrip(a, b, g) {
   const pa = riverPos(a), pb = riverPos(b);
@@ -647,10 +646,10 @@ function riverTrip(a, b, g) {
   const goDays = km / (down ? RIVER.downKmDay : RIVER.upKmDay), backDays = km / (down ? RIVER.upKmDay : RIVER.downKmDay);
   const cartPerT = landCost(g, a, b) / Math.max(1e-9, GOODS[g].tons);
   const opPerT = (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q) / 30 * (goDays + backDays + 1) / RIVER.bargeT; // coût d'exploitation d'un voyage, à la tonne
-  return { km, goDays, roundDays: goDays + backDays + 1, perT: Math.max(opPerT, cartPerT * state.stf.factor), opPerT };
+  return { km, goDays, roundDays: goDays + backDays + 1, cartPerT, perT: Math.max(opPerT, cartPerT * riverLow()), opPerT };
 }
 // Le chemin par le fleuve (26 décembre 2026) : une charrette mène au port fluvial, le chaland descend ou remonte, une charrette finit le trajet. Avant, il fallait que le départ et l'arrivée soient deux ports fluviaux.
-// Le fleuve gagne quand le trajet entier revient moins cher que la charrette ; la compagnie prend alors neuf dixièmes de ce que la charrette laisse, jamais sous son coût. Ce qui se gâte ne le prend que s'il va plus vite.
+// Le fleuve gagne quand le trajet entier revient moins cher que la charrette ; la batelier prend alors neuf dixièmes de ce que la charrette laisse, jamais sous son coût. Ce qui se gâte ne le prend que s'il va plus vite.
 const riverPorts = () => state.stf ? state.depots.filter(d => d.riverPort) : [];
 let riverMemo = { day: -1 };
 function riverRoute(from, to, g) {
@@ -659,46 +658,9 @@ function riverRoute(from, to, g) {
   const T = GOODS[g].tons, direct = landCost(g, from, to) / Math.max(1e-9, T), A = cellOf(from), B = cellOf(to), dd = cartDays(A, B); let best = null;
   if (direct > 0) for (const P of L) { const a = landCost(g, from, P) / T; if (a >= direct) continue; for (const Q of L) {
     if (P === Q) continue; const b = landCost(g, Q, to) / T; if (a + b >= direct) continue; const R = riverTrip(P, Q, g); if (!R) continue;
-    const perT = Math.max(R.opPerT, Math.min(R.perT, (direct - a - b) * RIVER.takes)), tot = a + b + perT, d1 = a > 0 ? cartDays(A, cellOf(P)) : 0, d2 = b > 0 ? cartDays(cellOf(Q), B) : 0, days = d1 + d2 + R.goDays + 0.5;
-    if (tot >= direct * RIVER.wins || GOODS[g].perishable && days > dd || best && tot >= best.tot) continue; best = { P, Q, R, perT, cartT: a + b, tot, days, legs: [[from, P, d1], [Q, to, d2]].filter(x => x[2] > 0) }; } }
+    const dues = riverFee(P) + riverFee(Q), left = (direct - a - b - dues) * RIVER.takes; if (left <= 0) continue; const perT = Math.max(R.opPerT, Math.min(R.perT, left)), tot = a + b + dues + perT, d1 = a > 0 ? cartDays(A, cellOf(P)) : 0, d2 = b > 0 ? cartDays(cellOf(Q), B) : 0, days = d1 + d2 + R.goDays + 0.5;
+    if (tot >= direct * RIVER.wins || GOODS[g].perishable && days > dd || best && tot >= best.tot) continue; best = { P, Q, R, perT, left, dues, cartT: a + b, tot, days, legs: [[from, P, d1], [Q, to, d2]].filter(x => x[2] > 0) }; } }
   riverMemo.m.set(key, best); return best;
-}
-// Chaque semaine : les bateliers sont payés, les chalands commandés arrivent, la flotte suit ce qui attend, et chaque mois le prix se règle
-function riverWeek() {
-  const S = state.stf;
-  if (!S) return;
-  S.ordered = S.ordered.filter(b => { if (b.ship || b.readyDay > state.day) return true; S.barges += b.n; addLog(`${RIVER.name} : ${fmtP(b.n)} chaland${b.n > 1 ? 's' : ''} mis en service.`); return false; });
-  // Un équipage par chaland qui sert : ce qu'on lui a demandé en moyenne sur huit semaines dit combien naviguent, un au moins (26 décembre 2026)
-  const perBargeWeek = RIVER.bargeT * 7 / 6; S.hist = [...(S.hist || []), (S.moved || 0) + S.waitT].slice(-8); S.moved = 0; const avgT = S.hist.reduce((t, v) => t + v, 0) / S.hist.length; S.armed = Math.min(S.barges, Math.max(1, Math.ceil(avgT * 1.3 / perBargeWeek - 1e-9)));
-  const wages = armedBarges() * (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q) / WEEKS_PER_MONTH;
-  S.cash -= wages; S.week.wages += wages; S.cum.wages += wages; S.cur.cost += wages; toHH('wages', wages); plAdd(S, 'wages', wages);
-  // Entretien : 20 % de la coque en planches par an, achetées à la centrale d'achat public
-  // (14 décembre 2026) : la Société du fleuve achète elle-même ses planches à la bourse, payées à l'arrivée sur sa caisse
-  { const z = centralSite(-82000000, 'stf', 'stf', RIVER.name, capitalDepot()), zd = depotById(z.depotId), need = S.barges * RIVER.upkeepPlanksYear / 52;
-    const h = ownedBy(z, 'sawnWood'), q = Math.min(need, h, zd.stock.sawnWood || 0);
-    if (q > 1e-9) { const c = (z.paidCost.sawnWood || 0) * q / Math.max(1e-9, h), u = siteUse(z, 'sawnWood', q); zd.stock.sawnWood = Math.max(0, (zd.stock.sawnWood || 0) - u); S.cur.cost += c; plAdd(S, 'inputs', c); gflow('sawnWood', 'state', u); }
-    z.specs = []; z.bids = {};
-    let w = Math.max(0, need * 4 - ownedBy(z, 'sawnWood') - contractIncoming(z, 'sawnWood')); if (w * marketPrice('sawnWood') > Math.max(0, S.cash)) w = Math.max(0, S.cash) / Math.max(1e-9, marketPrice('sawnWood'));
-    if (w > 0.05) z.specs.push({ g: 'sawnWood', flowMonthly: w, T: w, kind: 'inputs' }); }
-  // La flotte : ce qui a attendu le fleuve cette semaine, en chalands ; commandés d'un coup (8 semaines), dans la limite de la caisse (un mois de salaires gardé)
-  const need = Math.ceil(avgT / perBargeWeek - 1e-9) - S.barges - S.ordered.reduce((t, b) => t + b.n, 0) - state.ships.filter(s => s.good === 'barge' && s.owner === 'stf').reduce((t, s) => t + s.qty, 0);
-  const price = GOODS.barge.importPrice, keep = (S.barges + 1) * (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q);
-  const n = Math.max(0, Math.min(need, Math.floor((S.cash - keep) / price)));
-  const open = (state.orders || []).some(o => o.client === 'stf' && o.status === 'open');
-  if (n >= 1 && !open && ateliers().some(a => canMake(a, 'barge')) && placeOrder('stf', 'barge', n, 8)) { /* commandés aux Ateliers et Chantiers (12 décembre 2026) */ }
-  else if (n >= 1 && !open && !ateliers().some(a => canMake(a, 'barge') && atelierBacklogWeeks(a) <= ATELIERS.maxBacklogWeeks) && !placeImport('barge', n, true, 'stf')) { const cost = importQuote('barge', n).cost; S.cum.barges += cost; S.ordered.push({ n, ship: true, readyDay: state.day + 56 }); /* importés : en service à leur arrivée */ addLog(`${RIVER.name} : ${fmtP(n)} chaland${n > 1 ? 's' : ''} commandé${n > 1 ? 's' : ''} (${fmt(cost)}), en service dans 8 semaines.`); }
-  S.lastWeek = S.week; S.week = { revenue: 0, wages: 0 };
-  // Le prix, chaque mois : baisse de 5 % tant que la demande monte sans que le bénéfice baisse ; remonte si les chalands sont pleins à 90 %
-  // ou si le bénéfice baisse deux mois de suite ; jamais sous le coût d'exploitation (riverTrip)
-  const mi = Math.floor(state.day / 30.44);
-  if (mi !== S.monthIdx) {
-    const m = { t: S.cur.t, profit: S.cur.revenue - S.cur.cost, use: S.cur.cap > 1e-9 ? S.cur.t / S.cur.cap : 0 }, p = S.months[S.months.length - 1], pp = S.months[S.months.length - 2];
-    if (m.use > RIVER.fullUse || (p && pp && m.profit < p.profit && p.profit < pp.profit)) S.factor = Math.min(1, S.factor * (1 + RIVER.priceStep));
-    else if (p && m.t > p.t + 1e-9 && m.profit >= p.profit - 1e-9) S.factor = Math.max(RIVER.minFactor, S.factor * (1 - RIVER.priceStep));
-    S.months.push(m); if (S.months.length > 12) S.months.shift();
-    S.monthIdx = mi; S.cur = { t: 0, revenue: 0, cost: 0, cap: 0 };
-  }
-  S.waitT = 0;
 }
 // ---------- Le rail (12 décembre 2026) ----------
 // Les cases d'une ligne droite entre deux cases (pas à pas, sans diagonale)
@@ -1280,7 +1242,7 @@ function anchorageWeek() {
       const c = demurrageWeekly(s);
       if (c > 0 && payDemurrage(s, c) && !s.demurrageLogged) {
         s.demurrageLogged = true;
-        addLog(`Le navire ${s.name} attend depuis plus de ${fmt(ANCHORAGE.freeWeeks)} semaines : surestaries de ${fmt(c)} par semaine, payées par ${demurrageLabel[s.owner] || (worksOwner(s.owner) ? worksOwner(s.owner).name : `la ${houseName(houseCountry(s.owner))}`)} à ${ROUTES[s.route || 'bahari'].name}, tant qu’il n’a pas fini de décharger.`);
+        addLog(`Le navire ${s.name} attend depuis plus de ${fmt(ANCHORAGE.freeWeeks)} semaines : surestaries de ${fmt(c)} par semaine, payées par ${demurrageLabel[s.owner] || (worksOwner(s.owner) ? worksOwner(s.owner).name : transportOwner(s.owner) ? transportOwner(s.owner).name || RIVER.name : `la ${houseName(houseCountry(s.owner))}`)} à ${ROUTES[s.route || 'bahari'].name}, tant qu’il n’a pas fini de décharger.`);
       }
     }
     if (s.status === 'anchor' && age >= free && s.owner !== 'private' && !s.autoRedirected && !s.manualRedirected) {
@@ -1452,7 +1414,8 @@ function transportGoods() {
   // Les chômeurs de la case de départ et de ses voisines (emploi par case : localEmployment, sim_labor.js), une fois par semaine
   const portersLeft = new Map(), portersAt = c => { const k = c.x + ',' + c.y; if (!portersLeft.has(k)) { let u = 0; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const n = inMap(c.x + dx, c.y + dy) && cellAt(c.x + dx, c.y + dy); if (n) u += n.unemployed || 0; } portersLeft.set(k, u); } return portersLeft.get(k); };
   state.portersWeek = { n: 0, t: 0, cost: 0 };
-  if (state.stf) { state.stf.free = armedBarges(); state.stf.cur.cap += armedBarges() * RIVER.bargeT * 7 / 6; }
+  for (const { S } of riverOps()) { S.free = armedOf(S); S.cur.cap += armedOf(S) * RIVER.bargeT * 7 / 6; }
+  const quayLeft = new Map(riverPorts().map(d => [d.id, riverQuayT(d)])); // ce que chaque quai du fleuve peut encore manier cette semaine
   const cls = new Map(state.transports.map(o => [o, transportClass(o)]));
   const byTons = [...state.transports].sort((a, b) => cls.get(a) - cls.get(b)
     || !!GOODS[b.good].perishable - !!GOODS[a.good].perishable // ce qui se gâte part d'abord
@@ -1496,20 +1459,26 @@ function transportGoods() {
     if (state.stf && !(o.facility && !o.contract && !o.payer)) {
       const V = from.id !== toD.id && !o.tonsEach ? riverRoute(from, toD, o.good) : null;
       if (V) {
-        const R = V.R, perBargeWeek = RIVER.bargeT * 7 / R.roundDays, capT = state.stf.free * perBargeWeek, hs = haulersOf(o), mine = hs.reduce((t, h) => t + Math.max(0, free.get(h.id) || 0), 0);
-        const legWeeks = V.legs.reduce((t, [a, b]) => t + 1 / Math.max(1e-9, cartTonsPerWeek({ ...o, from: a.id, to: b.id })), 0), road = Math.min(Infinity, ...V.legs.map(([a, b]) => roadRoom(cellOf(a), cellOf(b)))), cartT = legWeeks > 0 ? mine / legWeeks : Infinity; // les charrettes des deux bouts
-        const q = lotDown(o.good, Math.max(0, Math.min(want, Math.min(capT, cartT, road) / tonsOf(o))));
-        state.stf.waitT += Math.max(0, Math.min(want * tonsOf(o), cartT, road) - q * tonsOf(o));
-        if (q > 1e-9) {
-          const t = q * tonsOf(o), fee = t * V.tot, mineFee = t * V.perT, sh = V.tot > 0 ? V.perT / V.tot : 1; let cw = t * legWeeks;
+        const R = V.R, perBargeWeek = RIVER.bargeT * 7 / R.roundDays, hs = haulersOf(o), T1 = tonsOf(o), ops = riverOps().sort((x, y) => riverPrice(V, x.S) - riverPrice(V, y.S));
+        const legWeeks = V.legs.reduce((t, [a, b]) => t + 1 / Math.max(1e-9, cartTonsPerWeek({ ...o, from: a.id, to: b.id })), 0);
+        // Ce que les charrettes des deux bouts, la route et les deux quais laissent passer
+        const ends = () => { const mine = hs.reduce((t, h) => t + Math.max(0, free.get(h.id) || 0), 0); return Math.min(legWeeks > 0 ? mine / legWeeks : Infinity, ...V.legs.map(([a, b]) => roadRoom(cellOf(a), cellOf(b))), quayLeft.get(V.P.id) ?? 0, quayLeft.get(V.Q.id) ?? 0); };
+        // Le moins cher d'abord, puis le suivant quand ses chalands sont pleins (la concurrence, 26 décembre 2026)
+        for (const { k, S } of ops) {
+          const perT = riverPrice(V, S), tot = V.cartT + V.dues + perT; if (tot >= landCost(o.good, from, toD) / Math.max(1e-9, GOODS[o.good].tons) * RIVER.wins) continue;
+          const q = lotDown(o.good, Math.max(0, Math.min(wantLeft, Math.min(S.free * perBargeWeek, ends()) / T1))); if (!(q > 1e-9)) continue;
+          const t = q * T1, fee = t * tot, s1 = Math.round(perT / tot * 1e5) / 1e5, f1 = Math.round(V.dues / tot * 1e5) / 1e5, carrier = `riv|${k}|${s1}|${f1}|${V.P.id}|${V.Q.id}`; let cw = t * legWeeks;
           for (const h of hs) { if (cw <= 1e-9) break; const f = Math.max(0, free.get(h.id) || 0), n = Math.min(f, cw); if (n > 0) { free.set(h.id, f - n); cw -= n; } } for (const [a, b] of V.legs) roadPass(cellOf(a), cellOf(b), t);
-          state.stf.free -= t / perBargeWeek; state.stf.cur.t += t; state.stf.moved = (state.stf.moved || 0) + t; { const k = V.P.id + '>' + V.Q.id, X = state.stf.ways = state.stf.ways || {}, w = X[k] = X[k] || { t: 0, v: 0, last: 0 }; w.t += t; w.v += mineFee; w.last = state.day; }
-          if (!well) from.stock[o.good] = available - q;
-          o.qty -= q; o.blocked = null; wantLeft = want - q;
-          state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: q, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(V.days), river: true, carrier: sh > 0.999 ? 'stf' : 'stf*' + Math.round(sh * 1e4) / 1e4, fee: o.contract ? fee : undefined , atelierMat: o.atelierMat });
-          if (!o.contract) { payOrderFee(o, fee); stfBill(mineFee); if (fee - mineFee > 0) { if (state.snt) sntBill(fee - mineFee); else flow('cartage', fee - mineFee); } }
-          if (wantLeft <= 1e-9) continue;
+          S.free -= t / perBargeWeek; S.cur.t += t; S.moved = (S.moved || 0) + t; for (const d of [V.P, V.Q]) { quayLeft.set(d.id, quayLeft.get(d.id) - t); d.quayT = (d.quayT || 0) + t; }
+          { const X = state.stf.ways = state.stf.ways || {}, w = X[V.P.id + '>' + V.Q.id] = X[V.P.id + '>' + V.Q.id] || { t: 0, v: 0, last: 0 }; w.t += t; w.v += t * perT; w.last = state.day; }
+          if (!well) from.stock[o.good] = available - (want - wantLeft) - q;
+          o.qty -= q; o.blocked = null; wantLeft -= q;
+          state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: q, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(V.days), river: true, carrier, fee: o.contract ? fee : undefined, atelierMat: o.atelierMat });
+          if (!o.contract) { payOrderFee(o, fee); carrierBill(carrier, fee); }
+          if (wantLeft <= 1e-9) break;
         }
+        if (wantLeft > 1e-9) { const w = Math.max(0, Math.min(wantLeft * T1, ends())); for (const { S } of ops) S.waitT += w / ops.length; } // ce qui aurait pris l'eau avec plus de chalands
+        if (wantLeft <= 1e-9) continue;
       }
     }
     if (wantLeft < want) { if (!well) available -= want - wantLeft; want = wantLeft; }

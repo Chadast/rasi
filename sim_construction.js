@@ -855,6 +855,8 @@ function completeProject(p) {
     const d = depotById(p.depotId);
     d.annexes = (d.annexes || 0) + 1;
     addLog(`Entrepôt annexe du port ${d.name} : ${fmt(WAREHOUSE.capacityT)} t de plus sur les docks (${fmt(capacityOf(d))} t en tout).`);
+  } else if (tpl && tpl.effect && tpl.effect.riverQuay) {
+    const d = state.depots.find(x => x.riverPort && x.x === p.x && x.y === p.y); if (d) { d.quaysMore = (d.quaysMore || 0) + 1; d.quayFull = 0; addLog(`${d.name} : un appontement de plus, ${fmt(riverQuayT(d))} t par semaine.`); }
   } else if (tpl && tpl.effect && tpl.effect.warehouse) {
     const d = depotById(p.depotId);
     d.warehouse = true;
@@ -864,7 +866,7 @@ function completeProject(p) {
     const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
     if (d.id !== state.port.depotId) d.name = `Entrepôt ${dePlace(cellAt(d.x, d.y))}${others ? ' ' + (others + 1) : ''}`;
     d.capacity = d.capacity || WAREHOUSE.capacityT;
-    if (tpl.effect.riverPort) { d.riverPort = true; d.name = `Port fluvial ${cellName(d)}`; riverCompany(); addLog(`${d.name} ouvert : les chalands de la ${RIVER.name} y chargent.`); }
+    if (tpl.effect.riverPort) { d.riverPort = true; d.name = `Port fluvial ${cellName(d)}`; riverCompany(); addLog(`${d.name} ouvert : son autorité loue le quai à tous les bateliers, au même tarif.`); }
     // Une première flotte, prise au port s'il en a assez ; le reste s'affecte ou s'achète au Commerce
     const port = portDepot();
     const moved = d.id === port.id ? 0 : Math.min(2, Math.max(0, (port.carts || 0) - 4));

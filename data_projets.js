@@ -51,6 +51,16 @@ const PROJECTS = {
     effect: { quay: 'wild' },
   },
   // Lot V4-L1 : l'équipement d'un quai (une catégorie de biens, au choix à la commande) : le tiers d'un quai en bois
+  riverQuay: {
+    cat: 'ports',
+    name: 'Appontement fluvial',
+    ministry: 'transport',
+    description: 'Un appontement de plus à un port fluvial : 60 tonnes de plus par semaine. L’autorité du port le bâtit sur ses recettes.',
+    site: 'river', repeatable: true, hidden: true,
+    materials: { sawnWood: 18, tools: 2 },
+    labor: { N: { monthMen: 5, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { riverQuay: true },
+  },
   quayGear: {
     cat: 'ports',
     name: 'Équipement de quai',
@@ -123,7 +133,7 @@ const PROJECTS = {
     cat: 'ports',
     name: 'Port fluvial',
     ministry: 'transport',
-    description: 'Un appontement de bois et un entrepôt au bord du fleuve : les chalands de la Société des transports fluviaux y chargent. Le premier se bâtit au poste frontière nord, là où le fleuve entre dans Rasi.',
+    description: 'Un appontement de bois et un entrepôt au bord du fleuve : les chalands y chargent. Son autorité publique loue le quai à tous les bateliers, au même tarif. Le premier se bâtit au poste frontière nord, là où le fleuve entre dans Rasi.',
     site: 'river', repeatable: true,
     materials: { sawnWood: 30, bricks: 6, tools: 5 },
     labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },

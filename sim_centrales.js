@@ -245,7 +245,7 @@ function centralCover() {
     // Un chantier paie ses achats à l'arrivée, sur son propre financement (l'État, la caisse du district, la société) : jamais d'avance du Trésor
     const bz = k.startsWith('build:') ? centralSites().find(z => z.acct === k) : null, bp = bz && projectById(bz.project);
     if (k === 'snt') { const T = state.snt; T.cash -= need; T.cum.parcBuys = (T.cum.parcBuys || 0) + need; e.cash = 0; continue; } // (le compte de résultat les prend quand ils servent : au parc, ou mangés)
-    if (k === 'stf' || k.startsWith('rail:')) { const A = k === 'stf' ? state.stf : railLines().find(L => 'rail:' + L.id === k); if (A) { A.cash -= need; e.cash = 0; continue; } } // une compagnie de transport paie ses achats sur sa caisse // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
+    if (k === 'stf' || k.startsWith('rail:') || k.startsWith('boat:')) { const A = transportOwner(k); if (A) { A.cash -= need; e.cash = 0; continue; } } // une compagnie de transport paie ses achats sur sa caisse // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
     if (houseCountry(k)) { const h = houseOf(houseCountry(k)); if (h) houseMoney(h, need); continue; } // une maison de commerce à découvert : son pays lui envoie de l'argent
     if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
     if (bp) { payProject(bp, need); siteSpent(bp, need); if (!selfBuilt(bp)) noteWorksSpend(need, bp.ministry); e.cash = 0; continue; }
@@ -330,7 +330,7 @@ function ensureVilleWarehouse(m) {
 }
 // Le compte qui paie ce qu'un propriétaire fait bâtir : une centrale ('cap', 'exp', 'ville', 'reserve'), la Société ('snd') ou l'autorité d'un port ('port:<dépôt>').
 // Sa caisse paie ; à découvert, sa tutelle avance (le Trésor : centralCover, ou l'avance de la Société), remboursée sur ses recettes
-const ownerAcctOf = key => key.startsWith('port:') ? portAcct(allPorts().find(P => P.depotId === Number(key.slice(5))) || { depotId: Number(key.slice(5)) })
+const ownerAcctOf = key => key.startsWith('river:') ? riverAcct(depotById(Number(key.slice(6))) || { id: Number(key.slice(6)) }) : key.startsWith('port:') ? portAcct(allPorts().find(P => P.depotId === Number(key.slice(5))) || { depotId: Number(key.slice(5)) })
   : centralAcct(key, { cap: CENTRALES.capName, exp: CENTRALES.expName, ville: CENTRALES.villeName, reserve: 'Réserve stratégique' }[key] || key);
 const warehouseOwnerKey = d => { const o = whOwner(d); return o === 'port' ? (allPorts().some(P => P.depotId === d.id) ? 'port:' + d.id : null) : ['cap', 'exp', 'ville', 'reserve', 'snd'].includes(o) ? o : null; };
 // L'agrandissement des entrepôts à propriétaire (centrales, y compris de ville, Société, réserve) : plein à 80 % pendant 8 semaines de suite,
@@ -517,7 +517,7 @@ function centralesDividend() {
   let total = 0;
   for (const k in C.accts) {
     const e = C.accts[k];
-    if (e.advance > 0 || e.cash <= 0 || houseCountry(k)) continue; // la caisse d'une maison de commerce n'est pas à l'État
+    if (e.advance > 0 || e.cash <= 0 || houseCountry(k) || k.startsWith('river:')) continue; // la caisse d'une maison de commerce n'est pas à l'État ; un port fluvial garde ses recettes pour ses appontements (riverPortsWeek)
     const month = C.sites.filter(z => z.acct === k).reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0);
     const pay = e.cash - Math.max(month, 1);
     if (pay < 1) continue;

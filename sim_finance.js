@@ -985,7 +985,7 @@ function moneyAccounts() {
     snd: state.snd.cash,
     snt: state.snt ? state.snt.cash : 0,
     ateliers: (state.ateliers || []).reduce((t, a) => t + a.cash, 0) + (state.btpGuests || []).reduce((t, a) => t + a.cash, 0), // et les entreprises de travaux du continent, pour l'argent qu'elles ont ici
-    carriers: (state.stf ? state.stf.cash : 0) + (state.railLines || []).reduce((t, L) => t + L.cash, 0), // 12 décembre 2026 : la compagnie du fleuve (puis celles du rail)
+    carriers: (state.stf ? state.stf.cash : 0) + (state.boats || []).reduce((t, B) => t + B.cash, 0) + (state.railLines || []).reduce((t, L) => t + L.cash, 0), // 12 décembre 2026 : la compagnie du fleuve (puis celles du rail)
     firms: (state.firms || []).reduce((t, x) => t + x.cash, 0),
     traders: ((state.traders || {}).cash || 0) + (state.merchants || []).reduce((t, x) => t + x.cash, 0)
       + Object.values(state.markets || {}).reduce((t, m) => t + merchantQueue(m).reduce((s, c) => s + c.cash, 0), 0),

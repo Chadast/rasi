@@ -74,7 +74,7 @@ function postsWeek() {
 }
 // Le dédouanement d'une cargaison (tonnes) : facturé à son propriétaire, encaissé par le poste ; rend le montant
 // Le compte d'une compagnie de transport, propriétaire d'une importation : une ligne de chemin de fer ('rail:<id>') ou la Société du fleuve ('stf')
-const transportOwner = owner => owner === 'stf' ? state.stf : typeof owner === 'string' && owner.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === owner) || null : null;
+const transportOwner = owner => owner === 'stf' ? state.stf : typeof owner === 'string' && owner.startsWith('boat:') ? (state.boats || []).find(B => 'boat:' + B.id === owner) || null : typeof owner === 'string' && owner.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === owner) || null : null;
 // Une locomotive, un wagon ou un chaland importé arrive : il entre en service chez sa compagnie (et sort de sa commande en cours)
 function fleetArrive(s, n) {
   const A = transportOwner(s.owner); if (!A) return false;
