@@ -22,9 +22,26 @@ function produceFacility(g) {
   return ts.sort((a, b) => siteBuildCost(a) - siteBuildCost(b))[0] || null;
 }
 // La matière d'une usine : ce qui se coupe, se creuse ou se récolte (un site sans intrant le produit). Un ministre ne propose pas l'usine sans elle (25 décembre 2026)
-const rawNeeds = t => Object.keys(inputsOf(FACILITIES[t])).filter(g => { const p = !GOODS[g].well && produceFacility(g); return p && !Object.keys(inputsOf(FACILITIES[p])).length; });
-const rawMissing = t => rawNeeds(t).filter(g => { const p = produceFacility(g), tpl = facilityTemplate(p); return goodMonth(g).prod < 1 && !state.facilities.some(f => f.type === p && !f.ruin) && !state.projects.some(q => q.type === tpl && ['active', 'queued'].includes(q.status)); });
-const rawPossible = t => rawMissing(t).every(g => { const tpl = PROJECTS[facilityTemplate(produceFacility(g))]; return ministryActive(tpl.ministry) && state.cells.some(c => isLandCell(c) && !siteError(tpl, c)); });
+// 26 décembre 2026 : la règle remonte toute la chaîne (une laiterie veut un ranch, une tannerie un abattoir, donc un ranch), et l'on propose toujours le premier maillon qui manque en partant du bas.
+// Une matière qui s'importe à un prix raisonnable ne retient personne.
+const RAW_FROM = { cattle: 'ranch', hides: 'slaughterhouse' }, RAW_IMPORT = 1.5; // les bêtes viennent des ranchs, les peaux des abattoirs ; une matière importée jusqu'à une fois et demie son prix de référence convient
+const rawMaker = g => RAW_FROM[g] || (GOODS[g].well ? null : produceFacility(g));
+const rawBought = g => { if (g === 'cattle' || !importableGood(g)) return false; const r = bestRoute(g); return !!r && r.cost <= GOODS[g].importPrice * RAW_IMPORT; };
+const rawNeeds = t => Object.keys(inputsOf(FACILITIES[t])).filter(g => { const p = rawMaker(g); return p && (RAW_FROM[g] || GOODS[g].localOnly || GOODS[g].perishable || !Object.keys(inputsOf(FACILITIES[p])).length) && !rawBought(g); });
+const rawThere = (g, p = rawMaker(g)) => goodMonth(g).prod >= 1 || state.facilities.some(f => f.type === p && !f.ruin) || state.projects.some(q => q.type === facilityTemplate(p) && ['active', 'queued'].includes(q.status));
+function rawMissing(t, seen = []) { // les biens dont il faut d'abord le premier producteur
+  if (seen.includes(t)) return []; const out = [];
+  for (const g of rawNeeds(t)) { if (rawThere(g)) continue; const up = rawMissing(rawMaker(g), [...seen, t]); out.push(...(up.length ? up : [g])); }
+  return [...new Set(out)];
+}
+const rawPossible = t => rawMissing(t).every(g => { const tpl = PROJECTS[facilityTemplate(rawMaker(g))]; return ministryActive(tpl.ministry) && state.cells.some(c => isLandCell(c) && !siteError(tpl, c)); });
+// Ce qui manque vraiment d'un bien, par mois (26 décembre 2026) : ce qu'on importe et ce que l'étranger attend, moins ce que nos sites feraient à effectif plein, moins ce qui est déjà en chantier
+function goodGap(g) {
+  const b = goodMonth(g), t = produceFacility(g), miss = b.imp + exportDemandMonth(g).q; if (!t) return { miss, spare: 0, pub: 0, coming: 0, sites: 0, net: miss };
+  const S = state.facilities.filter(f => !f.ruin && FACILITIES[f.type].output === g), full = f => siteOutputMonth(FACILITIES[f.type], fullStaff(f)) * (techEffects(f).output || 1), room = L => L.reduce((s, f) => s + Math.max(0, full(f) - (f.lastOutput || 0) * WEEKS_PER_MONTH), 0), spare = room(S), pub = room(S.filter(f => !f.firm && maxOf(f, 'N') > (f.wanted.N || 0)));
+  const coming = state.projects.reduce((s, p) => { if (!['active', 'queued'].includes(p.status)) return s; if (p.type === facilityTemplate(t)) return s + siteOutputMonth(FACILITIES[t]); const f = p.type === 'expand' && facilityById(p.facilityId); return f && f.type === t ? s + full(f) * 0.5 / Math.max(1, f.level || 1) : s; }, 0);
+  return { t, miss, spare, pub, coming, sites: S.length, net: Math.max(0, miss - spare - coming) };
+}
 const produceMinistry = g => { const t = produceFacility(g); return t ? PROJECTS[facilityTemplate(t)].ministry : 'economy'; };
 // Une cible lisible : arrondie vers le haut (unités sous 10, puis par 5, par 10, par 50)
 const roundTarget = x => x <= 10 ? Math.ceil(x) : x <= 100 ? Math.ceil(x / 5) * 5 : x <= 1000 ? Math.ceil(x / 10) * 10 : Math.ceil(x / 50) * 50;
@@ -313,8 +330,8 @@ function objSteps(o, taken) {
       for (const f of publicSites(t).filter(f => !f.ruin && staffMode(f) === 'fixed' && Object.keys(def.max).some(q => (f.wanted[q] || 0) < maxOf(f, q))))
         out.push(actionStep('staff:' + f.id, `Porter l’effectif de ${facilityName(f)} au maximum`, 'fait à la validation', { do: 'staffMax', facilityId: f.id }));
       const raw = rawMissing(t); // la matière d'abord : son site entre dans la marche à suivre, avant l'usine
-      for (const g of raw) { const xs = siteSteps(produceFacility(g), gap() * inputsOf(def)[g] * GOODS[g].tons, taken); out.push(...(xs.length ? xs : [actionStep('raw:' + g, `Trouver ${ofGood(g).replace(/^de |^d’/, m => m === 'de ' ? 'du ' : 'de l’')} d’abord : aucun lieu connu pour en produire`, 'Mines › Prospection')])); }
-      if (rawPossible(t)) out.push(...siteSteps(t, gap() * GOODS[a].tons, taken)); // sans sa matière, l'usine attend
+      for (const g of raw) { const xs = siteSteps(rawMaker(g), gap() * (inputsOf(def)[g] || 0.1) * GOODS[g].tons, taken); out.push(...(xs.length ? xs : [actionStep('raw:' + g, `Trouver ${ofGood(g).replace(/^de |^d’/, m => m === 'de ' ? 'du ' : 'de l’')} d’abord : aucun lieu connu pour en produire`, 'Mines › Prospection')])); }
+      if (!raw.length) out.push(...siteSteps(t, Math.max(0, gap() - goodGap(a).spare) * GOODS[a].tons, taken)); // sans sa matière, l'usine attend ; ce que nos sites feraient à effectif plein compte d'abord
       for (const g of Object.keys(inputsOf(def))) if (!raw.includes(g) && goodMonth(g).prod < 1) out.push(actionStep('input:' + g,
         `Intrant : ${GOODS[g].name.toLowerCase()} n’est pas produit dans le pays${GOODS[g].localOnly ? ' et ne s’importe pas : bâtir aussi sa filière' : ' : il sera importé'}`, GOODS[g].localOnly ? 'à prévoir' : 'automatique'));
       break;

@@ -240,7 +240,7 @@ function setupUi() {
       toast(raw === '' || !Number.isFinite(Number(raw)) ? 'Tapez un niveau à atteindre.' : setSitesTarget(ids, Number(raw)) || 'Niveau visé fixé : l’entreprise lance les agrandissements, un niveau après l’autre');
       e.target.blur(); render(); return;
     }
-    if (e.target.dataset.goal) { const d = e.target.dataset, W = ui.goal && ui.goal.t === d.t ? ui.goal : { t: d.t, k: 'out', n: '', y: 2 }; W[d.goal] = d.goal === 'k' ? e.target.value : e.target.value === '' ? '' : Number(e.target.value); ui.goal = W; render(); return; } // la cible d'une entreprise, avant de la proposer
+    if (e.target.dataset.goal) { const d = e.target.dataset, W = ui.goal && ui.goal.t === d.t ? ui.goal : { t: d.t, n: {}, y: 2 }; if (d.goal === 'n') W.n[d.tr] = e.target.value === '' ? '' : Number(e.target.value); else W.y = Number(e.target.value); ui.goal = W; render(); return; } // la cible d'une entreprise, avant de la proposer
     if (e.target.dataset.sitesStaff) { // lot R14b : le même effectif pour tous les sites d'une ligne
       setSitesStaff(e.target.dataset.sitesStaff.split(',').map(Number), e.target.value);
       e.target.blur(); render(); return;

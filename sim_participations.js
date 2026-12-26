@@ -53,7 +53,7 @@ function moveSites(ids, to) {
       O.stock -= stock; D.stock += stock2; O.dotations -= net; D.dotations += net; O.reserves -= stock + cash - debt; D.reserves += stock2 + cash - debt;
     }
     if (isGroup(k)) groupRefresh(k);
-    if (e.goal && !dest.goal && !publicSites(k).some(f => !f.ruin)) { dest.goal = e.goal; delete e.goal; } // tous ses sites partent : la cible les suit
+    for (const y of new Set(mine.map(f => f.type))) if ((e.goals || {})[y] && !madeBy(k, y).length) { (dest.goals = dest.goals || {})[y] = dest.goals[y] || e.goals[y]; delete e.goals[y]; if (!Object.keys(e.goals).length) delete e.goals; } // tous les sites d'un métier partent : sa cible les suit
     if (e.shares && !publicSites(k).some(f => !f.ruin)) delete e.shares; // plus aucun site : ses actionnaires ont été payés, la société redevient une coquille de l'État
   }
   if (isGroup(to)) groupRefresh(to);

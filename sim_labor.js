@@ -301,7 +301,7 @@ const adjStaff = f => Object.keys(staffUnit(f)).reduce((t, q) => t + (f.wanted[q
 function staffMode(f) {
   if (f.firm) return 'auto';
   const d = fxS('entDoctrine');
-  return d === 'mixte' ? 'auto' : d === 'etat' ? f.staffMode || 'fixed' : f.staffMode || 'auto';
+  return d === 'mixte' ? 'auto' : d === 'etat' ? goalCovers(f) ? 'auto' : f.staffMode || 'fixed' : f.staffMode || 'auto'; // une cible règle elle-même l'effectif
 }
 // Plancher de l'État : au plus STAFFING.floorMaxShare (50 %) de l'effectif maximal du site, en personnes entières
 const staffFloorMax = f => Math.floor(Object.keys(staffUnit(f)).reduce((t, q) => t + maxOf(f, q), 0) * STAFFING.floorMaxShare + 1e-9);
@@ -372,19 +372,20 @@ function staffAdjustMonth() {
     const famine = isFoodSite(f) && !!state.hh && state.hh.coverage < HEALTH.famineBelow;
     f.cover = cover;
     if (staffMode(f) !== 'auto' || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
-    if (!(o.expected > 1e-9) && !(o.stock > 1e-9)) continue; // ni demande ni stock : rien à lire
+    const goal = !f.firm && goalCovers(f);
+    if (!goal && !(o.expected > 1e-9) && !(o.stock > 1e-9)) continue; // ni demande ni stock : rien à lire
     const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);
     const minU = Math.ceil(staffMin(f) / size - 1e-9);
     const maxU = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => maxOf(f, q) / k)) + 1e-9);
     let target = staffTargetUnits(f, o, minU, maxU), why = '';
-    { const w = goalUnits(f, maxU); if (w > target) { target = w; f.goalPush = true; } else f.goalPush = false; } // la cible proposée par l'État (doctrine mixte)
+    { const w = goal ? goalUnits(f, maxU) : 0; if (w > target) { target = w; f.goalPush = true; } else f.goalPush = false; } // la cible fixée par l'État
     if (target > n) {
       if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
-      if (!famine && !workerPays(f, g)) { target = n; why = 'un ouvrier de plus ne rapporte pas son salaire'; }
+      if (!famine && !(f.goalPush && stateRuns()) && !workerPays(f, g)) { target = n; why = 'un ouvrier de plus ne rapporte pas son salaire'; }
     }
     if (target === n) continue;
     // Chaque mois, l'effectif comble un quart de l'écart avec l'effectif voulu, à la hausse comme à la baisse (au moins une unité)
-    const step = Math.max(1, Math.round(Math.abs(target - n) * S.targetGap));
+    const step = Math.max(1, Math.round(Math.abs(target - n) * (f.goalPush && stateRuns() ? GOAL.step : S.targetGap)));
     let n2;
     if (target > n) n2 = Math.min(target, n + step); // sans personne de libre, le poste s'ouvre quand même : elle ira chercher ses ouvriers chez les autres (24 décembre 2026)
     else n2 = Math.max(target, n - step, Math.min(n, minU));

@@ -341,12 +341,13 @@ const REC_GEN = {
           go: goTo('construction') });
         continue;
       }
-      const b = goodMonth(g), ex = exportDemandMonth(g), val = b.imp * (GOODS[g].importPrice || 0) + ex.v;
-      if (val < RECOMMENDATIONS.importValueMonth) continue;
-      const per = siteOutputMonth(FACILITIES[t]), n = per > 0 ? Math.min(5, Math.ceil((b.imp + ex.q) / per)) : 0;
+      const b = goodMonth(g), ex = exportDemandMonth(g), val = b.imp * (GOODS[g].importPrice || 0) + ex.v, gap = goodGap(g);
+      if (val < RECOMMENDATIONS.importValueMonth || gap.net < siteOutputMonth(FACILITIES[t]) * 0.2 && !(gap.pub > gap.miss * 0.2)) continue; // ce qui est en chantier, ou nos sites remplis, suffira
+      const per = siteOutputMonth(FACILITIES[t]), n = per > 0 && gap.net > 0 ? Math.min(5, Math.ceil(gap.net / per)) : 0;
       out.push({ key: 'subst:' + g, prio: Math.min(90, 40 + val / 100), title: b.imp > ex.q ? `Produire ${ofGood(g).replace(/^de |^d’/, '')} dans le pays` : `Produire plus ${ofGood(g)} pour l’export`,
         text: `Le pays consomme ${cargo(g, b.use)} par mois, en produit ${cargo(g, b.prod)}${b.imp > 1e-6 ? ` et en importe ${cargo(g, b.imp)} (environ ${fmt(b.imp * (GOODS[g].importPrice || 0))} par mois qui partent à l’étranger)` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ; ' : ', et '}les acheteurs étrangers en attendent ${cargo(g, ex.q)} de plus par mois (contrats non livrés, accords non remplis, environ ${fmt(ex.v)})` : ''}. `
           + (n ? `Un site « ${FACILITIES[t].name.toLowerCase()} » en produit environ ${cargo(g, per)} par mois : ${n === 1 ? 'un site couvrirait' : `${fmtP(n)} sites couvriraient`} l’écart.` : '')
+          + (gap.spare > gap.miss * 0.2 ? ` Nos sites ne tournent pas à plein : remplis, ils en feraient ${cargo(g, gap.spare)} de plus.` : '') + (gap.coming > 0 ? ` Les chantiers ouverts en apporteront ${cargo(g, gap.coming)}.` : '')
           + rawSay,
         go: goTo('construction') });
     }

@@ -175,7 +175,7 @@ function pfPageHtml(p) {
   if (p.kind === 'works') {
     const w = p.w, X = affWorksText(w), O = affWorksOptions(), T = pfTotals(p.key, O);
     return page({ date: w.month, title: `Point des chantiers`, sign: pfSign('works'), big: `<div class="pf-big">${[[w.done, w.done > 1 ? 'finis' : 'fini'], [w.queue, `en file${w.dq ? ` (${fmtSigned(w.dq)})` : ''}`], [w.stopped, w.stopped > 1 ? 'à l’arrêt' : 'à l’arrêt']].map(([n, l]) => `<div><b>${fmt(n)}</b><small>${l}</small></div>`).join('')}</div>`,
-      secs: pfSec('Ce qui freine', `<p>Monsieur le Gouverneur, ${esc(X.brake.charAt(0).toLowerCase() + X.brake.slice(1))}</p>${X.cap ? `<p>${esc(X.cap)}</p>` : ''}`) + pfSec('Suites', `<p>${esc(X.lead)}</p>`),
+      secs: pfSec('Ce qui freine', `<p>Monsieur le Gouverneur, ${esc(X.brake.charAt(0).toLowerCase() + X.brake.slice(1))}</p>${X.cap ? `<p>${esc(X.cap)}</p>` : ''}${X.more ? `<p>${esc(X.more)}</p>` : ''}`) + (w.by ? pfSec('Qui bâtit', worksSplitHtml(w.by)) : '') + pfSec('Suites', `<p>${esc(X.lead)}</p>`),
       head: 'Les leviers proposés', choices: O.length ? pfOptionsHtml(p.key, O) : '<p class="pf-none">Rien à régler ce mois-ci : les chantiers suivent leur cours.</p>', rows: T.rows,
       foot: `${paraLinkHtml(p)}<span></span>${T.n ? pfButton('para-file', 'Lu, rien à faire', 'data-key="works"') : ''}${button('para-order', T.n ? `Lu, appliquer ${fmt(T.n)} levier${T.n > 1 ? 's' : ''}` : 'Lu', 'data-key="works" class="pf-main"')}` });
   }

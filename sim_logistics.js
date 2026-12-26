@@ -256,7 +256,7 @@ function stockTargets() {
   // Recherche : quelques semaines des biens des essais des programmes qui travaillent (plus la traversée s'ils s'importent), à son dépôt
   const progs = ((state.research && state.research.programs) || []).filter(p => TECHS[p.tech] && !p.paused && techLeft(p.tech) > 0);
   const rw = progs.length ? researchDepot(true) : null;
-  if (rw) for (const p of progs) for (const [g, q] of Object.entries(trialGoodsFor(trialValueWeek(p.tech, p.working || p.teams, p.pace), p.pace)))
+  if (rw) for (const p of progs) for (const [g, q] of Object.entries(trialGoodsFor(p.tech, trialValueWeek(p.tech, p.working || p.teams, p.pace), p.pace)))
     add(rw, g, q * (RESEARCH.trialStockWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks)), null, false, false, null, true);
   for (const w of warehouses().filter(x => !whPrivate(x))) for (const g in w.reserve || {}) if (whAccepts(w, g, 'reserve')) add(whOwner(w) === 'snd' ? w : sndStockDepot(), g, w.reserve[g], null, true); // lot V4E : la réserve fixée au port ou au poste frontière est gardée dans l'entrepôt de la Société (au port tant qu'elle n'en a pas)
   // Stock de sécurité (politique commerciale) : tant de semaines de consommation du pays, gardées au port d'arrivée

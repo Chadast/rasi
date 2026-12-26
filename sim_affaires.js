@@ -294,15 +294,17 @@ const AFFAIRS = {
     openOf: (a, i) => a.d.low ? ['la demande {de} se réveille, et nos sites en sortent {prod} par mois.', 'on nous réclame ce que nous ne savons pas encore fournir. Production {de} : {prod} par mois.', 'il y a des clients pour ce que nous ne fabriquons pas. Nos sites sortent {prod} {de} par mois.'.replace(' {de}', '')][i % 3] : AFFAIRS.subst.open[i % 3],
     title: a => `Produire plus ${a.d.de}`,
     open: ['le pays consomme {use} par mois. Nos sites en sortent {prod}.', 'chaque mois, il nous faut {use}. Le pays en donne {prod}.', 'nous pourrions faire ici ce que nous attendons du large. Il nous faut {use} par mois. Production du pays : {prod}.'],
-    cause(a) { const g = a.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), v = b.imp * (GOODS[g].importPrice || 0); return cd && cd.cover < CONSTRUCTION_DEMAND.coverLow ? `Les chantiers prévus en demanderont ${affN(g, cd.total)} sur un an ; nos sites, même pleins, en feraient ${affN(g, cd.cap)}.` : v > 50 ? `Le reste vient de l’étranger : environ ${fmt(Math.round(v))} qui sortent du pays chaque mois.` : 'Des acheteurs attendent, chez nous ou à l’étranger, et nous ne pouvons pas les servir.'; },
+    cause(a) { const g = a.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), v = b.imp * (GOODS[g].importPrice || 0); return (cd && cd.cover < CONSTRUCTION_DEMAND.coverLow ? `Les chantiers prévus en demanderont ${affN(g, cd.total)} sur un an ; nos sites, même pleins, en feraient ${affN(g, cd.cap)}.` : v > 50 ? `Le reste vient de l’étranger : environ ${fmt(Math.round(v))} qui sortent du pays chaque mois.` : 'Des acheteurs attendent, chez nous ou à l’étranger, et nous ne pouvons pas les servir.') + (G => (G.spare > G.miss * 0.2 ? ` Nos ${fmt(G.sites)} site${G.sites > 1 ? 's' : ''} ne tourne${G.sites > 1 ? 'nt' : ''} pas à plein : rempli${G.sites > 1 ? 's' : ''}, ${G.sites > 1 ? 'ils' : 'il'} en ferai${G.sites > 1 ? 'en' : ''}t ${affN(g, G.spare)} de plus.` : '') + (G.coming > 0 ? ` Les chantiers ouverts en apporteront ${affN(g, G.coming)}.` : ''))(goodGap(g)); },
     worse: true,
     after: () => [['Cette année', 'nous continuons d’acheter dehors, au prix des autres']],
     options(a) {
       const g = a.key.split(':')[1], t = produceFacility(g); if (!t) return [];
-      const per = siteOutputMonth(FACILITIES[t]), b = goodMonth(g), cd = constructionDemand(g), miss = Math.max(b.imp + exportDemandMonth(g).q, cd ? (cd.total - cd.cap) / 12 : 0), n = clamp(Math.ceil(miss / Math.max(1e-9, per)), 1, AFF.build), type = facilityTemplate(t), needs = Object.keys(inputsOf(FACILITIES[t])), raw = rawMissing(t);
+      const per = siteOutputMonth(FACILITIES[t]), b = goodMonth(g), cd = constructionDemand(g), miss = Math.max(b.imp + exportDemandMonth(g).q, cd ? (cd.total - cd.cap) / 12 : 0), G = goodGap(g), left = Math.max(0, miss - (cd ? 0 : G.spare) - G.coming), n = clamp(Math.ceil(left / Math.max(1e-9, per)), 1, AFF.build), type = facilityTemplate(t), needs = Object.keys(inputsOf(FACILITIES[t])), raw = rawMissing(t);
       const txt = k => `Environ ${affQ(g, per * k)} par mois une fois ouvert${k > 1 ? 's' : ''}.${needs.length ? ` Il faudra ${affList(needs.map(g => affWhat(g)))}.` : ''}`;
-      const src = raw.map(m => { const s = produceFacility(m), k = clamp(Math.ceil((inputsOf(FACILITIES[t])[m] || 0) * per / Math.max(1e-9, siteOutputMonth(FACILITIES[s]))), 1, AFF.build); return affBuild(facilityTemplate(s), k, { on: true, first: true, text: `Personne ne produit ${ofGood(m)} chez nous : ce site d’abord, sinon l’autre n’aura rien à travailler.` }); }).filter(Boolean); // la matière avant l'usine
-      return [...src, affBuild(type, 1, { x: n > 1 ? 'n' : undefined, on: n === 1 || raw.length > 0, text: txt(1) }), n > 1 && affBuild(type, n, { x: 'n', on: !raw.length, text: txt(n) })];
+      const src = raw.map(m => { const s = rawMaker(m), k = clamp(Math.ceil((inputsOf(FACILITIES[t])[m] || 0) * per / Math.max(1e-9, siteOutputMonth(FACILITIES[s]))), 1, AFF.build); return affBuild(facilityTemplate(s), k, { on: true, first: true, text: `Personne ne produit ${ofGood(m)} chez nous. ${FACILITIES[t].name} : quand ce chantier sera ouvert, sinon elle n’aura rien à travailler.` }); }).filter(Boolean); // la matière avant l'usine : on ne propose que le premier maillon qui manque
+      if (raw.length) return src;
+      const fill = G.pub > miss * 0.2 ? affStaff([g], true, `De quoi en sortir ${affQ(g, G.pub)} de plus par mois, sans rien bâtir.`) : null;
+      return [fill, left > per * 0.2 && affBuild(type, 1, { x: n > 1 ? 'n' : undefined, on: !fill && n === 1, text: txt(1) }), left > per * 0.2 && n > 1 && affBuild(type, n, { x: 'n', on: !fill, text: txt(n) })];
     },
   },
   export: {
@@ -571,24 +573,37 @@ function affArchive(p, done, watch) {
 
 // ---------- Le point mensuel des chantiers, et ce qu'il faut savoir du mois ----------
 const AFF_LOST = [[/matér|manque|entrepôt|stock/i, 'les matériaux'], [/ouvrier|bras|main-d|personnel/i, 'le manque d’ouvriers'], [/camp|vivres/i, 'les camps'], [/fonds|trésor|caisse|plafond/i, 'l’argent'], [/machine/i, 'les machines']];
+// Les chantiers publics, bâtis par le corps des ouvriers ou confiés à une entreprise (26 décembre 2026 : le point du mois oubliait tous les marchés signés)
+const worksOf = p => p.type !== 'segment' && !p.private && (publicWork(p) || !!p.btp || !!p.tender || !!p.await);
+const corpsSpent = () => state.projects.reduce((t, p) => t + (worksOf(p) && !p.btp ? p.spent || 0 : 0), 0);
 function affWorksWeek() {
   const A = affState(), M = A.month;
   M.lost = M.lost || {}; M.from = M.from ?? state.day;
+  { const v = corpsSpent(); if (M.last !== undefined) M.paid = (M.paid || 0) + Math.max(0, v - M.last); M.last = v; }
   for (const p of state.projects) {
-    if (!publicWork(p) || p.type === 'road' || p.status !== 'active' || p.working) continue;
+    if (!worksOf(p) || p.type === 'road' || p.status !== 'active' || p.working) continue;
     const mats = [...new Set((p.blockMat || []).map(x => x.good))], b = p.hold ? 'fonds' : p.blockers[0] || '', why = mats.length ? affWhat(mats[0]) : (AFF_LOST.find(([re]) => re.test(b)) || [0, 'd’autres causes'])[1];
     M.lost[why] = (M.lost[why] || 0) + 7;
   }
 }
 function affMonth() {
   const A = affState(), M = A.month, from = M.from ?? Math.max(0, state.day - 30), lost = Object.entries(M.lost || {}).sort((a, b) => b[1] - a[1]);
-  const pub = state.projects.filter(p => publicWork(p)), done = state.projects.filter(p => publicWork(p) && p.status === 'done' && p.endDay >= from).length, active = pub.filter(p => p.status === 'active'), queue = worksOrder().filter(p => p.status === 'queued').length;
-  if (done || active.length || queue) { const prev = M.queue; A.works = { day: state.day, month: monthName(state.day - 15), done, active: active.length, stopped: active.filter(p => !p.working && p.type !== 'road').length, queue, dq: prev === undefined ? null : queue - prev, lost, pick: affPick('works', 3) }; delete parapheurState().seen['aff:works']; }
+  const pub = state.projects.filter(worksOf), ended = pub.filter(p => p.status === 'done' && p.endDay >= from), done = ended.length, active = pub.filter(p => p.status === 'active'), queue = pub.filter(p => p.status === 'queued').length, stop = active.filter(p => !p.working && p.type !== 'road');
+  if (done || active.length || queue) { const prev = M.queue; A.works = { day: state.day, month: monthName(state.day - 15), done, active: active.length, stopped: stop.length, queue, by: worksSplit(active, ended, stop, from), dq: prev === undefined ? null : queue - prev, lost, pick: affPick('works', 3) }; delete parapheurState().seen['aff:works']; }
   // Le reste des alertes, qu'aucune affaire ne porte, en une page à lire
   const skip = /^(famine|housing|cash|neg|short|pshort|blockmat|blockc|hold|queue|camp|requests|recs|wdos|pile|quay|late|risk|fund|rel|renew|offer|reserve|inflation|mandate|staffadj|export|imp:|unsold|pdrop)/;
   const L = computeAlerts().filter(a => !skip.test(a.key)).slice(0, 9).map(a => ({ t: a.text, go: a.go, l: a.level }));
   if (L.length) { A.brief = { day: state.day, month: monthName(state.day - 15), list: L }; delete parapheurState().seen['aff:brief']; }
-  A.month = { lost: {}, from: state.day, queue };
+  A.month = { lost: {}, from: state.day, queue, last: M.last };
+}
+// Le corps d'un côté, les entreprises de l'autre : en cours, finis, arrêtés, en retard sur la date du contrat, versé dans le mois, reste à payer, lots ouverts et sans preneur
+function worksSplit(active, ended, stop, from) {
+  const firm = p => !!p.btp, n = (L, f) => L.filter(p => firm(p) === f).length, wait = state.projects.filter(p => worksOf(p) && p.status === 'queued'), R = active.filter(firm), late = R.filter(p => state.day > p.btpDue), due = p => Math.max(0, p.btpPrice * (p.btpShare ?? 1) - (p.btpPaid || 0));
+  const names = {}; for (const p of late) { const a = btpBySite(p); if (a) names[a.name] = (names[a.name] || 0) + 1; }
+  const near = stop.filter(p => (p.blockMat || []).length && p.blockMat.every(x => materialChain(x.good, depotById(p.depotId), p).stage !== 'none')).length, lack = stop.filter(p => (p.blockMat || []).length).length;
+  const paid = allLots().filter(({ r }) => r.who !== 'prive').reduce((t, { L }) => t + (L.pays || []).reduce((s, [d, v]) => s + (d >= from ? v : 0), 0), 0);
+  return { corps: { run: n(active, false), done: n(ended, false), stop: n(stop, false), wait: wait.filter(p => !p.tender && !p.await && !(p.noBid > state.day)).length, paid: (affState().month || {}).paid || 0, due: active.filter(p => !firm(p) && p.type !== 'road').reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0) },
+    firms: { run: R.length, done: n(ended, true), stop: n(stop, true), late: late.length, open: wait.filter(p => p.tender || p.await && !(p.noBid > state.day)).length, none: wait.filter(p => p.noBid > state.day).length, paid, due: R.reduce((t, p) => t + due(p), 0) }, lack, near, names: Object.entries(names).sort((a, b) => b[1] - a[1]).slice(0, 3) };
 }
 const affWorksTitle = w => `Point des chantiers, ${w.month}`;
 function affWorksText(w) {
@@ -596,12 +611,14 @@ function affWorksText(w) {
   const brake = !tot ? 'Aucun chantier en cours ne s’est arrêté ce mois-ci : c’est assez rare pour être dit.'
     : [`Nos chantiers ont perdu ${n(tot)} journées ce mois-ci. ${top[1] / tot > 0.5 ? 'Plus de la moitié tient à une seule cause' : 'La première cause'} : ${top[0]}.`, `${n(tot)} journées perdues en un mois, d’abord à cause de : ${top[0]}.`, `Ce qui nous a le plus freinés : ${top[0]} (${n(top[1])} journées sur ${n(tot)} perdues).`][w.pick] + (w.lost[1] ? ` Ensuite : ${w.lost[1][0]}.` : '');
   const cap = s.why === 'manque de techniciens' && w.queue ? `Nous avons ${n(s.techs)} technicien${s.techs > 1 ? 's' : ''} pour conduire les chantiers, et ${n(w.queue)} attendent leur tour.` : s.why && w.queue ? `${n(w.queue)} chantiers attendent : ${s.why}.` : '';
-  const lead = w.queue === 0 ? 'La file est vide : nous pouvons prendre de nouveaux ouvrages.' : w.dq === null ? `Il reste ${n(w.queue)} chantier${w.queue > 1 ? 's' : ''} en file.` : w.dq > 0 ? 'Nous ouvrons plus de chantiers que nous n’en finissons : la file s’allonge.' : w.dq < 0 ? 'La file se vide : le rythme est le bon.' : 'La file ne bouge pas : ce qui sort est remplacé par ce qui entre.';
-  return { brake, cap, lead };
+  const B = w.by, F = B && B.firms; const more = !B ? '' : [B.lack ? `Sur ${n(B.lack)} chantier${B.lack > 1 ? 's' : ''} sans matériaux, ${B.near >= B.lack ? 'tous attendent' : `${n(B.near)} attend${B.near > 1 ? 'ent' : ''}`} une livraison déjà en route ou un bien déjà dans le pays : changer d’entreprise n’y ferait rien.` : '', F.late ? `En retard sur la date promise : ${B.names.map(([k, m]) => `${k} (${n(m)})`).join(', ')}.` : ''].filter(Boolean).join(' ');
+  const lead = B && w.queue && F.open + F.none === w.queue ? `${n(F.open)} chantier${F.open > 1 ? 's attendent' : ' attend'} des offres.` : w.queue === 0 ? 'La file est vide : nous pouvons prendre de nouveaux ouvrages.' : w.dq === null ? `Il reste ${n(w.queue)} chantier${w.queue > 1 ? 's' : ''} en file.` : w.dq > 0 ? 'Nous ouvrons plus de chantiers que nous n’en finissons : la file s’allonge.' : w.dq < 0 ? 'La file se vide : le rythme est le bon.' : 'La file ne bouge pas : ce qui sort est remplacé par ce qui entre.';
+  return { brake, cap, lead, more };
 }
 function affWorksOptions() {
   const w = affState().works, s = worksSlots(), out = [];
   for (const x of affMissing().slice(0, 2)) out.push(affImport(x.g, x.q, true, `${fmt(x.n)} chantier${x.n > 1 ? 's repartent' : ' repart'}.`));
+  { const N = state.projects.filter(p => worksOf(p) && p.status === 'queued' && p.noBid > state.day); if (N.length) out.push({ id: 'rebid', label: N.length > 1 ? `Rappeler les entreprises pour ${fmt(N.length)} chantiers sans preneur` : `Rappeler les entreprises pour « ${N[0].name} »`, when: 'Dès cette semaine', on: true, text: 'Un nouvel appel d’offres, sans attendre le délai prévu.', run: () => { for (const p of N) p.noBid = 0; return null; } }); }
   if (w.queue > 0 && s.why === 'manque de techniciens') out.push(affTechs(w.queue));
   if (w.queue > 0 && s.why === 'manque de budget') out.push({ id: 'bud', label: 'Budget complet des Travaux publics', when: 'Tout de suite', month: opexNeed('works') * (1 - budgetShare('works')), on: true, text: 'Tous nos techniciens seraient payés, donc au travail.', run: () => { setBudgetFull('works'); return null; } });
   if (w.queue > 0 && s.why === 'manque d’ouvriers') { const n = crewSize() * 2; out.push({ id: 'corps', label: `${fmtP(n)} ouvriers de plus au corps`, when: 'Au fil des embauches', month: n * WAGES.N, on: true, text: 'De quoi mener deux chantiers de plus.', run: () => { if (state.corpsDismissed) recallCorps(); state.corps.N = (state.corps.N || 0) + n; return null; } }); }

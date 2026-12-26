@@ -37,7 +37,7 @@ const RESEARCH = {
   learnShare: 0.005,      // apprentissage : 0,5 % de la valeur produite par le secteur compte comme effort de recherche
   // Un programme est une quantité de travail (l'effort qui reste) ; on choisit le nombre d'équipes et le rythme. Une équipe seule,
   // au rythme normal, coûte ses salaires (programTeam) et ses essais : l'effort étalé sur le rythme normal, acheté en vrais biens
-  // (trialGoods). Deux équipes ne vont pas deux fois plus vite : elles refont en partie les mêmes essais.
+  // (trialMix). Deux équipes ne vont pas deux fois plus vite : elles refont en partie les mêmes essais.
   teamTime: [1, 0.6, 0.45], // durée avec 1, 2, 3 équipes, par rapport à une équipe seule (2 équipes : 60 % du temps ; 3 : 45 %)
   // Rythme : l'urgence fait le même travail en moins de temps. Les mêmes équipes font des heures supplémentaires (majorées),
   // touchent une prime de stress, et les biens des essais s'achètent d'un coup au lieu d'être étalés (pertes, doublons : bulk)
@@ -47,9 +47,9 @@ const RESEARCH = {
     rush:   { name: 'Très urgent', time: 0.6,  stress: 0.3,  bulk: 0.3 },  // 60 % du temps ; prime de stress 30 % ; 30 % de biens en plus
   },
   overtimePremium: 0.5,   // heures supplémentaires payées 50 % de plus que l'heure normale
-  // Essais : la valeur de l'effort s'achète en outils et en appareils (part de la valeur, comptée au prix mondial),
+  // Essais : la valeur de l'effort s'achète en outils et en matière du métier étudié (part de la valeur, comptée au prix mondial ; 26 décembre 2026, avant : des appareils du foyer),
   // pris aux entrepôts à portée du Bureau de la recherche ; s'ils manquent, l'équipe attend (payée) et le programme ralentit
-  trialGoods: { tools: 0.5, appliances: 0.5 },
+  trialShare: 0.5, trialMin: 20, // une moitié en outils, l'autre en matière du métier (des planches pour les meubles, de l'huile pour le savon) ; pas de matière à moins de 20 la tonne : elle coûterait plus en charrettes qu'en essais
   trialStockWeeks: 4,     // le dépôt de la recherche vise 4 semaines d'essais en stock, plus la traversée si le bien s'importe (comme un atelier)
   effortFactor: 4,        // effort d'une amélioration : 4 fois sa valeur de base (la charrue attelée : 3 500 → 14 000)
   monthsFactor: 2,        // rythme normal : 2 fois sa durée de base (6 à 18 mois deviennent 12 à 36)

@@ -187,46 +187,71 @@ function payDividends() {
 const entReserveMonths = () => state.entReserveMonths ?? ENTERPRISE.reserveMonths;
 const entWagesMonth = t => publicSites(t).reduce((s, f) => s + payrollMonth(state.enterprises[t], f.wanted), 0);
 const entSafetyReserve = t => entWagesMonth(t) * ((state.enterprises[t] || {}).reserveM ?? entReserveMonths()); // la réserve se règle pour toutes, ou entreprise par entreprise
-// ---------- La cible proposée à une entreprise publique (doctrine mixte, 24 décembre 2026, décision de l'auteur) ----------
-// L'État propose une seule cible à la fois : une production par mois ou un nombre d'emplois, avec une échéance. L'entreprise n'est pas sous ses ordres : elle embauche
-// et s'agrandit vers la cible tant qu'elle y gagne, et s'arrête là où elle entrerait en perte. Le Trésor ne paie rien.
-const GOAL = { years: [1, 2, 3, 5] };
-const goalOf = t => fxS('entDoctrine') === 'mixte' ? (state.enterprises[t] || {}).goal || null : null;
-const entOutMonth = t => { const H = ((state.enterprises[t] || {}).ucHist || []).slice(0, 4); return H.length ? H.reduce((s, x) => s + (x.q || 0), 0) / H.length * WEEKS_PER_MONTH : isGroup(t) ? publicSites(t).filter(f => f.type === mainType(t)).reduce((s, f) => s + (f.lastOutput || 0), 0) * WEEKS_PER_MONTH : 0; }; // production du mois, sur 4 semaines ; une société toute neuve : celle de ses sites
+// ---------- Les cibles d'une entreprise publique (24 décembre 2026 ; en État entrepreneur et produit par produit le 26 décembre, décision de l'auteur) ----------
+// Une cible par produit, sur les deux produits les plus avancés de sa chaîne ; les maillons d'amont suivent ce qu'elle demande. En État entrepreneur, elle s'impose, même à perte :
+// l'entreprise embauche jusqu'à l'atteindre et le Trésor avance la paie. En doctrine mixte, elle essaie tant qu'elle y gagne. e.goals : { métier ou 'jobs' : { n, from, day, due } }
+const GOAL = { years: [1, 2, 3, 5], top: 2, stockMonths: 6, step: 0.5 }; // stockMonths : au-delà de six mois d'invendus, la cible n'ajoute plus rien ; step : part de l'écart comblée chaque mois
+const stateRuns = () => fxS('entDoctrine') === 'etat';
+const goalsOpen = () => fxS('entDoctrine') !== 'privee';
+const NO_GOALS = {};
+const goalsOf = t => goalsOpen() ? (state.enterprises[t] || {}).goals || NO_GOALS : NO_GOALS;
+const madeBy = (t, y) => publicSites(t).filter(f => !f.ruin && (y === 'jobs' || f.type === y));
+// Les métiers d'une entreprise, du plus avancé au premier maillon : la profondeur compte ceux de la maison qui le précèdent
+function entTrades(t) {
+  const S = madeBy(t, 'jobs'), T = [...new Set(S.map(f => f.type))], need = y => Object.keys(inputsOf(FACILITIES[y], S.find(f => f.type === y)));
+  const depth = (y, seen) => Math.max(0, ...T.filter(z => z !== y && !seen.includes(z) && need(y).includes(FACILITIES[z].output)).map(z => 1 + depth(z, [...seen, y])));
+  const worth = y => tradeOut(t, y) * marketPrice(FACILITIES[y].output); return T.map(y => ({ y, d: depth(y, []), v: worth(y) })).sort((a, b) => b.d - a.d || b.v - a.v);
+}
+const topTrades = t => isGroup(t) ? entTrades(t).slice(0, GOAL.top).map(x => x.y) : madeBy(t, t).length ? [t] : [];
+const tradeOut = (t, y) => madeBy(t, y).reduce((s, f) => { const H = (f.catHist || []).slice(0, 4); return s + (H.length ? H.reduce((x, w) => x + (w.out || 0), 0) / H.length : f.lastOutput || 0); }, 0) * WEEKS_PER_MONTH; // production du mois, sur 4 semaines
+const tradeCap = (t, y) => madeBy(t, y).reduce((s, f) => s + siteOutputMonth(FACILITIES[y], fullStaff(f)) * (techEffects(f).output || 1), 0);
 const entHeads = t => publicSites(t).reduce((s, f) => s + Object.values(f.workers || {}).reduce((x, n) => x + n, 0), 0);
-const goalNow = (t, k) => k === 'jobs' ? entHeads(t) : entOutMonth(t);
-const goalPiling = t => { const g = FACILITIES[t].output, e = state.enterprises[t]; return salesOf(g).piling || (e.unsold[g] || 0) > Math.max(1, entOutMonth(t)) * ENTERPRISE.maxStockMonths; };
-function setGoal(t, k, n, years) {
+const goalNow = (t, y) => y === 'jobs' ? entHeads(t) : tradeOut(t, y);
+const goalPiling = (t, y) => { const g = FACILITIES[y].output, e = state.enterprises[t], own = (e.unsold[g] || 0) > Math.max(1, tradeOut(t, y)) * (stateRuns() ? GOAL.stockMonths : ENTERPRISE.maxStockMonths); return own || !stateRuns() && salesOf(g).piling; };
+// Ce que les cibles demandent à chaque métier, par mois : la sienne, ou ce qu'en consomment les métiers d'aval de la maison
+function goalWants(t) {
+  const G = goalsOf(t), W = {}; if (!Object.keys(G).some(k => k !== 'jobs')) return W;
+  const L = entTrades(t); for (const { y } of L) { const g = FACILITIES[y].output; W[y] = Math.max((G[y] || {}).n || 0, L.reduce((s, z) => s + (z.y !== y && W[z.y] > 0 ? W[z.y] * (inputsOf(FACILITIES[z.y], madeBy(t, z.y)[0])[g] || 0) : 0), 0)); }
+  return W;
+}
+const goalCovers = f => { const G = f.firm ? NO_GOALS : goalsOf(entKeyOf(f)); return G !== NO_GOALS && (!!G.jobs || goalWants(entKeyOf(f))[f.type] > 0); };
+function setGoal(t, y, n, years) {
   const e = state.enterprises[t], v = Math.max(0, Math.round(Number(n) || 0));
-  if (fxS('entDoctrine') !== 'mixte') return 'Une cible se propose en doctrine mixte (Économie).';
-  if (!v) { delete e.goal; return null; }
-  e.goal = { k, n: v, from: Math.round(goalNow(t, k)), day: state.day, due: state.day + Math.round((Number(years) || 2) * 365.25) };
-  addLog(`${ENTERPRISES[t].name} : l’État propose ${k === 'jobs' ? `${fmtP(v)} emplois` : `${cargo(FACILITIES[t].output, v)} par mois`} pour le ${shortDate(e.goal.due)}. Elle essaie, tant qu’elle y gagne.`);
+  if (!e || !goalsOpen()) return 'Initiative privée : l’État ne fixe plus de cible.';
+  if (!v) { if (e.goals) { delete e.goals[y]; if (!Object.keys(e.goals).length) delete e.goals; } return null; }
+  if (y !== 'jobs' && !topTrades(t).includes(y)) return 'Une cible porte sur les deux produits les plus avancés de l’entreprise.';
+  (e.goals = e.goals || {})[y] = { n: v, from: Math.round(goalNow(t, y)), day: state.day, due: state.day + Math.round((Number(years) || 2) * 365.25) };
+  addLog(`${ENTERPRISES[t].name} : l’État ${stateRuns() ? 'fixe' : 'propose'} ${y === 'jobs' ? `${fmtP(v)} emplois` : `${cargo(FACILITIES[y].output, v)} par mois`} pour le ${shortDate(e.goals[y].due)}. ${stateRuns() ? 'Elle produit pour l’atteindre, même à perte.' : 'Elle essaie, tant qu’elle y gagne.'}`);
   return null;
 }
-// Ce que la cible demande à un site, en unités d'effectif : sa part, au prorata de sa place ; rien si le stock s'accumule
+// Partie antérieure (SAVE_VERSION 123) : la cible unique devient une cible par produit
+function migrateGoals() { for (const t in state.enterprises) { const e = state.enterprises[t], G = e.goal; if (!G) continue; delete e.goal; const y = G.k === 'jobs' ? 'jobs' : mainType(t); (e.goals = e.goals || {})[y] = { n: G.n, from: G.from, day: G.day, due: G.due }; } }
+// Ce que les cibles demandent à un site, en unités d'effectif : sa part, au prorata de sa place ; rien si le stock s'accumule
 function goalUnits(f, maxU) {
-  const t = f.firm ? null : entKeyOf(f), G = t && goalOf(t);
-  if (!G || goalNow(t, G.k) >= G.n || goalPiling(t)) return 0;
-  if (G.k === 'out' && f.type !== mainType(t)) return 0; // une société de plusieurs métiers : la production visée est celle de son métier principal
-  const S = publicSites(t).filter(x => !x.ruin && (G.k === 'jobs' || x.type === mainType(t))), U = staffUnit(f), cap = S.reduce((s, x) => s + maxOf(x, 'N'), 0) || 1;
-  const units = G.k === 'jobs' ? G.n / unitSize(f) : G.n / Math.max(1e-9, siteOutputMonth(FACILITIES[t], U) * (techEffects(f).output || 1));
-  return Math.min(maxU, Math.ceil(units * maxOf(f, 'N') / cap - 1e-9));
+  const t = f.firm ? null : entKeyOf(f), G = t ? goalsOf(t) : NO_GOALS; if (G === NO_GOALS) return 0;
+  const U = staffUnit(f), W = goalWants(t)[f.type] || 0, part = S => maxOf(f, 'N') / (S.reduce((s, x) => s + maxOf(x, 'N'), 0) || 1); let u = 0;
+  if (G.jobs) u = Math.ceil(G.jobs.n / unitSize(f) * part(madeBy(t, 'jobs')) - 1e-9);
+  if (W > 0 && !goalPiling(t, f.type)) u = Math.max(u, Math.ceil(W / Math.max(1e-9, siteOutputMonth(FACILITIES[f.type], U) * (techEffects(f).output || 1)) * part(madeBy(t, f.type)) - 1e-9));
+  return Math.min(maxU, u);
 }
-// Où en est la cible, et ce qui l'arrête
-function goalState(t) {
-  const G = goalOf(t); if (!G) return null;
-  const now = goalNow(t, G.k), done = now >= G.n - 0.5, S = publicSites(t).filter(f => !f.ruin), full = S.length && S.every(f => (f.wanted.N || 0) >= maxOf(f, 'N')), g = FACILITIES[t].output;
-  const lack = S.reduce((s, f) => s + Object.values(f.open || {}).reduce((x, n) => x + n, 0), 0), busy = state.projects.some(p => p.entType === t && (p.status === 'active' || inTender(p)));
-  const why = done ? '' : goalPiling(t) ? `ses stocks s’accumulent : personne n’achète le reste` : busy ? 'elle s’agrandit' : lack >= 1 ? `${fmtP(lack)} postes ne trouvent personne à ce salaire` : S.some(f => (f.wanted.N || 0) < maxOf(f, 'N') && !workerPays(f, g)) ? 'un ouvrier de plus lui ferait perdre de l’argent' : full ? (st => st.ok ? 'elle s’agrandit le mois prochain' : st.why)(entInvestStatus(t)) : 'elle embauche';
-  return { ...G, now, done, late: !done && state.day > G.due, why };
+// Ce qu'une unité coûte et rapporte, sur 13 semaines
+function tradeUnit(t, y) { const R = madeBy(t, y).map(siteResult).filter(Boolean), s = k => R.reduce((n, r) => n + r[k], 0), out = s('out'); return out > 1e-6 ? { cost: s('cost') / out, got: s('made') / out } : null; }
+// Où en est chaque cible, et ce qui l'arrête
+function goalStates(t) {
+  const G = goalsOf(t), W = goalWants(t); return [...new Set([...topTrades(t), ...Object.keys(G)])].map(y => {
+    const x = G[y], now = goalNow(t, y); if (!x) return { y, now, G: null }; const S = madeBy(t, y), done = now >= x.n - 0.5, g = y === 'jobs' ? null : FACILITIES[y].output;
+    const lack = S.reduce((s, f) => s + Object.values(f.open || {}).reduce((k, n) => k + n, 0), 0), busy = state.projects.some(p => p.entType === t && (p.status === 'active' || inTender(p))), short = g && tradeCap(t, y) < x.n * 0.99, hire = S.some(f => (f.wanted.N || 0) < maxOf(f, 'N')), idle = S.filter(f => f.techIdle || (f.wanted.N || 0) > 0 && !(f.lastOutput > 1e-9));
+    const why = done ? '' : !S.length ? 'elle n’a plus de site de ce métier' : g && goalPiling(t, y) ? 'ses stocks s’accumulent : personne n’achète le reste' : busy && short ? 'elle s’agrandit' : idle.length > S.length / 2 && idle[0].blockers && idle[0].blockers[0] ? idle[0].blockers[0].split(' : ')[0] + (idle[0].blockers[0].includes('pas d’intrants') ? ', faute de matière' : '')
+      : lack >= 1 ? `${fmtP(lack)} postes ne trouvent personne à ce salaire` : hire && !short ? !stateRuns() && g && S.some(f => !workerPays(f, g)) ? 'un ouvrier de plus lui ferait perdre de l’argent' : 'elle embauche' : (st => st.ok ? 'elle s’agrandit le mois prochain' : st.why)(y === 'jobs' ? entInvestStatus(t) : tradeInvestStatus(t, y));
+    return { y, now, G: x, want: W[y] || x.n, done, late: !done && state.day > x.due, why, unit: g ? tradeUnit(t, y) : null };
+  });
 }
-// Avant de proposer : ce qu'il faudrait, au plus juste (niveaux, ouvriers, argent)
-function goalNeed(t, k, n) {
-  const S = publicSites(t).filter(f => !f.ruin && (k === 'jobs' || f.type === mainType(t))), f = S.find(x => x.type === mainType(t)) || S[0]; if (!f || !(n > 0)) return null;
-  const U = staffUnit(f), one = siteOutputMonth(FACILITIES[t], U) * (techEffects(f).output || 1), heads = k === 'jobs' ? n : Math.ceil(n / Math.max(1e-9, one)) * unitSize(f), cap = S.reduce((s, x) => s + maxOf(x, 'N'), 0);
-  const per = maxOf({ ...f, level: (f.level || 1) + 1 }, 'N') - maxOf(f, 'N'), levels = Math.max(0, Math.ceil((heads - cap) / Math.max(1, per))), pb = levels ? growthPaysBack(state.enterprises[t], f, specCost(nextLevelSpec(f))) : null;
-  return { hire: Math.max(0, Math.round(heads - entHeads(t))), levels, cost: levels * specCost(nextLevelSpec(f)), pays: workerPays(f, FACILITIES[t].output) && (!pb || pb.ok) };
+// Avant de fixer : ce qu'il faudrait, au plus juste (niveaux, ouvriers, argent)
+function goalNeed(t, y, n) {
+  const S = madeBy(t, y), f = S[0]; if (!f || !(n > 0)) return null;
+  const one = siteOutputMonth(FACILITIES[f.type], staffUnit(f)) * (techEffects(f).output || 1), heads = y === 'jobs' ? n : Math.ceil(n / Math.max(1e-9, one)) * unitSize(f), cap = S.reduce((s, x) => s + maxOf(x, 'N'), 0), here = S.reduce((s, x) => s + Object.values(x.workers || {}).reduce((k, m) => k + m, 0), 0);
+  const per = maxOf({ ...f, level: (f.level || 1) + 1 }, 'N') - maxOf(f, 'N'), levels = Math.max(0, Math.ceil((heads - cap) / Math.max(1, per)));
+  return { hire: Math.max(0, Math.round(heads - here)), levels, cost: levels * specCost(nextLevelSpec(f)), unit: y === 'jobs' ? null : tradeUnit(t, y) };
 }
 // Une société de district grandit comme les autres (25 décembre 2026, décision de l'auteur) : elle garde les droits de son métier, métier par métier si elle en a plusieurs, le principal d'abord
 function entInvestStatus(t) {
@@ -237,16 +262,16 @@ function entInvestStatus(t) {
 function tradeInvestStatus(t, y) {
   const ent = state.enterprises[t], def = FACILITIES[y], g = def.output, own = () => publicSites(t).filter(f => f.type === y);
   const hist = ent.marginHist || [], doc = fxS('entDoctrine');
-  if (doc === 'etat') return { ok: false, why: 'État entrepreneur : c’est vous qui décidez des agrandissements (colonne « Niveau » de chaque site)' };
+  const G = goalsOf(t), W = goalWants(t)[y] || 0, ordered = doc === 'etat', push = ordered ? W > tradeCap(t, y) * 1.01 || !!G.jobs && G.jobs.n > madeBy(t, 'jobs').reduce((s, f) => s + maxOf(f, 'N'), 0) : W > tradeOut(t, y) || !!G.jobs && entHeads(t) < G.jobs.n; // une cible à tenir : en État entrepreneur elle s'impose dès que ses sites pleins n'y suffisent pas ; en mixte elle essaie
+  if (ordered && !push) return { ok: false, why: 'État entrepreneur : c’est vous qui décidez des agrandissements (colonne « Niveau » de chaque site), ou une cible au-delà de ce que ses sites peuvent faire' };
   if (doc === 'privee') return { ok: false, why: 'initiative privée : les sites publics ne grandissent plus' };
   if (state.projects.some(p => p.entType === t && (p.status === 'active' || inTender(p)))) return { ok: false, why: 'un agrandissement est déjà en chantier' };
-  if ((ent.advance || 0) > 0) return { ok: false, why: 'avance du Trésor à rembourser d’abord' };
+  if (!ordered && (ent.advance || 0) > 0) return { ok: false, why: 'avance du Trésor à rembourser d’abord' };
   const monthOut = (t === y ? ent.week.output || 0 : own().reduce((s, f) => s + (f.lastOutput || 0), 0)) * WEEKS_PER_MONTH;
   const cd = constructionDemand(g); // matériaux de construction : la couverture de la demande projetée décide
-  const G = goalOf(t), push = G && goalNow(t, G.k) < G.n && (G.k === 'jobs' || y === mainType(t)); // une cible à tenir : elle essaie, même si la demande projetée paraît couverte
   if (!push && cd && cd.cover !== null && cd.cover >= CONSTRUCTION_DEMAND.coverHigh) return { ok: false, why: cd.cover === Infinity ? 'aucune demande projetée pour l’année qui vient' : `les capacités du pays couvrent déjà ${coverPct(cd.cover)} de la demande projetée ${ofGood(g)}` };
   const shortage = cd && cd.cover !== null && cd.cover < CONSTRUCTION_DEMAND.coverLow; // sur-demande : un stock du moment ne bloque pas
-  if (!shortage && (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths)) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
+  if (!ordered && !shortage && (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths)) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
   if (doc === 'mixte') { // doctrine mixte : l'entreprise monte ses sites de niveau ; un site neuf seulement quand tous sont à leur niveau maximal
     const tpl = PROJECTS[facilityTemplate(y)], free = ent.cash - entSafetyReserve(t) - locked;
@@ -271,7 +296,7 @@ function tradeInvestStatus(t, y) {
     return { ok: false, why: why || 'aucun chantier possible' };
   }
   const sites = own().filter(f => (f.level || 1) < siteMaxLevel(f) && !f.ruin && nextGrowth(f).kind === 'level').sort((a, b) => (a.level || 1) - (b.level || 1));
-  if (!sites.length) return { ok: false, why: 'tous les sites sont au niveau maximal' };
+  if (!sites.length) return { ok: false, why: ordered ? 'tous ses sites sont au niveau maximal : il faut en bâtir un autre' : 'tous les sites sont au niveau maximal' };
   const f = sites[0];
   for (const q in def.max) {
     const added = maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q);
@@ -284,9 +309,9 @@ function tradeInvestStatus(t, y) {
     if (have < q) return { ok: false, why: `pas assez ${ofGood(m)} dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
   }
   const cost = specCost(spec);
-  { const pb = growthPaysBack(ent, f, cost); if (!pb.ok) return { ok: false, why: `la marge ne rembourse pas l’agrandissement (${fmt(cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`, cost }; }
+  if (!ordered) { const pb = growthPaysBack(ent, f, cost); if (!pb.ok) return { ok: false, why: `la marge ne rembourse pas l’agrandissement (${fmt(cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`, cost }; }
   const free = ent.cash - entSafetyReserve(t) - locked;
-  if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
+  if (free < cost) return { ok: false, why: ordered ? `il lui manque ${fmt(cost - Math.max(0, free))} pour monter un site de niveau : à vous de le payer, ou de lui apporter de l’argent` : `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
   return { ok: true, site: f, cost };
 }
 function enterpriseInvest() {
@@ -765,8 +790,8 @@ function plHolders() {
   for (const P of allPorts()) { const a = centralState().accts['port:' + P.depotId]; if (a) out.push(['port:' + P.depotId, a]); }
   return out;
 }
-// Valeur du stock invendu d'une entreprise de production, à son coût d'exploitation (sinon au prix du marché) : sa variation entre au compte de résultat
-const plStockValue = e => { if (!e.type || !FACILITIES[e.type]) return 0; const g = FACILITIES[e.type].output, c = operatingUnitCost(e); return (e.unsold[g] || 0) * (c ?? marketPrice(g)); };
+// Valeur du stock invendu d'une entreprise de production, au plus bas de son coût d'exploitation et du prix du marché (26 décembre 2026 : au seul coût, une équipe payée sans travail gonflait le stock, puis la perte) : sa variation entre au compte de résultat
+const plStockValue = e => { if (!e.type || !FACILITIES[e.type]) return 0; const g = FACILITIES[e.type].output, c = operatingUnitCost(e); return (e.unsold[g] || 0) * Math.min(c ?? Infinity, marketPrice(g)); };
 // Chaque mois : le mois écoulé passe à l'historique (6 mois gardés), avec la caisse et le stock de fin de mois
 function ledgerMonth() {
   { const label = dateOf(state.day - 8).toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });

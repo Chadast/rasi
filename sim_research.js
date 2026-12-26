@@ -88,7 +88,7 @@ function practiceTechs(f, active) {
 }
 // Un programme (choix fondateurs revus, lot 2) : une quantité de travail (l'effort qui reste), menée par 1, 2 ou 3 équipes, à un
 // rythme (normal, urgent, très urgent). Une équipe seule au rythme normal coûte ses salaires (RESEARCH.programTeam) et ses essais
-// (l'effort étalé sur le rythme normal), achetés en outils et en appareils. Avec plus d'équipes, le temps ne baisse que
+// (l'effort étalé sur le rythme normal), achetés en outils et en matière du métier (trialMix). Avec plus d'équipes, le temps ne baisse que
 // jusqu'à RESEARCH.teamTime (elles refont en partie les mêmes essais). L'urgence : le même travail en moins de semaines, avec les
 // mêmes équipes, payé en heures supplémentaires et en prime de stress, et des biens achetés d'un coup (RESEARCH.paces).
 const nominalWeeks = k => TECHS[k].months * WEEKS_PER_MONTH;
@@ -118,7 +118,13 @@ const paceWageFactor = P => { const w = paceWage(P); return w.base + w.overtime 
 const programRate = (k, n, pace = 'normal') => n > 0 ? trialsWeek(k) / RESEARCH.teamTime[Math.min(n, maxTeams()) - 1] / paceOf(pace).time : 0; // points par semaine
 const learnRate = k => (R_().learn[TECHS[k].type] || 0); // points d'apprentissage par semaine (moyenne récente)
 // Biens des essais pour une valeur d'effort (au prix mondial), achats massifs de l'urgence compris
-const trialGoodsFor = (value, pace = 'normal') => Object.fromEntries(Object.entries(RESEARCH.trialGoods).map(([g, sh]) => [g, value * sh * (1 + paceOf(pace).bulk) / GOODS[g].importPrice]));
+// Avec quoi on essaie : des outils, et ce que le métier travaille (son intrant le plus cher), sinon ce qu'il fabrique ; des outils seuls si le pays n'en a pas et ne peut pas en faire venir
+function trialMix(k) {
+  const t = TECHS[k].type, I = Object.entries(inputsOf(FACILITIES[t])).sort((a, b) => b[1] * (GOODS[b[0]].importPrice || 0) - a[1] * (GOODS[a[0]].importPrice || 0)).map(x => x[0]);
+  const g = [...I, FACILITIES[t].output].find(g => g && g !== 'tools' && g !== 'cattle' && GOODS[g] && !GOODS[g].well && !GOODS[g].perishable && (GOODS[g].importPrice || 0) / Math.max(1e-9, GOODS[g].tons) >= RESEARCH.trialMin && (localOutput(g) > 0 || physicalStock(g) >= 1 || importableGood(g)));
+  return g ? { tools: 1 - RESEARCH.trialShare, [g]: RESEARCH.trialShare } : { tools: 1 };
+}
+const trialGoodsFor = (k, value, pace = 'normal') => Object.fromEntries(Object.entries(trialMix(k)).map(([g, sh]) => [g, value * sh * (1 + paceOf(pace).bulk) / GOODS[g].importPrice]));
 // Valeur des essais d'un programme par semaine (au prix mondial, sans les achats massifs) : chaque équipe fait 1 ÷ time semaines de travail
 const trialValueWeek = (k, n, pace = 'normal') => n * trialsWeek(k) / paceOf(pace).time;
 // Lieu de la recherche : le Bureau de la recherche (sinon la case du débarquement). Il a son dépôt, comme un chantier : la logistique
@@ -143,7 +149,7 @@ function programPlan(k, n, pace = 'normal') {
   const mates = R_().programs.filter(p => p.tech !== k && sectorOf(p.tech) === sectorOf(k)).length;
   const W = (wageWeek(teamCrew(n, C.led)) + wageWeek({ [C.head]: 1 }) / (mates + 1)) * weeks, w = paceWage(P);
   const base = W * w.base, overtime = W * w.overtime, stress = W * w.stress, wages = base + overtime + stress;
-  const goods = trialGoodsFor(weeks * trialValueWeek(k, n, pace), pace);
+  const goods = trialGoodsFor(k, weeks * trialValueWeek(k, n, pace), pace);
   const goodsCost = Object.entries(goods).reduce((t, [g, q]) => t + q * trialPrice(g), 0);
   return { teams: n, crew: C, lead, pace, weeks, months: weeks / WEEKS_PER_MONTH, base, overtime, stress, wages, goods, goodsCost,
     bulkCost: goodsCost * P.bulk / (1 + P.bulk), cost: wages + goodsCost };
@@ -274,7 +280,7 @@ function researchWeek() {
   // Chaque programme garde ses gens du lancement à la fin (24 décembre 2026, demande de l'auteur) : ni les ministères, ni les sites, ni les chantiers ne peuvent les
   // prendre, et il ne s'abandonne pas. Budget voté épuisé, ministère en pause ou Trésor à sec : l'équipe passe en chômage technique (demi-salaire, RESEARCH.idleDays) et une
   // rallonge est demandée au parapheur (affaire « extra », sim_session.js) ; si rien ne vient, elle part vers d'autres emplois, et l'avancement est gardé.
-  // Les essais prennent des outils et des appareils au dépôt de la recherche : s'ils manquent, l'équipe attend (payée) et le programme avance d'autant moins.
+  // Les essais prennent des outils et la matière du métier au dépôt de la recherche : ce qui manque ralentit d'autant, l'équipe est payée.
   crewLosses();
   const staff = {};
   if (R.programs.length) researchDepot(true);
@@ -294,12 +300,13 @@ function researchWeek() {
     const mates = R.programs.filter(x => (x.held || 0) > 0 && sectorOf(x.tech) === sector).length;
     const P = paceOf(p.pace), rate = programRate(k, can, p.pace) * leadFactor(k, can, p.leadD || 0, R.heads[sector]);
     const share = Math.min(1, left / rate);         // la dernière semaine n'est payée qu'au prorata du travail qui restait
-    const need = trialGoodsFor(trialValueWeek(k, can, p.pace) * share, p.pace);
+    const need = trialGoodsFor(k, trialValueWeek(k, can, p.pace) * share, p.pace), mix = trialMix(k);
     const avail = Object.fromEntries(Object.keys(need).map(g => [g, freeAt(g)]));
-    let got = 1;
-    for (const g in need) if (need[g] > 1e-9) got = Math.min(got, avail[g] / need[g]);
+    // Un bien qui manque ne ralentit que sa part des essais : l'autre moitié avance (26 décembre 2026 ; avant, le plus rare arrêtait tout)
+    const has = g => need[g] > 1e-9 ? Math.min(1, avail[g] / need[g]) : 1;
+    const got = Object.keys(need).reduce((t, g) => t + mix[g] * has(g), 0);
     const wages = (wageWeek(crew) + wageWeek({ [R.heads[sector]]: 1 }) / Math.max(1, mates)) * paceWageFactor(P) * share;
-    const estGoods = Object.entries(need).reduce((t, [g, q]) => t + q * got * trialPrice(g), 0);
+    const estGoods = Object.entries(need).reduce((t, [g, q]) => t + q * has(g) * trialPrice(g), 0);
     if (estGoods + wages > spendableCapital()) { idleProgram(p, 'trésorerie insuffisante'); continue; }
     p.paused = null; delete p.idleSince;
     p.staffed = true;
@@ -308,7 +315,7 @@ function researchWeek() {
     // Les biens des essais : achetés à leurs propriétaires (producteurs, Société nationale) dans les entrepôts à portée
     let paid = 0;
     for (const g in need) {
-      let q = need[g] * got;
+      let q = need[g] * has(g);
       gflow(g, 'state', q);
       gflow(g, 'research', q); // les essais de la recherche : part « intrants » des biens hybrides
       for (const w of stores) { // lot V4-B6 : ce que la centrale d'achat public y a livré (acheté à la bourse), à son prix de revient
