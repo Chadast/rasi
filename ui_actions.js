@@ -104,6 +104,7 @@ function onAction(btn, ev) {
     case 'chain-pick': ui.chainId = btn.dataset.id; break;
     case 'incent-dir': ui.incD = btn.dataset.id; break;
     case 'need-go': Object.assign(ui.mission, { price: 0, factor: 0 }, JSON.parse(btn.dataset.md), { country: btn.dataset.c }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Nos besoins : la mission est déjà remplie
+    case 'prog-see': ui.progSee = ui.progSee === btn.dataset.k ? null : btn.dataset.k; break;
     case 'river-fund': if (state.stf) { if (RIVER.capital > spendableCapital()) toast(NO_CAPITAL); else { state.treasury -= RIVER.capital; state.stf.cash += RIVER.capital; state.stf.capital += RIVER.capital; addLog(`Le Trésor apporte ${fmt(RIVER.capital)} de capital à la ${RIVER.name}.`); toast('Capital versé'); } } break;
     case 'chain-go': ui.chainK = btn.dataset.k; ui.chainId = btn.dataset.id; ui.bureau = 'economy'; ui.secs.economy = 'Filières'; ui.subs = ui.subs || {}; ui.subs['economy|Filières'] = 'Filières'; break;
     case 'sell-go': Object.assign(ui.mission, { country: btn.dataset.c, kind: 'sell', good: btn.dataset.good, monthly: Number(btn.dataset.n) || 1, price: 0, factor: 0 }); ui.bureau = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; break; // Produits : partir vendre
@@ -117,7 +118,7 @@ function onAction(btn, ev) {
     case 'award-rule': setAward(btn.dataset.who, btn.dataset.k); recordChoice('Travaux publics', `règle d’attribution, ${BTP.award.clients[btn.dataset.who].toLowerCase()}`, BTP.award.modes[btn.dataset.k].name); break;
     case 'lot-sign': { const e = lotSign(id, Number(btn.dataset.lot), btn.dataset.key); toast(e || 'Marché signé'); if (!e) { recordChoice('Travaux publics', 'marché signé', (tenderBook().list.find(x => x.id === id) || {}).name || ''); affMemo = null; } break; }
     case 'works-cell': state.worksCellsSet = true; setCells(btn.dataset.region, worksCells(btn.dataset.region) + Number(btn.dataset.d)); recordChoice('Travaux publics', `cellules de marchés publics, ${PROG.regions[btn.dataset.region]} : ${fmt(worksCells(btn.dataset.region))}`); break;
-    case 'agency-see': ui.agency = Number(btn.dataset.id); if (ui.bureau !== 'economy') { ui.bureau = 'economy'; ui.portfolio = ui.portfolio || {}; if (ministryShown('economy')) ui.portfolio.economy = 'economy'; ui.secs.economy = 'Programmes'; } break;
+    case 'agency-see': ui.agency = Number(btn.dataset.id); ui.progSee = null; if (ui.bureau !== 'economy') { ui.bureau = 'economy'; ui.portfolio = ui.portfolio || {}; if (ministryShown('economy')) ui.portfolio.economy = 'economy'; ui.secs.economy = 'Programmes'; } break;
     case 'office-build': toast(officeBuild(Number(btn.dataset.x), Number(btn.dataset.y)) || 'Maisons commandées'); break;
     case 'office-fund': toast(officeFund(Number(btn.dataset.v)) || 'Somme versée à l’office'); break;
     case 'session-pay': sessionPay(btn.dataset.key, btn.dataset.on === '1'); refreshPlanDialog(); return;

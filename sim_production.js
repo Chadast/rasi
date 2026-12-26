@@ -418,7 +418,8 @@ function spoilReconcile(lost) {
 }
 
 // Lot V4E : le stockage d'un site croît de 25 % de sa capacité initiale par niveau (60 t, 75 t, 90 t…) : celui de son plus haut niveau
-const siteStorageT = d => SITE_STORAGE_T * (1 + SITE_STORAGE_LEVEL * (Math.max(1, ...state.facilities.filter(f => f.depotId === d.id).map(f => f.level || 1)) - 1));
+// Chaque site apporte sa cour (26 décembre 2026) : avant, six fosses de sciage d'une même case se partageaient une seule place de 60 t et s'arrêtaient ensemble
+const siteStorageT = d => Math.max(SITE_STORAGE_T, state.facilities.reduce((t, f) => t + (f.depotId === d.id && !f.ruin ? SITE_STORAGE_T * (1 + SITE_STORAGE_LEVEL * ((f.level || 1) - 1)) : 0), 0));
 // Place qu'a le site pour sa production, en unités du bien (lot R10 : lue aussi pour rappeler les ouvriers d'un site au chômage technique)
 function siteRoomUnits(f, d, def, og) {
   const unitT = GOODS[og].tons;
@@ -528,7 +529,7 @@ function produce() {
     let workShare = 1;
     f.marginIdle = !!f.marginIdle; f.cashIdle = false;
     if (def.special !== 'ranch') { // les soigneurs d'un ranch ne se mettent pas au chômage : le cheptel meurt
-      const price = marketPrice(og), mc = siteMarginalCost(f);
+      const price = Math.max(marketPrice(og), fillFloor(f)), mc = siteMarginalCost(f); // un contrat de remplissage peut garantir le prix
       // Un site vivrier ne s'arrête pas sur sa marge tant que les ménages ne mangent pas à leur faim (la famine est une demande de vivres de plus) ;
       // en État entrepreneur, aucun site public ne s'arrête sur sa marge : il produit jusqu'à remplir son stock (correctif du 24 novembre)
       const hungry = isFoodSite(f) && !!state.hh && state.hh.coverage < 1, noMarginStop = hungry || (!f.firm && directed);

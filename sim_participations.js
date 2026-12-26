@@ -68,9 +68,9 @@ function groupNeeds(F) {
   const charges = F.reduce((t, f) => { const r = siteResult(f); return t + (r ? r.cost - r.amort : 0); }, 0);
   return { cash, debt, charges, top: Math.max(0, Math.round(charges - cash)) };
 }
-function createGroup(ids, name) {
+function createGroup(ids, name, wide = false) { // wide : une chaîne bâtie par un programme peut passer d'un district à l'autre
   const F = ids.map(facilityById).filter(f => f && !f.firm && !f.ruin); if (F.length < 2) return 'Choisissez au moins deux sites.';
-  const d = siteDistrictKey(F[0]); if (F.some(f => siteDistrictKey(f) !== d)) return 'Ses sites doivent être dans le même district.';
+  const d = siteDistrictKey(F[0]); if (!wide && F.some(f => siteDistrictKey(f) !== d)) return 'Ses sites doivent être dans le même district.';
   let n = 1; while (state.enterprises['grp' + n]) n++; if (n > 60) return 'Il y a déjà soixante sociétés.';
   const no = moveRefusal(ids, 'grp' + n); if (no) return no;
   const N = groupNeeds(F), t = 'grp' + n, top = Math.min(N.top, Math.max(0, Math.floor(roomNow() - moveDue(ids, 'grp' + n)))), D = (state.districts || []).find(x => x.id === d);

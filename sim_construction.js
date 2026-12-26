@@ -571,7 +571,8 @@ function workSites() {
   const crews = {}; for (const a of [...btpAll(), ...ateliers().filter(z => z.btp && z.btp.shop)]) { const M = guestsOf(a); M.want = M.used = 0; crews[a.id] = M.here; } // les Q venus du dehors avec une entreprise de travaux
   // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
   const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
-  for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b))) {
+  const homeFirst = new Set(btpAll().filter(homeBtp).map(a => a.id)), late = p => homeFirst.size && p.btp && !homeFirst.has(p.btp) ? 1 : 0; // une entreprise d'ici embauche avant les étrangères
+  for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b) || late(a) - late(b))) {
     if (p.status !== 'active' || p.type === 'road') continue;
     const d = depotById(p.depotId);
     const blockers = [], blockMat = [];

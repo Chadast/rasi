@@ -68,3 +68,7 @@ Object.assign(PROJECTS, {
 });
 for (const T of Object.values(PROJECTS)) if (!T.stoneSwap && T.effect && !T.effect.houses && !T.effect.renew) addMortar(T.materials || {}); addMortar(ATELIERS.build.materials); // le mortier des chantiers en briques (MORTAR) ; ceux qui choisissent leur pierre le reçoivent dans stoneSpec
 { const T = PROJECTS.town; T.materials = addMortar({ ...T.materials, ...PROG.townDrains }); T.description = (T.description || '') + ' L’eau, les branchements des maisons et l’évacuation des rues sont posés avec le bourg, pour n’ouvrir les rues qu’une fois.'; }
+
+// Les programmes en chaîne (26 décembre 2026, sim_chaines.js) : kinds, ceux qui bâtissent une chaîne ; neckDays, au-delà un entrepôt ferait goulot ; next, part d'un maillon livrée avant de bâtir le suivant ; over, dépassement permis sans autre signature ; buyers, pays que l'envoyé va voir avant de renoncer
+// lab : trois améliorations au plus ; fill, le contrat de remplissage : posts, part des postes à tenir ; months, le délai ; stockMonths, la matière avancée ; risk, la part d'une avance comptée comme perdue ; cheaper, l'aide coûte au plus cette part de ce que coûterait un site neuf
+const PSERIES = { kinds: ['importer', 'exporter', 'conquete', 'materiaux', 'elevage'], neckDays: 2, next: 0.8, over: 0.15, buyers: 3, minPop: 2000, lab: { max: 3 }, fill: { posts: 0.75, months: 6, stockMonths: 1, risk: 0.3, cheaper: 0.8, max: 8 } };

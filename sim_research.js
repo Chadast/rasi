@@ -190,8 +190,8 @@ function startProgram(k, teams, pace = 'normal') {
 // Les gens retenus par les programmes en cours et par la tête de leurs directions : comptés ici, ôtés des actifs pour tous les autres employeurs (updateLabor)
 function holdTeams() {
   const R = R_(), S = state.researchStaff = {}, add = o => { for (const q in o) if (o[q]) S[q] = (S[q] || 0) + o[q]; };
-  for (const h of Object.keys(R.heads || {})) if (!R.programs.some(p => (p.held || 0) > 0 && sectorOf(p.tech) === h)) delete R.heads[h]; // une direction sans programme n'a pas besoin de son directeur
-  for (const p of R.programs) add(teamCrew(p.held || 0, p.leadD || 0));
+  for (const h of Object.keys(R.heads || {})) if (!R.programs.some(p => !p.ag && (p.held || 0) > 0 && sectorOf(p.tech) === h)) delete R.heads[h]; // une direction sans programme n'a pas besoin de son directeur
+  for (const p of R.programs) if (!p.ag) add(teamCrew(p.held || 0, p.leadD || 0)); else if (p.home) add({ ...teamCrew(1, 1), D: teamCrew(1, 1).D + 1 }); // l'équipe d'une agence est du pays quand il a les gens, sinon elle vient de l'étranger
   for (const q of Object.values(R.heads || {})) add({ [q]: 1 });
   updateLabor();
 }
@@ -232,7 +232,7 @@ const freeForResearch = q => Math.max(0, availableLabor(q) - corpsAtWork(q) - ((
 function crewLosses() {
   const R = R_(); R.heads = R.heads || {}; holdTeams();
   for (const q of ['D', 'T', 'N']) for (let i = 0; i < 60 && (state.researchStaff[q] || 0) > laborPool(q) + 1e-9; i++) {
-    const L = R.programs.filter(p => (p.held || 0) > 0 && (q !== 'D' || p.leadD > 0)), p = L[L.length - 1];
+    const L = R.programs.filter(p => !p.ag && (p.held || 0) > 0 && (q !== 'D' || p.leadD > 0)), p = L[L.length - 1];
     if (p) { p.held--; p.leadD = Math.min(p.held, q === 'D' ? p.leadD - 1 : p.leadD || 0); } else { const h = Object.keys(R.heads).find(x => R.heads[x] === q); if (!h) break; delete R.heads[h]; }
     holdTeams();
   }
@@ -252,6 +252,16 @@ function recruitTeams(p) {
 }
 const teamMissingNow = p => { const f = q => Math.floor(freeActives(q) + 1e-9), d = f('D') > 0 ? 1 : 0, need = teamCrew(1, d); if (!R_().heads[sectorOf(p.tech)]) need[f('D') > d ? 'D' : 'T']++;
   return affList(Object.entries(need).filter(([q, x]) => x > f(q)).map(([q, x]) => `${fmtP(x - f(q))} ${q}`)) || 'du monde'; };
+// La semaine d'une équipe d'agence : les mêmes essais, payés par la caisse du programme (26 décembre 2026) ; des gens du pays quand il y en a, sinon des étrangers à leur prix (farWage)
+function agencyLab(p, freeAt, stores) {
+  const a = agencyById(p.ag), k = p.tech, left = techLeft(k); if (!a || !agencyLive(a)) { R_().programs = R_().programs.filter(x => x !== p); return; }
+  const rate = programRate(k, 1, 'normal'), share = Math.min(1, left / rate), need = trialGoodsFor(k, trialValueWeek(k, 1, 'normal') * share, 'normal'), mix = trialMix(k), has = g => need[g] > 1e-9 ? Math.min(1, freeAt(g) / need[g]) : 1, got = Object.keys(need).reduce((t, g) => t + mix[g] * has(g), 0);
+  const crew = teamCrew(1, 1), far = p.home ? 0 : ((crew.D + 1) * farWage('D') + crew.T * farWage('T')) / WEEKS_PER_MONTH * share, near = (wageWeek({ N: crew.N }) + (p.home ? wageWeek({ D: crew.D + 1, T: crew.T }) : 0)) * share; if (a.cash < far + near + 50) { p.paused = 'la caisse de l’agence est vide'; p.staffed = false; p.working = 0; return; }
+  p.paused = null; p.staffed = true; p.working = 1; p.held = 1; let paid = 0;
+  for (const g in need) { let q = need[g] * has(g); gflow(g, 'state', q); gflow(g, 'research', q); for (const w of stores) { const r = publicTake(w, g, q); paid += r.paid; q -= r.got; if (q <= 1e-9) break; } }
+  flow('stateBuys', paid); state.treasury += paid; a.cash -= paid + far + near; agencySpent(a, paid + far + near); extOut('foreign', far); toHH('wages', near);
+  p.waiting = got < 0.999 ? `manque ${Object.keys(need).filter(g => has(g) < 0.999).map(g => GOODS[g].name.toLowerCase()).join(' et ')}` : null; p.spent += paid + far + near; p.lastSpend = paid + far + near; const pts = rate * share * got; techState(k).points += pts; techState(k).funded = (techState(k).funded || 0) + pts;
+}
 // Chômage technique : demi-salaire pendant deux mois, puis l'équipe part ; ce qui est trouvé reste trouvé
 function idleProgram(p, why) {
   p.paused = why; p.staffed = false; p.working = 0; p.waiting = null; p.short = null;
@@ -291,6 +301,7 @@ function researchWeek() {
   for (const p of [...R.programs]) {
     const k = p.tech, left = techLeft(k), sector = sectorOf(k);
     if (left <= 0) continue;
+    if (p.ag) { agencyLab(p, freeAt, stores); continue; }
     if (p.held > 0) delete p.alone; else if (state.day - (p.alone = p.alone || state.day) >= RESEARCH.idleDays) { R.programs = R.programs.filter(x => x !== p); addLog(`Recherche : le programme « ${TECHS[k].name} » est fermé, faute d’équipe depuis deux mois. Ce qui est trouvé est gardé.`); continue; }
     if (noMoney) { idleProgram(p, noMoney); continue; }
     recruitTeams(p);

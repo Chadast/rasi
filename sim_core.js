@@ -172,6 +172,7 @@ function tick() {
     ['centralesWeek', centralesWeek],     //    lot V4A-1c : les centrales (achat public, export) livrent, rapprochent leurs stocks, remboursent le Trésor
     ['exchangeWeek', exchangeWeek],       //    la Bourse paie ses gens sur ses commissions
     ['logistics', logistics],             // 4. logistique automatique : besoins, entrepôts, importations, exportations
+    ['sndClearSites', sndClearSites],     //    la Société vide les sites de ce qui est à elle
     ['transportGoods', transportGoods],   //    les charrettes partent
     ['transportWeek', transportWeek],     //    société de transport : charretiers, achats de charrettes
     ['riverWeek', riverWeek],

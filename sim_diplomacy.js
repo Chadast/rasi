@@ -90,6 +90,7 @@ function progressMissions() {
     const offers = m.mandate && m.mandate.kind !== 'explore' ? negotiate(m.country, m.mandate) : makeOffers(m.country);
     archive('missions', m, `${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} rapportée${offers.length > 1 ? 's' : ''}`);
     if (m.canal) canalBack(m);
+    if (m.ag) { const A = agencyById(m.ag); for (const o of offers) { o.ag = m.ag; if (A && o.kind === 'buyer') { o.notice = 4 + 6 * A.rounds.length; o.months = Math.max(36, o.months); } /* il attend que la chaîne soit bâtie, et signe pour trois ans */ } addLog(`${A ? A.name : 'Programme'} : retour de l’envoyé, ${MARKETS[m.country].name} ${offers.length ? 'fait une offre. Elle attend votre signature.' : 'ne signe pas.'}`); continue; }
     if (m.post) { addLog(`Réponse de ${MARKETS[m.country].name}, portée par notre poste : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''}.`); continue; }
     addLog(`${m.canal ? 'Canal discret, réponse' : 'Retour de la mission'} ${m.canal ? affDe(MARKETS[m.country].name) : 'de ' + MARKETS[m.country].name} : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} (${ministryActive('foreign') ? 'Relations extérieures' : 'Gouverneur'}).`);
   }

@@ -246,7 +246,7 @@ function houseBar(c, side, g) {
 
 // ---------- Le canal discret ----------
 // Une question à la fois, portée par la maison à son pays : la réponse revient en un mois comme celle d'un envoyé (progressMissions)
-const envoyMissions = () => state.missions.filter(m => !m.canal && !m.post);
+const envoyMissions = () => state.missions.filter(m => !m.canal && !m.post && !m.ag);
 const canalOpen = () => state.missions.find(m => m.canal) || null;
 const canalHouses = () => openHouses().filter(h => h.c !== HOUSES.tutor);
 function canalAsk(c, mandate) {

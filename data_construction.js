@@ -76,7 +76,7 @@ const addMortar = M => { if (M.bricks > 0) M.lime = Math.ceil(M.bricks * MORTAR.
 // Les entreprises de travaux (24 décembre 2026, sim_btp.js) : règles de l'auteur (cellule de 1 T, 1 Q et 2 N pour trois projets d'une région ;
 // une entreprise a 1 T par région pour 5 chantiers) ; versements, marges et tailles : valeurs de départ, à caler en jouant
 const BTP = {
-  cell: { Q: 1, N: 2, projects: 3 }, maxCells: 6, sitesPerT: 5,
+  cell: { Q: 1, N: 2, projects: 3 }, maxCells: 6, sitesPerT: 5, core: { T: 2, sites: 5 },
   tenderWeeks: 4, again: 8, askQueue: 6,        // réponses après 4 semaines ; sans réponse, on repasse 8 semaines plus tard ; la pièce au parapheur dès 6 chantiers en file
   pay: [0.3, 0.3, 0.4], latePerDay: 0.001, lateMax: 0.1, // à la signature, à la moitié, à la livraison ; 0,1 % du prix par jour de retard, 10 % au plus
   // Décisions de l'auteur, 25 décembre 2026 au soir : au-dessus de `from`, tout chantier du pays passe par un appel d'offres, public ou privé ; la marge va de 15 à 30 % ;
@@ -132,8 +132,8 @@ const BTP = {
   store: { every: 182, works: 4, days: 1, months: 1.5, cash: 0.3, members: 3 },
   margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
   sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus
-  techPay: 1.5, stallWeeks: 13,
-  men: { pay: 1.5, weeks: 4, idle: 6, max: 24, reserve: 8, trip: { visiwani: 120, irin: 400, bahari: 520, 'irin-nord': 420, 'miji-nord': 160, 'miji-centre': 140, 'miji-sud': 140, ugwu: 200, baraka: 200, mashakiri: 560 } }, // les Q qu'elle fait venir quand aucun n'est libre : payés une fois et demie, quatre semaines de voyage, repartis après six semaines sans chantier ; 24 au plus, huit semaines de leur paie en caisse ; le voyage, aller et retour
+  stallWeeks: 13, far: { Q: 350, T: 700, D: 1500 }, // ce que coûte par mois quelqu'un venu de l'étranger (Charles, 26 décembre 2026) : ils viennent librement, mais la facture gonfle
+  men: { weeks: 4, idle: 6, reserve: 8, trip: { visiwani: 120, irin: 400, bahari: 520, 'irin-nord': 420, 'miji-nord': 160, 'miji-centre': 140, 'miji-sud': 140, ugwu: 200, baraka: 200, mashakiri: 560 } }, // les Q qu'elle fait venir quand aucun n'est libre : payés au prix d'un étranger (far), quatre semaines de voyage, repartis après six semaines sans chantier ; huit semaines de leur paie en caisse ; le voyage, aller et retour
   // son technicien vient de son pays, payé une fois et demie ; 13 semaines sans un sou : l'État reprend
   aid: { years: 3, max: 6, fee: 500, lateWeeks: 8, pay: { normal: { name: 'Le salaire normal', k: 1, relMin: 40, weeks: 8 }, over: { name: 'Une fois et demie le salaire', k: 1.5, relMin: 30, weeks: 0 } } },
 };

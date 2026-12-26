@@ -1973,7 +1973,7 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 
 ## Les qualifiés que les entreprises de travaux font venir (25 décembre 2026, `sim_btp.js`, valeurs dans `BTP.men`)
 
-- Un marché public prend d'abord les Q libres du pays. S'il en manque, l'entreprise en fait venir du sien (`menWeek`) : voyage payé par elle, quatre semaines de route, paie d'une fois et demie qui part au-dehors. Vingt-quatre au plus par entreprise, et il lui faut huit semaines de leur paie en caisse.
+- Un marché public prend d'abord les Q libres du pays. S'il en manque, l'entreprise en fait venir du sien (`menWeek`) : voyage payé par elle, quatre semaines de route, paie d'une fois et demie qui part au-dehors. Depuis le 26 décembre 2026 : plus de nombre maximal, mais un étranger coûte bien plus cher (section « Étrangers et techniciens des entreprises de travaux »). Il lui faut huit semaines de leur paie en caisse.
 - Ils ne s'installent pas : ils ne comptent ni dans la population ni dans l'immigration, et repartent après six semaines sans chantier.
 - Le prix le compte (`btpMenCost`) : à l'offre, s'il n'y a pas assez de Q libres, le voyage et la moitié de paie en plus entrent dans le devis. La fiche du chantier dit combien.
 - La page Travaux publics › Entreprises suit chaque chantier par étape (`tenderStep`) : en file, appel d'offres, en travaux ; ceux qui attendent pour la même raison tiennent sur une ligne, avec le geste qui débloque.
@@ -2164,3 +2164,26 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Le partage du prix** (`carrierBill`, transporteur `stf*part`) : la compagnie du fleuve touche sa part, la Société des charrettes le reste.
 - **Les chalands** (`riverWeek`) : commandés selon la demande moyenne de huit semaines ; importés si aucun Atelier ne peut en bâtir. Seuls ceux qui servent ont un équipage (`armedBarges`), un au moins.
 - **Transports › Fleuve et rail** (`waterRailHtml`) : la compagnie, ses trajets et leur prix face à la charrette, les ports fluviaux, les lignes de chemin de fer et les plus gros flux du mois.
+
+## Les programmes en chaîne (26 décembre 2026)
+
+- **Lesquels** (`PSERIES.kinds`, `seriesOf`, `sim_chaines.js`) : fabriquer ce qu'on importe, filière d'exportation, conquérir un marché, biens de construction, clients de l'élevage. Leurs ouvrages deviennent des maillons, de la matière au produit.
+- **Annoncé avant la signature** (`seriesNeeds`, `seriesSum`, `draftHtml`) : pour chaque maillon les sites, les gens, les matériaux, l'argent ; la recherche ; l'ouvrage qui ferait goulot (`seriesNeck` : un entrepôt si le plus proche est à plus de deux jours, sinon une piste), bâti d'abord puis remis à son ministère.
+- **Une signature** (`signSeries`), puis l'argent vient maillon par maillon (`openLink`) : le suivant se prépare au deuxième versement du précédent, et se bâtit quand le précédent est livré aux quatre cinquièmes (`PSERIES.next`). Au-delà de 15 % de dépassement (`PSERIES.over`), une autre signature (affaire `progover`).
+- **Sa recherche** (`seriesLab`, `agencyLab`) : trois améliorations au plus, menées en parallèle, payées par sa caisse, sans attendre le siège de la Recherche. L'équipe se prend au pays ; s'il y manque quelqu'un, elle vient de l'étranger à son prix.
+- **Son envoyé** (`buyerWeek`) : « Conquérir un marché » cherche d'abord l'acheteur, trois pays au plus. Rien ne se bâtit avant un contrat signé. L'acheteur attend la chaîne : quatre mois, plus six par maillon.
+- **Le contrat de remplissage** (`fillsFor`, `fillStart`, `fillWeek`) : avant de bâtir, l'agence aide des sociétés privées du métier à moitié vides : bêtes, avance de matière et de paie (à rendre), achat garanti, prime. La société ouvre 75 % de ses postes ; à six mois, elle est jugée sur la moyenne des trois derniers. L'aide coûte au plus 80 % de ce que coûterait un site neuf.
+- **À la fin** (`seriesCompany`), les sites bâtis entrent dans une même société, même s'ils sont dans plusieurs districts.
+- **Une matière qui manque** arrête la proposition : pas de briqueterie sans argile (`progChain`).
+
+## Étrangers et techniciens des entreprises de travaux (26 décembre 2026)
+
+- **Le prix d'un étranger** (`BTP.far`, `farWage`), par mois : Q 350, T 700, D 1 500, jamais moins d'une fois et demie notre salaire. Il entre dans le prix de l'offre (`btpMenCost`). Plus de nombre maximal.
+- **Un technicien pour cinq chantiers dans une région** (`btpTechsIn`, `techsWeek`), sans plafond : au-delà, un de plus. Elle prend d'abord un T libre du pays, au salaire du pays ; il remplace un étranger dès qu'il est libre.
+- **Sa charge fixe** (`BTP.core`, `fixedPay`) : un D qui la dirige et deux T au moins, payés même sans chantier. Dans une offre, elle se partage sur les chantiers en main, cinq au moins (`fixedShare`) : une entreprise bien remplie est moins chère.
+- **Une entreprise d'ici** (`homeBtp`) n'a pas d'étrangers et embauche la première ; elle reprend un technicien du pays à une étrangère. Aujourd'hui les sept EI viennent de l'étranger : la règle attend la première entreprise née au pays.
+
+## Les sites ne se croient plus pleins (26 décembre 2026)
+
+- **La cour d'un site** (`siteStorageT`) : chaque site apporte sa place (60 t au niveau 1). Avant, tous ceux d'une même case se partageaient une seule place et s'arrêtaient ensemble.
+- **La Société de distribution vide les sites** (`sndClearSites`, `sndCollect`) : chaque semaine, elle fait enlever ce qui est à elle quand le site est à moitié rempli.

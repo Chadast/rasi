@@ -16,7 +16,7 @@ const chainGaps = X => X.filter(x => ['absent', 'short', 'slow'].includes(x.stat
 const chainBuyers = g => Object.keys(WORLD.land).filter(c => (MARKETS[c].buys || {})[g]).map(c => { const b = MARKETS[c].buys[g]; return { c, max: Math.max(b[0], b[1]), price: b[2] * GOODS[g].importPrice, open: routeOpen(c), known: c === 'bahari' || countryKnown(c) }; }).sort((a, b) => b.max * b.price - a.max * a.price);
 // ---------- Un produit en une ligne (26 décembre 2026) : ce qu'on en fait, ce qu'on en consomme, ce qui reste, ce qu'on pourrait faire, qui l'achète et le verdict ----------
 // Coût : celui d'un site qui tourne à plein, avec nos techniques d'aujourd'hui (theoCost) ; le coût réel de nos producteurs, avec leurs heures vides, se lit à côté. Le prix d'un pays est celui qu'il paie à notre port.
-const PRODUCT = { gain: 0.05, spare: 0.2, rest: 0.05 }; // gain minimal pour dire « se vend bien », part des sites à remplir, part de la production qui fait un surplus
+const PRODUCT = { gain: 0.05, spare: 0.2, rest: 0.05, clear: 0.5 }; // gain minimal pour dire « se vend bien », part des sites à remplir, part de la production qui fait un surplus
 const productGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].exportOnly && produceFacility(g));
 function productState(g) {
   const b = goodMonth(g), G = goodGap(g), o = goodOutlook(g), t = G.t, real = avgUnitCost(g), th = theoCost(g), cost = th ? th.total : real, trade = !GOODS[g].noTrade;
@@ -86,9 +86,18 @@ function incentMonth() {
     if (J) for (const x of F) incentPay(x, J, Math.max(0, bizMen(x) - (J.base[x.id] || 0)) * T.jobs.pay, 'prime à l’emploi');
     if (G) for (const p of state.projects) if (p.private && !p.gearPaid && p.status === 'done' && (p.endDay || 0) >= G.day && p.materials && p.materials.machines > 0) { const x = firmById(p.firmId); if (!x || x.closed || x.type !== t) continue; p.gearPaid = true; incentPay(x, G, machLow(p) * T.gear.share, 'prime à la machine'); }
     if (B) { let left = B.cap; const g = incentGood(t); for (const x of F) { const q = Math.min(left, Math.max(0, x.unsold[g] || 0)); if (!(q > 0.05) || !state.snd) continue; // la Société de distribution prend le bien à une part de son prix ; l'État paie le reste
-        const pm = Math.min(B.price, marketPrice(g)) * INCENT.sndShare, n = Math.min(q, Math.max(0, state.snd.cash) / Math.max(1e-9, pm)); if (!(n > 0.05)) break; const v = n * pm; state.snd.cash -= v; state.snd.week.purchases += v; state.snd.cum.purchases += v; x.unsold[g] -= n; x.cash += v; txn(x, 'sale', v, g, n, 'achat garanti'); sndReceive(g, n, pm); incentPay(x, B, n * (B.price - pm), 'achat garanti'); left -= n; } }
+        const pm = Math.min(B.price, marketPrice(g)) * INCENT.sndShare, n = Math.min(q, Math.max(0, state.snd.cash) / Math.max(1e-9, pm)); if (!(n > 0.05)) break; const v = n * pm; state.snd.cash -= v; state.snd.week.purchases += v; state.snd.cum.purchases += v; x.unsold[g] -= n; x.cash += v; txn(x, 'sale', v, g, n, 'achat garanti'); sndReceive(g, n, pm); sndCollect(siteOfFirm(x), g, n); incentPay(x, B, n * (B.price - pm), 'achat garanti'); left -= n; } }
     for (const k in incents()[t]) { const I = incents()[t][k]; if (I.end <= state.day && !I.said) { I.said = true; if (!I.cut) addLog(`${INCENT.tools[k].name} : fin pour le métier « ${FACILITIES[t].name.toLowerCase()} ». Elle a coûté ${fmt(Math.round(I.spent))}.`); } }
   }
+}
+// La Société vient chercher ce qu'elle possède sur un site (26 décembre 2026) : sa marchandise y restait, le site se croyait plein et arrêtait ses ouvriers. Chaque semaine, dès que le site est à moitié rempli
+function sndClearSites() {
+  if (!state.snd) return; const busy = {}; for (const f of state.facilities) if (!f.ruin) for (const g of siteGoods(f)) { const d = depotById(f.depotId); if (d && !d.warehouse && !d.demolished && !GOODS[g].well) (busy[d.id] = busy[d.id] || new Set()).add(g); }
+  for (const id in busy) { const d = depotById(+id); if (siteStockTons(d) < siteStorageT(d) * PRODUCT.clear) continue; for (const g of busy[id]) { const q = Math.floor(Math.min(sndOwnAt(d, g) - (bourseHold.get(d.id + ':' + g) || 0), state.snd.stock[g] || 0)); if (q >= 1 && q * GOODS[g].tons >= 1) sndCollect(null, g, q, d); } }
+}
+function sndCollect(f, g, n, at = null) {
+  const d = at || f && depotById(f.depotId); if (!d || d.warehouse || !(n > 0.05)) return; const t = n * GOODS[g].tons, W = warehouses().filter(w => whOwner(w) === 'snd' && capacityOf(w) - stockTons(w) > t), L = W.length ? W : warehouses().filter(w => capacityOf(w) - stockTons(w) > t); if (!L.length) return;
+  addTransport(g, n, d.id, byDistanceFrom(d, L)[0].id);
 }
 // Un achat garanti est une demande sûre : ce que l'État prendrait encore, en valeur par mois (privateInvest)
 const incentDemand = t => { const B = incentOf(t, 'buy'); return B ? Math.max(0, B.cap - goodMonth(incentGood(t)).prod) * B.price : 0; };
