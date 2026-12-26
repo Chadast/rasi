@@ -39,6 +39,9 @@ const btpBySite = p => p.btp ? btpFirm(p.btp) : null;
 const btpSites = a => state.projects.filter(p => p.btp === a.id && p.status === 'active' && p.type !== 'segment');
 const btpFund = p => Math.max(0, (p.btpPaid || 0) + (p.btpPut || 0) + (p.btpBon || 0) - (p.btpSpent || 0)); // ce que le client a versé pour ce chantier, la mise de ses associés et ses bons, pas encore dépensés
 const btpLots = a => state.projects.filter(p => (p.sub || p.btp) === a.id && p.status === 'active' && p.type !== 'segment' && p.btpKind !== 'equip'); // ses chantiers de bâtisseur : la pose d'une machine ne prend pas de technicien
+// Le travail de ses techniciens : un chantier en direct compte pour un, un chantier sous-traité pour un quart (règle de Charles, 26 décembre 2026) ; un technicien en suit donc cinq en direct, ou vingt sous-traités
+const btpSubbed = a => state.projects.filter(p => p.sub && p.btp === a.id && p.status === 'active' && p.type !== 'segment' && p.btpKind !== 'equip');
+const btpUnits = (a, R = null) => { const at = p => R === null || projectRegion(p) === R; return btpLots(a).filter(at).length + btpSubbed(a).filter(at).length * BTP.locals.sub.tech; };
 const btpHeld = a => a.btp ? btpSites(a).reduce((t, p) => t + btpFund(p), 0) : 0;
 const btpTop = p => p.type === 'segment' ? projectById(p.parent) || p : p;
 // Ce qu'un chantier peut dépenser : son propre acompte, puis sa part de la caisse libre du groupe
@@ -79,14 +82,14 @@ function menWeek(a) {
 const menSay = p => { const a = btpBySite(p), M = a && guestsOf(a); return !M || homeBtp(a) ? 'aucun actif Q libre à embaucher' : M.trips.length ? `aucun qualifié libre chez nous : l’entreprise en fait venir ${fmtP(menComing(a))}, arrivée le ${shortDate(Math.min(...M.trips.map(k => k.arrive)))}` : M.short ? 'aucun qualifié libre, et l’entreprise n’a pas de quoi en faire venir' : 'aucun qualifié libre chez nous : l’entreprise en cherche au dehors'; };
 // Ses techniciens (26 décembre 2026) : un pour cinq chantiers dans une région, un au moins ; plus de plafond. Elle prend d'abord un T libre du pays, au salaire du pays ; sinon il vient de chez elle, à farWage
 const sitesPerTech = a => BTP.sitesPerT * (a.home && a.home.load > 1 ? 0.6 : 1) * dirPace(a, 'works'); // chez elle le carnet déborde, ou son directeur est parti : un technicien suit moins de chantiers
-const btpTechsIn = (a, R, more = 0) => Math.max(1, Math.ceil((btpLots(a).filter(q => projectRegion(q) === R).length + more) / sitesPerTech(a) - 1e-9));
+const btpTechsIn = (a, R, more = 0) => Math.max(1, Math.ceil((btpUnits(a, R) + more) / sitesPerTech(a) - 1e-9));
 // Sa charge fixe (décision de Charles, 26 décembre 2026) : un D qui la dirige, et deux T au moins, payés même sans chantier
 const btpTechNeed = a => homeBtp(a) ? clamp(Math.ceil(btpLots(a).length / BTP.sitesPerT - 1e-9), 1, homeTechMax(a)) : Math.max(BTP.core.T, a.btp.regions.reduce((t, R) => t + btpTechsIn(a, R), 0));
 const btpTechs = a => a.btp.techs = a.btp.techs || { home: 0, far: btpTechNeed(a) };
 const chiefPay = a => { const h = btpTechs(a).chief; return h ? WAGES.D : homeBtp(a) ? 0 : farWage('D'); }; // une entreprise d'ici sans D libre : son patron la dirige lui-même
 const fixedPay = a => { const X = btpTechs(a), n = Math.max(1, X.home + X.far); return chiefPay(a) + (homeBtp(a) ? 1 : BTP.core.T) * (X.home * WAGES.T + X.far * farWage('T')) / n; }; // par mois
 // Ce qu'un chantier en porte dans son prix : la charge se partage sur les chantiers en main, cinq au moins
-const fixedShare = (a, n, weeks) => fixedPay(a) * weeks / WEEKS_PER_MONTH * n / Math.max(BTP.core.sites, btpLots(a).length + n);
+const fixedShare = (a, n, weeks) => fixedPay(a) * weeks / WEEKS_PER_MONTH * n / Math.max(BTP.core.sites, btpUnits(a) + n);
 // Une entreprise d'ici (décision de Charles, 26 décembre 2026) : pas d'étrangers, et la priorité à l'embauche. : voir sim_locales.js
 const homeBtp = a => !!a.national;
 const localT = () => Math.max(0, Math.floor(freeActives('T') + 1e-9));
@@ -113,8 +116,8 @@ function workTags(p, R = projectRegion(p)) {
 const likesWork = (a, ps) => { const T = tasteOf(a), p = T && ps && ps[0]; return !!p && workTags(p).some(k => T.like.includes(k)); };
 const tasteCut = (a, ps) => likesWork(a, ps) ? BTP.tasteCut : 0;
 function btpMargin(a, n, works = 1, ps = null) {
-  const load = btpLots(a).length / Math.max(1, a.btp.regions.length * BTP.sitesPerT), home = a.home ? Math.max(0, a.home.load - 0.7) : 0;
-  return clamp((BTP.margin[a.profile] || 0.2) - BTP.rivalCut * (n - 1) + BTP.loadUp * load + BTP.homeUp * home - Math.min(BTP.lotCutMax, BTP.lotCut * (works - 1)) - tasteCut(a, ps), ps && !likesWork(a, ps) && (tasteOf(a) || {}).floor || BTP.marginMin, BTP.marginMax);
+  const load = btpUnits(a) / Math.max(1, a.btp.regions.length * BTP.sitesPerT), home = a.home ? Math.max(0, a.home.load - 0.7) : 0;
+  return clamp((BTP.margin[a.profile] || 0.2) - BTP.rivalCut * (n - 1) + BTP.loadUp * load + BTP.homeUp * home - Math.min(BTP.lotCutMax, BTP.lotCut * (works - 1)) - tasteCut(a, ps) - (ps && subPlans(a, ps) && subPlaces(a) ? BTP.locals.sub.cut : 0), ps && !likesWork(a, ps) && (tasteOf(a) || {}).floor || BTP.marginMin, BTP.marginMax);
 }
 // ---------- Qui commande, et ce qui passe par un appel d'offres ----------
 const tenderClient = p => p.agency ? 'agence' : p.district ? 'district' : p.private ? 'prive' : p.entType ? 'entreprise' : p.ownerPay ? 'societe' : 'etat';
@@ -197,9 +200,10 @@ const supplyGap = (a, L) => lineOf(a) ? L.reduce((t, p) => t + Object.entries(p.
 function btpBid(a, ps, plan, R, n, s = 1, solo = true) {
   const B = a.btp, L = [].concat(ps), mine = homeBtp(a), here = mine || B.regions.includes(R); if (mine && homeSpace(a) < L.length) return null; /* sans technicien du pays, elle ne prend pas un chantier de plus */ if (!here && B.regions.length >= Object.keys(PROG.regions).length || guestShut(a)) return null;
   if (solo && plan.total > btpMax(a)) return null;
-  const moreT = mine ? 0 : btpTechsIn(a, R, L.length) - (here ? btpTechsIn(a, R) : 0);
+  const out = !mine && subPlans(a, L), units = L.length * (out ? BTP.locals.sub.tech : 1), subFee = out ? L.reduce((t, p) => t + (tenderPlan(p).labor || 0), 0) * BTP.locals.sub.fee : 0; // elle compte déjà la locale à qui elle confiera l'ouvrage
+  const moreT = mine ? 0 : btpTechsIn(a, R, units) - (here ? btpTechsIn(a, R) : 0);
   const techPay = mine || localT() >= moreT ? WAGES.T : farWage('T'), techCost = here ? moreT * techPay * plan.minWeeks / WEEKS_PER_MONTH : 0; // le technicien de plus entre dans son prix
-  const men = btpMenCost(a, L), all = Math.max(plan.total * 0.5, plan.total + men.cost + techCost + fixedShare(a, L.length, plan.minWeeks) + supplyGap(a, L)), price = Math.round(all * (1 + btpMargin(a, n, L.length, L)) / 10) * 10, free = btpFree(a) + btpLine(a) + bonAhead(a, price * s), need = btpNeed(all, price * s) + (here ? 0 : techPay * 6) + (s < 1 ? ATELIERS.dry.keep : 0);
+  const men = btpMenCost(a, L), all = Math.max(plan.total * 0.5, plan.total + men.cost + techCost + subFee + fixedShare(a, units, plan.minWeeks) + supplyGap(a, L)), price = Math.round(all * (1 + btpMargin(a, n, L.length, L)) / 10) * 10, free = btpFree(a) + btpLine(a) + bonAhead(a, price * s), need = btpNeed(all, price * s) + (here ? 0 : techPay * 6) + (s < 1 ? ATELIERS.dry.keep : 0);
   if (solo && free < need) { a.btp.miss = Math.max(a.btp.miss || 0, need - free); return null; } // un ouvrage qu'elle avance se rembourse en dix ans : elle garde de quoi prendre d'autres marchés
   return { a, price, men, est: all, need, free: Math.max(0, free), weeks: Math.ceil(plan.minWeeks * BTP.slack * (1 + 0.1 * (L.length - 1)) + Math.max(BTP.startWeeks, supplyLead(L, a))) };
 }
@@ -307,7 +311,7 @@ const btpWhyNone = (p, plan, R) => { const L = btpAll(); return !L.length ? 'auc
 
 // ---------- L'indice de capacité, et la règle d'attribution de chaque client ----------
 // Quatre volets de 25 points : ses techniciens (combien, combien de libres), sa logistique (entrepôts de chantier, stock), les régions qu'elle tient, et ce qui la fournit (ses usines, ses sociétés communes, son Atelier)
-const btpLoad = a => btpLots(a).length / Math.max(1, Math.max(1, a.btp.regions.length) * BTP.sitesPerT); // son carnet, face à ses techniciens
+const btpLoad = a => btpUnits(a) / Math.max(1, Math.max(1, a.btp.regions.length) * BTP.sitesPerT); // son carnet, face à ses techniciens
 function btpPower(a) {
   const F = BTP.award.full, part = (v, full) => Math.min(1, v / full), n = a.btp.regions.length, U = Object.entries(a.btp.need || {}).reduce((t, [g, q]) => t + q * marketPrice(g), 0), stock = paperStock(a);
   const techs = 25 * part(n, F.techs) * (0.5 + 0.5 * clamp(1 - btpLoad(a), 0, 1)), store = 25 * (0.6 * part(storesOf(a).length, F.stores) + 0.4 * (stock > 1 ? part(stock, Math.max(1000, U * F.stockMonths)) : 0));

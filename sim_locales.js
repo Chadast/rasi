@@ -52,8 +52,11 @@ function smallWork(p) {
 
 // ---------- La sous-traitance : une étrangère confie un par un les bâtiments d'un lot. Elle fournit les matériaux et paie les ouvriers ; la locale les encadre, contre une part des salaires ----------
 const subFirm = p => p.sub ? (state.btpGuests || []).find(a => a.id === p.sub) || null : null;
-// Elle sous-traite quand le même marché lui donne plusieurs bâtiments, ou quand ses techniciens ont déjà chacun leurs cinq chantiers
-function subWorth(p) { const g = btpBySite(p), r = (p.lotKey || '').split(':')[0]; return !!g && (!!r && btpSites(g).some(q => q !== p && (q.lotKey || '').split(':')[0] === r) || btpLots(g).length >= BTP.sitesPerT * (btpTechs(g).home + btpTechs(g).far)); }
+// Deux façons de sous-traiter (Charles, 26 décembre 2026, 12 h 42) : les loueuses confient leurs chantiers publics ; celles de placement confient tout, pour prendre plus de marchés et moins cher
+const subPlaces = a => BTP.locals.sub.place.includes(a.id);
+const subWorth = p => { const g = btpBySite(p); return !!g && !homeBtp(g) && (subPlaces(g) || tenderClient(p) !== 'prive'); };
+const homeRoom = () => nationals().reduce((t, a) => t + Math.max(0, Math.floor(homeSpace(a))), 0);
+const subPlans = (a, ps) => { const L = [].concat(ps); return !homeBtp(a) && L.every(p => p.type !== 'road' && (subPlaces(a) || tenderClient(p) !== 'prive')) && homeRoom() >= L.length; };
 function subWeek() {
   for (const p of state.projects) if (p.sub && p.status === 'active' && !subFirm(p)) delete p.sub;
   const N = nationals(); if (!N.length) return;
