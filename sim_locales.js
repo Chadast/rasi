@@ -60,14 +60,15 @@ const homeRoom = () => nationals().reduce((t, a) => t + Math.max(0, Math.floor(h
 const subPlans = (a, ps) => { const L = [].concat(ps); return L.every(p => subOk(a, p)) && homeRoom() >= L.length; };
 // ---------- La revente : une loueuse gagne le marché et le revend, bâtiment par bâtiment, à des locales. Elle ne garde que l'écart, et répond du marché devant le client ----------
 function rentBid(a, L, plan, R, here) {
-  if (!nationals().length || (plan.kind || 'works') !== 'works' || L.some(p => tenderClient(p) === 'prive' || p.type === 'road')) return null;
-  const N = nationals().map(h => ({ h, left: Math.floor(homeSpace(h)), used: 0 })), out = [];
+  if (!nationals().length || !((plan.kind || 'works') === 'works' || plan.kind === 'turnkey' && plan.soft) || L.some(p => tenderClient(p) === 'prive' || p.type === 'road')) return null;
+  const N = nationals().map(h => ({ h, left: Math.floor(homeSpace(h)), used: 0 })), out = [], own = []; // own : dans un paquet, ce qu'aucune entreprise d'ici ne peut prendre ; la loueuse le bâtit elle-même
   for (const p of L) {
-    const P = lotPlan([p]), z = N.filter(x => x.left >= 1).map(x => ({ x, b: btpBid(x.h, p, P, R, 1) })).filter(q => q.b).map(q => { const v = Math.round(q.b.est * (1 + BTP.resale.home) / 10) * 10; return { ...q, v, need: btpNeed(q.b.est, v) }; }).filter(q => q.b.free - q.x.used >= q.need).sort((q, r) => q.v - r.v)[0]; if (!z) return null;
+    const P = lotPlan([p]), z = N.filter(x => x.left >= 1).map(x => ({ x, b: btpBid(x.h, p, P, R, 1) })).filter(q => q.b).map(q => { const v = Math.round(q.b.est * (1 + BTP.resale.home) / 10) * 10; return { ...q, v, need: btpNeed(q.b.est, v) }; }).filter(q => q.b.free - q.x.used >= q.need).sort((q, r) => q.v - r.v)[0]; if (!z) { if (!plan.size) return null; own.push(p); out.push(null); continue; }
     z.x.left--; z.x.used += z.need; out.push({ id: z.x.h.id, q: z.v, est: z.b.est, weeks: z.b.weeks });
   }
-  const units = L.length * BTP.locals.sub.tech, more = btpTechsIn(a, R, units) - (here ? btpTechsIn(a, R) : 0), pay = localT() >= more ? WAGES.T : farWage('T'), est = out.reduce((t, z) => t + z.q, 0) + fixedShare(a, units, plan.minWeeks) + more * pay * plan.minWeeks / WEEKS_PER_MONTH;
-  return { a, price: Math.round(est * (1 + BTP.resale.gap) / 10) * 10, men: null, est, need: 0, free: Math.max(0, btpFree(a)), weeks: Math.max(...out.map(z => z.weeks)) + 1, resale: out };
+  if (own.length === L.length) return null; const mine = own.length ? btpBid(a, own, lotPlan(own), R, 1, 1, false) : null; if (own.length && (!mine || mine.free < mine.need)) return null; const S = out.filter(Boolean);
+  const units = S.length * BTP.locals.sub.tech, more = btpTechsIn(a, R, units) - (here ? btpTechsIn(a, R) : 0), pay = localT() >= more ? WAGES.T : farWage('T'), est = S.reduce((t, z) => t + z.q, 0) + (mine ? mine.price / (1 + BTP.resale.gap) : 0) + fixedShare(a, units, plan.minWeeks) + more * pay * plan.minWeeks / WEEKS_PER_MONTH;
+  return { a, price: Math.round(est * (1 + BTP.resale.gap) / 10) * 10, men: mine ? mine.men : null, est, need: mine ? mine.need : 0, free: mine ? mine.free : Math.max(0, btpFree(a)), weeks: Math.max(mine ? mine.weeks : 0, ...S.map(z => z.weeks)) + 1, resale: out };
 }
 // Le marché signé, le chantier passe à la locale avec sa part du premier versement
 function resell(p, a, z) {

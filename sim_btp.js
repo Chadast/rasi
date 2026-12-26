@@ -201,9 +201,10 @@ function btpOpen(a) {
 // Une réponse à un appel d'offres, ou rien. ps : l'ouvrage, ou les ouvrages du lot ; s : la part du prix versée au fil du chantier ; le reste, l'entreprise l'avance
 // Ce que ses propres importations lui coûtent de plus ou de moins que le devis : une maison dont le pays vend le fer bon marché répond moins cher
 const supplyGap = (a, L) => lineOf(a) ? L.reduce((t, p) => t + Object.entries(p.type === 'road' ? {} : p.materials || {}).reduce((s, [g, q]) => { if (!worksGood(g) || !(q > 0)) return s; const w = supplyAbroad(g, q, a); return w && w.line ? s + q * (w.unit - sndPrice(g)) : s; }, 0), 0) : 0;
+const planSize = plan => plan.size || plan.total; // dans un paquet, la limite d'une entreprise se juge ouvrage par ouvrage : son argent et ses techniciens bornent le reste
 function btpBid(a, ps, plan, R, n, s = 1, solo = true) {
   const B = a.btp, L = [].concat(ps), mine = homeBtp(a), here = mine || B.regions.includes(R); if (mine && homeSpace(a) < L.length) return null; /* sans technicien du pays, elle ne prend pas un chantier de plus */ if (!here && B.regions.length >= Object.keys(PROG.regions).length || guestShut(a)) return null;
-  if (solo && plan.total > btpMax(a)) return null;
+  if (solo && planSize(plan) > btpMax(a)) return null;
   if (solo && s === 1 && kindOf(a) === 'rent') { const z = rentBid(a, L, plan, R, here); if (z) return z; } // une loueuse part du prix des locales
   const out = !mine && subPlans(a, L), units = L.length * (out ? BTP.locals.sub.tech : 1), subFee = out ? L.reduce((t, p) => t + (tenderPlan(p).labor || 0), 0) * BTP.locals.sub.fee : 0; // elle compte déjà la locale à qui elle confiera l'ouvrage
   const moreT = mine ? 0 : btpTechsIn(a, R, units) - (here ? btpTechsIn(a, R) : 0);
@@ -221,7 +222,7 @@ function groupBids(ps, plan, R, n, max = BTP.group.max) {
     if (out.some(o => o.with.length === T.length - 1 && [o.a, ...o.with.map(w => w.a)].every(a => T.some(b => b.a === a)))) continue;
     out.push({ ...lead, price, need, weeks: Math.max(...T.map(b => b.weeks)), with: T.slice(1).map(b => ({ a: b.a, s: Math.round(b.free / all * 100) / 100 })) });
   }
-  function fits(T) { return T.reduce((t, b) => t + btpMax(b.a), 0) * BTP.group.size >= plan.total && T.reduce((t, b) => t + b.free, 0) >= Math.max(...T.map(b => b.need)); }
+  function fits(T) { return T.reduce((t, b) => t + btpMax(b.a), 0) * BTP.group.size >= planSize(plan) && T.reduce((t, b) => t + b.free, 0) >= Math.max(...T.map(b => b.need)); }
   return out;
 }
 function lotBids(ps, plan, R, who = tenderClient(ps[0])) {
@@ -260,8 +261,9 @@ function shopBids(ps, plan) {
 }
 // Une usine avec ses machines : une entreprise d'ingénierie y répond seule, avec une seule marge sur le tout ; une entreprise de travaux s'entend avec un atelier, et chacun met sa marge sur sa part
 function turnkeyBids(ps, plan, R) {
-  const W = { ...plan, total: plan.total - plan.mach }, out = [], shops = ateliers().filter(a => shopCan(a, ps)).sort((x, y) => machPrice(x, ps) - machPrice(y, ps)); if (!shops.length) return [];
+  const W = { ...plan, total: plan.total - plan.mach, soft: plan.mach <= plan.total * BTP.resale.mach }, out = [], shops = ateliers().filter(a => shopCan(a, ps)).sort((x, y) => machPrice(x, ps) - machPrice(y, ps)); if (!shops.length) return [];
   for (const b of worksBids(ps, W, R)) {
+    if (b.resale) { out.push({ ...b, maker: shops[0], weeks: Math.max(b.weeks, shopWeeks(shops[0], ps) + BTP.eng.fit) }); continue; } // le prix des entreprises d'ici compte déjà les machines
     const mine = [b.a, ...(b.with || []).map(w => w.a)].map(makerOf).filter(x => x && shopCan(x, ps)).sort((x, y) => machPrice(x, ps) - machPrice(y, ps))[0];
     if (mine && !b.with) { const own = machPrice(mine, ps, true), k = b.price / b.est, need = b.need + btpNeed(own, own * k); if (b.free < need) { b.a.btp.miss = Math.max(b.a.btp.miss || 0, need - b.free); continue; } out.push({ ...b, price: Math.round((b.est + own) * k / 10) * 10, est: b.est + own, need, maker: mine, weeks: Math.max(b.weeks, shopWeeks(mine, ps) + BTP.eng.fit) }); continue; }
     const S = mine || shops.find(s => { const v = machPrice(s, ps); return shopFree(s) + Math.max(0, b.free - b.need) >= btpNeed(v, v); }); if (!S) continue;
@@ -313,7 +315,7 @@ function worksQuit(a) {
   for (const p of state.projects) if (p.btp === a.id) { if (p.type !== 'segment' && !p.btpClosed) { const L = lotOf(p); if (L) L.why = `${a.name} a fait faillite`; p.btpClosed = true; lotEnd(p); } p.btp = null; if (p.status === 'active') { p.btpStill = 0; if (p.camp) p.camp.occupants = 0; p.history.unshift({ day: state.day, msg: `${a.name} a fait faillite : ${tenderClient(p) === 'etat' ? 'les Travaux publics reprennent' : 'son client reprend'} le chantier.` }); } }
 }
 
-const btpWhyNone = (p, plan, R) => { const L = btpAll(); return !L.length ? 'aucune entreprise de travaux n’est encore là' : plan.total > Math.max(0, ...L.map(btpMax)) * BTP.group.size * 2 ? 'l’ouvrage est trop gros pour les entreprises d’aujourd’hui' : 'aucune n’a de quoi avancer les travaux'; };
+const btpWhyNone = (p, plan, R) => { const L = btpAll(); return !L.length ? 'aucune entreprise de travaux n’est encore là' : planSize(plan) > Math.max(0, ...L.map(btpMax)) * BTP.group.size * 2 ? 'l’ouvrage est trop gros pour les entreprises d’aujourd’hui' : 'aucune n’a de quoi avancer les travaux'; };
 
 // ---------- L'indice de capacité, et la règle d'attribution de chaque client ----------
 // Quatre volets de 25 points : ses techniciens (combien, combien de libres), sa logistique (entrepôts de chantier, stock), les régions qu'elle tient, et ce qui la fournit (ses usines, ses sociétés communes, son Atelier)
@@ -343,7 +345,7 @@ function btpWeek() {
     guestsWeek();
     const Q = worksOrder().filter(p => p.status === 'queued' && !waitsRoad(p)); state.worksCells = state.worksCells || {};
     if (!state.worksCellsSet) for (const p of Q) { const R = projectRegion(p); if (!worksCells(R) && (worksLaw() !== 'regie' || tenderDue(p))) setCells(R, 1); }
-    tendersOpen(Q); tendersClose();
+    batchMend(); tendersOpen(Q); tendersClose();
   } else for (const p of state.projects) if (p.tender) delete p.tender;
   subWeek();
   for (const a of btpAll().sort((x, y) => homeBtp(y) - homeBtp(x))) btpMonth(a);
@@ -357,16 +359,16 @@ function btpWeek() {
 const btpHaul = p => p.type === 'road' ? 0 : remoteHaul(p.materials, cellAt(p.x, p.y), projectPlan(p).total * 0.25); // un ouvrage loin des ports : ses charrettes, comptées à part
 // Le devis d'un appel d'offres : ce que la commission apporte pour ce chantier n'est pas à payer
 const tenderPlan = p => { const P0 = projectPlan(p), P = (P0.lines || {}).machines ? { ...P0, total: P0.total - P0.lines.machines + machLow(p) } : P0, v = Object.entries(p.materials || {}).reduce((t, [m, q]) => t + Math.min(q, commissionCover(p, m)) * sndPrice(m), 0); return v > 0 ? { ...P, total: Math.max(P.labor, P.total - v) } : P; };
-const lotPlan = (ps, ratio = kindRatio(ps[0].type)) => { const L = ps.map(p => { const P = tenderPlan(p), m = machLow(p); return { P, m, est: Math.max(0, P.total - m) * ratio + m + btpHaul(p) }; }); return { kind: workKind(ps[0]), mach: L.reduce((t, x) => t + x.m, 0), total: L.reduce((t, x) => t + x.est, 0), base: L.reduce((t, x) => t + x.P.total, 0), minWeeks: Math.max(...L.map(x => x.P.minWeeks)), each: L.map(x => x.est), bases: L.map(x => x.P.total) }; };
+const lotPlan = (ps, ratio = kindRatio(ps[0].type)) => { const L = ps.map(p => { const P = tenderPlan(p), m = machLow(p); return { P, m, est: Math.max(0, P.total - m) * ratio + m + btpHaul(p) }; }); return { kind: workKind(ps[0]), ...(ps.length > 1 && !ps[0].batchCut && batchOf(ps[0]) ? { size: Math.max(...L.map(x => x.est)) } : {}), mach: L.reduce((t, x) => t + x.m, 0), total: L.reduce((t, x) => t + x.est, 0), base: L.reduce((t, x) => t + x.P.total, 0), minWeeks: Math.max(...L.map(x => x.P.minWeeks)), each: L.map(x => x.est), bases: L.map(x => x.P.total) }; };
 // ---------- Le registre : un marché, ses lots, toutes ses offres, ses versements, ses dates ----------
 const tenderBook = () => state.tenderBook = state.tenderBook || { n: 0, list: [] };
 const setAward = (who, mode) => { (state.awardRules = state.awardRules || {})[who] = mode; };
 const lotSize = () => BTP.lots[state.lotSize] || BTP.lots.mid;
 function bookNew(ps, R, lots) {
   const B = tenderBook(), p = ps[0], d = gameDate(), r = { id: ++B.n, day: state.day, y: d.getUTCFullYear(), q: Math.floor(d.getUTCMonth() / 3) + 1, who: tenderClient(p), whoN: clientName(p), type: p.type, kind: workKind(p), name: ps.length > 1 ? `${fmt(ps.length)} × ${p.type === 'expand' ? `${p.techKey ? 'machines' : 'agrandissement'}, ${lowerFirst(expandWhat(p))}` : p.name.split(' : ')[0].replace(/ \([^)]*\)/g, '')}` : p.name.replace(' (sur ordre, par l’entreprise)', ''), R, n: ps.length,
-    lots: lots.map((L, i) => ({ i, ids: L.ps.map(x => x.id), at: L.ps.map(x => x.type === 'road' ? cellName(cellAt(x.dest.x, x.dest.y)) : cellName(cellAt(x.x, x.y))), est: Math.round(L.plan.total), hold: Math.round(L.hold || 0), ...(L.plan.total > BTP.unique ? { unique: true } : {}), status: 'open', bids: [], pays: [] })) };
+    lots: lots.map((L, i) => ({ i, ...(L.R ? { R: L.R } : {}), ids: L.ps.map(x => x.id), at: L.ps.map(x => x.type === 'road' ? cellName(cellAt(x.dest.x, x.dest.y)) : cellName(cellAt(x.x, x.y))), est: Math.round(L.plan.total), hold: Math.round(L.hold || 0), ...(L.plan.total > BTP.unique ? { unique: true } : {}), status: 'open', bids: [], pays: [] })) };
   B.list.unshift(r); if (B.list.length > BTP.bookMax) B.list.length = BTP.bookMax;
-  lots.forEach((L, i) => L.ps.forEach(x => { x.tender = { day: state.day, R, rec: r.id }; x.lotKey = r.id + ':' + i; x.history.unshift({ day: state.day, msg: `Appel d’offres n° ${fmt(r.id)} ouvert ${REGIONS_IN[R]}${lots.length > 1 ? `, lot ${fmt(i + 1)} sur ${fmt(lots.length)}` : ''} : réponses dans ${fmt(BTP.tenderWeeks)} semaines.` }); x.blockers = [`appel d’offres : réponses le ${shortDate(state.day + BTP.tenderWeeks * 7)}`]; }));
+  lots.forEach((L, i) => L.ps.forEach(x => { x.tender = { day: state.day, R: L.R || R, rec: r.id }; x.lotKey = r.id + ':' + i; x.history.unshift({ day: state.day, msg: `Appel d’offres n° ${fmt(r.id)} ouvert ${REGIONS_IN[L.R || R]}${lots.length > 1 ? `, lot ${fmt(i + 1)} sur ${fmt(lots.length)}` : ''} : réponses dans ${fmt(BTP.tenderWeeks)} semaines.` }); x.blockers = [`appel d’offres : réponses le ${shortDate(state.day + BTP.tenderWeeks * 7)}`]; }));
   return r;
 }
 const lotOf = p => { if (!p.lotKey) return null; const [id, i] = p.lotKey.split(':').map(Number), r = tenderBook().list.find(r => r.id === id); return r && r.lots[i] || null; };
@@ -386,22 +388,36 @@ function clientShort(p, price, all = price) {
 }
 const expandWhat = p => { const f = p.facilityId && facilityById(p.facilityId); return f ? FACILITIES[f.type].name : p.warehouseId ? 'Entrepôt' : 'Site'; };
 const uniqueWork = p => !p.tender && lotPlan([p]).total > BTP.unique; // un ouvrage qui dépasse à lui seul 50 000 fait son propre marché, en un seul lot
-const sameWork = p => uniqueWork(p) ? '|' + p.id : p.type === 'road' ? '|' + p.id : p.type === 'expand' ? '|' + expandWhat(p) + (p.techKey || '') + workKind(p) : '';
+// Une commande de plusieurs ouvrages (launchOrder) fait un paquet par région, jusqu'à BTP.batch fois le plus grand lot. Si personne ne peut le prendre, il se coupe en deux, et ainsi de suite (batchMax), puis en lots ordinaires (batchCut)
+const batchOf = p => p.batchCut || p.type === 'road' ? null : p.batch || (p.batchT ? 't' + p.batchT : null);
+const batchWaits = b => state.projects.some(q => q.status === 'queued' && !q.tender && batchOf(q) === b && waitsRoad(q) && state.day - (q.tryDay || (q.tryDay = state.day)) < BTP.waitMax * 7); // une de ses pistes n'est pas finie
+const sameWork = p => batchOf(p) ? '|' + batchOf(p) : uniqueWork(p) ? '|' + p.id : p.type === 'road' ? '|' + p.id : p.type === 'expand' ? '|' + expandWhat(p) + (p.techKey || '') + workKind(p) : '';
 // Des ouvrages pareils, d'un même client et d'une même région, font un seul marché, découpé en lots
+const packMax = () => BTP.lots.big.max * BTP.batch;
+function packs(ps, R) {
+  const each = lotPlan(ps).each, cut = max => { const out = []; let c = null; ps.forEach((p, i) => { if (!c || c.v + each[i] > max) out.push(c = { R, ps: [], v: 0 }); c.ps.push(p); c.v += each[i]; }); return out; }, top = Math.min(packMax(), ...ps.map(p => p.batchMax || Infinity));
+  for (let max = top, L = cut(max); ; max /= 2, L = cut(max)) { const big = L.reduce((a, b) => b.v > a.v ? b : a); if (lotBids(big.ps, lotPlan(big.ps), R).length) return L; if (L.every(z => z.ps.length < 2)) return cut(top); } // personne aujourd'hui, même pour un seul : il part entier
+}
 function lotsOf(ps) {
   const max = lotSize().max, ratio = kindRatio(ps[0].type), out = []; let cur = null;
-  for (const p of ps) { const P = lotPlan([p], ratio); if (!cur || p.type === 'road' || cur.ps.length >= BTP.lotSites || cur.v + P.total > max) { cur = { ps: [], v: 0 }; out.push(cur); } cur.ps.push(p); cur.v += P.total; }
-  return out.map(L => { const plan = lotPlan(L.ps, ratio); return { ps: L.ps, plan, hold: plan.total * BTP.usual * BTP.hold }; });
+  if (batchOf(ps[0])) { const G = {}; for (const p of ps) (G[projectRegion(p)] = G[projectRegion(p)] || []).push(p); for (const [R, Q] of Object.entries(G)) out.push(...packs(Q, R)); }
+  else for (const p of ps) { const P = lotPlan([p], ratio); if (!cur || p.type === 'road' || cur.ps.length >= BTP.lotSites || cur.v + P.total > max) { cur = { ps: [], v: 0 }; out.push(cur); } cur.ps.push(p); cur.v += P.total; }
+  return out.map(L => { const plan = lotPlan(L.ps, ratio); return { ps: L.ps, plan, hold: plan.total * BTP.usual * BTP.hold, ...(L.R ? { R: L.R } : {}) }; });
+}
+// Une fois, à la mise à jour : une commande déjà éparpillée en plusieurs appels d'offres encore ouverts se réunit (ce qui est signé le reste)
+function batchMend() {
+  if (state.batchMended) return; state.batchMended = true; const G = {}; for (const p of state.projects) if (p.status === 'queued' && batchOf(p)) { const k = batchOf(p) + '|' + p.type; (G[k] = G[k] || []).push(p); }
+  for (const ps of Object.values(G)) { if (ps.length < 2 || new Set(ps.map(p => p.lotKey || '-')).size < 2 && !ps.every(p => !p.tender)) continue; for (const p of ps) { const L = p.tender && lotOf(p); if (L && L.status === 'open') { L.status = 'stop'; L.why = 'réuni avec le reste de son paquet'; delete L.sign; delete L.wait; } delete p.tender; p.lotKey = null; p.noBid = 0; p.blockers = ['appel d’offres : le paquet repart entier']; } addLog(`${fmt(ps.length)} × ${ps[0].name.split(' : ')[0]} : la commande était éparpillée en plusieurs marchés, elle repart en un seul appel d’offres.`); }
 }
 function tendersOpen(Q) {
   const noFunds = state.fundsShort || heldProjects('treasury').length > 0, room = {}, T = state.tenderStats = state.tenderStats || { open: 0, won: 0, none: 0 }, G = new Map(); heldRefresh();
   let cash = spendableCapital() - (state.pendingCapital || 0), cap = worksCapLeft();
   const add = (k, p) => { if (!G.has(k)) G.set(k, []); G.get(k).push(p); }, bad = p => p.type === 'road' ? (p.plan.length ? '' : 'son tracé manque') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
-  for (const p of Q) { if (p.tender || p.noBid > state.day || worksLaw() === 'regie' && !tenderDue(p) || noFunds || cap <= 0 || ministryPaused(p.ministry) || bad(p)) continue; const R = projectRegion(p); if (room[R] === undefined) room[R] = cellRoom(R); if (room[R] >= 1) add(`etat|${p.ministry}|${p.type}|${R}${sameWork(p)}`, p); }
+  for (const p of Q) { if (p.tender || p.noBid > state.day || worksLaw() === 'regie' && !tenderDue(p) || noFunds || cap <= 0 || ministryPaused(p.ministry) || bad(p)) continue; const R = projectRegion(p); if (room[R] === undefined) room[R] = cellRoom(R); if (batchOf(p)) { if (batchWaits(batchOf(p))) p.blockers = ['appel d’offres en attente : le paquet part entier, quand toutes ses pistes sont finies']; else add(`etat|${p.ministry}|${p.type}|${sameWork(p)}`, p); } else if (room[R] >= 1) add(`etat|${p.ministry}|${p.type}|${R}${sameWork(p)}`, p); }
   for (const p of state.projects) { if (!inTender(p) || p.tender || p.noBid > state.day) continue; const e = bad(p); if (e) { p.blockers = [e]; if (state.day - p.await > BTP.waitMax * 7) { p.status = 'stopped'; p.endDay = state.day; } continue; } add(`${tenderClient(p)}|${p.agency || p.district || p.firmId || p.entType || p.ownerPay}|${p.type}|${projectRegion(p)}${sameWork(p)}`, p); }
   for (const [k, ps] of G) {
     const R = projectRegion(ps[0]), st = k.startsWith('etat|'); let lots = lotsOf(ps);
-    if (st) { const ok = []; for (const L of lots) { if (room[R] < 1) break; if (L.hold > cash) { for (const p of L.ps) p.blockers = [`appel d’offres en attente : il faut bloquer ${fmt(Math.round(L.hold))} au compte Investissement (80 %), il en reste ${fmt(Math.round(Math.max(0, cash)))}`]; continue; } room[R]--; cash -= L.hold; ok.push(L); } lots = ok; }
+    if (st) { const ok = []; for (const L of lots) { const R1 = L.R || R; if (room[R1] < 1) { if (L.R) for (const p of L.ps) p.blockers = [`appel d’offres en attente : ${L.ps.length > 1 ? 'le paquet' : 'l’ouvrage'} attend une place dans une cellule de marchés publics ${REGIONS_IN[R1]}`]; continue; } if (L.hold > cash) { for (const p of L.ps) p.blockers = [`appel d’offres en attente : ${L.ps.length > 1 && L.R ? `le paquet de ${fmt(L.ps.length)} part entier, ` : ''}il faut bloquer ${fmt(Math.round(L.hold))} au compte Investissement (80 %), il en reste ${fmt(Math.round(Math.max(0, cash)))}`]; continue; } room[R1]--; cash -= L.hold; ok.push(L); } lots = ok; }
     if (!lots.length) continue; T.open += lots.length; bookNew(lots.flatMap(L => L.ps), R, lots);
   }
   heldRefresh();
@@ -414,9 +430,10 @@ function tendersClose() {
       if (L.status !== 'open') continue;
       const ps = L.ids.map(projectById).filter(p => p && p.status === 'queued' && p.tender && p.tender.rec === r.id), free = why => { for (const p of ps) { delete p.tender; p.lotKey = null; if (why) p.blockers = [why]; } };
       if (!ps.length) { L.status = 'stop'; L.why = 'retiré par son client'; continue; } if (noFunds && r.who === 'etat') continue;
-      const plan = lotPlan(ps), bids = lotBids(ps, plan, r.R), win = bids[0]; L.bids = bids.map(bidRow); L.closed = state.day;
+      const R = L.R || r.R, plan = lotPlan(ps), bids = lotBids(ps, plan, R), win = bids[0]; L.bids = bids.map(bidRow); L.closed = state.day;
       if (!win) {
-        const why = plan.kind === 'equip' ? 'aucun atelier ne sait la faire à temps, ou n’a de quoi l’avancer' : plan.kind === 'turnkey' && !ateliers().some(a => shopCan(a, ps)) ? 'aucun atelier ne peut fournir ses machines' : btpWhyNone(ps[0], plan, r.R); L.status = 'none'; L.why = why; T.none++; free(`appel d’offres sans réponse : ${why}`);
+        const why = plan.kind === 'equip' ? 'aucun atelier ne sait la faire à temps, ou n’a de quoi l’avancer' : plan.kind === 'turnkey' && !ateliers().some(a => shopCan(a, ps)) ? 'aucun atelier ne peut fournir ses machines' : btpWhyNone(ps[0], plan, R); L.status = 'none'; L.why = why; T.none++; free(`appel d’offres sans réponse : ${why}`);
+        if (ps.length > 1 && batchOf(ps[0])) { const max = plan.total / 2, cut = max <= lotSize().max; addLog(`Appel d’offres n° ${fmt(r.id)} (${r.name}) : personne ne peut prendre le paquet entier (${why}). Il repart en ${cut ? 'lots ordinaires' : 'paquets plus petits'}.`); for (const p of ps) { if (cut) p.batchCut = true; else p.batchMax = max; p.history.unshift({ day: state.day, msg: `Personne ne peut prendre les ${fmt(ps.length)} ouvrages ensemble : ${why}. Le paquet se coupe.` }); } continue; }
         for (const p of ps) { p.noBid = state.day + (r.who === 'etat' ? BTP.again : 4) * 7; p.noBidWhy = why; p.tries = (p.tries || 0) + 1; p.history.unshift({ day: state.day, msg: `Appel d’offres n° ${fmt(r.id)} sans réponse : ${why}.` }); if (p.await && p.tries >= BTP.tries) selfBuild(p, 'personne n’a répondu'); }
         continue;
       }
@@ -424,7 +441,7 @@ function tendersClose() {
       if (short) { for (const p of ps) p.blockers = [`offres reçues, ${short}`]; L.wait = short; if (state.day - r.day > BTP.waitMax * 7) { L.status = 'none'; L.why = short; free(`appel d’offres annulé : ${short}`); for (const p of ps) { p.noBid = state.day + BTP.again * 7; if (p.await) selfBuild(p, short); } } continue; }
       if (L.unique) { // l'État signe : le choix attend au parapheur
         L.sign = L.sign || state.day; L.wait = 'à signer au parapheur'; for (const p of ps) p.blockers = ['offres reçues, à signer au parapheur']; if (state.day - r.day > BTP.waitMax * 7) lotDrop(r, L, 'resté sans signature'); continue; }
-      if (awardLot(ps, win, bids, plan, r.R, r, L)) T.won++; else { L.status = 'stop'; L.why = 'le terrain ne convient plus'; for (const p of ps) if (p.status === 'queued') { delete p.tender; p.lotKey = null; p.noBid = state.day + 28; } }
+      if (awardLot(ps, win, bids, plan, R, r, L)) T.won++; else { L.status = 'stop'; L.why = 'le terrain ne convient plus'; for (const p of ps) if (p.status === 'queued') { delete p.tender; p.lotKey = null; p.noBid = state.day + 28; } }
     }
   }
 }
@@ -433,9 +450,9 @@ const lotWorks = (r, L) => L.ids.map(projectById).filter(p => p && p.status === 
 function lotDrop(r, L, why) { for (const p of lotWorks(r, L)) { delete p.tender; p.lotKey = null; p.noBid = state.day + BTP.again * 7; p.noBidWhy = why; p.blockers = [`appel d’offres ${why}`]; } L.status = 'none'; L.why = why; delete L.sign; delete L.wait; heldRefresh(); }
 function lotSign(id, i, key) {
   const r = tenderBook().list.find(x => x.id === id), L = r && r.lots[i], ps = L ? lotWorks(r, L) : []; if (!L || L.status !== 'open' || !ps.length) return 'Cet appel d’offres est clos.';
-  const plan = lotPlan(ps), bids = lotBids(ps, plan, r.R), win = bids.find(b => bidRow(b).a.join('+') === key); if (!win) return 'Cette offre ne tient plus : l’entreprise n’a plus de quoi mener ce chantier.';
+  const R = L.R || r.R, plan = lotPlan(ps), bids = lotBids(ps, plan, R), win = bids.find(b => bidRow(b).a.join('+') === key); if (!win) return 'Cette offre ne tient plus : l’entreprise n’a plus de quoi mener ce chantier.';
   const short = r.who === 'etat' ? win.price * BTP.pay[0] > spendableCapital() + L.hold - (state.pendingCapital || 0) ? NO_CAPITAL : '' : clientShort(ps[0], win.price); if (short) return short === NO_CAPITAL ? short : `Son client ne peut pas payer : ${short}.`;
-  const all = [win, ...bids.filter(b => b !== win)]; L.bids = all.map(bidRow); delete L.sign; if (!awardLot(ps, win, all, plan, r.R, r, L)) { lotDrop(r, L, 'annulé : le terrain ne convient plus'); return 'Le terrain ne convient plus.'; } state.tenderStats.won++; return null;
+  const all = [win, ...bids.filter(b => b !== win)]; L.bids = all.map(bidRow); delete L.sign; if (!awardLot(ps, win, all, plan, R, r, L)) { lotDrop(r, L, 'annulé : le terrain ne convient plus'); return 'Le terrain ne convient plus.'; } state.tenderStats.won++; return null;
 }
 // Personne n'a répondu deux fois, ou le client n'a pas l'argent d'un marché : il embauche lui-même, à son rythme
 function selfBuild(p, why) { delete p.await; delete p.tender; const e = launchProject(p, true); if (e) { p.await = state.day; p.blockers = [e]; p.noBid = state.day + 28; return; } p.history.unshift({ day: state.day, msg: `Le client bâtit lui-même : ${why}.` }); }
@@ -824,7 +841,7 @@ Object.assign(AFFAIRS, {
     check() { return tenderBook().list.slice(0, 60).flatMap(r => r.lots.filter(L => L.status === 'open' && L.sign && L.bids.length).map(L => ({ key: `lot:${r.id}:${L.i}`, prio: 84, v: Math.round(L.bids[0].price), d: { r: r.id, i: L.i, w: r.name, o: r.whoN, n: fmt(L.bids.length), p: fmt(Math.min(...L.bids.map(b => b.price))) } }))); },
     title: a => `Un marché à signer : ${a.d.w}`,
     openOf: a => a.d.n === '1' ? 'une seule offre est arrivée pour {w}, à {p}.' : '{n} offres sont arrivées pour {w}. La moins chère est à {p}.', open: [''],
-    cause: a => `Cet ouvrage dépasse ${fmt(BTP.unique)} à lui seul : il part en lot unique, et l’État signe. Client : ${a.d.o}.`,
+    cause: a => `${/^\d+ × /.test(a.d.w) ? `Ces ouvrages partent en un seul paquet, au-dessus de ${fmt(BTP.unique)}` : `Cet ouvrage dépasse ${fmt(BTP.unique)} à lui seul : il part en lot unique`}, et l’État signe. Client : ${a.d.o}.`,
     after: () => [['Sans signature', `le chantier attend ; six mois après l’appel, les offres tombent`]],
     options(a) { const r = tenderBook().list.find(x => x.id === a.d.r), L = r && r.lots[a.d.i]; if (!L || L.status !== 'open') return [];
       return [...L.bids.slice(0, 4).map((b, i) => ({ id: 'o:' + b.a.join('+'), x: 'lot', on: i === 0, label: b.n.join(', '), when: `${fmt(b.weeks)} semaines`, text: `${fmt(b.price)}${b.n.length > 1 ? `, à ${fmt(b.n.length)} ensemble` : ', seule'}. Capacité ${fmt(b.power || 0)} sur 100, carnet plein à ${fmt(b.load || 0)} %.${b.out ? ` Plus de ${fmtP(BTP.award.over * 100)} % au-dessus de la moins chère.` : ''}`, run: () => lotSign(a.d.r, a.d.i, b.a.join('+')) })),

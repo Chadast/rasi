@@ -31,7 +31,7 @@ function startQueued() {
     if (p.status !== 'queued') continue;
     if (waitsRoad(p)) { const r = projectById(p.waitRoad); p.blockers = [`attend sa piste (${fmtP((r.progress || 0) * 100)} %) : il démarre quand elle arrive`]; continue; }
     if (p.tender) continue; // ses offres arrivent
-    if ((worksLaw() === 'entreprises' || tenderDue(p) && cellsLiveIn(projectRegion(p)) > 0) && !(p.noBid > state.day)) { if (!/^appel d’offres|^offres/.test(p.blockers[0] || '')) p.blockers = [cellsLiveIn(projectRegion(p)) ? 'attend une place dans une cellule de marchés publics' : 'attend une cellule de marchés publics dans sa région']; continue; } // la loi, ou plus de 5 000 : un appel d'offres ; la régie reprend ce que personne ne veut, et ce qu'aucune cellule ne peut suivre
+    if ((worksLaw() === 'entreprises' || tenderDue(p) && (cellsLiveIn(projectRegion(p)) > 0 || batchOf(p) && !state.worksCells)) && !(p.noBid > state.day)) { if (!/^appel d’offres|^offres/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : worksCapLeft() <= 0 ? `attend le 1er janvier ${worksCapState().year + 1} : plafond annuel des Travaux publics atteint` : cellsLiveIn(projectRegion(p)) ? 'attend une place dans une cellule de marchés publics' : 'attend une cellule de marchés publics dans sa région']; continue; } // la loi, ou plus de 5 000 : un appel d'offres ; la régie reprend ce que personne ne veut, et ce qu'aucune cellule ne peut suivre
     if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
     if (ministryPaused(p.ministry)) { p.blockers = [`en file d’attente : ministère en pause jusqu’au ${shortDate(state.pauses[p.ministry])}`]; continue; }
@@ -278,7 +278,7 @@ function launchOrder(p) {
   const lines = orderLines(p).filter(l => l.qty > 0).map(l => ({ ...l }));
   const units = [];
   for (const l of lines) for (let i = 0; i < l.qty; i++) units.push(l);
-  if (publicWork(p) && p.type !== 'road' && units.length > 1) p.batchT = Math.round(orderTotals(p).cost); // des ouvrages pareils commandés ensemble font un seul marché
+  if (publicWork(p) && p.type !== 'road' && units.length > 1) { p.batchT = Math.round(orderTotals(p).cost); p.batch = 'b' + state.nextId++; } // des ouvrages pareils commandés ensemble font un seul marché, jamais découpé (sim_btp.js)
   const failed = {}, tmpl = JSON.stringify(p); // le brouillon d'origine, avant tout lancement
   const roads = p.type === 'road' ? [] : orderRoads(p); // leurs pistes partent d'abord, chacune au premier chantier de sa case
   const fail = (c, why) => { const k = `${cellName(c)} : ${String(why).replace(/\.$/, '')}`; failed[k] = (failed[k] || 0) + 1; };

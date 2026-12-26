@@ -108,7 +108,8 @@ const BTP = {
     plant: { name: 'Industrielle', text: 'elle monte des usines ordinaires clé en main, et confie les murs aux entreprises d’ici' },
     craft: { name: 'Maison de métier', text: 'elle bâtit avec ses propres équipes, sans sous-traiter : plus chère, plus rapide, et ses techniciens s’installent après un an', margin: 0.03, load: 2, pace: 1.15, years: 1 },
   },
-  resale: { gap: 0.06, home: 0.08 }, heavy: 50000, whole: { from: 100000, cut: 0.03 }, // l'écart d'une loueuse, et la marge d'une locale à qui on revend un chantier : plus basse, elle n'a ni offre à gagner ni client à suivre ; une usine lourde ; un programme confié en un seul contrat, et ce que son prix baisse
+  resale: { gap: 0.06, home: 0.08, mach: 0.1 }, // mach : au-delà d'un dixième du prix en machines, une usine ne se revend pas à une entreprise d'ici
+  heavy: 50000, whole: { from: 100000, cut: 0.03 }, // l'écart d'une loueuse, et la marge d'une locale à qui on revend un chantier : plus basse, elle n'a ni offre à gagner ni client à suivre ; une usine lourde ; un programme confié en un seul contrat, et ce que son prix baisse
   taste: {
     visiwani: { like: [], floor: 0.2, top: 200000 }, 'miji-centre': { like: [], floor: 0.2, top: 200000 }, ugwu: { like: [], floor: 0.2, top: 200000 },
     irin: { like: ['rail', 'road', 'port', 'iron', 'heavy'], floor: 0.27, top: 1000000, water: true }, 'irin-nord': { like: ['rail', 'road', 'port', 'iron', 'heavy', 'equip'], floor: 0.27, top: 200000 }, bahari: { like: ['home', 'build'], top: 500000, jv: true }, 'miji-sud': { like: ['plateau'], floor: 0.2, top: 200000 },
@@ -125,6 +126,7 @@ const BTP = {
   supply: { spare: 0.15, localWeeks: 8, localShare: 0.5, dear: 1.05, homeDear: 1.3, /* au-delà, elle achète au marché de Rasi plutôt que de faire venir de chez elle */ min: 250, cash: 0.8, everyDays: 28 },
   // Un ouvrage qui dépasse à lui seul `unique` part en lot unique : les entreprises s'entendent (jusqu'à uniqueGroup) et l'État signe au parapheur (décision de l'auteur, 25 décembre 2026)
   unique: 50000, uniqueGroup: 5,
+  batch: 5, // un paquet : une commande de plusieurs ouvrages, signée en une fois, jusqu'à cinq fois la limite d'un lot (le plus grand, 50 000) ; l'entreprise le redistribue (règle de Charles, 26 décembre 2026)
   // Qui emporte un marché (décision de l'auteur, 25 décembre 2026) : le prix, l'indice de capacité, le carnet le plus léger, ou les trois ensemble (mix). Une offre à plus de `over` au-dessus de la moins chère ne gagne pas :
   // la plage des marges (15 à 30 %) ne doit écarter personne d'office. full : ce qui vaut tous les points d'un volet de l'indice (25 chacun)
   award: { over: 0.3, mix: { price: 0.5, power: 0.3, load: 0.2 }, full: { techs: 4, regions: 4, stores: 2, stockMonths: 1, sources: 3 },
