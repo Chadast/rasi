@@ -2097,3 +2097,24 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Promesses** (`blocDuty`) : site ouvert en deux ans, niveaux et emplois en quatre, usine en cinq. Le titulaire agrandit et bâtit de lui-même (`blocsMonth`). En retard : pièce `blocLate`, un an de plus contre une amende (10 % du prix d'un site par promesse), ou l'État reprend le lot et paie les installations. Personne d'autre ne bâtit ce métier sur la case.
 - **Commandes aux ateliers** (`orderDrop`, `ATELIERS.penaltyMax`) : quand les pénalités de retard atteignent 10 % du prix, l'atelier perd la commande, rend l'acompte de ce qui n'est pas livré, et ne peut pas la reprendre avant un an. Une maison en retard sur son propre marché ne se paie pas de pénalité à elle-même.
 - Pages : Économie › Filières (Filières, Incitations, Lots en concession).
+
+## Les entreprises d'ingénierie des dix pays (26 décembre 2026, version 20261463, SAVE_VERSION 120 ; `sim_btp.js`, valeurs `BTP.guests`, `BTP.taste`, `BTP.lines`)
+
+- **Qui** : Visiwani, Bahari et Irin sont là dès le départ (`ATELIERS.founders`). Miji du nord, Mashakiri, Miji du centre, Ugwu, Miji du sud et Baraka demandent à s'installer entre mars 1861 et novembre 1862, Irin du nord en 1870 : pièce `engAsk`, une à la fois, si la relation vaut 30 au moins et si la loi admet les étrangers. Refusée, elle redemande deux ans plus tard. Agba et Aarin n'en ont pas. Remplace « les entreprises de Miji et d'Irin du nord sont des entreprises de travaux seules ».
+- **S'installer** (`engInstall`) : un atelier au port, une branche de travaux, 40 000 venus de sa maison. Une entreprise de travaux déjà venue garde ses chantiers et sa caisse ; celle qui a fusionné ici garde son atelier d'ici.
+- **Ses goûts** (`workTags`, `likesWork`) : quatre points de marge en moins sur ce qu'elle cherche ; pour Visiwani, Miji du centre, Ugwu et Irin du nord, 20 % de marge au moins sur le reste.
+- **La rallonge du siège** (`topLeft`, `homeSend`, `topBack`) : 200 000, 500 000 (Bahari, Irin) ou 1 million (Mashakiri, Miji du nord) ; par quarts et par trimestre, sauf ces deux-là. Elle se rend dès que sa caisse le permet. Elle ne compte pas dans ce qu'elle peut emprunter ici.
+- **La ligne directe** (`lineOf`, `lineQuote`, `supplyRoute`) : Irin passe par la terre (95 la tonne) puis par le port de Miji du centre (14) ; les Miji par ce port. L'entreprise compare avec les autres routes et prend la moins chère.
+- **Un seul stock** (`shopShare`) : son atelier prend d'abord dans le stock de ses chantiers, au même port ; ce qui manque encore part avec ses navires. Un atelier paie maintenant le transport depuis le dépôt où la matière se trouve vraiment (`bidBound`).
+- Page : Travaux publics › Entreprises › Entreprises de travaux.
+
+## Le programme annuel de l'Office du logement (26 décembre 2026, version 20261463 ; `sim_programmes.js`, valeurs `PROG.plan`)
+
+- **Un métier par acteur** : le district apporte la terre, l'État fixe la taille et peut combler le vide, l'Office choisit, finance et encaisse, les entreprises bâtissent, les familles paient ou bâtissent elles-mêmes, les mines et les chantiers logent leurs ouvriers.
+- **Le lieu décide** : un bourg de société commune est bâti en entier. Dans un bourg ordinaire, l'Office prend 60 % des lots au plus (`officeQuota`), et ne les garde que s'il a l'argent de les bâtir (`officeHeld`). Un hameau se bâtit seul.
+- **En janvier** (`officeYear`, `planDraft`), à partir de 2 000 habitants : les sans-logis des villes et les arrivées prévues, bornés par ce que les familles peuvent payer (la moitié de ce qui reste de leur poste logement). Les financements : sa caisse et ses mensualités, sa levée, le vide. Pièce `officePlan` ; sans signature au bout de deux mois, il bâtit ce qu'il paie seul.
+- **Dès mars** (`planLevy`) : 30 % de ce que l'État pourrait emprunter à l'Épargne, tirés à mesure des chantiers. Remplace le crédit que l'appel de l'Épargne lui donnait.
+- **Sociétés communes** (`lotOpen`, `lotBuild`, `lotsWeek`) : un bourg et ses 120 maisons, avec Mashakiri ou Miji du nord. L'entreprise avance 20 à 90 % de l'argent, bâtit au prix de revient, et garde un dépassement à sa charge. Le prix d'une maison compte sa part du bourg et la terre ; il se rend en vingt ans à 8 %. Le district touche 10 % des mensualités, le reste va à chacun selon ce qu'il a mis (`housesDone`, `leasePay`). Une entreprise ne dépasse pas 1 million placé (`jvHeld`, `jvRoom`), six bourgs en chantier à la fois. Sans associé libre, l'Office ouvre le bourg sur son argent, en appel d'offres.
+- **La terre** (`landTake`) : le district la prend et paie l'indemnité de la loi foncière (0, 20 ou 40 l'hectare) ; l'Office complète. Sans indemnité, l'occupant peut porter plainte.
+- Ce que le jeu ne fait pas encore : une société commune pour l'eau.
+- Page : Intérieur › Office du logement (Programme de l'année, Maisons et comptes).

@@ -81,14 +81,29 @@ const BTP = {
   lots: { small: { name: 'Petits', max: 10000 }, mid: { name: 'Moyens', max: 20000 }, big: { name: 'Grands', max: 50000 } }, lotSites: 5, lotCut: 0.01, lotCutMax: 0.04, // des ouvrages pareils font un marché, découpé en lots ; un lot de plusieurs ouvrages coûte un peu moins cher
   group: { max: 3, over: 20000, margin: 0.01, size: 1.5 }, // un consortium : trois entreprises au plus, quand le lot est gros ou que personne ne peut le prendre seul
   margin: { workers: 0.2, margin: 0.27, productivity: 0.23 }, marginMin: 0.15, marginMax: 0.3, rivalCut: 0.015, loadUp: 0.06, homeUp: 0.05, usual: 1.2, // la marge baisse avec les concurrents, monte avec le carnet d'ici et celui de chez elle
-  // Les entreprises des régions du continent : chacune vit d'abord chez elle (turn : ses travaux d'une année, cash : sa caisse là-bas) et vient répondre ici
+  // Les entreprises d'ingénierie des autres pays (décision de l'auteur, 25 décembre 2026 au soir) : chacune a les deux métiers, vit d'abord chez elle (home : turn, ses travaux d'une année ; cash, sa caisse là-bas),
+  // et demande un jour à s'installer (ask : année et mois), une pièce au parapheur. Celles de Bahari, d'Irin et de Visiwani sont là dès le départ (ATELIERS.founders). Agba et Aarin n'en ont pas
   guests: [
-    { id: 'miji-nord', name: 'Wajenzi wa Kaskazini', origin: 'Miji du nord', profile: 'productivity', cls: 2, from: 1860 },
-    { id: 'miji-centre', name: 'Wajenzi wa Kati', origin: 'Miji du centre', profile: 'margin', cls: 2, from: 1860 },
-    { id: 'miji-sud', name: 'Mafundi wa Pwani', origin: 'Miji du sud', profile: 'workers', cls: 2, from: 1860 },
-    { id: 'irin-nord', name: 'Akọ́lé Àríwá', origin: 'Irin du nord', profile: 'productivity', cls: 3, from: 1870 },
+    { id: 'miji-nord', name: 'Wajenzi wa Kaskazini', origin: 'Miji du nord', profile: 'productivity', margin: 0.12, wage: 1, productivity: 1.15, cls: 2, ask: [1861, 3] },
+    { id: 'miji-centre', name: 'Wajenzi wa Kati', origin: 'Miji du centre', profile: 'margin', margin: 0.2, wage: 1, productivity: 1, cls: 2, ask: [1861, 11] },
+    { id: 'miji-sud', name: 'Mafundi wa Pwani', origin: 'Miji du sud', profile: 'workers', margin: 0.08, wage: 1.05, productivity: 1, cls: 2, ask: [1862, 7] },
+    { id: 'irin-nord', name: 'Akọ́lé Àríwá', origin: 'Irin du nord', profile: 'productivity', margin: 0.16, wage: 1, productivity: 1.25, cls: 3, ask: [1870, 3] },
+    { id: 'mashakiri', name: 'Wajenzi wa Mashakiri', origin: 'Mashakiri', profile: 'productivity', margin: 0.15, wage: 1, productivity: 1.1, cls: 2, ask: [1861, 7] },
+    { id: 'ugwu', name: 'Ụlọ Nka Ugwu', origin: 'Ugwu', profile: 'margin', margin: 0.2, wage: 1, productivity: 1, cls: 2, ask: [1862, 3] },
+    { id: 'baraka', name: 'Gidan Magina', origin: 'Baraka', profile: 'workers', margin: 0.12, wage: 1, productivity: 1, cls: 1, ask: [1862, 11] },
   ],
-  home: { visiwani: { turn: 260000, cash: 60000 }, bahari: { turn: 900000, cash: 200000 }, irin: { turn: 1100000, cash: 220000 }, 'miji-nord': { turn: 520000, cash: 130000 }, 'miji-centre': { turn: 640000, cash: 180000 }, 'miji-sud': { turn: 380000, cash: 110000 }, 'irin-nord': { turn: 800000, cash: 180000 } },
+  askEvery: 60, askAgain: 730, // deux demandes à deux mois au moins d'écart ; refusée, elle redemande deux ans plus tard
+  // Ce que chacune cherche (décision de l'auteur) : like, les ouvrages où elle baisse sa marge de cut ; floor, la marge sous laquelle elle ne travaille pas ailleurs ; top, ce que sa maison peut avancer au plus,
+  // par quarts et par trimestre, d'un coup pour les deux qui ont fast ; jv : elle propose des sociétés communes de bourgs et de logements, jusqu'à top en portefeuille
+  taste: {
+    visiwani: { like: ['road', 'plant'], floor: 0.2, top: 200000 }, 'miji-centre': { like: ['road', 'plant'], floor: 0.2, top: 200000 }, ugwu: { like: ['road', 'plant'], floor: 0.2, top: 200000 },
+    irin: { like: ['rail', 'equip', 'iron'], top: 500000 }, 'irin-nord': { like: ['equip'], floor: 0.2, top: 200000 }, bahari: { like: ['build'], top: 500000 }, 'miji-sud': { like: ['plateau'], top: 200000 },
+    baraka: { like: [], top: 200000 }, mashakiri: { like: ['home'], top: 1000000, fast: true, jv: true }, 'miji-nord': { like: ['home'], top: 1000000, fast: true, jv: true },
+  },
+  tasteCut: 0.04, ironShare: 0.2, tasteName: { road: 'les routes', plant: 'les usines', rail: 'le rail', equip: 'les machines', iron: 'les ouvrages en fer et les conduites', build: 'les bâtiments', plateau: 'le plateau nord', home: 'les bourgs, les maisons et les conduites' },
+  // Sa ligne directe : ce que son pays vend lui vient de chez elle. land, sea : le fret par tonne, sur terre jusqu'au port de Miji du centre puis par mer ; sans ces deux chiffres, la route de mer ordinaire de son pays
+  lines: { irin: { r: 'irin', land: 95, sea: 14, weeks: 7 }, 'irin-nord': { r: 'irin', land: 95, sea: 14, weeks: 7 }, 'miji-nord': { r: 'miji', land: 20, sea: 14, weeks: 4, sells: ['tools', 'iron'] }, 'miji-centre': { r: 'miji', land: 0, sea: 14, weeks: 3 }, 'miji-sud': { r: 'miji', land: 0, sea: 14, weeks: 3, sells: ['tools'] } },
+  home: { visiwani: { turn: 260000, cash: 60000 }, bahari: { turn: 900000, cash: 200000 }, irin: { turn: 1100000, cash: 220000 }, 'miji-nord': { turn: 520000, cash: 130000 }, 'miji-centre': { turn: 640000, cash: 180000 }, 'miji-sud': { turn: 380000, cash: 110000 }, 'irin-nord': { turn: 800000, cash: 180000 }, mashakiri: { turn: 1000000, cash: 250000 }, ugwu: { turn: 420000, cash: 110000 }, baraka: { turn: 200000, cash: 50000 } },
   homeRun: { grow: 0.015, fixed: 0.1, line: 0.5, keep: 8000, relMin: 30, years: 6 }, // croissance de ses travaux, frais fixes, part de sa caisse de là-bas qu'elle peut engager ici, ce qu'elle garde ici, relation minimale, cycle de ses commandes
   // Ce que les chantiers n'ont pas trouvé dans le pays, elle le fait venir elle-même et le garde en stock au port
   supply: { spare: 0.15, localWeeks: 8, localShare: 0.5, dear: 1.05, min: 250, cash: 0.8, everyDays: 28 },
@@ -112,7 +127,7 @@ const BTP = {
   margins: 1.15, ratio: 1.4, slack: 1.6, startWeeks: 8,                    // le délai promis : la durée au plus vite × 1,6, plus 8 semaines de matériaux
   sizes: [5000, 20000, 80000, Infinity], upEvery: 3, // la taille des ouvrages : trois livraisons à l'heure de suite pour passer au-dessus
   techPay: 1.5, stallWeeks: 13,
-  men: { pay: 1.5, weeks: 4, idle: 6, max: 24, reserve: 8, trip: { visiwani: 120, irin: 400, bahari: 520 } }, // les Q qu'elle fait venir quand aucun n'est libre : payés une fois et demie, quatre semaines de voyage, repartis après six semaines sans chantier ; 24 au plus, huit semaines de leur paie en caisse ; le voyage, aller et retour
+  men: { pay: 1.5, weeks: 4, idle: 6, max: 24, reserve: 8, trip: { visiwani: 120, irin: 400, bahari: 520, 'irin-nord': 420, 'miji-nord': 160, 'miji-centre': 140, 'miji-sud': 140, ugwu: 200, baraka: 200, mashakiri: 560 } }, // les Q qu'elle fait venir quand aucun n'est libre : payés une fois et demie, quatre semaines de voyage, repartis après six semaines sans chantier ; 24 au plus, huit semaines de leur paie en caisse ; le voyage, aller et retour
   // son technicien vient de son pays, payé une fois et demie ; 13 semaines sans un sou : l'État reprend
   aid: { years: 3, max: 6, fee: 500, lateWeeks: 8, pay: { normal: { name: 'Le salaire normal', k: 1, relMin: 40, weeks: 8 }, over: { name: 'Une fois et demie le salaire', k: 1.5, relMin: 30, weeks: 0 } } },
 };

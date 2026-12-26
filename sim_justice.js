@@ -131,6 +131,7 @@ const roundTo = (v, n) => Math.max(n, Math.round(v / n) * n);
 function justiceGrievance() {
   const J = justiceState(), since = state.day - 180, L = [];
   if (!fxA('compensationPerHa')) for (const f of state.facilities) if (!f.firm && !f.ruin && f.openDay >= since && siteHa(f.type) >= 4 && !J.sued['f' + f.id]) L.push({ key: 'f' + f.id, seat: 'terre', kind: 'terre', sum: roundTo(siteHa(f.type) * 40, 50), where: placeLabel(cellAt(f.x, f.y)), what: FACILITIES[f.type].name.toLowerCase(), merit: 0.5 });
+  if (!fxA('compensationPerHa')) for (const z of (housingOffice() || {}).lots || []) if (z.d && !z.paid && z.day >= since && !J.sued['j' + z.id]) L.push({ key: 'j' + z.id, seat: 'terre', kind: 'terre', sum: roundTo((z.ha || 4) * 40, 50), where: placeLabel(cellAt(z.x, z.y)), what: 'bourg', merit: 0.5 });
   for (const l of state.licenses || []) if (l.status === 'refused' && l.decidedDay >= since && !J.sued['l' + l.id]) L.push({ key: 'l' + l.id, seat: 'commerce', kind: 'licence', who: l.name, lic: l.id, sum: Math.min(2000, roundTo(l.qty * (GOODS[l.good].importPrice || 0) * 0.1, 50)), what: cargo(l.good, l.qty), merit: 0.4 });
   if (justiceOpt('detention') === 'libre' && J.delay > 6 && J.held >= 1 && !(J.sued.garde > state.day - 365)) L.push({ key: 'garde', seat: 'foi', kind: 'garde', sum: 300, months: Math.round(J.delay), merit: 0.8 });
   return L.sort((a, b) => b.sum * b.merit - a.sum * a.merit)[0] || null;

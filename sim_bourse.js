@@ -190,7 +190,7 @@ function bidBound(f, g) {
     return Math.max(base, ...asks); }
   if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (sndTop(g) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor * siteHurry(f) : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   if (f.store) return marketPrice(g); // le stock d'avance d'un entrepôt de chantier : au prix du marché, jamais plus
-  if (f.atelier) return sndTop(g) + publicHaul(f, g); // un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
+  if (f.atelier) { const d = depotById(f.depotId), A = d ? sndOfferSpecs().filter(s => s.g === g && s.free > 0.01).map(s => askPrice(s.z, g) + landCost(g, depotById(s.z.depotId), d)) : []; return Math.max(sndTop(g) + publicHaul(f, g), A.length ? Math.min(...A) : 0); } // … rendu depuis le dépôt où elle l'a vraiment, même loin (25 décembre 2026). Un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
   const p = marketPrice(g);
   const def = FACILITIES[f.type], S = siteCostSummary(f);
   // Un intrant technique (les outils d'usure) : le site paie jusqu'à ce que lui coûterait la rupture (fiches de décision 2.3, 13 décembre 2026) :

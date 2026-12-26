@@ -103,7 +103,7 @@ const statePresent = c => c.coverage > 0 || isCapital(c) || !!townAt(c) || state
   || state.projects.some(p => p.x === c.x && p.y === c.y && p.status === 'active' && !p.private);
 // Où les ménages peuvent bâtir : les cases habitées où l'État est présent, qui manquent de places et ont des lots
 function housingSites() {
-  return state.cells.filter(c => c.pop > 0 && statePresent(c)).map(c => ({ c, deficit: c.pop - placesAt(c), room: lotsAt(c) - placesAt(c) }))
+  return state.cells.filter(c => c.pop > 0 && statePresent(c)).map(c => ({ c, deficit: c.pop - placesAt(c), room: lotsAt(c) - placesAt(c) - officeHeld(c) })) // la part des bourgs que l'Office du logement s'est réservée n'est pas aux familles
     .filter(x => x.deficit > 0 && x.room > 0).sort((a, b) => (isCapital(b.c) - isCapital(a.c)) || b.deficit - a.deficit);
 }
 // Lot V4-B6 : le comptoir de dépannage de la Société disparaît ; les matériaux du logement s'achètent chez les marchands de matériaux du marché de la case (vente au détail), qui

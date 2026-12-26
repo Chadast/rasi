@@ -82,11 +82,8 @@ function epCallMonth() {
     addLog(`L’Épargne populaire lance son appel à projets de ${y} : ${fmt(P.callLog[0].sum)} à placer. Thèmes : ${T.map(callThemeText).join(', ') || 'toute société qui gagne'}.`);
   }
   if (!epCall()) return;
-  const has = k => epCall().themes.some(t => t.k === k), o = housingOffice(has('homes')), cost = houseCost();
-  if (has('homes') && o && !(o.lateDue > 0) && officeSpots().length) { // de quoi bâtir quatre lots à la fois ; les familles paient, l'office rend
-    const v = Math.round(Math.min(epCallRoom(), Math.max(0, cost * 1.3 * K.office.houses - o.cash)));
-    if (v >= cost) { state.debt.reserve -= v; o.cash += v; o.in.credit = (o.in.credit || 0) + v; (o.loans = o.loans || []).push({ of: v, bal: v, day: state.day }); epCallNote('Office du logement', 'homes', 'crédit', v); }
-  }
+  const has = k => epCall().themes.some(t => t.k === k);
+  // L'Office du logement y répond par la levée de son programme de l'année (planLevy, sim_programmes.js)
   epCallEnts();
   if (has('shops')) for (const d of state.districts || []) { // un district qui attend sa caisse pour une halle, et qui peut rendre
     if (!d.wait || districtStop(d)) continue; ensureDistrictFinance(d); const months = 12 * DISTRICT.loanYears, rate = bondRate(), unit = privateMonthlyPayment(1, rate, months);

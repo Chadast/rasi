@@ -588,11 +588,11 @@ Object.assign(AFFAIRS, {
 // Partie antérieure (SAVE_VERSION 95) : chaque société reçoit un patron et une poche ; les trois Ateliers sont des groupes venus de l'étranger
 function migrateGroups() {
   if (state.patrons) return; state.patrons = []; groupState();
-  for (const a of ateliers()) { const [amb, style] = PATRONS.atelierAmb[a.id] || ['bat', 'siege']; newPatron({ atelier: a.id, country: a.id, amb, style, from: 'étranger' }); }
+  for (const a of ateliers()) { const [amb, style] = PATRONS.atelierAmb[a.id] || ['bat', 'siege']; newPatron({ atelier: a.id, country: engBase(a.id), amb, style, from: 'étranger' }); }
   { const seen = new Set(); for (const x of state.firms || []) if (!x.closed) { const base = x.name; for (let n = 2; seen.has(x.name); n++) x.name = `${base} ${n}`; seen.add(x.name); } }
   for (const x of state.firms || []) { x.sh = []; if (x.closed) continue; const G = grantOfFirm(x), p = newPatron({ L: x.leader, type: x.type, country: G && G.country || null, from: 'commerçant', ...(G && G.country ? { amb: PATRONS.countryAmb[G.country] || 'bat', style: 'siege' } : {}) }); if (!p.country) p.purse = savingsOut(PATRONS.startPurse); x.sh = [{ k: 'p:' + p.id, s: 1 }]; x.lead = p.id; x.hist = x.lastProfit ? [x.lastProfit] : []; }
   groupsRefresh(); addLog('Chaque société privée a maintenant un patron, avec son argent, son ambition et sa façon de gérer (Conseil › Personnalités).');
 }
-function groupsInit() { if (!state.patrons) migrateGroups(); for (const a of ateliers()) if (!patrons().some(p => p.atelier === a.id)) { const [amb, style] = PATRONS.atelierAmb[a.id] || ['bat', 'siege']; newPatron({ atelier: a.id, country: a.id, amb, style, from: 'étranger' }); } }
+function groupsInit() { if (!state.patrons) migrateGroups(); for (const a of ateliers()) if (!patrons().some(p => p.atelier === a.id)) { const [amb, style] = PATRONS.atelierAmb[a.id] || ['bat', 'siege']; newPatron({ atelier: a.id, country: engBase(a.id), amb, style, from: 'étranger' }); } }
 // Chaque mois, après les comptes des sociétés
 function groupsStep() { groupsInit(); groupsMonth(); notesMonth(); adminMonth(); worksCapitalMonth(); epMonth(); abroadMonth(); vcMonth(); casesMonth(); groupsRefresh(); }

@@ -38,6 +38,10 @@ const PROG = {
   // Les places en bois passent à la brique (24 décembre 2026, décision de l'auteur) : la famille prend un crédit, une entreprise fait le travail. L'Office paie s'il a l'argent (appel d'offres) ;
   // sinon un groupe avance tout, ou le reste (société commune avec l'Office), et se rembourse sur les mensualités
   renew: { years: 10, rate: 0.07, live: 4, share: 0.5, jv: 0.2 }, // crédit ; projets à la fois ; part de ce qui reste du poste logement que les familles peuvent engager ; part de l'Office au moins dans une société commune
+  // Le programme annuel de l'Office (décision de l'auteur, 25 décembre 2026) : en janvier il compte les besoins des villes et annonce ses financements ; levy, sa part de ce que l'État peut emprunter à l'Épargne ;
+  // le vide se remplit en sociétés communes « bourg et logements » avec une entreprise d'ingénierie : rate par an sur l'argent avancé, aucune marge ; land, la part du district qui apporte la terre ;
+  // max, min : la part de l'entreprise ; blocks, per : lots de dix maisons par bourg, et par chantier ; live : bourgs en chantier par entreprise ; families : la part d'un bourg ordinaire laissée aux familles
+  plan: { levy: 0.3, land: 0.1, rate: 0.08, years: 20, max: 0.9, min: 0.2, blocks: 12, per: 4, live: 6, families: 0.4, sign: 2, min0: 50, pay: 0.5 },
   plant: { ha: 400, N: 0.25, tools: 0.02, years: 25 }, // reboiser : hectares par case, travail et outils par hectare, années avant la première coupe
   townDrains: { iron: 9, bricks: 40 },     // un bourg neuf : 9 t de fonte pour l'eau et les branchements, 40 000 briques pour l'évacuation des rues
   regions: { front: 'Front de mer', barre: 'Zone de barre', ouest: 'Plaine ouest', est: 'Plaine est', plateau: 'Plateau nord', monts: 'Montagnes' },
