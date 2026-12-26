@@ -536,7 +536,7 @@ const worksCovers = (p, g) => { const a = btpBySite(p); return !!a && worksGood(
 // La ligne directe d'une entreprise d'ingénierie avec son pays (décision de l'auteur, 25 décembre 2026) : le prix de chez elle, la terre jusqu'au port de Miji du centre, puis la mer
 const lineOf = a => a && BTP.lines[a.id] || null;
 // Le prix d'un bien sur son marché à elle, en part du prix de référence : ce que son pays en fait, ou ce qu'il l'a payé à un voisin
-function lineFactor(l, g) { if (!WORLD.goods[g]) return 1; const f = landFactor(l.r, g); if (f > 0) return f; const P = worldNow().P; return Math.min(...LANDS.filter(j => wCan(j, g)).map(j => wLanded(P, j, l.r, g))) * WORLD.margin / GOODS[g].importPrice; }
+function lineFactor(l, g) { if (!WORLD.goods[g] || WORLD.machines.inner.includes(g)) return 1; const f = landFactor(l.r, g); if (f > 0) return f; const P = worldNow().P; return Math.min(...LANDS.filter(j => wCan(j, g)).map(j => wLanded(P, j, l.r, g))) * WORLD.margin / GOODS[g].importPrice; }
 const lineWeeks = l => l.weeks ? l.weeks + IMPORT.loadingWeeks : leadWeeks(l.r); // la commande part de sa maison : pas de voyage pour la passer
 function lineQuote(l, g, q) {
   const G = GOODS[g], tons = q * G.tons, value = q * G.importPrice * lineFactor(l, g), freight = tons * (l.weeks ? l.land + l.sea : routeFreight(l.r)), full = (value + freight) * customsFor(l.r, g), customs = full * customsKept(state.port.depotId, l.r);

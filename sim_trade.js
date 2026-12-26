@@ -13,7 +13,7 @@ function sellsAt(r, g) {
   const s = (state.suppliers[r] || {})[g], line = s ? null : agreementLine(r, g, 'sell'), signed = s ? s.factor : line ? line.factor : 0;
   if (signed) return signed; // au prix du contrat ou de l'accord
   if (concLand() === r && WORLD.goods[g] && landSells(r, g)) return landFactor(r, g); // le pays du concessionnaire vend par lui, à son prix du jour
-  return ROUTES[r].sells === 'all' ? WORLD.goods[g] ? landFactor(r, g) : 1 : 0; // sans contrat, seule Bahari vend, à son prix du jour ; les autres passent par un contrat, un accord ou leur maison de commerce (l'auteur, 25 décembre 2026) // 13 décembre 2026 : les bœufs s'importent comme les autres biens (Bahari vend de tout), avec leurs vivres de voyage
+  return ROUTES[r].sells === 'all' ? WORLD.goods[g] && !WORLD.machines.inner.includes(g) ? landFactor(r, g) : 1 : 0; // sans contrat, seule Bahari vend, à son prix du jour ; les autres passent par un contrat, un accord ou leur maison de commerce (l'auteur, 25 décembre 2026) // 13 décembre 2026 : les bœufs s'importent comme les autres biens (Bahari vend de tout), avec leurs vivres de voyage
 }
 // Lot R5b : les bœufs voyagent avec leurs vivres. Vivres de voyage d'une tête (en sacs de vivres) vers ou depuis un pays : la ration par jour × les jours de
 // la route (semaines × 7). Rien pour un autre bien.

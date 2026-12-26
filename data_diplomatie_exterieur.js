@@ -93,14 +93,34 @@ const WORLD = {
   goods: {
     food: [0.6, 2.5, 'farm'], cattle: [0.6, 1.8, 'herd'], fish: [0.7, 3.5, 'fish'], saltFish: [0.6, 2.5, 'fish'], dairy: [0.5, 1.8, 'herd'], palmOil: [0.75, 2.85, 'cash'], cotton: [0.75, 2.2, 'cash'],
     salt: [0.7, 2.5, 'mine'], soap: [0.3, 4, 'fab'], rawWood: [0.8, 3, 'wood'], charcoal: [0.45, 1.9, 'wood'], sawnWood: [0.4, 3, 'fab'], limestone: [0.8, 2.5, 'mine'], bricks: [0.4, 2.7, 'fab'], lime: [0.4, 2.5, 'fab'], cement: [0.35, 3.5, 'fab'],
-    clothes: [0.5, 5, 'fab'], fineClothes: [0.5, 4, 'fab'], furniture: [0.45, 4, 'fab'], appliances: [0.4, 5, 'fab'], tools: [0.45, 4, 'fab'], cloth: [0.4, 6, 'fab'], leather: [0.4, 3, 'herd'], iron: [0.3, 3, 'mine'], coal: [0.7, 2.5, 'mine'], ironOre: [0.7, 2.5, 'mine'],
+    clothes: [0.5, 5, 'fab'], fineClothes: [0.5, 4, 'fab'], furniture: [0.45, 4, 'fab'], appliances: [0.4, 5, 'fab'], machines: [0.45, 4, 'fab'], tools: [0.45, 4, 'fab'], cloth: [0.4, 6, 'fab'], leather: [0.4, 3, 'herd'], iron: [0.3, 3, 'mine'], coal: [0.7, 2.5, 'mine'], ironOre: [0.7, 2.5, 'mine'],
   },
   // Ce qu'un bien fabriqué demande, par unité : les recettes de nos ateliers
-  parts: { saltFish: { salt: 0.2 }, soap: { palmOil: 0.4 }, clothes: { cloth: 0.4 }, fineClothes: { cloth: 0.4, leather: 0.3 }, furniture: { sawnWood: 0.06 }, appliances: { iron: 0.04 }, tools: { iron: 0.025 }, cloth: { cotton: 1.1 }, iron: { coal: 1.2, ironOre: 0.5 } },
+  parts: { saltFish: { salt: 0.2 }, soap: { palmOil: 0.4 }, clothes: { cloth: 0.4 }, fineClothes: { cloth: 0.4, leather: 0.3 }, furniture: { sawnWood: 0.06 }, appliances: { iron: 0.04 }, tools: { iron: 0.025 }, machines: { iron: 1, sawnWood: 1, tools: 2.5 }, cloth: { cotton: 1.1 }, iron: { coal: 1.2, ironOre: 0.5 } },
   // Ce que le pays consomme hors des familles, par an, au niveau 5, et comment cela monte avec le niveau : par habitant
   works: { tools: [0.0175, 0.5], bricks: [0.006, 1.5], lime: [0.0015, 1.5], cement: [0.0003, 3], sawnWood: [0.02, 1.2], limestone: [0.03, 1.2], iron: [0.002, 1] },
-  never: { palmOil: ['irin', 'bahari', 'aarin', 'baraka', 'ugwu', 'mashakiri'], cotton: ['bahari', 'miji', 'baraka', 'mashakiri'], fish: ['irin', 'aarin'], saltFish: ['irin', 'aarin'], salt: ['irin', 'aarin'], ironOre: ['visiwani', 'aarin'], coal: ['visiwani', 'aarin', 'miji'], iron: ['visiwani'], cement: ['visiwani', 'agba', 'aarin', 'baraka'], cattle: ['visiwani'], leather: ['visiwani'] },
+  never: { palmOil: ['irin', 'bahari', 'aarin', 'baraka', 'ugwu', 'mashakiri'], cotton: ['bahari', 'miji', 'baraka', 'mashakiri'], fish: ['irin', 'aarin'], saltFish: ['irin', 'aarin'], salt: ['irin', 'aarin'], ironOre: ['visiwani', 'aarin'], coal: ['visiwani', 'aarin', 'miji'], iron: ['visiwani'], machines: ['visiwani', 'agba', 'aarin', 'baraka', 'ugwu'], cement: ['visiwani', 'agba', 'aarin', 'baraka'], cattle: ['visiwani'], leather: ['visiwani'] },
   stays: ['fish', 'dairy'], // ne voyagent pas
+  // Une ligne de production n'est pas au niveau de toutes les usines du pays (Charles, 26 décembre 2026) : ce qu'elle a de plus ou de moins que le palier de son métier
+  lines: {
+    irin: { cloth: -2.2, clothes: -1.9, fineClothes: -1.8, furniture: 0.3, appliances: 0.8, tools: 1.2, machines: 1.5, iron: 2 },
+    bahari: { cloth: -0.5, fineClothes: -0.7, appliances: 0.3, machines: 0.5, tools: 0.7, iron: 0.7, leather: -1 },
+    miji: { cloth: 0.8, clothes: 0.8, soap: 2, furniture: 0.6, appliances: 0.8, tools: 0.8, machines: 2.5 },
+    agba: { tools: 3, furniture: 2, soap: 1 },
+    aarin: { clothes: 2, leather: 1 },
+    baraka: { clothes: 2.5, cloth: 1 },
+    ugwu: { clothes: 0.5, soap: 1.5, tools: 0.5, furniture: 0.5 },
+    visiwani: { soap: 1.5 },
+  },
+  // Les artisans de village : la part d'un besoin qu'ils gardent en 1860, au prix du marché. land : ce que le pays en a gardé ; elle baisse quand il apprend (fade, par palier d'usine gagné) et quand ses familles vivent mieux (rich, par niveau au-dessus de 4)
+  craft: { goods: { clothes: 0.5, fineClothes: 0.35, cloth: 0.35, furniture: 0.5, tools: 0.45, soap: 0.3, leather: 0.4, appliances: 0.06 }, land: { visiwani: 0.5, bahari: 0.15, irin: 0.4, miji: 0.6, agba: 1, aarin: 1, baraka: 0.7, ugwu: 0.8, mashakiri: 0.15 }, only: { aarin: { soap: 0.1 } }, fade: 0.1, rich: 0.05, least: 0.3 },
+  // Le parc de machines (sim_pays.js, wParc) : une machine de chaque sorte par site, d'après ce que le pays produit et ce qu'un site sort à son palier. grow : ce qu'il achète en plus la première année ; inner : ce bien ne se vend pas à Rasi, ses Ateliers le font
+  machines: { grow: 0.02, margin: 1.2, inner: ['machines'] },
+  // L'entretien des routes, des ports et des ponts : share, en part du revenu du pays (ses documents) ; mix, ce qui part en matériaux ; keep : ce que chaque État paie vraiment ; wear : par an, l'état des routes rejoint ce qu'il paie ; freight : ce que des routes ruinées ajoutent au voyage
+  infra: { share: 0.002, mix: { limestone: 0.15, sawnWood: 0.12, iron: 0.15, tools: 0.08 }, wear: 0.1, freight: 0.6,
+    keep: { visiwani: 0.8, bahari: 1, irin: 1, miji: 1, agba: 0.8, aarin: 0.3, baraka: 0.6, ugwu: 0.5, mashakiri: 1 } },
+  // L'eau des villes : town, les citadins ; half : le niveau de vie où la moitié est desservie ; par citadin, la fonte (t) et les briques (milliers) ; life, en années ; grow : ce qui s'ajoute par an
+  water: { town: { visiwani: 0.08, bahari: 0.3, irin: 0.2, miji: 0.2, agba: 0.1, aarin: 0.05, baraka: 0.07, ugwu: 0.07, mashakiri: 0.3 }, half: 5.5, iron: 0.06, bricks: 0.2, life: 30, grow: 0.02 },
   // La ferme : ce que coûte un sac, puis ce que donne un hectare (tonnes), du palier 1 au palier 10
   farm: { cost: [100, 90.3, 81.6, 73.7, 66.5, 60.1, 54.3, 49, 44.3, 40], yield: [0.6, 0.75, 0.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.5, 2.8] },
   // pop : habitants en 1860 ; grow : croissance ; act : part d'actifs ; w : salaire d'un N ; un : sans travail ; t : palier par métier, qui monte de learn par an ; land : terres à vivres (ha), qui
@@ -116,7 +136,7 @@ const WORLD = {
     baraka:   { pop: 1050000, grow: 0.012, act: 0.43, w: 100, un: 0.05, t: { farm: 2.5, herd: 2, fish: 5, cash: 2, wood: 2, fab: 2, mine: 2 }, learn: 0.02, land: 700000, fallow: 0.5, farmers: 0.35, duty: 0.1, road: 300000 },
     ugwu:     { pop: 860000, grow: 0.012, act: 0.43, w: 112, un: 0.05, t: { farm: 2.5, herd: 3, fish: 5, cash: 4, wood: 5, fab: 5, mine: 3 }, learn: 0.03, land: 360000, fallow: 0.5, farmers: 0.25, duty: 0.1, road: 200000, edge: { sawnWood: 0.5, furniture: 0.8, ironOre: 0.6, tools: 1.25, charcoal: 1.6 } },
     // La seconde puissance (17 et 25 décembre 2026) : 2,5 M d'habitants, 2,7 Md de PIB, l'industrie la plus avancée, peu de terres. ref : false, elle ne sert pas à caler les prix de 1860
-    mashakiri: { pop: 2500000, grow: 0.012, act: 0.46, w: 143, un: 0.1, t: { farm: 5, herd: 4, fish: 5, cash: 1, wood: 4, fab: 9, mine: 7.5 }, learn: 0.06, land: 240000, farmers: 0.09, duty: 0.05, road: 2500000, ref: false, edge: { saltFish: 1.7, fish: 1.1, soap: 1.4, clothes: 1.55, fineClothes: 1.6, cloth: 1.6, salt: 1.5, cattle: 1.4, charcoal: 1.4, tools: 0.5, iron: 0.6, appliances: 0.68, furniture: 0.82 } },
+    mashakiri: { pop: 2500000, grow: 0.012, act: 0.46, w: 143, un: 0.1, t: { farm: 5, herd: 4, fish: 5, cash: 1, wood: 4, fab: 9, mine: 7.5 }, learn: 0.06, land: 240000, farmers: 0.09, duty: 0.05, road: 2500000, ref: false, edge: { saltFish: 1.7, fish: 1.1, soap: 1.4, clothes: 1.55, fineClothes: 1.6, cloth: 1.6, salt: 1.5, cattle: 1.4, charcoal: 1.4, tools: 1.05, iron: 1.12, appliances: 0.78, furniture: 0.88 } },
   },
   rivals: { mashakiri: { bahari: 0.15 }, bahari: { mashakiri: 0.15 } }, // ce qu'un pays ajoute à la douane d'un rival
   shut: [['bahari', 'agba']], // ne se vendent rien

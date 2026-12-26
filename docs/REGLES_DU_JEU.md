@@ -1932,6 +1932,12 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 - **Prix d'achat** (`landPays`, lu par `exportPrice`) : ce que lui coûte son meilleur autre fournisseur, moins sa douane et notre voyage ; pour les vivres, les bœufs et l'huile, le prix moyen qu'il paie. Négociation entre 88 % et 100 % de ce prix.
 - **Contrats signés** : ils gardent leur prix jusqu'à leur fin.
 - **Capacité de prêt** : `creditCapacityShare` recalculé pour que les prêteurs prêtent autant qu'avant en 1860.
+- **Une production diverse** (26 décembre 2026, décision de Charles) : une ligne de production a son propre palier, celui de son métier plus ou moins un écart (`WORLD.lines`, `wTier`), calé sur les fiches et « fonctionnement des chaînes ». Les artisans de village gardent une part des habits, des meubles, des outils et du savon (`WORLD.craft`, `wCraft`), au prix du marché ; elle baisse quand le pays s'industrialise et vit mieux.
+- **Les services de la ville** des pays suivent nos trois gammes (`URBAN`) : leurs outils, leurs meubles et leurs appareils comptent dans la demande (`city`).
+- **Le parc de machines** (`wSites`, `wParc`) : ce que le pays produit, divisé par ce qu'un de nos sites sort au même palier, donne ses sites ; chaque site a une machine par amélioration passée. Il remplace ce qui s'use, achète ce qui manque et entretient en outils et en planches, l'année suivante (`E.mo`). `machines` est un bien échangé entre pays (unité : 900) ; Visiwani, Agba, Aarin, Baraka et Ugwu n'en font pas. Rasi n'en importe pas : ses Ateliers les font.
+- **L'entretien** (`WORLD.infra`, `wUpkeep`) : 0,2 % du revenu du pays en routes, ports et ponts, dont la moitié en matériaux. Un État qui n'en paie qu'une part (`keep`) laisse ses routes s'user (`E.rc`), et le voyage vers lui ou depuis chez lui renchérit. **L'eau** (`WORLD.water`) : la fonte et les briques des citadins desservis, selon le niveau de vie.
+- **Pas compté** : le rail, les locomotives et les navires des pays, qui viendront avec leurs lignes.
+- **Parties antérieures** (`worldRenew`) : les pays gardent leurs gens, leurs salaires et leurs terres ; l'emploi se recale une fois.
 - **Pages** : Relations extérieures › Les pays › Sa vie, Côte à côte, Les prix du dehors.
 - **Parties antérieures** (`migrateWorld`, version 106) : le monde se rejoue depuis 1860 avec les contrats encore présents dans la partie.
 
