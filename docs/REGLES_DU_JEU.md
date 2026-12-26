@@ -2198,3 +2198,8 @@ Remplace les règles de « Les entreprises de travaux » là où elles se contre
 - **Fusion entre locales** (`homeMerge`, `homeUnite`) : deux locales qui tiennent ensemble deux biens (entrepôts de chantier, sociétés communes) n'en font plus qu'une. Caisses, dettes, chantiers, techniciens et parts s'additionnent ; chaque fondateur garde sa part selon ce que valait sa maison ; elle monte d'une taille. Ensuite (`homeBuyout`), elle rachète une à une les parts des autres entreprises de travaux dans ses sociétés communes, à la valeur plus 10 % : sa caisse d'abord, des obligations ensuite.
 - **Fusion** (`engMerge`) : avec un atelier d'ici, après deux marchés livrés ensemble ; elle monte aussitôt d'une taille.
 - **Sa fin** (`homeClose`) : neuf mois sans chantier ou sans argent.
+
+## Les pages des agences (26 décembre 2026)
+
+- **Économie › Programmes** (`programmesHtml`, `agencyPageHtml`) : un onglet pour tous les programmes, puis un par agence en activité : son but, son argent, ses étapes ou ses maillons, chaque chantier avec l'entreprise qui le bâtit et ce qui l'arrête. Une agence fermée s'ouvre depuis la liste.
+- **Cabinet › Programmes en cours** (`agencyCabinetHtml`) : une ligne par agence en activité, avec un lien vers sa page.

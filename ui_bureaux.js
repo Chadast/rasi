@@ -342,7 +342,7 @@ function governorSummary() {
     const v = viewOf('foreign').sections;
     html = SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
   }
-  return urgentMissionsHtml() + secretariesHtml() + bilansArchiveHtml() + registreHtml() + decisionsHtml() + functioningReportsHtml() + annualReportsHtml() + html;
+  return urgentMissionsHtml() + agencyCabinetHtml() + secretariesHtml() + bilansArchiveHtml() + registreHtml() + decisionsHtml() + functioningReportsHtml() + annualReportsHtml() + html;
 }
 // Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
 function foundingStateHtml() {
