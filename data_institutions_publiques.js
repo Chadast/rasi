@@ -527,27 +527,22 @@ const FOUNDING_CHOICES = {
       foncier:    { name: 'Foncier', text: 'Un impôt de 1 par mois par hectare cultivé par les indépendants et de 0,5 par place de logement, dans les cases administrées ; impôt sur les revenus 5 % ; douane 8 %.', landTax: 1, landTaxPlace: 0.5, taxRate: 0.05 },
       mixte:      { name: 'Mixte', text: 'Impôt sur les revenus 10 %, réglable jusqu’à 30 % ; douane 8 %, réglable jusqu’à 20 %.' },
     } },
-    emprunt: { name: 'Règle d’emprunt', default: 'courant', options: {
-      prudent: { name: 'Prudente', text: 'Crédit de trésorerie plafonné à 1 mois de dépenses récurrentes ; obligations quand l’épargne du pays atteint 4 mois de ces dépenses.', creditCapMonths: 1, reserveMonths: 4 },
-      courant: { name: 'Courante', text: 'Crédit de trésorerie plafonné à 3 mois de dépenses récurrentes ; obligations quand l’épargne du pays atteint 3 mois de ces dépenses.' },
-      anticipe:{ name: 'Anticipée', text: 'Obligations dès que l’épargne du pays atteint 2 mois de dépenses récurrentes, à 1 point d’intérêt de plus ; crédit de trésorerie jusqu’à 3 mois.', reserveMonths: 2, bondRate: 0.01 },
+    emprunt: { name: 'Règle d’emprunt', default: 'libre', options: {
+      libre: { name: 'Libre', text: 'L’État emprunte ce qu’on veut bien lui prêter. Des bons à un an paient jusqu’à 3 mois de dépenses courantes.' },
+      investir: { name: 'Investir seulement', text: 'L’État n’emprunte que pour bâtir. Plus de bons à un an : quand la caisse est vide, les paies attendent.', creditCapMonths: 0, buildOnly: true },
+      plafond: { name: 'Déficit plafonné', text: 'Les levées de l’année ne dépassent pas 3 % du PIB, et les bons à un an un mois de dépenses courantes. En échange, l’épargne demande 1 point d’intérêt de moins.', creditCapMonths: 1, borrowCap: 0.03, bondRate: -0.01 },
     } },
     reserve: { name: 'Réserve de sécurité', default: 'trois', quiet: true, options: {
       un:    { name: 'Un mois de revenu', text: 'L’épargne commune garde un mois de revenu des habitants. Plus d’argent à prêter ; une mauvaise année peut vider la caisse.', safetyMonths: 1 },
       trois: { name: 'Trois mois', text: 'L’épargne commune garde trois mois de revenu des habitants, jamais prêtés.' },
       six:   { name: 'Six mois', text: 'L’épargne commune garde six mois de revenu des habitants. Leur argent est sûr, les prêts sont rares.', safetyMonths: 6 },
     } },
-    priorite: { name: 'Accès à l’épargne', default: 'etat', quiet: true, options: {
-      etat:     { name: 'L’État d’abord', text: 'Une levée de l’État prend au plus la moitié de ce que l’épargne commune a encore à prêter.' },
-      partage:  { name: 'Des parts fixes', text: 'Une levée de l’État prend au plus 35 % de ce que l’épargne commune a encore à prêter ; le reste va aux districts et aux sociétés.', poolStateShare: 0.35 },
-      societes: { name: 'Les sociétés d’abord', text: 'Une levée de l’État ne prend que 20 % de ce que l’épargne commune a encore à prêter.', poolStateShare: 0.2 },
-    } },
   },
   works: {
-    construction: { name: 'Bâtisseurs de l’État', default: 'regie', intro: `Au-dessus de ${BTP.from}, tout chantier du pays passe par un appel d’offres, qu’il soit public ou privé. Il dure quatre semaines, et l’offre la moins chère l’emporte. On paie 30 % à la signature, 30 % à la moitié et 40 % à la livraison. L’État bloque 80 % du montant dès le lancement. Une cellule de marchés publics (1 T, 1 Q, 2 N) suit trois de ses marchés.`, options: {
-      regie: { name: 'L’État seul', text: `Les Travaux publics gardent tous les chantiers de l’État sous ${BTP.from}, avec leurs ouvriers et leurs techniciens. Au-dessus, ils ne reprennent que ce que personne ne veut, ou ce qu’aucune cellule ne peut suivre.` },
-      mixte: { name: 'L’État et les entreprises', text: `Sous ${BTP.from}, les Travaux publics prennent la tête de la file ; le reste part en appel d’offres. Une cellule de marchés publics suit ${BTP.cell.projects} marchés dans sa région.` },
-      entreprises: { name: 'Les entreprises seules', text: 'Tout part en appel d’offres, même les petits chantiers. Les Travaux publics ne reprennent que ce que personne ne veut.' },
+    construction: { name: 'Bâtisseurs de l’État', default: 'regie', intro: `La première année, une petite régie bâtit les chantiers de l’État sous ${BTP.from}. Ensuite, la loi décide. Un appel d’offres dure quatre semaines, et l’offre la moins chère l’emporte. On paie 30 % à la signature, 30 % à la moitié et 40 % à la livraison. L’État bloque 80 % du montant dès le lancement. Une cellule de marchés publics (1 T, 1 Q, 2 N) suit trois de ses marchés.`, options: {
+      regie: { name: 'Office seul', text: `Un an après le début du pays, l’Office de construction bâtit tous les chantiers directs de l’État, sans appel d’offres, au coût plus ${BTP.office.margin * 100} %. Un technicien en suit ${BTP.sitesPerT}. Les districts, le privé et les logements restent ouverts aux entreprises.` },
+      mixte: { name: 'Mise en concurrence', text: `L’Office de construction et les entreprises répondent au même appel d’offres, le moins cher gagne. L’Office prend aussi ce que personne ne veut. Sous ${BTP.from}, l’Office et les entreprises d’ici traitent de gré à gré.` },
+      entreprises: { name: 'État ordonnateur', text: 'L’État commande, paie et contrôle ; les entreprises bâtissent. L’Office se fracture en entreprises d’ici, une pour deux techniciens : elles reprennent ses chantiers, et chacune a droit à un marché en concession par technicien.' },
     } },
     local: { name: 'Matériaux des chantiers', default: 'libre', quiet: true, options: {
       libre: { name: 'Achat libre', text: 'Une entreprise de travaux importe elle-même ce que le pays ne produit pas assez, ou vend plus cher. Elle garde son stock au port.' },
@@ -1219,6 +1214,7 @@ const MINISTRIES = {
   ],
   works: [
     ['Secrétariat général', [['Résumé', ['@fn:worksSummary']]]],
+    ['Office de construction', [['Office de construction', ['@fn:officeWorks']]]],
     ['Entreprises', [['Appels d’offres', ['@fn:btpPage']], ['Règles', ['@fn:worksRules']], ['Entreprises de travaux', ['@fn:worksFirms']], ['Financement', ['@fn:worksMoney']], ['Archives', ['@fn:tenderBook']]]],
     ['Routes', [['Routes', ['@fn:roads']]]],
     ['Eaux', [['Eaux', ['@fn:waters']]]],
@@ -1327,7 +1323,7 @@ const COUNCIL_LAWS = [
   { id: 'fonciere', type: 'eco', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Propriété de la terre']] },
   { id: 'nationalite', type: 'gens', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Droit d’entrer'], ['interior.statut', 'Priorité à l’embauche'], ['interior.refugies', 'Accueil des réfugiés']] },
   { id: 'ressources', type: 'eco', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'Propriété du sous-sol'], ['agriculture.forets', 'Coupe de la forêt'], ['agriculture.peche', 'Règles de pêche']] },
-  { id: 'finances', type: 'argent', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Emprunts de l’État'], ['finance.reserve', 'Ce que l’épargne garde'], ['finance.priorite', 'Accès à l’épargne']] },
+  { id: 'finances', type: 'argent', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Emprunts de l’État'], ['finance.reserve', 'Ce que l’épargne garde']] },
   { id: 'impots', type: 'argent', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
   { id: 'entreprises', type: 'eco', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Direction des entreprises']] },
   { id: 'justice', type: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Juges'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Accès au juge']] },
@@ -1355,7 +1351,7 @@ const COUNCIL_SHORT = {
   'economy.concurrence': { aucune: 'Un seul vendeur peut tout tenir.', haut: 'La Justice s’en mêle.', bas: 'La Justice s’en mêle.' },
   'economy.faillite': { biens: 'Jusqu’à la moitié de sa poche.', limitee: 'Il ne perd que ses parts.', sursis: 'Un an pour se relever.' },
   'economy.nationaliser': { interdit: 'L’État n’y touche pas.', indemnite: 'Les investisseurs se méfient deux ans.', sans: 'Les investisseurs se méfient cinq ans.' },
-  'works.construction': { regie: 'Nos ouvriers, nos techniciens.', mixte: 'La tête de la file à l’État, le reste en appel d’offres.', entreprises: 'Tout en appel d’offres.' },
+  'works.construction': { regie: 'L’Office bâtit tout ce que l’État commande.', mixte: 'L’Office face aux entreprises, le moins cher gagne.', entreprises: 'L’État commande, les entreprises bâtissent.' },
   'works.local': { libre: 'Elles importent ce qui manque.', local: 'Rien d’importé si le pays en produit.' },
   'foreign.presence': { passage: 'Ils négocient et repartent.', maisons: 'Trois maisons au plus, au port.' },
   'foreign.privileges': { aucun: 'Douane, quai et loyer.', douane: 'La moitié de la douane.', terrain: 'Plus de loyer à payer.' },
@@ -1365,9 +1361,8 @@ const COUNCIL_SHORT = {
   'economy.sousSol': { etat: 'Aucune mine privée.', mixte: 'Le fer à l’État, le reste ouvert.', concessions: 'Tout ouvert, contre 10 % des ventes.' },
   'agriculture.forets': { libre: 'On coupe ce qu’il faut.', reglees: '15 % de bois en moins, avec des gardes.', reserves: 'Un tiers jamais coupé, avec des gardes.' },
   'agriculture.peche': { libre: 'Chacun prend ce qu’il peut.', quotas: 'Une prise maximale, avec des gardes.', repos: 'La mer fermée en octobre.' },
-  'finance.emprunt': { prudent: 'Un mois de dépenses à crédit, pas plus.', courant: 'Trois mois de dépenses à crédit.', anticipe: 'Plus tôt, à un point de plus.' },
+  'finance.emprunt': { libre: 'Ce qu’on veut bien lui prêter.', investir: 'Pour bâtir, jamais pour les paies.', plafond: '3 % du PIB par an, un point moins cher.' },
   'finance.reserve': { un: 'Plus de prêts, plus de risque.', trois: 'Trois mois jamais prêtés.', six: 'Solide, mais peu de prêts.' },
-  'finance.priorite': { etat: 'Une levée prend au plus la moitié.', partage: 'Une levée s’arrête à 35 %.', societes: 'Une levée s’arrête à 20 %.' },
   'finance.base': { douanes: 'Tout pèse sur le port.', capitation: 'Trois par mois et par actif.', foncier: 'Les champs et les logements paient.', mixte: 'Revenus et douane, un peu de tout.' },
   'commerce.imports': { cas: 'Chaque demande vous est soumise.', auto: 'Tout est accordé, sans attendre.', strict: 'La moitié de chaque demande passe.' },
   'economy.doctrine': { etat: 'Vous pilotez tout, le Trésor avance la paie.', mixte: 'Elles se gèrent seules.', privee: 'Elles ne grandissent plus, le privé prend le relais.' },
@@ -1436,9 +1431,9 @@ const COUNCIL_STAKES = {
     indemnite: { capital: [-7, 'L’État peut tout reprendre.'], travail: [5, 'Une maison qui ferme peut être sauvée.'], savoir: [2], armee: [3] },
     sans: { capital: [-20, 'C’est du vol.'], commerce: [-12, 'C’est du vol.'], travail: [8, 'Ce qui sert à tous est à tous.'], armee: [3] } },
   'works.construction': {
-    regie: { travail: [6, 'Le corps des ouvriers garde ses chantiers.'], capital: [-8, 'Des millions de travaux, et rien pour les entreprises.'], atelier: [-5, 'Les chantiers de l’État nous sont fermés.'], districts: [-3, 'Nos ouvrages attendent leur tour.'] },
-    mixte: { capital: [7, 'Des commandes sûres, payées en trois fois.'], atelier: [8, 'De quoi vivre en attendant les commandes de machines.'], districts: [5, 'Nos ouvrages sortiront enfin de la file.'], travail: [2] },
-    entreprises: { capital: [10, 'Tous les chantiers du pays à prendre.'], atelier: [9, 'Tous les chantiers du pays à prendre.'], travail: [-10, 'Les ouvriers du corps restent sans chantier.'], districts: [2], armee: [-3] } },
+    regie: { travail: [6, 'Un employeur sûr, payé par l’État.'], capital: [-8, 'Des millions de travaux, et rien pour les entreprises.'], atelier: [-5, 'Les chantiers de l’État nous sont fermés.'], districts: [-3, 'Les ouvrages de l’État attendent leur tour.'] },
+    mixte: { capital: [7, 'Des commandes sûres, payées en trois fois.'], atelier: [8, 'De quoi vivre en attendant les commandes de machines.'], districts: [5, 'Les ouvrages de l’État sortiront de la file.'], travail: [2] },
+    entreprises: { capital: [10, 'Tous les chantiers du pays à prendre.'], atelier: [9, 'Tous les chantiers du pays à prendre.'], travail: [-10, 'L’Office ferme, et ses gens changent de patron.'], districts: [2], armee: [-3] } },
   'works.local': {
     libre: { capital: [4, 'Un chantier n’attend pas une briqueterie en retard.'], commerce: [3], atelier: [-3, 'Leurs navires passent devant nos fours.'], terre: [-2] },
     local: { atelier: [8, 'Nos briques et nos planches ont enfin leur client.'], terre: [3, 'Notre bois se vendra.'], travail: [4, 'Du travail pour les gens d’ici.'], capital: [-6, 'On paiera plus cher, et on attendra.'], commerce: [-4, 'Le port verra passer moins de navires.'] } },
@@ -1465,17 +1460,13 @@ const COUNCIL_STAKES = {
     quotas: { terre: [-6, 'Les pêcheurs en trop resteront à terre.'], savoir: [4, 'Les bancs ont une chance de tenir.'] },
     repos: { terre: [-2], travail: [-2], savoir: [6, 'Un mois de repos, et la mer se refait.'] } },
   'finance.emprunt': {
-    prudent: { capital: [5, 'L’État ne vit pas à crédit.'], travail: [-3], districts: [-4, 'Moins d’argent pour les pistes et les marchés.'], armee: [-4, 'Les demandes de l’armée attendront.'] },
-    courant: {},
-    anticipe: { commerce: [2], capital: [-5, 'L’État puise dans l’épargne avant les sociétés.'], travail: [3], districts: [5, 'L’argent arrive plus vite.'], armee: [4, 'Les demandes de l’armée passent plus vite.'] } },
+    libre: { capital: [-3, 'L’État puise dans l’épargne avant les sociétés.'], travail: [3], armee: [3] },
+    investir: { capital: [4, 'L’argent emprunté laisse des murs.'], travail: [-6, 'Une caisse vide, et nos paies attendent.'], armee: [-5, 'Une solde ne se paie pas avec des murs.'], districts: [2] },
+    plafond: { capital: [7, 'L’État ne vit pas à crédit.'], savoir: [3], travail: [-3], districts: [-4, 'Moins d’argent pour les pistes et les marchés.'], armee: [-4, 'Les demandes de l’armée attendront.'] } },
   'finance.reserve': {
     un: { commerce: [3], capital: [6, 'Plus d’argent pour bâtir.'], travail: [-5, 'Une mauvaise année, et nos économies ne sont plus là.'], foi: [-4, 'Les économies des familles servent à d’autres.'], districts: [4, 'Il restera de quoi prêter aux districts.'], terre: [-3] },
     trois: {},
     six: { terre: [4, 'De quoi passer deux mauvaises récoltes.'], travail: [7, 'Nos économies sont à nous, même en mauvaise année.'], foi: [5, 'L’argent des familles reste aux familles.'], capital: [-8, 'L’argent dort pendant que les ateliers attendent.'], districts: [-5, 'Plus rien à prêter aux districts.'], savoir: [2] } },
-  'finance.priorite': {
-    etat: { capital: [-4, 'L’État se sert avant nous.'], travail: [3], armee: [3] },
-    partage: { capital: [3], districts: [6, 'Une part pour chacun, et la nôtre avec.'], savoir: [3] },
-    societes: { capital: [10, 'L’épargne va enfin à ceux qui produisent.'], atelier: [6, 'Un atelier pourra emprunter.'], commerce: [4], travail: [-3], armee: [-5, 'L’État devra attendre pour nous payer.'], districts: [-2] } },
   'finance.base': {
     douanes: { terre: [3], atelier: [6, 'Les outils étrangers coûtent plus cher que ceux d’ici.'], commerce: [-12, 'Tout pèse sur ce qu’on fait venir.'], capital: [-4, 'Les sociétés paient au port.'], travail: [-4, 'Les prix montent au marché.'] },
     capitation: { terre: [-10, 'Une tête, un impôt, même après une mauvaise récolte.'], commerce: [5, 'Le port respire.'], capital: [8, 'Un riche paie comme un pauvre.'], travail: [-12, 'Un manœuvre paie autant qu’un patron.'], foi: [-8, 'L’impôt frappe des familles qui n’ont rien.'] },

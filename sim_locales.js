@@ -2,8 +2,8 @@
 // Rasi – les entreprises de travaux nées au pays (décisions de Charles, 26 décembre 2026, 11 h 50 à 12 h 06). Un technicien d'ici, après deux ans dans une entreprise étrangère,
 // démissionne et s'installe ; ou des expatriés d'Irin viennent avec leur argent et deviennent de Rasi. La suivante ne naît que si le carnet de toutes les locales est plein.
 // Trois sources de travail : les marchés jusqu'à leur taille, les petits chantiers des districts et du privé, et la sous-traitance des lots de plusieurs bâtiments. Valeurs : BTP.locals.
-const nationals = () => (state.btpGuests || []).filter(homeBtp);
-const homeTechMax = a => 1 + a.btp.cls + (a.extra || 0); // une jeune entreprise a un technicien, son fondateur ; elle en prend un de plus à chaque taille ; extra, ceux des maisons qu'elle a absorbées
+const nationals = () => (state.btpGuests || []).filter(a => homeBtp(a) && !a.public); // l'Office de construction est à part
+const homeTechMax = a => a.public ? a.maxT : 1 + a.btp.cls + (a.extra || 0); // une jeune entreprise a un technicien, son fondateur ; elle en prend un de plus à chaque taille ; extra, ceux des maisons qu'elle a absorbées
 const homeSpace = a => BTP.sitesPerT * Math.min(homeTechMax(a), btpTechs(a).home + localT() + foreignTechs()) - btpLots(a).length; // ce qu'elle peut encore suivre
 const foreignTechs = () => btpAll().reduce((t, b) => t + (homeBtp(b) ? 0 : btpTechs(b).home), 0); // les techniciens d'ici chez les étrangères : une locale peut les reprendre
 const homeFull = a => btpLots(a).length >= BTP.sitesPerT * homeTechMax(a);
@@ -171,4 +171,176 @@ function homeClose(a) {
   if (a.cash > 0) savingsIn(a.cash); else if (a.cash < 0) { state.debt.reserve += a.cash; poolEarn('lost', -a.cash); } a.cash = 0;
   for (const p of patrons().filter(p => p.atelier === a.id)) { delete p.atelier; retire(p); } state.btpGuests = state.btpGuests.filter(x => x !== a); centralState().sites = centralState().sites.filter(z => z.works !== a.id); state.homeNext = state.day + BTP.locals.every; updateLabor();
   addLog(`${a.name} ferme, faute de chantiers ou d’argent.${a.loan > 1 ? ` ${fmt(Math.round(a.loan))} de son prêt sont perdus.` : ''}`);
+}
+
+// ================= L'Office de construction (Charles, 27 décembre 2026, 6 h 30 à 7 h 30) =================
+// La loi a trois régimes. « Office seul » : il bâtit tous les chantiers directs de l'État. « Mise en concurrence » : il répond aux mêmes appels d'offres que les entreprises.
+// « État ordonnateur » : l'État commande, paie et contrôle ; l'Office se fracture en entreprises d'ici, qui reçoivent chacune des marchés en concession.
+// Il naît un an après le début du pays, avec un capital versé par l'État. C'est une entreprise de travaux comme les autres (state.btpGuests, public: true) ; ce qui lui manque face aux étrangères,
+// c'est un réseau de fournisseurs : sa marge paie des sites à lui, et il peut reprendre ceux des entreprises publiques, pour avoir leurs biens à prix coûtant. Valeurs : BTP.office.
+const OFFICE_ID = 'office';
+const worksOffice = () => (state.btpGuests || []).find(a => a.public) || null;
+const officeAlone = () => worksLaw() === 'regie' && !!worksOffice();
+// Les chantiers de l'État qui ne passent pas par un appel d'offres : la petite régie de la première année, puis ceux de l'Office seul (sauf la pose d'une machine, un métier d'atelier)
+const stateOwn = p => worksLaw() === 'regie' && (worksOffice() ? workKind(p) !== 'equip' : !tenderDue(p));
+// Il ne bâtit ni pour le privé, ni les maisons de l'Office du logement
+const officeBids = p => { const c = tenderClient(p); return c !== 'prive' && !(c === 'agence' && (agencyById(p.agency) || {}).kind === 'office'); };
+const officePay = a => btpTechs(a).home * WAGES.T; // ses techniciens, payés tous les mois
+const officeKeep = a => officePay(a) * BTP.office.months;
+const officeCapital = () => { const c = state.corps || {}; return Math.round(BTP.office.months * (Math.max(BTP.office.minT, state.worksTechs || 0) * WAGES.T + Object.keys(c).reduce((t, q) => t + (c[q] || 0) * WAGES[q], 0))); };
+function officeFound() {
+  const K = BTP.office, need = officeCapital(), v = Math.min(need, Math.max(0, spendableCapital() - (state.pendingCapital || 0))); if (v < need * K.least) return;
+  const a = { id: OFFICE_ID, num: 9001, national: true, public: true, guest: true, name: 'Office de construction', origin: 'Rasi', from: 'fondé par l’État', profile: 'workers', margin: K.margin, markup: K.margin, wage: 1, productivity: 1, boss: 0, born: state.day, firmId: state.nextId++, week: emptyAccounts(), cum: emptyAccounts(), unsold: {}, cash: v, capital: v, loan: 0, maxT: Math.max(K.maxT, state.worksTechs || 0), months: [],
+    btp: { regions: [], cls: BTP.sizes.length - 1, done: 0, onTime: 0, streak: 0, sales: 0, cost: 0, penalties: 0, born: state.day, names: {}, techs: { home: 0, far: 0 } } };
+  state.pendingCapital += v; (state.btpGuests = state.btpGuests || []).push(a); officeShift(a); updateLabor();
+  addLog(`L’Office de construction est fondé, avec ${fmt(v)} de capital versé par l’État. ${worksLaw() === 'regie' ? 'Il bâtit tous les chantiers directs de l’État.' : 'Il répond aux appels d’offres de l’État, comme les entreprises.'} Il reprend les techniciens des Travaux publics à mesure que leurs chantiers finissent.`);
+  recordChoice('Travaux publics', 'fondation de l’Office de construction', `${fmt(v)} de capital`);
+}
+// Les techniciens de la régie passent à l'Office quand leur chantier est fini
+function officeShift(a) { const left = regieLeft().filter(p => p.status === 'active').length, d = Math.floor((state.worksTechs || 0) - left); if (d > 0) { state.worksTechs -= d; btpTechs(a).home += d; a.maxT = Math.max(a.maxT, Math.min(btpTechs(a).home, BTP.office.topT)); updateLabor(); } }
+// Combien il lui en faut : un pour cinq chantiers, ceux qui attendent compris. Il ne renvoie personne de lui-même : c'est la restructuration, ou le plafond du Gouverneur
+function officeTechNeed(a) { const have = Math.floor(btpTechs(a).home), want = Math.ceil((btpLots(a).length + (a.btp.waitN || 0)) / BTP.sitesPerT - 1e-9); return clamp(Math.max(have, a.cash > officeKeep(a) ? want : have), Math.min(BTP.office.minT, a.maxT), a.maxT); }
+const officeSetMax = n => { const a = worksOffice(); if (!a) return 'L’Office n’existe pas.'; a.maxT = clamp(Math.round(n) || 0, 1, BTP.office.topT); return null; };
+function officeWeekWorks() {
+  const a = worksOffice(); if (worksLaw() === 'entreprises') { if (a) officeSplit(a); return; }
+  if (!a) { if (state.day >= BTP.office.days) officeFound(); return; } officeShift(a);
+}
+// ---------- De gré à gré : tout ce que l'Office bâtit seul, ce que personne n'a voulu, et les petits chantiers de l'État, au moins cher de l'Office et des entreprises d'ici ----------
+function stateDirect(Q) {
+  const a = worksOffice(), seul = officeAlone(); if (a) a.btp.waitN = 0; if (!corpsGone() || state.fundsShort || heldProjects('treasury').length) return;
+  let cash = spendableCapital() - (state.pendingCapital || 0);
+  for (const p of Q) {
+    if (p.status !== 'queued' || p.tender || ministryPaused(p.ministry) || worksCapLeft() <= 0) continue; const kind = workKind(p); if (kind === 'equip') continue;
+    const orphan = !!a && p.noBid > state.day, small = !batchOf(p) && !tenderDue(p) && kind !== 'turnkey'; if (!seul && !orphan && !small) continue;
+    const bad = p.type === 'road' ? (p.plan.length ? '' : 'son tracé manque') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p); if (bad) { p.blockers = [bad]; continue; }
+    const plan = lotPlan([p]), R = projectRegion(p), W = seul || orphan ? [a] : [...(a ? [a] : []), ...nationals()];
+    const B = (kind === 'turnkey' ? turnkeyBids([p], plan, R).filter(b => b.a === a) : W.map(x => btpBid(x, p, plan, R, W.length)).filter(Boolean)).sort((x, y) => x.price - y.price), win = B[0];
+    if (!win) { if (seul || orphan) { const full = homeSpace(a) < 1; if (full) a.btp.waitN++; p.blockers = [full ? `attend un technicien de l’Office de construction : il en a ${fmtP(btpTechs(a).home)}, et chacun suit ${fmt(BTP.sitesPerT)} chantiers` : kind === 'turnkey' && !ateliers().some(s => shopCan(s, [p])) ? 'aucun atelier ne peut fournir ses machines' : 'l’Office de construction n’a pas de quoi avancer les travaux']; } continue; }
+    const hold = win.price * BTP.hold; if (hold > cash) { p.blockers = [`attend des fonds : il faut bloquer ${fmt(Math.round(hold))} au compte Investissement (80 %), il en reste ${fmt(Math.round(Math.max(0, cash)))}`]; continue; }
+    if (awardTender(p, { ...win, kind: kind === 'direct' ? 'works' : kind }, B, plan, R)) { cash -= hold; p.noBid = 0; }
+  }
+}
+
+// ---------- Ses fournisseurs : une société publique à lui (state.officeSup) ----------
+const officeSup = () => state.officeSup && state.enterprises[state.officeSup] ? state.officeSup : null;
+const officeOwn = f => !f.firm && !!f.co && f.co === state.officeSup;
+const officeSites = () => state.facilities.filter(f => !f.ruin && officeOwn(f));
+const officeOut = g => officeSites().reduce((t, f) => t + (siteGoods(f).includes(g) ? siteOut(f, g) : 0), 0) * WEEKS_PER_MONTH;
+const officeShield = g => (officeOut(g) + pacts().filter(k => k.b === 'a:' + OFFICE_ID && k.g === g).reduce((t, k) => t + pactVolume(k), 0)) * PROG.pact.hedge; // ce qu'il n'importe pas : ses sites et ses pactes y pourvoient
+// Ce qu'il lui faut par mois : ses chantiers de l'année, et ce que mangent ses propres sites
+function officeNeeds(a = worksOffice()) {
+  const N = {}; if (!a) return N; const k = 365 / clamp(state.day - a.born, 90, 365), U = worksUse()[a.id] || {}; for (const g in U) if (worksGood(g)) N[g] = U[g] * k;
+  for (const f of officeSites()) for (const [g, q] of Object.entries(inputsOf(FACILITIES[f.type], f))) N[g] = (N[g] || 0) + q * siteOutputMonth(FACILITIES[f.type], f.workers); return N;
+}
+function officeSupKey(type) {
+  if (officeSup()) return state.officeSup; let n = 1; while (state.enterprises['grp' + n]) n++; if (n > 60) return null; const t = 'grp' + n, e = enterpriseFor(t);
+  Object.assign(e, { co: true, wide: true, works: true, main: type, goods: [], district: 0, born: state.day, divRate: 0, name: 'Fournisseurs de l’Office' }); state.officeSup = t; return t;
+}
+// Le prochain fournisseur : le premier bien, dans l'ordre de BTP.office.goods, dont il use au moins la moitié de ce que donne un site ; ce que ce site mange vient avant, si personne n'en fait
+function officeNext(a = worksOffice()) {
+  const N = officeNeeds(a), K = BTP.office, room = t => { const T = PROJECTS[facilityTemplate(t)], c = privateSite(T); return c && !siteError(T, c); }; // sans terrain ni gisement, il passe au bien suivant
+  next: for (const g of K.goods) {
+    const types = ATELIERS.chains[g] || [{ limestone: 'quarry', lime: 'limeKiln' }[g]], last = types[types.length - 1], one = siteOutputMonth(FACILITIES[last]), miss = (N[g] || 0) - officeOut(g); if (!(miss >= one * K.use)) continue;
+    for (const t of types.slice(0, -1)) { const h = FACILITIES[t].output; if (!madeHere(h) && !state.facilities.some(f => f.type === t && !f.ruin)) { if (!room(t)) continue next; return { g, type: t, miss, h }; } } if (room(last)) return { g, type: last, miss, h: g };
+  }
+  return null;
+}
+const officeBusy = () => state.projects.find(p => p.entType && p.entType === state.officeSup && ['active', 'queued'].includes(p.status)) || null;
+const officeSpare = a => Math.max(0, btpFree(a) - officeKeep(a)); // sa réserve : ce qui dépasse trois mois de paie
+const officeFloat = f => Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2; // deux mois de paie : le fonds de roulement d'un site acheté
+// Il achète la société entière : ses propriétaires sont payés, son prêt est rendu, et son site entre chez « Fournisseurs de l'Office »
+function officeBuys1(a, x, v, g) {
+  const f = siteOfFirm(x), t = officeSupKey(f.type); if (!t) return; const e = state.enterprises[t], wc = officeFloat(f) + Math.max(0, x.cash), loan = x.loan || 0;
+  for (const h of x.sh.slice()) { const q = v * h.s; payHolder(h.k, q, false); if (h.k === 'ep') { const w = q - (h.cost || 0); if (w > 0) poolEarn('shares', w); else poolEarn('lost', -w); } }
+  a.cash -= v + loan + officeFloat(f) - Math.min(0, x.cash); state.debt.reserve += loan; x.loan = 0; x.cash = 0; payRank(x); x.closed = true; x.closedDay = state.day; x.facilityId = null; delete f.firm; f.co = t;
+  e.cash += wc; e.capital += wc; txn(e, 'recap', wc, '', 0, a.name); plAdd(e, 'recap', wc); for (const k in x.unsold) e.unsold[k] = (e.unsold[k] || 0) + x.unsold[k]; x.unsold = {}; a.put = (a.put || 0) + v + loan + wc; groupRefresh(t);
+  state.pacts = (state.pacts || []).filter(k => k.s !== 'firm:' + x.id); groupState().sales = groupState().sales.filter(s => s.x !== x.id); groupsRefresh(); addLog(`L’Office de construction achète ${x.name} pour ${fmt(v)}${loan > 1 ? `, et rend son prêt de ${fmt(Math.round(loan))}` : ''} : sa production de ${GOODS[g].name.toLowerCase()} va à ses chantiers, à prix coûtant.`);
+}
+function officeSupplyMonth(a) {
+  a.goal = null; if (officeBusy()) return; const z = officeNext(a); if (!z) return; const free = officeSpare(a);
+  // Une société à vendre va plus vite qu'un chantier
+  const L = liveFirms().filter(x => siteOfFirm(x) && FACILITIES[x.type] && FACILITIES[x.type].output === z.h && !jvMembers(x) && !ownedBuyer('firm:' + x.id) && siteOut(siteOfFirm(x), z.h) > 0 && (siteMarginalCost(siteOfFirm(x)) ?? Infinity) < marketPrice(z.h) * BTP.office.cheap && x.boss && openTo(patronById(x.boss)) && !(patronById(x.boss) || {}).admin).filter(x => !(x.notes || []).length).map(x => ({ x, v: buyWhole(x) })).filter(r => r.v + (r.x.loan || 0) + officeFloat(siteOfFirm(r.x)) <= free).sort((p, q) => p.v - q.v)[0];
+  if (L) return officeBuys1(a, L.x, L.v, z.h);
+  const k = facilityTemplate(z.type), T = PROJECTS[k], cost = Math.round(buildCost(typeCost(k)) * 1.1), start = Object.entries(FACILITIES[z.type].start).reduce((s, [q, n]) => s + n * WAGES[q], 0) * ENTERPRISE.capitalMonths; a.goal = { type: z.type, g: z.g, cost: cost + start }; if (cost + start > free) return;
+  const c = privateSite(T); if (!c || siteError(T, c)) { a.goal.why = 'aucun terrain ne convient'; return; } const t = officeSupKey(z.type); if (!t) return; const e = state.enterprises[t];
+  const p = newProjectRecord({ type: k, name: `${FACILITIES[z.type].name} de l’Office`, ministry: T.ministry, x: c.x, y: c.y, materials: { ...T.materials }, labor: JSON.parse(JSON.stringify(T.labor)), entType: t }); state.projects.push(p);
+  a.cash -= cost; e.cash += cost; e.capital += cost; txn(e, 'recap', cost, '', 0, a.name); plAdd(e, 'recap', cost);
+  const err = launchProject(p); if (err) { state.projects = state.projects.filter(q => q !== p); a.cash += cost; e.cash -= cost; e.capital -= cost; txn(e, 'recap', -cost, '', 0, a.name); plAdd(e, 'recap', -cost); a.goal.why = err; return; }
+  a.put = (a.put || 0) + cost; a.goal = null; addLog(`L’Office de construction bâtit ${FACILITIES[z.type].name.toLowerCase()} ${dePlace(c)}, sur sa réserve : ${fmt(cost)}.`);
+}
+// ---------- Reprendre un site d'une entreprise publique : seulement ce qu'il use lui-même, pour au moins la moitié ----------
+function officeTakes(only = null) {
+  const a = worksOffice(), out = []; if (!a) return out; const N = officeNeeds(a), eat = new Set([...BTP.office.goods, ...officeSites().flatMap(f => Object.keys(inputsOf(FACILITIES[f.type], f)))]);
+  for (const g of eat) {
+    let miss = (N[g] || 0) - officeOut(g); if (!(miss > 0.5)) continue;
+    for (const t of Object.keys(state.enterprises)) {
+      if (t === state.officeSup || only && t !== only) continue; const S = publicSites(t).filter(f => !f.ruin && siteGoods(f).includes(g)).map(f => ({ f, q: siteOut(f, g) * WEEKS_PER_MONTH || siteOutputMonth(FACILITIES[f.type], f.wanted) })).filter(s => s.q > 0.5).sort((x, y) => x.q - y.q);
+      const ids = []; let q = 0; for (const s of S) { if (miss - q < s.q * BTP.office.use) break; ids.push(s.f.id); q += s.q; } if (!ids.length) continue;
+      const c = S.map(s => siteMarginalCost(s.f)).filter(v => v > 0), unit = c.length ? c.reduce((x, v) => x + v, 0) / c.length : null, save = unit ? Math.max(0, marketPrice(g) - unit) * Math.min(miss, q) : 0; out.push({ t, g, ids, all: S.length, q, miss, unit, save, loss: Math.max(0, -ids.reduce((x, i) => { const r = siteResult(facilityById(i)); return x + (r ? r.net : 0); }, 0)) });
+    }
+  }
+  return out.sort((x, y) => y.save + y.loss - x.save - x.loss);
+}
+function officeTake(z) { const t = officeSupKey(facilityById(z.ids[0]).type); if (!t) return 'Il y a déjà soixante sociétés.'; const was = ENTERPRISES[z.t].name, e = joinSites(z.ids, t); if (e) return e; state.enterprises[t].divRate = 0; addLog(`${was} : ${fmt(z.ids.length)} site${z.ids.length > 1 ? 's passent' : ' passe'} à l’Office de construction, avec ${z.ids.length > 1 ? 'leur' : 'sa'} part de caisse et de dette. Il aura ${GOODS[z.g].name.toLowerCase()} à prix coûtant.`); return null; }
+
+// ---------- Le mois : son résultat, son réseau. Six mois de perte ouvrent sa restructuration ----------
+const officeIndex = a => (a.btp.gainSum || 0) + (a.btp.gain || 0) + btpSites(a).reduce((t, p) => t + ((p.btpPrice || 0) - Math.max((p.btpEst || 0) - (p.btpFix || 0), p.btpSpent || 0)) * (p.progress || 0), 0); // ce qu'il a gagné, chantiers en cours compris
+function officeMonth(a) { const v = officeIndex(a); if (a.idx !== undefined) a.months = [{ day: state.day, r: Math.round(v - a.idx), T: Math.round(btpTechs(a).home), n: btpLots(a).length }, ...(a.months || [])].slice(0, 24); a.idx = v; officeSupplyMonth(a); }
+const officeLoss = a => { const M = (a.months || []).slice(0, BTP.office.lossMonths); return M.length < BTP.office.lossMonths ? 0 : Math.max(0, -M.reduce((t, m) => t + m.r, 0) / M.length); };
+
+// ---------- L'État ordonnateur : l'Office se fracture, une entreprise d'ici pour deux techniciens ----------
+function officeSplit(a) {
+  const K = BTP.locals, T = Math.max(1, Math.floor(btpTechs(a).home + (state.worksTechs || 0) - regieLeft().filter(p => p.status === 'active').length)), n = Math.max(1, Math.ceil(T / 2)), born = [], next = state.homeNext;
+  for (let i = 0; i < n; i++) {
+    const need = K.capital * (1 - K.own), by = poolFree() >= need * 2 ? 'ep' : 'etat', own = savingsOut(K.capital * K.own); if (by === 'ep') state.debt.reserve -= need; else payHolder('etat', -need, false);
+    const L = makeLeader(false); L.age = clamp(L.age, 28, 50); const k = Math.min(2, T - i * 2), b = homeFound(L, { cash: own + need, own, loan: need, lender: by, from: 'technicien de l’Office de construction' }); btpTechs(b).home = k; b.btp.cls = k > 1 ? 1 : 0; b.bot = k; born.push(b);
+  }
+  btpTechs(a).home = 0; state.homeNext = next;
+  // Les chantiers en cours partent avec l'équipe qui les suivait, et l'argent que le client a versé d'avance
+  btpSites(a).forEach((p, i) => { const b = born[i % n], v = Math.min(Math.max(0, a.cash), btpFund(p)); a.cash -= v; b.cash += v; const L = lotOf(p); if (L && L.firm === a.id) { L.firm = b.id; L.name = b.name; } if (bonOf(p) > 0) { for (const o of a.bons || []) if (o.p === p.id) (b.bons = b.bons || []).push(o); a.bons = (a.bons || []).filter(o => o.p !== p.id); } p.btp = b.id; for (const s of p.segments || []) { const q = projectById(s); if (q && q.btp === a.id) q.btp = b.id; } p.history.unshift({ day: state.day, msg: `L’Office de construction est dissous : ${b.name} reprend le chantier.` }); });
+  for (const p of state.projects) if (p.btp === a.id && !(p.status === 'active')) { if (p.btpPrice > 0 && !p.btpClosed) p.btp = born[0].id; else p.btp = p.status === 'done' ? a.id : null; }
+  // Son stock se vend à la Société, ses cargaisons aussi ; ses dettes se paient ; ses parts et sa caisse reviennent à l'État
+  for (const z of worksSites(a)) { const d = depotById(z.depotId); for (const g in z.paid) { const q = Math.min(Math.max(0, z.paid[g] || 0), d ? Math.max(0, d.stock[g] || 0) : 0); if (!(q > 1e-6)) continue; const u = marketPrice(g) * 0.7; state.snd.cash -= q * u; sndReceive(g, q, u); txn(state.snd, 'buy', -q * u, g, q, a.name); a.cash += q * u; } z.paid = {}; z.paidCost = {}; z.specs = []; }
+  for (const s of state.ships) if (s.owner === 'works:' + a.id && s.status !== 'done') { const v = s.qty * (s.unitCost || 0); state.snd.cash -= v; a.cash += v; txn(state.snd, 'buy', -v, s.good, s.qty, a.name); s.owner = 'snd'; }
+  for (const x of liveFirms()) for (const h of x.sh || []) if (h.k === 'a:' + a.id) { const e = x.sh.find(z => z.k === 'etat'); if (e) { e.s += h.s; h.s = 0; } else h.k = 'etat'; } for (const x of liveFirms()) if (x.sh) x.sh = x.sh.filter(h => h.s > 1e-9);
+  worksDebtEnd(a); const back = a.cash; payHolder('etat', back, false); a.cash = 0; if (officeSup()) { const e = state.enterprises[state.officeSup]; e.works = false; delete e.divRate; } delete state.officeSup;
+  state.btpGuests = state.btpGuests.filter(x => x !== a); centralState().sites = centralState().sites.filter(z => z.works !== a.id); state.worksTechs = Math.max(2, state.worksTechs || 0); groupsRefresh(); updateLabor();
+  addLog(`L’État devient ordonnateur : l’Office de construction est dissous. ${fmtP(T)} technicien${T > 1 ? 's' : ''}, ${fmt(n)} entreprise${n > 1 ? 's' : ''} d’ici : ${affList(born.map(b => b.name))}. Elles reprennent ses chantiers, et chacune a droit à un marché en concession par technicien. ${back >= 0 ? `${fmt(Math.round(back))} reviennent au Trésor.` : `Le Trésor paie ${fmt(Math.round(-back))} de dettes.`}`);
+  recordChoice('Travaux publics', 'dissolution de l’Office de construction', `${fmt(n)} entreprises d’ici`); pushEvent('officeEnd', 1, `L’Office de construction est dissous : ${fmt(n)} entreprises d’ici en naissent.`, goTo('works', 'Entreprises', 'Entreprises de travaux'));
+}
+Object.assign(AFFAIRS, {
+  officeTake: {
+    subject: 'works', ministry: 'holdings', with: 'works', sort: () => 'pros',
+    check() { const z = officeTakes().find(z => !((state.officeNo || {})[z.t + '|' + z.g] > state.day)); return z ? [{ key: `officeTake:${z.t}|${z.g}`, prio: 56, v: Math.round(z.save + z.loss), d: { e: ENTERPRISES[z.t].name, g: GOODS[z.g].name.toLowerCase(), n: `${fmt(z.ids.length)} site${z.ids.length > 1 ? 's' : ''}`, a: fmt(z.all) } }] : []; },
+    title: a => `L’Office demande ${a.d.n} : ${a.d.e}`,
+    open: ['nos chantiers paient {g} au prix du marché. {e} en produit : l’Office demande {n} sur {a}, pour l’avoir à prix coûtant.'],
+    cause(a) { const [t, g] = a.key.slice(11).split('|'), z = officeTakes(t).find(z => z.g === g); return z ? `L’Office en use ${fmt(Math.round(z.miss))} par mois de plus qu’il n’en produit. ${z.unit ? `Prix du marché : ${fmt(Math.round(marketPrice(g)))} ; coût sur place : ${fmt(Math.round(z.unit))}. ` : ''}${z.loss > 1 ? `Ces sites perdent ${fmt(Math.round(z.loss))} par mois : la perte passe à l’Office.` : 'Le Trésor perd leur dividende.'}` : ''; },
+    after: () => [['Si vous refusez', 'il ne le redemande pas avant deux ans']],
+    options(a) { const [t, g] = a.key.slice(11).split('|'), z = officeTakes(t).find(z => z.g === g); if (!z) return []; const no = () => { (state.officeNo = state.officeNo || {})[t + '|' + g] = state.day + BTP.office.again; return null; };
+      return [{ id: 'all', x: 'way', on: true, label: `Céder ${fmt(z.ids.length)} site${z.ids.length > 1 ? 's' : ''}`, when: 'Tout de suite', month: z.save ? -Math.round(z.save) : undefined, monthBy: 'l’Office', text: 'Leur part de caisse et de dette les suit. Le surplus se vend au marché.', run: () => officeTake(z) },
+        z.ids.length > 1 && { id: 'one', x: 'way', label: 'Un seul site', when: 'Tout de suite', text: 'Le reste demeure où il est.', run: () => { const e = officeTake({ ...z, ids: z.ids.slice(0, 1) }); return e || no(); } },
+        { id: 'pact', x: 'way', label: 'Un pacte de fournisseur', when: 'Tout de suite', text: `La moitié de sa production réservée à l’Office, au prix du marché, pendant ${fmt(PROG.pact.years)} ans.`, run: () => pactSign('a:' + OFFICE_ID, g, 'ent:' + t) || no() },
+        { id: 'no', x: 'way', label: 'Refuser', when: 'Tout de suite', text: 'L’Office achète au marché, ou bâtit le sien.', run: no }]; },
+  },
+  officeRestr: {
+    subject: 'works', ministry: 'works', with: 'finance', sort: () => 'pros', worse: true,
+    check() { const a = worksOffice(), v = a ? officeLoss(a) : 0; return a && v >= RESTR.minLoss && !(a.restr && state.day < a.restr.due) ? [{ key: 'officeRestr:' + (a.restr ? a.restr.day : 0), prio: 63, v: Math.round(v), d: { l: fmt(Math.round(v)), t: fmtP(btpTechs(a).home), n: fmt(btpLots(a).length) } }] : []; },
+    title: () => 'L’Office de construction : à restructurer',
+    open: ['six mois de pertes, {l} chaque mois. L’Office paie {t} techniciens pour {n} chantiers.'],
+    cause() { const a = worksOffice(); if (!a) return ''; const W = homeWeak(a).filter(w => w.loss >= 1)[0], idle = btpTechs(a).home - Math.ceil(btpLots(a).length / BTP.sitesPerT); return `${idle >= 1 ? `${fmtP(idle)} technicien${idle > 1 ? 's' : ''} de trop pour son carnet. ` : ''}${W ? `Il paie ${GOODS[W.g].name.toLowerCase()} ${fmt(Math.round(W.mine))} ; ${W.by.name} ${fmt(Math.round(W.best))}. ` : ''}On jugera dans six mois.`; },
+    after: () => [['Si vous classez cette pièce', 'sa caisse se vide, et ses chantiers s’arrêtent']],
+    options() { const a = worksOffice(); if (!a) return []; const mark = l => { a.restr = { day: state.day, due: state.day + RESTR.reviewDays, done: [...(a.restr && a.restr.day === state.day ? a.restr.done : []), l] }; a.months = []; return null; }, n = Math.max(1, Math.ceil(btpLots(a).length / BTP.sitesPerT)), cut = Math.floor(btpTechs(a).home) - n, z = officeNext(a), cost = z ? Math.round((buildCost(typeCost(facilityTemplate(z.type))) * 1.1 + Object.entries(FACILITIES[z.type].start).reduce((s, [q, k]) => s + k * WAGES[q], 0) * ENTERPRISE.capitalMonths) / 100) * 100 : 0, aid = Math.round(officeKeep(a) / 100) * 100;
+      const put = v => { if (v > spendableCapital() - (state.pendingCapital || 0)) return NO_CAPITAL; a.cash += v; a.capital += v; state.pendingCapital += v; return null; };
+      return [cut >= 1 && { id: 'cut', on: true, label: `${fmtP(cut)} technicien${cut > 1 ? 's' : ''} de moins`, when: 'Cette semaine', month: -Math.round(cut * WAGES.T), monthBy: 'l’Office', text: 'Il garde de quoi suivre son carnet. Les autres iront dans les entreprises.', run: () => { a.maxT = n; btpTechs(a).home = n; updateLabor(); return mark('moins de techniciens'); } },
+        (a.markup || BTP.office.margin) < BTP.marginMin - 1e-9 && { id: 'price', on: false, label: `Répondre plus cher : ${fmt(BTP.marginMin * 100)} % de marge`, when: 'Dès le prochain chantier', text: 'Il gagnera moins de marchés, et plus sur chacun.', run: () => { a.markup = BTP.marginMin; return mark('une marge plus haute'); } },
+        z && { id: 'sup', on: !cut, label: `Un fournisseur à lui : ${FACILITIES[z.type].name.toLowerCase()}`, when: 'Le mois prochain', cost, text: 'L’État verse de quoi la bâtir ; l’Office aura ce bien à prix coûtant.', run: () => put(cost) || mark(`un fournisseur : ${FACILITIES[z.type].name.toLowerCase()}`) },
+        { id: 'aid', on: false, label: `Payer ses pertes : ${fmt(aid)}`, when: 'Tout de suite', cost: aid, text: 'Trois mois de paie de ses techniciens. Cela ne corrige rien, cela donne du temps.', run: () => put(aid) || mark('un secours de l’État') },
+        lawLever('construction', { 'works.construction': 'entreprises' }, 'L’État ordonnateur', 'L’Office se fracture en entreprises d’ici.', false)].filter(Boolean); },
+  },
+});
+// À la mise à jour (SAVE_VERSION 124) : une partie en cours passe à la mise en concurrence, ce qu'elle vivait déjà au-dessus de 5 000 ; la règle d'emprunt change de nom
+function migrateOffice() {
+  const Fs = state.foundings || {}, F = (Fs.finance || {}).choices, W = Fs.works; if (W && (W.done || W.choices)) { W.choices = W.choices || {}; if (!W.choices.construction || W.choices.construction === 'regie') W.choices.construction = 'mixte'; }
+  if (F) { F.emprunt = F.emprunt === 'prudent' ? 'plafond' : 'libre'; delete F.priorite; } state.fxVersion = (state.fxVersion || 0) + 1;
+  addLog('La loi sur la construction a trois régimes : l’Office seul, la mise en concurrence, l’État ordonnateur. Votre partie passe à la mise en concurrence : l’Office de construction naît dès que l’État peut verser son capital, et répond aux mêmes appels d’offres que les entreprises.');
 }

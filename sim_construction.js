@@ -8,7 +8,7 @@ const prioOf = p => p.priority ?? p.id;
 const worksOrder = () => state.projects.filter(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')).sort((a, b) => prioOf(a) - prioOf(b));
 // Les entreprises seules (loi sur la construction) : la régie n'a plus d'équipe à elle. Elle ne garde un technicien et des ouvriers que le temps des chantiers
 // déjà commencés et de ceux que personne n'a voulus ; la page du corps disparaît (25 décembre 2026, décision de l'auteur)
-const corpsGone = () => founded('works') && worksLaw() === 'entreprises';
+const corpsGone = () => founded('works') && (worksLaw() === 'entreprises' || !!worksOffice()); // et dès que l'Office de construction existe
 const regieLeft = () => worksOrder().filter(p => !p.btp && !p.tender && (p.status === 'active' || p.noBid > state.day));
 const worksTechsKept = () => corpsGone() ? Math.min(state.worksTechs || 0, regieLeft().length) : state.worksTechs || 0;
 const crewSize = () => hqBuilt('works') ? WORKS.crewPerSiteHq : WORKS.crewPerSite;
@@ -24,6 +24,7 @@ function worksSlots() {
 }
 // Lance les chantiers en attente tant qu'il reste de la place, dans l'ordre de priorité
 function startQueued() {
+  roadsTidy();
   const slots = worksSlots();
   let running = worksOrder().filter(p => p.status === 'active' && !(p.hold && p.hold.kind === 'plan')).length; // suspendu jusqu'au 1er janvier : sa place se libère
   let openRoom = tresOpenRoom(); const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
@@ -31,6 +32,7 @@ function startQueued() {
     if (p.status !== 'queued') continue;
     if (waitsRoad(p)) { const r = projectById(p.waitRoad); p.blockers = [`attend sa piste (${fmtP((r.progress || 0) * 100)} %) : il démarre quand elle arrive`]; continue; }
     if (p.tender) continue; // ses offres arrivent
+    if (worksOffice()) { if (!/^attend|^appel d’offres|^offres|terrain|tracé/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : stateOwn(p) ? 'attend l’Office de construction' : 'attend son appel d’offres']; continue; }
     if ((worksLaw() === 'entreprises' || tenderDue(p) && (cellsLiveIn(projectRegion(p)) > 0 || batchOf(p) && !state.worksCells)) && !(p.noBid > state.day)) { if (!/^appel d’offres|^offres/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : worksCapLeft() <= 0 ? `attend le 1er janvier ${worksCapState().year + 1} : plafond annuel des Travaux publics atteint` : cellsLiveIn(projectRegion(p)) ? 'attend une place dans une cellule de marchés publics' : 'attend une cellule de marchés publics dans sa région']; continue; } // la loi, ou plus de 5 000 : un appel d'offres ; la régie reprend ce que personne ne veut, et ce qu'aucune cellule ne peut suivre
     if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
@@ -419,7 +421,7 @@ function launchProject(p, promote = false) {
     if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${duMinistere(p.ministry)} n’existe pas encore : bâtir d’abord ${theBuilding(p.ministry)}.`;
   }
   if (!promote && publicWork(p)) {
-    const err0 = p.type === 'road' ? (p.plan.length ? null : 'Aucun tracé possible jusqu’à la destination.') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
+    const err0 = p.type === 'road' ? (p.plan.length ? null : roadWhy(p)) : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
     if (err0) return err0;
     p.status = 'queued';
     p.priority = Math.max(0, ...worksOrder().map(prioOf)) + 1;

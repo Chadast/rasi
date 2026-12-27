@@ -2269,3 +2269,22 @@ Valeurs : `WATERWAY` (`data_freight_logistique_commerce_prix.js`). Code : `sim_f
 - **Pour qui** (`tradeFor`) : une entreprise de travaux importe pour les chantiers qu’elle bâtit ; la cargaison se partage selon ce que ses chantiers attendent encore de ce bien, et selon les maisons des bourgs qu’elle trace (Office du logement). La Société de distribution importe pour revendre ; vivres et biens de boutique vont aux commerçants.
 - **Pages** (`ui_contracts.js`) : `tradeBoardHtml` (Commerce › Imports et exports), `quayBoardHtml` (Transports › Manutention).
 - **Office du logement** (`officeWaits`, `officeOpens`, `PROG.officeWait` = 1) : le mois de mars où ses conditions sont réunies l’annonce seulement (`state.officeFrom`) ; il naît au mois de mars suivant. Un Office déjà ouvert ne change pas. Le Trésor ne peut pas garnir sa caisse avant.
+
+## L’Office de construction, les trois régimes de travaux et la loi sur l’emprunt (27 décembre 2026, version 124)
+
+Valeurs : `BTP.office` (`data_construction.js`). Code : fin de `sim_locales.js`, `sim_btp.js`. Page : Travaux publics › Office de construction (`officeWorksHtml`).
+
+- **Trois régimes** (`worksLaw`, clés d’origine gardées) : `regie`, Office seul ; `mixte`, mise en concurrence ; `entreprises`, État ordonnateur. L’Office naît un an après le début du pays (`officeFound`), avec trois mois de paie versés par l’État ; avant, les Travaux publics gardent une petite équipe. Ses techniciens arrivent des Travaux publics quand leurs chantiers finissent (`officeShift`).
+- **Son travail** (`stateDirect`) : tout, sauf la pose de machines, quand il est seul ; en concurrence, il répond aux appels d’offres publics (`officeBids`), prend ce que personne n’a voulu et les petits chantiers, au moins cher de lui et des entreprises d’ici. Marge de 10 %, cinq chantiers par technicien, techniciens payés même sans travail.
+- **Son réseau** (`officeSupplyMonth`) : au-delà de trois mois de paie, sa réserve achète une société qui produit nettement moins cher que le marché (`officeBuys1` : propriétaires payés, prêt rendu), ou bâtit un site, dans l’ordre briques, calcaire, planches, chaux, si ses chantiers usent la moitié de ce que donne ce site. Tout est dans « Fournisseurs de l’Office » (`state.officeSup`), sert d’abord ses chantiers, à prix coûtant ; le reste se vend.
+- **Reprendre un site public** (affaire `officeTake`) : il demande un site d’une autre entreprise publique dont il userait la moitié au moins. Céder, un seul site, un pacte, ou refuser (deux ans).
+- **Pertes** (affaire `officeRestr`) : après six mois de pertes, moins de techniciens, une marge plus haute, un fournisseur, un secours, ou l’État ordonnateur.
+- **État ordonnateur** (`officeSplit`) : l’Office se fracture en une entreprise d’ici pour deux techniciens, qui reprennent ses chantiers. Chacune a droit à un marché en concession par technicien (`botRights`). Les quais n’en font pas partie : leurs droits ne paient que les dockers.
+- **La loi sur l’emprunt** (`finance.emprunt`, `levyRoom`, `levyNo`) : libre ; investir seulement ; déficit plafonné à 3 % du PIB par an, un point moins cher. Le choix « Accès à l’épargne » n’existe plus.
+- Une partie en cours passe à la mise en concurrence (`migrateOffice`).
+
+## Une seule piste entre deux cases (27 décembre 2026)
+
+- Une case n’a pas de détail à l’intérieur : sa piste sert tout ce qui s’y trouve. `planRoad` ne trace rien entre deux cases déjà reliées (`p.linked`, `roadWhy`), sauf case relais ou route empierrée.
+- Un tracé ne bâtit que ce qui manque (`cutRoad`, `cutRun`) et repasse par les voies qui existent (`shortestPath`, `reuse`). Deux pistes commandées sur les mêmes cases : la seconde perd ce que la première a bâti (`roadsTidy`, `updateRoad`).
+- Travaux publics › Routes : un trajet compris tout entier dans un autre n’a pas sa ligne (`roadLinks`).

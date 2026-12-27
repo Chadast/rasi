@@ -220,6 +220,7 @@ const MARKET_EXT = { marketBase: '30 places', marketShops: '10 boutiques de vivr
 const districtGranted = (d, y = districtYearNow()) => { const b = districtBudgetFor(d, y); return b && b.voted ? (b.granted || 0) + (b.opGranted || 0) : 0; };
 const districtNeedsPartner = d => { const g = districtGranted(d); return g > 0.5 && districtRev12(d) < g; };
 const annuity = (years, r) => (1 - Math.pow(1 + r, -years)) / r;
+const botRights = () => (state.btpGuests || []).filter(a => a.bot > 0);
 const botZones = type => type === 'marketBase' ? Object.keys(MARKET.zones) : Object.keys(MARKET.zones).filter(z => MARKET.zones[z].type === type);
 const botLive = b => b.from !== null && state.day < b.until;
 // Les loyers d'une année pleine de ces places : occupées comme la zone l'est aujourd'hui ; pour un premier marché, selon les habitants qu'il servira
@@ -228,6 +229,8 @@ const botYear = (m, type) => { const pop = marketPops()[m.key] || cellAt(m.x, m.
 const botYears = (v, year, r) => { for (let n = 1; n <= DISTRICT.bot.max; n += 0.5) if (year * annuity(n, r) >= v - 1) return n; return null; };
 function botOffer(m, type, p, quote) {
   const B = DISTRICT.bot, year = botYear(m, type), least = quote * Math.max(B.margin, worksRatio() * B.over), full = Math.max(least, year * annuity(B.min, B.yield)), out = (k, w, v, r) => { const n = botYears(v, year, r); return n ? { k, ...w, v: Math.round(v), n } : null; };
+  // Une entreprise née de l'Office de construction a droit à un marché par technicien (Charles, 27 décembre 2026) : elle passe la première
+  { const P0 = projectPlan(p), plan = { ...P0, total: P0.total * worksRatio(), base: P0.total }, R = projectRegion(p), w = botRights().filter(a => a.cash - btpHeld(a) >= plan.total * BTP.office.botKeep).map(a => btpBid(a, p, plan, R, 1, 0) || { a, price: plan.total * (1 + BTP.margin.home) }).sort((x, y) => y.a.bot - x.a.bot)[0], o = w && homeSpace(w.a) >= 1 ? out('btp', { id: w.a.id, name: w.a.name, plan, R }, w.price, B.yield) : null; if (o) return o; }
   // Un commerçant : il garde une part de son épargne ; plus il verse, plus il garde le marché longtemps
   const x = (state.merchants || []).filter(x => (x.savings || 0) >= least * B.keep).sort((a, b) => b.savings - a.savings)[0], vx = x ? Math.min(full, x.savings / B.keep) : 0;
   if (x && state.debt.reserve >= vx) { const o = out('m', { id: x.id, name: x.name }, vx, B.yield); if (o) return o; }
@@ -270,7 +273,7 @@ function districtLaunch(d, m, type) {
   const stop = districtStop(d); if (stop) d.stop = stop; // lot A2 : arriéré ou mensualités non couvertes : plus de chantier sur sa caisse ; un marché payé par un autre reste possible (25 décembre 2026)
   const quote = tenderCost(p), need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   const wait = why => { if (!d.wait) d.wait = { market: marketName(m), ext: MARKET_EXT[type], need, have: Math.max(0, free), why: why || null }; };
-  const bot = stop || free < need || districtNeedsPartner(d) ? botOffer(m, type, p, quote) : null, btp = bot && bot.k === 'btp';
+  const bot = stop || free < need || districtNeedsPartner(d) || botRights().length ? botOffer(m, type, p, quote) : null, btp = bot && bot.k === 'btp';
   if (!btp && (bot ? Math.max(0, free) + bot.v : stop ? 0 : free) < need) { wait(bot ? null : 'personne ne peut encore le payer d’avance'); return false; }
   state.projects.push(p);
   if (btp) p.btp = bot.id; // elle bâtit et paie : la caisse du district n'y touche pas
@@ -278,7 +281,7 @@ function districtLaunch(d, m, type) {
   if (err) { state.projects = state.projects.filter(x => x !== p); wait(err); return false; }
   if (bot) {
     if (bot.k === 'm') { const x = state.merchants.find(y => y.id === bot.id); x.savings -= bot.v; } // l'épargne d'un commerçant est déposée à l'Épargne populaire
-    if (btp) { const A = btpBySite(p), days = Math.ceil(bot.plan.minWeeks * BTP.slack + BTP.startWeeks) * 7; if (!A.btp.regions.includes(bot.R)) A.btp.regions.push(bot.R); Object.assign(p, { btpPrice: 0, btpEst: bot.plan.total, btpPlan: bot.plan.base, btpPaid: 0, btpSpent: 0, btpStep: 0, btpDue: state.day + days }); }
+    if (btp) { const A = btpBySite(p); if (A.bot > 0) A.bot--; const days = Math.ceil(bot.plan.minWeeks * BTP.slack + BTP.startWeeks) * 7; if (!A.btp.regions.includes(bot.R)) A.btp.regions.push(bot.R); Object.assign(p, { btpPrice: 0, btpEst: bot.plan.total, btpPlan: bot.plan.base, btpPaid: 0, btpSpent: 0, btpStep: 0, btpDue: state.day + days }); }
     else { state.debt.reserve -= bot.v; d.cash += bot.v; districtBook(d, 'bot', bot.v); }
     const M = ensureMarket(cellAt(m.x, m.y)); (M.bot = M.bot || []).push({ k: bot.k, id: bot.id, name: bot.name, p: p.id, type, n: botZones(type).length * 10, paid: bot.v, bal: bot.k === 'pool' ? bot.v : 0, due: botYear(M, type) * bot.n, years: bot.n, day: state.day, from: null, until: null, got: 0 });
     addLog(`${d.name} : ${bot.name} ${btp ? 'bâtit à ses frais' : `verse ${fmt(bot.v)} pour`} ${MARKET_EXT[type]} au ${marketName(m)} ; ${bot.k === 'm' ? 'il' : 'elle'} en touche les loyers pendant ${fmt(bot.n)} ans, puis tout revient au district.`);
@@ -355,12 +358,12 @@ function districtBuildRoad(d) {
   if (!pt) return;
   const from = comp.size ? [...comp].map(i => state.cells[i]).sort((a, b) => Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y))[0] : seat;
   const tpl = PROJECTS.road;
-  const p = newProjectRecord({ type: 'road', name: `Piste vers ${pt.name}`, ministry: tpl.ministry, x: from.x, y: from.y, from: { x: from.x, y: from.y }, dest: { x: pt.x, y: pt.y }, paved: false, segments: [], plan: [], route: [], district: d.id });
+  const p = newProjectRecord({ type: 'road', name: `Piste vers ${cityName(cellAt(pt.x, pt.y))}`, ministry: tpl.ministry, x: from.x, y: from.y, from: { x: from.x, y: from.y }, dest: { x: pt.x, y: pt.y }, paved: false, segments: [], plan: [], route: [], district: d.id });
   planRoad(p);
   if (!p.plan.length) { R.skip[pt.x + ',' + pt.y] = state.day; return; }
   const quote = tenderCost(p), need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
-  const up = (p.route || []).filter(([x, y]) => !cellAt(x, y).road).length * MAP.cellKm * ROAD.trackUpkeepPerKmMonth, label = `piste vers ${pt.name}`;
-  R.next = { name: pt.name, x: pt.x, y: pt.y, quote, up, weeks: projectPlan(p).minWeeks, km: p.plan.reduce((t, s) => t + s.km, 0) };
+  const up = (p.route || []).filter(([x, y]) => !cellAt(x, y).road).length * MAP.cellKm * ROAD.trackUpkeepPerKmMonth, label = `piste vers ${cityName(cellAt(pt.x, pt.y))}`;
+  R.next = { name: cityName(cellAt(pt.x, pt.y)), x: pt.x, y: pt.y, quote, up, weeks: projectPlan(p).minWeeks, km: p.plan.reduce((t, s) => t + s.km, 0) };
   const wait = (kind, n, h, why) => { R.wait = { label, kind, need: n, have: h, why: why || null }; R.waitSince = R.waitSince || state.day; };
   const stop = districtStop(d);
   if (stop) { wait('stop', 0, 0, stop); return; }

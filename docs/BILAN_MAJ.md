@@ -111,6 +111,8 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · Une seule piste relie deux cases et sert tous leurs bâtiments : le jeu ne rebâtit plus du port à l’entrepôt ce qui existe déjà, et une piste neuve ne paie que le bout qui manque.
+- 27/12/2026 · L’Office de construction naît un an après le début du pays ; la loi choisit entre l’Office seul, la mise en concurrence et l’État ordonnateur, qui le fracture en entreprises d’ici ; il achète ou bâtit ses fournisseurs, et la loi sur l’emprunt a trois règles claires.
 - 27/12/2026 · Deux tableaux pour le port : Commerce › Imports et exports dit ce qui entre et sort, par produit, par client et par pays, année par année ; Transports › Manutention dit ce que les quais manient, ce qui attend au large et ce qui les remplit. L’Office du logement ouvre un an plus tard, le temps que le pays produise son bois et ses vivres.
 - 27/12/2026 · Les entreprises de travaux et les ateliers nés au pays apparaissent enfin dans Économie › Secteur privé › Sociétés, onglet « Travaux et ingénierie », avant les étrangères.
 - 26/12/2026 · L'Office du logement annonce en mars un programme mois par mois, ouvre ses bourgs en société commune toute l'année et peut acheter ses fournisseurs ; les programmes ont aussi leur calendrier, partent en paquets et peuvent se monter en société commune ; et les maisons publiques signent des pactes de fournisseurs, même entre elles.

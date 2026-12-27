@@ -513,14 +513,14 @@ function bourseMatch(offers, demands, scope) {
   const isTied = o => tied.size > 0 && o.site > 0 && tied.has(o.actor + '|' + o.good);
   const todo = offers.filter(o => o.res > 0.01).sort((a, b) => isTied(b) - isTied(a) || a.price - b.price);
   for (const o of todo) {
-    const cands = [], pals = jvMembers(o.site > 0 ? entOf(o.f) : null); let keep = pals ? jvKeep(pals, o.good) : 0; // une société commune sert d'abord ses associés, et leur garde ce que leurs chantiers attendent encore
+    const ours = o.site > 0 && officeOwn(o.f), cands = [], pals = jvMembers(o.site > 0 ? entOf(o.f) : null); let keep = pals ? jvKeep(pals, o.good) : 0; // une société commune sert d'abord ses associés, et leur garde ce que leurs chantiers attendent encore
     for (const dm of demands) {
       if (dm.good !== o.good || dm.res <= 0.01 || dm.site === o.site || (dm.f.house && o.f.house)) continue; // une maison n'achète pas à une autre : elle vient pour les produits du pays
       if (scope === 'local' ? dm.b.key !== o.b.key : dm.b.key === o.b.key) continue;
-      const kin = o.site > 0 && dm.site > 0 && sameHouse(entOf(o.f), entOf(dm.f)); // deux sites d'une même maison : à offre égale, ils se servent d'abord entre eux
+      const desk = ours && worksBuyer(dm.f) === OFFICE_ID, kin = desk || o.site > 0 && dm.site > 0 && sameHouse(entOf(o.f), entOf(dm.f)); // desk : un site de l'Office de construction sert d'abord ses chantiers, à prix coûtant ; deux sites d'une même maison : à offre égale, ils se servent d'abord entre eux
       const tc = landCost(o.good, o.depot, dm.depot);
       if (dm.price + 1e-9 < o.price + tc) continue; // prix maximal ≥ prix de l'offre + transport (règle actuelle)
-      const pal = !!pals && pals.includes(worksBuyer(dm.f));
+      const pal = desk || !!pals && pals.includes(worksBuyer(dm.f));
       const rank = (dm.price - tc) * (kin ? BOURSE.kinRank : 1) + (pal ? 1e6 : 0), pk = isTied(o) ? `${o.actor}|${o.good}|${buyer(dm.f)}` : '';
       if (pk && PX.get(pk) > 0.01) cands.push({ dm, tc, kin, pal, pk, rank: rank + 2e6 });
       cands.push({ dm, tc, kin, pal, rank });

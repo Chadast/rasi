@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 123; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 124; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -616,6 +616,7 @@ function applyState(s) {
   migrateDefenseR13a();
   migrateDefenseR13b();
   migrateTechKeys();
+  if (fromVersion < 124) migrateOffice();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

@@ -20,7 +20,11 @@ const epOwes = e => (e.epLoans || []).reduce((t, l) => t + l.bal, 0); // ce qu'u
 const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + L.office + L.ents + epShares() + poolBots() + poolLeases(); };
 const poolOwed = () => Object.values(state.groups).reduce((t, g) => t + (g.savings || 0), 0) + (state.merchants || []).reduce((t, x) => t + (x.savings || 0), 0);
 // Ce que l'État peut demander au lot aujourd'hui : sa part (loi) de ce qui reste à prêter ; le reste attend les sociétés et les districts
-const poolStateShare = () => fxS('poolStateShare', POOL.stateShare);
+const poolStateShare = () => POOL.stateShare; // l'Épargne ne met jamais plus de cette part dans une levée de l'État ; ce n'est plus un choix de loi (Charles, 27 décembre 2026)
+// La règle d'emprunt : ce que l'État a déjà levé cette année, et ce que la loi lui laisse
+const levyYear = () => { const y = gameDate().getUTCFullYear(); return (state.levies || []).filter(l => dateOf(l.day).getUTCFullYear() === y).reduce((t, l) => t + (l.status === 'open' ? l.amount : l.got || 0), 0); };
+const levyRoom = () => { const k = fxS('borrowCap', 0); return k ? Math.max(0, k * gdpYear() - levyYear()) : Infinity; };
+const levyNo = (use, amount = 0) => fxS('buildOnly', false) && (use === 'refund' || use.startsWith('debt:')) ? 'La loi : l’État n’emprunte que pour bâtir.' : amount > levyRoom() + 1 ? `La loi plafonne les levées à ${fmt(fxS('borrowCap', 0) * 100)} % du PIB par an : il reste ${fmt(Math.round(levyRoom()))}.` : '';
 const poolStateRoom = () => poolStateShare() * poolFree();
 // Les bons à un an : au plus quelques mois de dépenses courantes
 const shortDebt = () => state.debt.bonds.filter(b => b.kind === 'crédit de trésorerie').reduce((t, b) => t + b.principal, 0);
@@ -158,6 +162,7 @@ function launchLevy(amount, years, use, o = {}) {
   amount = Math.round(amount);
   if (!(amount >= 1)) return 'Montant nul.';
   if (levyOpen(use)) return 'Une levée est déjà ouverte pour cet usage.';
+  { const no = levyNo(use, amount); if (no) return no; }
   const kind = o.kind || 'local', L = { id: state.nextId++, amount, years, kind, use, rate: (o.rate ?? levyRate(years, kind)), day: state.day, closes: state.day + POOL.levyDays, status: 'open', got: 0, by: {} };
   (state.levies = state.levies || []).push(L);
   while (state.levies.length > POOL.keep) state.levies.shift();
@@ -203,10 +208,10 @@ function leviesWeek() { for (const L of state.levies || []) if (L.status === 'op
 const levyWho = L => L.kind === 'intl' ? 'aux pays amis' : 'aux habitants, aux sociétés et aux entreprises publiques';
 // Un choix « lever tant » pour une pièce du parapheur
 function affLevy(amount, years, use, o = {}) {
-  amount = Math.round(amount / 500) * 500;
+  amount = Math.floor(Math.min(amount + 250, Math.max(500, levyRoom())) / 500) * 500;
   const kind = o.kind || 'local', can = levyCapacity(kind), rate = levyRate(years, kind);
   if (amount < 500) return null;
-  return { id: `levy:${kind}:${amount}:${years}`, x: o.x || 'levy', label: o.label || `Lever ${fmt(amount)} sur ${fmt(years)} ans`, when: `Dans ${fmt(Math.round(POOL.levyDays / 7))} semaines`, on: !!o.on, why: levyOpen(use) ? 'Une levée est déjà ouverte pour cet usage.' : can < 500 ? 'Personne n’a de quoi souscrire aujourd’hui.' : '',
+  return { id: `levy:${kind}:${amount}:${years}`, x: o.x || 'levy', label: o.label || `Lever ${fmt(amount)} sur ${fmt(years)} ans`, when: `Dans ${fmt(Math.round(POOL.levyDays / 7))} semaines`, on: !!o.on, why: levyOpen(use) ? 'Une levée est déjà ouverte pour cet usage.' : levyNo(use, amount) ? levyNo(use, amount) : can < 500 ? 'Personne n’a de quoi souscrire aujourd’hui.' : '',
     text: `${o.text ? o.text + ' ' : ''}Ouverte ${levyWho({ kind })}, à ${fmt(rate * 100)} %. ${can < amount ? `Ils ne peuvent guère donner plus de ${fmt(Math.round(can / 100) * 100)} aujourd’hui.` : 'L’argent existe.'} ${fmt(Math.round(amount * rate))} d’intérêts par an, et tout à rendre à la fin.`,
     run: () => launchLevy(amount, years, use, { kind }) };
 }

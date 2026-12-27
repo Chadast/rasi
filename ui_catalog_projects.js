@@ -342,7 +342,7 @@ function constructionHtml() {
     + (corpsGone() ? `<div class="cahier-col"><h4>Les entreprises</h4>`
     + `<div class="cahier-row"><span>Leurs chantiers</span><b>${fmt(order0.filter(p => p.btp && p.status === 'active').length)}</b></div>`
     + `<div class="cahier-row"><span>Appels d’offres ouverts</span><b>${fmt(order0.filter(p => p.tender && p.status === 'queued').length)}</b></div>`
-    + `<div class="cahier-row"><span>Encore à l’État</span><b>${fmt(regieLeft().length)}</b> <small>commencés avant la loi, ou sans preneur</small></div>`
+    + `<div class="cahier-row"><span>Encore à l’État</span><b>${fmt(regieLeft().length)}</b> <small>commencés avant, ou sans preneur</small></div>`
     + `<p class="cahier-foot">${goBtn('Les marchés publics', 'works', 'Entreprises')}</p></div></div>`
     : `<div class="cahier-col"><h4>Le personnel</h4>`
     + `<div class="cahier-row"><span>Ouvriers N sur chantier</span><b>${fmtP(used.N || 0)}</b> <small>sur ${fmtP(corpsSize('N'))} du corps</small></div>`

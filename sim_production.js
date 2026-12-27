@@ -287,8 +287,8 @@ function openFacility(p, type) {
   stateBrings(key, capital + (p.entType ? 0 : p.spent || siteWorth(f)), true); // une société mixte : le site bâti par l'État se paie en actions
   ent.cash += capital;
   ent.capital += capital;
-  if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= capital; agencySpent(agencyById(p.agency), capital); } else state.pendingCapital += capital;
-  addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[key].name} (capital versé par ${p.agency ? 'son agence' : 'le Trésor'} : ${fmt(capital)}).`);
+  if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= capital; agencySpent(agencyById(p.agency), capital); } else if (ent.works && worksOffice()) worksOffice().cash -= capital; else state.pendingCapital += capital;
+  addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[key].name} (capital versé par ${p.agency ? 'son agence' : ent.works ? 'l’Office de construction' : 'le Trésor'} : ${fmt(capital)}).`);
 }
 // Vocation d'un entrepôt (Transports › Entrepôts) : polyvalent ; collecte (il reçoit la production des sites, sans réserves) ;
 // distribution (ses réserves servent chantiers, camps et ateliers ; il ne reçoit pas la production) ; dédié (les biens cochés seulement).

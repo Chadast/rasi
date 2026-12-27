@@ -31,10 +31,10 @@ function roadSheetHtml(p) {
   if (draft) {
     html += `<p>${PROJECTS.road.description}</p>`;
     const pts = roadPoints();
-    const sel = (key, cur) => `<select data-road="${key}" data-id="${p.id}">${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${q.name} (${cellName(q)})</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
+    const sel = (key, cur) => `<select data-road="${key}" data-id="${p.id}">${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${q.name}${q.more ? ` et ${fmt(q.more)} autre${q.more > 1 ? 's' : ''}` : ''} (${cellName(q)})</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
     html += `<div class="form">De ${sel('from', p.from || cellOf(portDepot()))} à ${sel('dest', p.dest)} · revêtement <select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste (charrettes 20 km/j, 1 t)</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée (27 km/j, 1,5 t, calcaire et cantonniers)</option></select> ${button('pick-road-start', 'Départ sur la carte…', `data-id="${p.id}"`)} ${button('pick-road-end', 'Arrivée sur la carte…', `data-id="${p.id}"`)}</div>`;
     html += note('Le départ et l’arrivée se choisissent dans les listes (capitale, ports et entrepôts, bourgs, hameaux, étapes, sites, chantiers, avant-poste) ou n’importe où à terre sur la carte. Une route empierrée se paie en calcaire et en cantonniers ; sans entretien, elle redevient piste.');
-    if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
+    if (!segs.length) html += `<p class="warn">${roadWhy(p)}</p>`;
   }
 
   html += '</div><div class="order-box"><h4>Segments</h4>';
@@ -161,7 +161,7 @@ function roadOrderHtml(p) {
   html += `<div class="pc-row"><span>Revêtement</span><span><select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée</option></select></span></div>`;
   html += cardRows([['Aujourd’hui', `${formatTravel(cartDays(port, dest))} de charrette de ${cellName(port)} à ${cellName(dest)}`]]);
   html += '<p class="pc-sent"><small>Le tracé va de case en case : du départ aux cases relais, dans l’ordre, puis à l’arrivée.</small></p>';
-  if (!segs.length) html += '<p class="warn">Aucun tracé possible par ces cases.</p>';
+  if (!segs.length) html += `<p class="warn">${roadWhy(p)}</p>`;
   segs.forEach((s, i) => {
     const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
     html += `<div class="order-site"><div class="order-site-top"><b>Segment ${i + 1}</b><span>${cellName(a)} → ${cellName(b)} · ${fmt(s.km)} km${s.crossings ? ` · ${fmt(s.crossings)} gué${s.crossings > 1 ? 's' : ''}` : ''}</span></div>`

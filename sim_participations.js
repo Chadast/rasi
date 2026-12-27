@@ -86,7 +86,7 @@ const ofPlace = n => /^la /.test(n) ? `de ${n}` : /^[AEIOUÉÈÊÎÔÛYaeiouéè
 function joinSites(ids, t) {
   if (!state.enterprises[t] || !ids.length) return 'Choisissez une entreprise et au moins un site.';
   const F = ids.map(facilityById).filter(Boolean), e = state.enterprises[t];
-  if (e.co && F.some(f => siteDistrictKey(f) !== e.district)) return 'Cette société ne prend que des sites de son district.';
+  if (e.co && !e.wide && F.some(f => siteDistrictKey(f) !== e.district)) return 'Cette société ne prend que des sites de son district.';
   if (!e.co && F.some(f => f.type !== t)) return `${ENTERPRISES[t].name} ne prennent que leurs propres métiers.`;
   const no = moveRefusal(ids, t); if (no) return no;
   moveSites(ids, t); addLog(`${ENTERPRISES[t].name} : ${fmt(F.length)} site${F.length > 1 ? 's' : ''} de plus (${[...new Set(F.map(f => FACILITIES[f.type].name.toLowerCase()))].join(', ')}).`);
@@ -233,6 +233,7 @@ function restrMeasures(t, D = restrDiag(t)) {
         run: () => { const inG = [k.f, k.s].map(entKeyOf).find(isGroup); return inG ? joinSites([k.f, k.s].filter(x => entKeyOf(x) !== inG).map(x => x.id), inG) : createGroup([k.f.id, k.s.id]); } }); } }
   if (D.bad.length) { const G = D.bad.filter(x => !(siteGood(x.f) === 'food' && state.hh && state.hh.coverage < 0.95)), men = G.reduce((a, x) => a + Object.values(x.f.workers).reduce((s, n) => s + n, 0), 0);
     if (G.length) out.push({ id: 'close', on: G.length < D.S.length, gain: G.reduce((a, x) => a + (x.r.cost - x.r.amort - x.r.made), 0), cost: G.length * DEMOLITION.cost, label: `Fermer ${G.length > 1 ? `les ${fmt(G.length)} mauvais sites` : 'le mauvais site'}`, text: `${G.slice(0, 3).map(x => facilityName(x.f)).join(', ')}${G.length > 3 ? '…' : ''}. ${fmtP(men)} ouvriers à recaser.`, say: G.length === D.S.length ? `Alors il ne reste rien de ${name}.` : 'Ils ne couvrent même pas leur paie. Les bons sites payent pour eux.', run: () => { let err = null; for (const x of G) err = demolishBuilding('site', x.f.id) || err; return err; } }); }
+  { const z = officeTakes(t)[0]; if (z) out.push({ id: 'office', on: false, gain: z.loss, label: `Céder à l’Office de construction : ${fmt(z.ids.length)} site${z.ids.length > 1 ? 's' : ''}`, text: `L’Office use de ${GOODS[z.g].name.toLowerCase()} et la paie au marché : il l’aurait à prix coûtant, et ces sites un client sûr.`, say: 'Nous perdons un métier, il gagne un fournisseur.', run: () => officeTake(z) }); }
   { const v = Math.min(Math.round(e.lossCash || 0), entLinked(t, 'opex') ? Math.max(0, entCapLeft()) : 0);
     if (v >= 50) out.push({ id: 'aid', on: false, gain: null, cost: v, label: `Payer ses pertes : ${fmt(v)}`, text: `Pris sur le budget voté pour les entreprises publiques. Cela ne corrige rien, cela donne du temps.${isMixed(e) ? ' L’État reçoit des actions neuves.' : ''}`, say: 'Sans autre mesure, je reviendrai vous voir dans six mois.', run: () => { if (v > spendableCapital()) return NO_CAPITAL; stateBrings(t, v); e.cash += v; e.subsidies = (e.subsidies || 0) + v; state.pendingSubsidies += v; noteEntCap(t, 'subsidy', v); return null; } }); }
   return out;
@@ -422,9 +423,9 @@ AFFAIRS.idleCash = {
 // Il la sert avant les autres, et elle achète d'abord chez lui : elle est sûre de ses matériaux, lui de ses ventes. Deux entreprises publiques peuvent s'engager entre elles.
 const pacts = () => (state.pacts || []).filter(k => k.until > state.day);
 // Qui achète : l'agence derrière un chantier, sinon l'entreprise du site
-const pactBuyer = f => { if (!f) return ''; if (f.kind === 'build') { const p = projectById(f.project), t = p && btpTop(p); return t && t.agency ? 'ag:' + t.agency : ''; } return f.kind || f.acct || f.atelier || f.snd || f.res || f.house ? '' : licKeyOf(f); };
+const pactBuyer = f => { if (!f) return ''; if (f.kind === 'build') { const p = projectById(f.project), t = p && btpTop(p); return t && t.agency ? 'ag:' + t.agency : t && t.btp === OFFICE_ID ? 'a:' + OFFICE_ID : ''; } return f.kind || f.acct || f.atelier || f.snd || f.res || f.house ? '' : licKeyOf(f); };
 const pactFirm = k => k.startsWith('firm:') ? firmById(Number(k.slice(5))) : null;
-const pactName = k => { const [w, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)]; if (w === 'ag') return (agencyById(Number(id)) || { name: 'une agence fermée' }).name.replace('Un ensemble pour la région', 'Région'); if (w === 'firm') return (firmById(Number(id)) || { name: 'une société fermée' }).name; const e = state.enterprises[id]; return (e && e.co && e.name) || (ENTERPRISES[id] || { name: id }).name; };
+const pactName = k => { const [w, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)]; if (w === 'ag') return (agencyById(Number(id)) || { name: 'une agence fermée' }).name.replace('Un ensemble pour la région', 'Région'); if (w === 'firm') return (firmById(Number(id)) || { name: 'une société fermée' }).name; if (w === 'a') return (btpFirm(id) || { name: 'une entreprise fermée' }).name; const e = state.enterprises[id]; return (e && e.co && e.name) || (ENTERPRISES[id] || { name: id }).name; };
 const makerOut = (k, g) => state.facilities.reduce((t, f) => t + (!f.ruin && siteGoods(f).includes(g) && licKeyOf(f) === k ? siteOut(f, g) : 0), 0) * WEEKS_PER_MONTH;
 // Une société tenue par l'Office lui garde toute sa production ; un pacte signé, la moitié
 const ownedBuyer = k => { const x = pactFirm(k), h = x && (x.sh || []).find(z => z.k.startsWith('ag:') && z.s > 0.5); return h ? h.k : ''; };
@@ -440,7 +441,7 @@ const pactServed = k => allBourses().reduce((t, B) => t + B.contracts.reduce((s,
 const agencyGoods = a => { const N = {}, add = (M, n = 1) => { for (const g in M || {}) if (worksGood(g) && M[g] > 0) N[g] = (N[g] || 0) + M[g] * n; }; for (const p of agencyProjects(a)) for (const g in p.materials || {}) if (worksGood(g)) N[g] = (N[g] || 0) + Math.max(0, siteLeft(p, g));
   if (a.kind === 'office') { add(PROJECTS.houseBlock.materials, planLeft(a) / PROG.house.places); for (const L of lotsLive(a)) add(PROJECTS.houseBlock.materials, Math.max(0, L.n - L.begun)); } else if (a.status === 'works') for (const R of a.rounds.slice(a.round, a.series ? undefined : a.round + 1)) for (const it of R.items) if (it.t === 'p' && !it.p && !it.done) add(PROJECTS[it.type].materials);
   const left = Math.max(4, a.kind === 'office' ? calLeft((a.plan || {}).cal) : calLeft(a.cal)); for (const g in N) N[g] /= left; return N; };
-function pactNeeds(b) { if (b.startsWith('ag:')) { const a = agencyById(Number(b.slice(3))); return a ? agencyGoods(a) : {}; } const N = {}; for (const f of state.facilities) if (!f.ruin && licKeyOf(f) === b) for (const s of demandSpecs(f)) if (s.kind === 'inputs') N[s.g] = (N[s.g] || 0) + s.flowMonthly; return N; }
+function pactNeeds(b) { if (b.startsWith('ag:')) { const a = agencyById(Number(b.slice(3))); return a ? agencyGoods(a) : {}; } if (b === 'a:' + OFFICE_ID) return officeNeeds(); const N = {}; for (const f of state.facilities) if (!f.ruin && licKeyOf(f) === b) for (const s of demandSpecs(f)) if (s.kind === 'inputs') N[s.g] = (N[s.g] || 0) + s.flowMonthly; return N; }
 const pactBuyers = () => [...agencies().filter(a => a.kind === 'office' || a.status === 'works').map(a => 'ag:' + a.id), ...new Set(state.facilities.filter(f => !f.ruin && !f.firm).map(licKeyOf))];
 // Pourquoi une société privée refuse : elle sert déjà ses associés ou son propre groupe
 function pactNo(k, g) { const x = pactFirm(k); if (!x) return ''; if (ownedBuyer(k)) return 'elle travaille déjà pour l’Office'; if (jvMembers(x)) return 'elle sert d’abord ses associés'; const p = patronById(x.boss); return p && firmsOf(p).some(z => z !== x && siteOfFirm(z) && inputsOf(FACILITIES[z.type])[g]) ? 'son groupe garde sa production pour lui' : ''; }
@@ -462,7 +463,7 @@ function pactSign(b, g, s) {
 function pactEnd(id) { const k = pacts().find(z => z.id === Number(id)); if (!k) return 'Ce pacte est déjà fini.'; if (k.until <= state.day + PROG.pact.notice) return `Il s’arrête déjà le ${shortDate(k.until)}.`; k.until = state.day + PROG.pact.notice; k.off = true; addLog(`Le pacte entre ${pactName(k.b)} et ${pactName(k.s)} s’arrêtera le ${shortDate(k.until)}.`); return null; }
 function pactsWeek() {
   if (!state.pacts || !state.pacts.length) return; const keep = [];
-  for (const k of state.pacts) { const x = pactFirm(k.s), a = k.b.startsWith('ag:') && agencyById(Number(k.b.slice(3))); if (k.s.startsWith('firm:') && (!x || x.closed) || k.b.startsWith('ag:') && (!a || a.status === 'done')) continue; if (k.until <= state.day) { addLog(`Le pacte entre ${pactName(k.b)} et ${pactName(k.s)} (${GOODS[k.g].name.toLowerCase()}) est arrivé à son terme.`); continue; } keep.push(k); }
+  for (const k of state.pacts) { const x = pactFirm(k.s), a = k.b.startsWith('ag:') && agencyById(Number(k.b.slice(3))); if (k.s.startsWith('firm:') && (!x || x.closed) || k.b.startsWith('ag:') && (!a || a.status === 'done') || k.b === 'a:' + OFFICE_ID && !worksOffice()) continue; if (k.until <= state.day) { addLog(`Le pacte entre ${pactName(k.b)} et ${pactName(k.s)} (${GOODS[k.g].name.toLowerCase()}) est arrivé à son terme.`); continue; } keep.push(k); }
   state.pacts = keep;
 }
 // Ce qu'une entreprise de travaux n'importe pas : son client a un pacte au pays pour ce bien

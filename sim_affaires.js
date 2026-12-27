@@ -433,8 +433,8 @@ const AFF_LAWS = {
   cash() {
     const now = affTaxBase(null), cur = chosenOption('finance', 'base'), best = Object.keys(FOUNDING_CHOICES.finance.base.options).filter(o => o !== cur).map(o => [o, affTaxBase(o)]).sort((a, b) => b[1] - a[1])[0], opt = FOUNDING_CHOICES.finance.base.options, m = monthlyExpenses(), e = chosenOption('finance', 'emprunt');
     return [best && best[1] > now * 1.1 && best[1] - now > 100 && ['impots', { 'finance.base': best[0] }, `Changer d’impôt : ${opt[best[0]].name.toLowerCase()}`, `${COUNCIL_SHORT['finance.base'][best[0]]} Les taux repartent de ceux de la nouvelle loi.`, { month: now - best[1] }],
-      !state.debt.open && e !== 'anticipe' && state.debt.reserve >= 2 * m && ['finances', { 'finance.emprunt': 'anticipe' }, 'Emprunter plus tôt', 'L’épargne du pays suffit déjà pour ouvrir des levées, à un point d’intérêt de plus.'],
-      !state.debt.open && e === 'prudent' && ['finances', { 'finance.emprunt': 'courant' }, 'Trois mois de crédit au lieu d’un', 'L’État pourra emprunter jusqu’à trois mois de dépenses courantes.'],
+      e === 'investir' && ['finances', { 'finance.emprunt': 'libre' }, 'Emprunter aussi pour les dépenses courantes', 'Des bons à un an pourront payer jusqu’à trois mois de dépenses courantes.'],
+      e === 'plafond' && levyRoom() < m && ['finances', { 'finance.emprunt': 'libre' }, 'Lever le plafond des emprunts', 'Plus de limite par an, à un point d’intérêt de plus.'],
       poolFree() < 500 && chosenOption('finance', 'reserve') === 'trois' && ['finances', { 'finance.reserve': 'un' }, 'Garder un mois d’épargne au lieu de trois', 'L’épargne commune pourra prêter davantage. Une mauvaise année la viderait plus vite.']];
   },
   vacant: () => immigPolicy() === 'qualifiee' ? [['nationalite', { 'interior.immigration': 'choisie' }, 'Rouvrir la porte aux non qualifiés', 'La loi n’accepte plus que des ouvriers formés. Vous choisiriez de nouveau, pays par pays.']]

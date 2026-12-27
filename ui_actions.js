@@ -121,6 +121,7 @@ function onAction(btn, ev) {
     case 'bloc-sign': { const err = blocSign(Number(btn.dataset.id), Number(btn.dataset.i)); toast(err || 'Concession signée'); break; }
     case 'award-rule': setAward(btn.dataset.who, btn.dataset.k); recordChoice('Travaux publics', `règle d’attribution, ${BTP.award.clients[btn.dataset.who].toLowerCase()}`, BTP.award.modes[btn.dataset.k].name); break;
     case 'lot-sign': { const e = lotSign(id, Number(btn.dataset.lot), btn.dataset.key); toast(e || 'Marché signé'); if (!e) { recordChoice('Travaux publics', 'marché signé', (tenderBook().list.find(x => x.id === id) || {}).name || ''); affMemo = null; } break; }
+    case 'office-max': { const a = worksOffice(); if (a) officeSetMax(a.maxT + Number(btn.dataset.d)); break; }
     case 'works-cell': state.worksCellsSet = true; setCells(btn.dataset.region, worksCells(btn.dataset.region) + Number(btn.dataset.d)); recordChoice('Travaux publics', `cellules de marchés publics, ${PROG.regions[btn.dataset.region]} : ${fmt(worksCells(btn.dataset.region))}`); break;
     case 'agency-see': ui.agency = Number(btn.dataset.id); ui.progSee = null; if (ui.bureau !== 'economy') { ui.bureau = 'economy'; ui.portfolio = ui.portfolio || {}; if (ministryShown('economy')) ui.portfolio.economy = 'economy'; ui.secs.economy = 'Programmes'; } break;
     case 'office-build': toast(officeBuild(Number(btn.dataset.x), Number(btn.dataset.y)) || 'Maisons commandées'); break;
@@ -337,7 +338,7 @@ function onMapClick(c) {
     const key = pick.kind === 'roadEnd' ? 'dest' : 'from', was = p[key];
     p[key] = { x: c.x, y: c.y };
     planRoad(p);
-    if (!p.plan.length) { p[key] = was; planRoad(p); return toast('Aucun tracé possible jusqu’à cette case (même case, ou inaccessible à pied).'); }
+    if (!p.plan.length) { const why = p.linked ? roadWhy(p) : 'Aucun tracé possible jusqu’à cette case (même case, ou inaccessible à pied).'; p[key] = was; planRoad(p); return toast(why); }
     cancelPick();
   } else if (pick && pick.kind === 'roadVia') { // une case relais du tracé (nouvelle ou remplacée)
     const p = projectById(pick.projectId);
@@ -345,7 +346,7 @@ function onMapClick(c) {
     const via = (p.via || []).slice(), i = pick.line === 'new' ? via.length : Number(pick.line);
     via[i] = { x: c.x, y: c.y };
     const was = p.via; p.via = via; planRoad(p);
-    if (!p.plan.length) { p.via = was; planRoad(p); return toast('Aucun tracé possible par cette case.'); }
+    if (!p.plan.length) { const why = p.linked ? roadWhy(p) : 'Aucun tracé possible par cette case.'; p.via = was; planRoad(p); return toast(why); }
     cancelPick();
   } else if (pick && pick.kind === 'catalog') { // la case du catalogue « Lancer un projet »
     if (!isLandCell(c)) return toast('Choisissez une case à terre.');

@@ -302,7 +302,7 @@ function carve(p, L) { // tout est à lui : personne n'est payé, les parts chan
 function loneMonth() {
   const L = PATRONS.lone;
   for (const x of liveFirms()) {
-    if (x.boss || !siteOfFirm(x) || !(x.sh || []).length) { if (x.alone) { x.alone = 0; x.elected = null; x.trib = 0; } continue; } x.alone = (x.alone || 0) + 1;
+    if (x.boss || !siteOfFirm(x) || !(x.sh || []).length || (bossKey(x) || '').startsWith('ag:')) { if (x.alone) { x.alone = 0; x.elected = null; x.trib = 0; } continue; } x.alone = (x.alone || 0) + 1;
     const P = x.sh.filter(h => h.k.startsWith('p:') && patronById(h.k.slice(2)) && !patronById(h.k.slice(2)).country).sort((a, b) => b.s - a.s), r = makeRng(state.seed * 151 + x.id * 7 + state.day);
     if (P.length && r() < L.pact) { // le plus gros rallie les autres, un par un, jusqu'à la moitié
       const keys = [P[0].k]; let t = P[0].s; for (const h of x.sh.filter(h => h !== P[0]).sort((a, b) => b.s - a.s)) { if (t > 0.5) break; if ((h.k === 'ep' || h.k === 'vc' || h.k === 'etat') && yearProfit(x) <= 0) continue; if (h.k === 'etat' && !x.stateYes) continue; keys.push(h.k); t += h.s; }
