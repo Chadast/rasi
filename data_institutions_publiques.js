@@ -1203,7 +1203,7 @@ const MINISTRIES = {
     ['Navires', [['Navires', ['@fn:shipsPage']]]],
     ['Fleuve et rail', [['Fleuve et rail', ['@fn:waterRail']]]],
     ['Agence du fleuve', [['Agence du fleuve', ['@fn:riverAgency']]]],
-    ['Stocks', [['Stocks', ['@fn:stocksPage']]]],
+    ['Stocks', [['Stocks', ['@fn:stocksPage']], ['Entreposage', ['@fn:storagePage']]]],
   ],
   industry: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ['Ateliers et Chantiers', [['Commandes', ['@fn:ateliers']], ['Fondateurs', ['@fn:founders']]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
   mines: [

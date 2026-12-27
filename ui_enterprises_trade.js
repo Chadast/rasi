@@ -230,7 +230,7 @@ const PL_LINES = {
     ['idle', 'Salaires sans travail', -1], ['inputs', 'Intrants', -1], ['transport', 'Charroi', -1], ['wear', 'Usure des outils', -1], ['=', 'Excédent brut d’exploitation'],
     ['amort', 'Amortissement des sites', -1], ['tax', 'Impôt sur les bénéfices', -1], ['=', 'Résultat']],
   snd: [['sales', 'Ventes', 1], ['cogs', 'Coût des marchandises vendues', -1], ['=', 'Marge commerciale'], ['quay', 'Déchargement', -1], ['demurrage', 'Surestaries', -1],
-    ['transport', 'Charroi', -1], ['cabotage', 'Cabotage', -1], ['lost', 'Stock sorti sans paiement', -1], ['=', 'Résultat']],
+    ['transport', 'Charroi', -1], ['cabotage', 'Cabotage', -1], ['rent', 'Loyers d’entrepôts', -1], ['lost', 'Stock sorti sans paiement', -1], ['=', 'Résultat']],
   snt: [['sales', 'Charroi facturé', 1], ['wages', 'Charretiers', -1], ['feed', 'Ration des bœufs', -1], ['=', 'Résultat']],
   port: [['dues', 'Droits de déchargement', 1], ['holdFees', 'Droits d’attente', 1], ['liquidations', 'Marchandises saisies et vendues', 1], ['dockers', 'Dockers (remboursés au Trésor)', -1], ['tolls', 'Péage du canal', -1], ['=', 'Résultat']],
 };
@@ -273,7 +273,7 @@ function entUnitCostHtml(type) {
 // ---------- Les comptes d'une entreprise (24 décembre 2026) : ce qui entre et ce qui sort, mois par mois ; au clic, le détail, puis chaque opération ----------
 const BOOK_KINDS = { sale: 'Ventes', wages: 'Salaires', inputs: 'Intrants', wear: 'Outils et usure', transport: 'Transport', capex: 'Chantiers et équipement', import: 'Importations', buy: 'Achats aux producteurs', quay: 'Droits de quai', dues: 'Droits de quai reçus',
   tolls: 'Péage du canal', demurrage: 'Attente des navires', cabotage: 'Transport par mer', tax: 'Impôts', div: 'Dividendes', subs: 'Dividendes de ses filiales', interest: 'Intérêts', loan: 'Emprunts reçus', repay: 'Emprunts remboursés', royalty: 'Redevance sur le sous-sol', care: 'Soins des ouvriers', recap: 'Capital apporté', advance: 'Avances du Trésor', advback: 'Avances rendues au Trésor',
-  penalties: 'Pénalités payées', penaltiesIn: 'Pénalités reçues', boss: 'Paie du patron', rights: 'Droits de la concession', hq: 'Paie du siège', idle: 'Salaires sans travail' };
+  penalties: 'Pénalités payées', penaltiesIn: 'Pénalités reçues', boss: 'Paie du patron', rights: 'Droits de la concession', hq: 'Paie du siège', rent: 'Loyer d’un entrepôt', idle: 'Salaires sans travail' };
 const BOOK_STEPS = { between: 'Décisions du Gouverneur', treasuryAdvances: 'Avances du Trésor, reçues ou rendues', transportWeek: 'Charrettes et parcs', payDividends: 'Dividendes', advanceShips: 'Navires et déchargement', unloadPort: 'Navires et déchargement', centralesWeek: 'Agrandissements', bourseWeek: 'Bourse', firmsWeek: 'Vie de la société' };
 const bookLabel = k => k.startsWith('step:') ? BOOK_STEPS[k.slice(5)] || LEDGER_LABELS[k.slice(5)] || AUDIT_STEPS[k.slice(5)] || 'Autres mouvements' : BOOK_KINDS[k] || 'Autres mouvements';
 function cashBookHtml(e, full = true) {

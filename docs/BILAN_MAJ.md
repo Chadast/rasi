@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · Un entrepôt pour la Société de distribution est bâti par une entreprise de travaux et loué dix ans, sans argent du Trésor ; une usine de matériaux se monte à trois, avec l’Épargne, quelqu’un du métier et une entreprise d’ici.
 - 27/12/2026 · Une holding donne ses ordres à toutes ses filles, partage leur caisse et les laisse se fournir à prix coûtant ; un plan d’ensemble réorganise une filière entière en une signature, avec l’avant et l’après.
 - 27/12/2026 · Les parts des sociétés s’achètent et se vendent par un protocole, à partir de 5 %, en parts nouvelles ou en entier, avec une séance chaque mars ; à la fin d’une concession, l’État peut prolonger, vendre les droits ou devenir associé.
 - 27/12/2026 · Les briques et l'argile voyagent mal : une charrette en porte deux et trois fois moins, et une briqueterie se bâtit sur un gisement d'argile ou juste à côté. La poterie s'importe, plus chère quand le vendeur est loin, à cause de la casse. Un chantier sous-traité que son entreprise abandonne ne paie plus la sous-traitante.

@@ -252,7 +252,7 @@ function botPay(b, v) {
   if (b.k === 'pool') { state.debt.reserve += v; const back = Math.min(b.bal, v * b.paid / Math.max(1, b.due)); b.bal -= back; poolEarn('districts', v - back); } // une part rend la somme versée, le reste est un gain
   else if (x) x.cash += v; else state.ownersCash = (state.ownersCash || 0) + v; // le payeur parti, sa famille garde le marché jusqu'au bout
 }
-const poolBots = () => Object.values(state.markets || {}).reduce((t, m) => t + (m.bot || []).reduce((s, b) => s + (b.k === 'pool' ? b.bal || 0 : 0), 0), 0);
+const poolBots = () => Object.values(state.markets || {}).reduce((t, m) => t + (m.bot || []).reduce((s, b) => s + (b.k === 'pool' ? b.bal || 0 : 0), 0), 0) + storagePool();
 function botOpen(p, m) { for (const b of m.bot || []) if (b.p === p.id && b.from === null) { if (b.k === 'btp') b.paid = Math.round(p.btpSpent || b.paid); b.from = state.day; b.until = state.day + Math.round(b.years * 365); addLog(`${marketName(m)} : les ${fmt(b.n)} places payées par ${b.name} ouvrent ; ses loyers sont à ${b.k === 'btp' || b.k === 'pool' ? 'elle' : 'lui'} jusqu’au ${shortDate(b.until)}, puis elles reviennent au district.`); } }
 // Chaque mois : une concession finie rend ses places ; ce que l'Épargne n'a pas récupéré est perdu. Un chantier abandonné ferme la sienne
 function botMonth() {

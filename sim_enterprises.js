@@ -124,12 +124,12 @@ function payDividends() {
   for (const t in state.enterprises) state.enterprises[t].monthMargin += margin(state.enterprises[t].week);
   for (const x of state.firms) x.monthMargin = (x.monthMargin || 0) + margin(x.week);
   // Le bénéfice de la Société compte toutes ses charges : ventes − coût des ventes − déchargement − surestaries − charroi − cabotage (ce que son livre a ajouté cette semaine)
-  { const b = state.snd.book || {}, charges = (b.quay || 0) + (b.demurrage || 0) + (b.transport || 0) + (b.cabotage || 0);
+  { const b = state.snd.book || {}, charges = (b.quay || 0) + (b.demurrage || 0) + (b.transport || 0) + (b.cabotage || 0) + (b.rent || 0);
     const delta = state.snd.chargesSeen == null ? 0 : Math.max(0, charges - state.snd.chargesSeen);
     state.snd.monthMargin += state.snd.week.sales - state.snd.week.cogs - delta;
     { const S = state.snd, seen = S.plSeen || (S.plSeen = { ...b }); // compte de résultat : ventes, coût des ventes, charges par nature
       plAdd(S, 'sales', S.week.sales); plAdd(S, 'cogs', S.week.cogs);
-      for (const k of ['quay', 'demurrage', 'transport', 'cabotage', 'lost']) { plAdd(S, k, Math.max(0, (b[k] || 0) - (seen[k] || 0))); seen[k] = b[k] || 0; } }
+      for (const k of ['quay', 'demurrage', 'transport', 'cabotage', 'rent', 'lost']) { plAdd(S, k, Math.max(0, (b[k] || 0) - (seen[k] || 0))); seen[k] = b[k] || 0; } }
     state.snd.chargesSeen = charges; state.snd.chargesRoll = [delta, ...(state.snd.chargesRoll || [])].slice(0, 4); }
   const m = gameDate().getUTCMonth();
   if (m === state.month) return;
@@ -471,7 +471,7 @@ function bookFigures(key, B, day) {
     return { kind: 'snd', cash: S.cash || 0, advance: S.advance || 0, capital: S.capital || 0, dividends: S.dividends || 0,
       stock: Object.entries(S.stock || {}).reduce((t, [g, q]) => t + Math.max(0, q) * (S.avg[g] || marketPrice(g)), 0),
       enRoute: state.ships.filter(x => x.owner === 'snd').reduce((t, x) => t + x.qty * (x.unitCost || 0), 0), assets: [],
-      flows: { sales: S.cum.sales || 0, cogs: S.cum.cogs || 0, quay: b.quay || 0, cabotage: b.cabotage || 0, transport: b.transport || 0, recovered: b.recovered || 0, lost: b.lost || 0 }, capexCum: 0 };
+      flows: { sales: S.cum.sales || 0, cogs: S.cum.cogs || 0, quay: b.quay || 0, cabotage: b.cabotage || 0, rent: b.rent || 0, transport: b.transport || 0, recovered: b.recovered || 0, lost: b.lost || 0 }, capexCum: 0 };
   }
   if (key === 'snt') {
     const T = state.snt, b = T.book || {};
@@ -520,7 +520,7 @@ function closeBooks(year) {
     if (F.kind === 'snd') {
       lines = [['Ventes', df('sales')], ['Coût d’achat des marchandises vendues', -df('cogs')]];
       sub = ['Marge commerciale', lines[0][1] + lines[1][1]];
-      lines.push(['Droits de quai', -df('quay')], ['Cabotage', -df('cabotage')], ['Charroi payé à la Société de transport', -df('transport')], ['Stocks récupérés (camps démontés…)', df('recovered')], ['Stocks sortis sans paiement', -df('lost')]);
+      lines.push(['Droits de quai', -df('quay')], ['Cabotage', -df('cabotage')], ['Loyers d’entrepôts', -df('rent')], ['Charroi payé à la Société de transport', -df('transport')], ['Stocks récupérés (camps démontés…)', df('recovered')], ['Stocks sortis sans paiement', -df('lost')]);
     } else if (F.kind === 'snt') {
       lines = [['Recettes du charroi', df('revenue')], ['Salaires des charretiers', -df('wages')], ['Droits de quai', -df('quay')]];
       sub = null;

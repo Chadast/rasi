@@ -514,6 +514,7 @@ function bourseMatch(offers, demands, scope) {
   const PX = pactBook(), who = new Map(), buyer = f => { if (!who.has(f)) who.set(f, pactBuyer(f)); return who.get(f); }, tied = new Set(); // les pactes de fournisseur : ceux qui en ont un signent les premiers, jusqu'au volume promis
   if (PX.size) { const B = new Set(demands.filter(d => d.res > 0.01).map(d => d.good + '|' + buyer(d.f))); for (const [k, v] of PX) { const [s, g, b] = k.split('|'); if (v > 0.01 && B.has(g + '|' + b)) tied.add(s + '|' + g); } }
   const isTied = o => tied.size > 0 && o.site > 0 && tied.has(o.actor + '|' + o.good);
+  const CP = new Map(); for (const o of offers) if (o.site > 0 && o.res > 0.01) { const a = captiveOf(entOf(o.f)); if (a) CP.set(a + '|' + o.good, o); } // une entreprise d'ici, associée d'une usine, n'achète pas ailleurs tant que cette usine peut la servir
   const todo = offers.filter(o => o.res > 0.01).sort((a, b) => isTied(b) - isTied(a) || a.price - b.price);
   for (const o of todo) {
     const ours = o.site > 0 && officeOwn(o.f), cands = [], pals = jvMembers(o.site > 0 ? entOf(o.f) : null); let keep = pals ? jvKeep(pals, o.good) : 0; // une société commune sert d'abord ses associés, et leur garde ce que leurs chantiers attendent encore
@@ -522,6 +523,7 @@ function bourseMatch(offers, demands, scope) {
       if (scope === 'local' ? dm.b.key !== o.b.key : dm.b.key === o.b.key) continue;
       const desk = ours && worksBuyer(dm.f) === OFFICE_ID, kin = desk || o.site > 0 && dm.site > 0 && sameHouse(entOf(o.f), entOf(dm.f)); // desk : un site de l'Office de construction sert d'abord ses chantiers, à prix coûtant ; deux sites d'une même maison : à offre égale, ils se servent d'abord entre eux
       const tc = landCost(o.good, o.depot, dm.depot);
+      if (CP.size) { const x = CP.get(worksBuyer(dm.f) + '|' + o.good); if (x && x !== o && x.res > 0.01 && dm.price + 1e-9 >= x.price + landCost(o.good, x.depot, dm.depot)) continue; }
       if (dm.price + 1e-9 < o.price + tc) continue; // prix maximal ≥ prix de l'offre + transport (règle actuelle)
       const pal = desk || !!pals && pals.includes(worksBuyer(dm.f));
       const rank = (dm.price - tc) * (kin ? BOURSE.kinRank : 1) + (pal ? 1e6 : 0), pk = isTied(o) ? `${o.actor}|${o.good}|${buyer(dm.f)}` : '';

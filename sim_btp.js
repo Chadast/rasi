@@ -715,7 +715,7 @@ function worksCapitalMonth() {
     const cap = Math.min(miss, noteCap(a)), got = worksNotes(a, cap, 'pour prendre plus de chantiers'); if (cap - got >= BTP.capital.min && poolRoom('long') < cap - got) state.worksWait = true; a.btp.more = miss - got; }
   for (const a of btpAll()) { if (a.btp.more >= BTP.capital.min) openCapital(a, a.btp.more); delete a.btp.more; }
   if (!(state.jvNext > state.day)) { state.jvNext = state.day + 30; if (jvTry()) state.jvNext = state.day + BTP.jv.every; }
-  storesSync(); if (!(state.storeNext > state.day)) { state.storeNext = state.day + 30; if (storeTry()) state.storeNext = state.day + BTP.store.every; }
+  trioMonth(); storageMonth(); storesSync(); if (!(state.storeNext > state.day)) { state.storeNext = state.day + 30; if (storeTry()) state.storeNext = state.day + BTP.store.every; }
 }
 // Elle ferme : les bons, les obligations, puis ses associés. Ses parts dans les sociétés communes passent aux autres associés
 function worksDebtEnd(a) {
@@ -763,6 +763,7 @@ function jvTry() {
 // Le jour du financement : les entreprises de travaux mettent leur part, le reste de l'argent propre vient de quelqu'un du métier, qui la dirige
 function jvFund(q, total) {
   const J = BTP.jv, own = total * J.own, U = worksUse(), g = FACILITIES[q.type].output, L = q.jv.map(btpFirm).filter(Boolean).map(a => ({ a, u: Math.max(0.01, (U[a.id] || {})[g] || 0) })), sum = L.reduce((t, x) => t + x.u, 0); if (!L.length) return null;
+  { const T = trioFund(q, own, L); if (T) return T; }
   let left = own * J.works; const jv = []; for (const x of L) { const w = own * J.works * x.u / sum, v = Math.min(w, canPut(x.a, w)); if (v > 1) jv.push({ a: x.a, v }); left -= Math.max(0, v); }
   if (!jv.length || left > own * J.works * 0.25) return null; const need = own * (1 - J.works) + Math.max(0, left);
   let p = patrons().filter(z => !z.atelier && !z.country && !z.admin && tradesOf(z).includes(q.type) && groupCash(z) >= need && mgmtRoom(z) > 0 && canStart(z, q.type)).sort((a, b) => b.purse - a.purse)[0] || null;
@@ -770,8 +771,50 @@ function jvFund(q, total) {
   return { p, own: Math.min(need, groupCash(p)), jv };
 }
 function jvPay(F) {
-  const mine = takeOwn(F.p, F.own), sh = []; let all = mine.got; for (const z of F.jv) { const v = putIn(z.a, z.v, 'pour une société commune'); if (v > 0) { sh.push({ k: 'a:' + z.a.id, s: v }); all += v; } }
-  return { got: all, sh: [...sh.map(h => ({ k: h.k, s: h.s / all })), ...mine.sh.map(h => ({ k: h.k, s: h.s * mine.got / all }))] };
+  const mine = takeOwn(F.p, F.own), sh = []; let all = mine.got; if (F.ep) { state.debt.reserve -= F.ep; sh.push({ k: 'ep', s: F.ep, cost: F.ep }); all += F.ep; } for (const z of F.jv) { const v = putIn(z.a, z.v, 'pour une société commune'); if (v > 0) { sh.push({ k: 'a:' + z.a.id, s: v }); all += v; } }
+  return { got: all, sh: [...sh.map(h => ({ ...h, s: h.s / all, since: state.day })), ...mine.sh.map(h => ({ k: h.k, s: h.s * mine.got / all }))] };
+}
+
+// L'usine montée à trois : l'Épargne finance, quelqu'un du métier opère, l'entreprise d'ici est associée et n'achète plus ailleurs. L'Épargne est rachetée en huit ans ; il reste 60-40 ou 50-50
+function trioFund(q, own, L) {
+  const T = BTP.trio, h = L.filter(x => homeBtp(x.a)).sort((a, b) => b.u - a.u)[0]; if (!h) return null; const s = h.u >= siteOutputMonth(FACILITIES[q.type]) * T.big ? 0.6 : 0.5, ep = Math.round(own * T.ep), mine = (own - ep) * s, need = own - ep - mine;
+  if (ep > poolRoom('shares') || canPut(h.a, mine) < mine) return null; let p = patrons().filter(z => !z.atelier && !z.country && !z.admin && tradesOf(z).includes(q.type) && groupCash(z) >= need && mgmtRoom(z) > 0 && canStart(z, q.type)).sort((a, b) => b.purse - a.purse)[0] || null;
+  if (!p) { const got = savingsOut(need); if (got < need * 0.9) { savingsIn(got); return null; } p = newPatron({ type: q.type, amb: 'bat', from: 'directeur' }); p.purse = got; }
+  return { p, own: Math.min(need, groupCash(p)), jv: [{ a: h.a, v: mine }], ep, trio: { a: h.a.id, s, next: state.day + 365 } };
+}
+// Chaque année où l'usine gagne, elle rachète un huitième de la part de l'Épargne ; une année de perte repousse le rachat
+function trioMonth() {
+  for (const x of liveFirms()) { const T = x.trio; if (!T || state.day < T.next) continue; const h = x.sh.find(z => z.k === 'ep'); if (!h) { delete x.trio; x.partner = T.a; continue; } T.from = T.from || h.s; T.next = state.day + 90; if (!(yearProfit(x) > 0) || (x.lossMonths || 0) > 0) continue;
+    const s = Math.min(h.s, T.from / BTP.trio.years), v = Math.round(Math.max(h.cost * s / h.s, firmWorth(x) * s)); if (v < 1 || freeCashOf(x) < v) continue; const back = h.cost * s / h.s; x.cash -= v; payHolder('ep', v, false); if (v > back) poolEarn('shares', v - back); h.cost -= back; h.s -= s; if (h.s < 1e-4) x.sh = x.sh.filter(z => z !== h); for (const z of x.sh) z.s /= 1 - s; T.next = state.day + 365; groupsRefresh();
+    addLog(`${x.name} rachète ${fmtP(s * 100)} % à l’Épargne populaire, pour ${fmt(v)}.${x.sh.some(z => z.k === 'ep') ? '' : ` Elle est toute à ${affList(x.sh.map(z => holderThe(z.k)))}.`}`); }
+}
+// L'entreprise d'ici associée d'une usine n'achète ce bien qu'à elle, tant qu'elle en a
+const captiveOf = x => x && x.private ? (x.trio ? x.trio.a : x.partner || null) : null;
+
+// ---------- L'entreposage, un métier : bâtir un entrepôt, le louer dix ans à un seul client, puis le lui laisser ----------
+// state.storage : { id, p, depot, name, by: [{ k, s, bal }], lead, cost, rent, from, until, due, paid }
+const storages = () => state.storage || [];
+const storagePool = () => storages().reduce((t, b) => t + b.by.reduce((s, h) => s + (h.k === 'ep' ? h.bal || 0 : 0), 0), 0);
+function storageLead(cost) {
+  const K = BTP.storage, all = storages().length; return btpAll().filter(a => !a.public && (homeBtp(a) || K.kinds.includes(kindOf(a))) && !(all > 3 && storages().filter(b => b.lead === a.id).length >= all * K.most)).map(a => ({ a, r: homeBtp(a) ? K.kinds.length : K.kinds.indexOf(kindOf(a)), can: canPut(a, cost * K.lead) })).filter(x => x.can >= cost * K.min).sort((x, y) => x.r - y.r || y.can - x.can)[0] || null;
+}
+// Un entrepôt commandé pour la Société de distribution : si une entreprise peut le bâtir et le louer, le Trésor n'avance rien
+function storageTake(p) {
+  const K = BTP.storage; if (p.type !== 'warehouse' || p.private || p.ownerPay || p.warehouseOwner || p.agency || p.district || p.btp || !worksOpen() || !state.depots.some(d => d.warehouse && d.owner === 'cap')) return false; const cost = typeCost('warehouse') * worksRatio(), z = storageLead(cost); if (!z) return false;
+  const by = [{ k: 'a:' + z.a.id, v: Math.min(z.can, cost * K.lead) }]; let left = cost - by[0].v; const ep = Math.min(left, poolRoom('sci')); if (ep >= 100) { by.push({ k: 'ep', v: ep }); left -= ep; }
+  for (const q of patrons().filter(q => !q.atelier && !q.country && !q.admin && ['fin', 'bat'].includes(q.amb) && q.purse > 3000).sort((a, b) => b.purse - a.purse)) { if (left < 1) break; const v = Math.min(left, q.purse * K.one); if (v >= 100) { by.push({ k: 'p:' + q.id, v }); left -= v; } } if (left > 1) return false;
+  const a = z.a, own = putIn(a, by[0].v, 'pour un entrepôt à louer'); if (own < by[0].v * 0.9) { a.cash += own; return false; } a.cash += own; for (const h of by.slice(1)) { payHolder(h.k, -h.v, false); a.cash += h.v; }
+  if (!a.firmId) a.firmId = state.nextId++; Object.assign(p, { private: true, firmId: a.firmId, warehouseOwner: 'snd', storage: true }); p.name += ' (loué)';
+  (state.storage = storages()).push({ id: state.nextId++, p: p.id, depot: 0, name: p.name, lead: a.id, by: by.map(h => ({ k: h.k, s: h.v / cost, bal: h.v })), cost: Math.round(cost), rent: 0, from: null, until: null, due: 0, paid: 0 });
+  addLog(`${a.name} bâtit l’entrepôt ${dePlace(cellAt(p.x, p.y))} à ses frais${by.length > 1 ? `, avec ${affList(by.slice(1).map(h => holderThe(h.k)))}` : ''}, et le louera ${fmt(K.years)} ans à la Société de distribution. Le Trésor n’avance rien.`); return true;
+}
+function storageMonth() {
+  const K = BTP.storage; for (const b of storages().slice()) {
+    if (!b.depot) { const p = projectById(b.p); if (!p || p.status === 'stopped') { state.storage = storages().filter(x => x !== b); for (const h of b.by) if (h.k === 'ep') poolEarn('lost', h.bal); continue; } if (p.status !== 'done') continue; const d = depotById(p.depotId); b.depot = p.depotId; b.name = d ? d.name : b.name; b.cost = Math.max(b.cost, Math.round(p.spent || 0)); b.rent = Math.round(privateMonthlyPayment(b.cost, K.rate, K.years * 12)); b.from = state.day; b.until = state.day + Math.round(K.years * 365.25); addLog(`${b.name} ouvre : la Société de distribution le loue ${fmt(b.rent)} par mois, jusqu’au ${shortDate(b.until)}.`); continue; }
+    const S = state.snd, want = b.rent + b.due, v = Math.min(want, Math.max(0, S.cash)); b.due = want - v; if (v > 0) { S.cash -= v; txn(S, 'rent', -v, '', 0, b.name); bookAdd(S, 'rent', v); b.paid += v; for (const h of b.by) { const q = v * h.s, i = Math.min(q, h.bal * K.rate / 12), a = h.k.startsWith('a:') && btpFirm(h.k.slice(2)); h.bal = Math.max(0, h.bal - (q - i)); if (h.k === 'ep') { state.debt.reserve += q; poolEarn('shares', i); } else payHolder(h.k, q); if (a) h.got = (h.got || 0) + q; } }
+    if (state.day >= b.until && b.due < 1) { state.storage = storages().filter(x => x !== b); for (const h of b.by) if (h.k === 'ep' && h.bal > 1) poolEarn('lost', h.bal); addLog(`${b.name} : le contrat est fini, l’entrepôt est à la Société de distribution. Elle ne paie plus de loyer.`); }
+  }
+  for (const S of state.worksStores || []) for (const t of S.by) { if (!t.rent || !S.depot) continue; const a = btpFirm(t.a), I = S.by.filter(b => b.s > 0), all = I.reduce((n, b) => n + b.s, 0); if (state.day - S.open > K.years * 365 || !all) { delete t.rent; continue; } if (!a) continue; const v = Math.min(t.rent, Math.max(0, a.cash - btpHeld(a))); a.cash -= v; for (const b of I) payHolder('a:' + b.a, v * b.s / all); t.paid = (t.paid || 0) + v; } // une loueuse loue sa place au lieu de bâtir
 }
 
 // ---------- Les entrepôts de chantier : bâtis à plusieurs, chacun y garde son propre stock ----------
@@ -792,11 +835,12 @@ function storeTry(home = false) { // home : entre entreprises d'ici, dès trois 
   for (const [R, x] of Object.entries(by).sort((a, b) => b[1].n - a[1].n)) {
     if (x.n < T.works || (state.worksStores || []).some(S => S.R === R)) continue; const tpl = PROJECTS.warehouse, heart = Object.entries(x.c).sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number), h = cellAt(heart[0], heart[1]); if (cartDays(port, h) < T.days) continue;
     const c = state.cells.filter(c => isLandCell(c) && regionOf(c) === R && !siteError(tpl, c)).sort((a, b) => cartDays(h, a) - cartDays(h, b))[0], cost = typeCost('warehouse') * worksRatio(); if (!c || cartDays(h, c) > 1) continue;
-    const L = Object.entries(x.a).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ a: btpFirm(id), n })).filter(z => z.a).slice(0, T.members), sum = L.reduce((t, z) => t + z.n, 0); if (!L.length || L.some(z => canPut(z.a, cost * z.n / sum) < cost * z.n / sum)) continue;
-    const lead = L[0].a; if (!lead.firmId) lead.firmId = state.nextId++; const p = newProjectRecord({ type: 'warehouse', name: `Entrepôt de chantier ${dePlace(c)}`, ministry: tpl.ministry, x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), private: true, firmId: lead.firmId, warehouseOwner: 'works:' + lead.id });
-    state.projects.push(p); if (launchProject(p)) { state.projects = state.projects.filter(q => q !== p); continue; } for (const z of L) { const q = putIn(z.a, cost * z.n / sum, 'pour un entrepôt de chantier'); lead.cash += q; }
-    (state.worksStores = state.worksStores || []).push({ id: state.nextId++, R, p: p.id, day: state.day, cost: Math.round(cost), by: L.map(z => ({ a: z.a.id, s: z.n / sum })), depot: 0 });
-    addLog(`${affList(L.map(z => z.a.name))} ${L.length > 1 ? 'bâtissent ensemble' : 'bâtit'} un entrepôt de chantier ${dePlace(c)}, pour ${fmt(Math.round(cost))}.`); return true;
+    const L = Object.entries(x.a).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ a: btpFirm(id), n })).filter(z => z.a).slice(0, T.members), rent = home ? [] : L.filter(z => kindOf(z.a) === 'rent'), own = L.filter(z => !rent.includes(z)); // une loueuse garde son argent pour ses chantiers : elle paie un loyer, un bâtisseur met les murs
+    if (rent.length && !own.length) { const b = storageLead(cost); if (!b || b.can < cost * BTP.storage.lead) continue; own.push({ a: b.a, n: 1 }); } const sum = own.reduce((t, z) => t + z.n, 0), all = L.reduce((t, z) => t + z.n, 0); if (!own.length || own.some(z => canPut(z.a, cost * z.n / sum) < cost * z.n / sum)) continue;
+    const lead = own[0].a; if (!lead.firmId) lead.firmId = state.nextId++; const p = newProjectRecord({ type: 'warehouse', name: `Entrepôt de chantier ${dePlace(c)}`, ministry: tpl.ministry, x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), private: true, firmId: lead.firmId, warehouseOwner: 'works:' + lead.id });
+    state.projects.push(p); if (launchProject(p)) { state.projects = state.projects.filter(q => q !== p); continue; } for (const z of own) { const q = putIn(z.a, cost * z.n / sum, 'pour un entrepôt de chantier'); lead.cash += q; }
+    (state.worksStores = state.worksStores || []).push({ id: state.nextId++, R, p: p.id, day: state.day, cost: Math.round(cost), by: [...own.map(z => ({ a: z.a.id, s: z.n / sum })), ...rent.map(z => ({ a: z.a.id, s: 0, rent: Math.round(privateMonthlyPayment(cost * z.n / Math.max(all, 1), BTP.storage.rate, BTP.storage.years * 12)) }))], depot: 0 });
+    addLog(`${affList(own.map(z => z.a.name))} ${own.length > 1 ? 'bâtissent ensemble' : 'bâtit'} un entrepôt de chantier ${dePlace(c)}, pour ${fmt(Math.round(cost))}.${rent.length ? ` ${affList(rent.map(z => z.a.name))} y ${rent.length > 1 ? 'louent' : 'loue'} une place.` : ''}`); return true;
   }
   return false;
 }

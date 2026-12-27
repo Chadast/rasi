@@ -421,6 +421,7 @@ function launchProject(p, promote = false) {
   if (!selfBuilt(p) && p.type !== 'segment' && p.ministry) {
     if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${duMinistere(p.ministry)} n’existe pas encore : bâtir d’abord ${theBuilding(p.ministry)}.`;
   }
+  if (!promote && p.type === 'warehouse' && publicWork(p)) storageTake(p); // loué plutôt que bâti par l'État (sim_btp.js)
   if (!promote && publicWork(p)) {
     const err0 = p.type === 'road' ? (p.plan.length ? null : roadWhy(p)) : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
     if (err0) return err0;
