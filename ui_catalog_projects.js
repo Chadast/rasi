@@ -222,7 +222,7 @@ function projectCardHtml(type, info, full = false) {
   const name = again ? tpl.laterName : tpl.name;
   const F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
   const want = !again && MANDATE.find(s => mandateStep(s) !== 'done' && mandateParts(s).some(x => x.st !== 'done' && x.types.includes(type))), socle = want ? ` <span class="pc-tag">${want.id === 'research' && type !== 'hqResearch' ? 'au choix, pour la Commission' : 'exigé par la Commission'}</span>` : ''; // le quai en pierre vaut le quai en bois
-  const action = taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer ${atCell(here)}` : 'Préparer', `data-type="${type}"`);
+  const action = taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer ${atCell(here)}` : 'Préparer', `data-type="${type}"${here ? ` data-x="${here.x}" data-y="${here.y}"` : ''}`);
   if (!full) {
     const [what, start] = projectWhat(type);
     return `<div class="pcard">${button('card-open', `<span class="pc-head">${stampHtml(type)}<b>${name}</b></span><span class="pc-por">${bureauName(catalogMinistry(tpl))}${socle}</span>`
@@ -230,7 +230,7 @@ function projectCardHtml(type, info, full = false) {
       + `<span class="pc-kv"><span>Durée standard</span><span>${est ? daysText(est.weeks) : 'selon le tracé'}</span></span>`, `data-card="project:${type}" class="pc-hit" title="Voir la carte en entier"`)}${action}</div>`;
   }
   const S = projectSections(type, info);
-  const pickBtn = button('catalog-pick', here ? 'Changer de case' : 'Choisir une case sur la carte', '');
+  const pickBtn = taken || type === 'road' ? '' : button('prepare', here ? 'Changer de case' : 'Choisir une case sur la carte', `data-type="${type}"`);
   return `<div class="card wide pcard-full">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}`
     + `<div class="pc-head">${stampHtml(type)}<h4>${name}</h4></div><div class="pc-por">${bureauName(catalogMinistry(tpl))}${ent ? ` · ${ent.name}` : ''}${socle}</div>`
     + `<div class="pc-cols"><div>${cardSection('Ce qu’il fait', S.does, `<p class="pc-sent">${S.sentence}</p>`)}${cardSection('Ce qu’il coûte', S.cost)}`
@@ -259,7 +259,7 @@ function techCardHtml(k) {
 // Ce que le catalogue sait d'un gabarit : case choisie, déjà engagé, estimation, matériaux, accès depuis l'entrepôt le plus proche
 function catalogInfo(type) {
   const tpl = PROJECTS[type];
-  const here = ui.catalogHere && selected && isLandCell(selected) ? selected : null;
+  const here = bdCell();
   const taken = !tpl.repeatable && state.projects.some(p => p.type === type);
   const est = templateEstimate(tpl);
   const site = here || (tpl.kind === 'road' ? null : defaultSite(tpl));
@@ -273,43 +273,6 @@ function catalogInfo(type) {
   }
   return { here, site, taken, est, mats, access };
 }
-// Catalogue des chantiers : par famille (la production en trois lignes) ou par ministère porteur (la gouvernance au Gouverneur) ;
-// « seulement la case choisie » montre la case et permet d'en choisir une autre sur la carte
-function catalogHtml() {
-  const mode = ui.catalogMode || 'cat', filter = ui.catalogFilter || '';
-  const here = ui.catalogHere && selected && isLandCell(selected) ? selected : null;
-  const visible = Object.keys(PROJECTS).filter(type => {
-    const tpl = PROJECTS[type];
-    if (tpl.hidden || (tpl.needsAgency && !reserveState().agency)) return false;
-    // L'agence de la réserve reste au catalogue même quand la case choisie ne convient pas : la fiche dit pourquoi
-    return !(here && tpl.kind !== 'road' && siteError(tpl, here) && !(tpl.effect && tpl.effect.reserveAgency));
-  });
-  const ministries = [...new Set(Object.keys(PROJECTS).filter(t => !PROJECTS[t].hidden).map(t => catalogMinistry(PROJECTS[t])))].filter(m => m !== 'governor'); // revue de l'interface : les sièges (gouvernance) se lancent depuis le Gouverneur
-  const groups = mode === 'cat' ? Object.entries(PROJECT_CATS) : ministries.map(m => [m, bureauName(m)]);
-  let html = `<div class="form">Parcourir ${button('catalog-mode', 'par type', `data-mode="cat" class="${mode === 'cat' ? 'active' : ''}"`)} ${button('catalog-mode', 'par ministère', `data-mode="ministry" class="${mode === 'ministry' ? 'active' : ''}"`)}
-    · ${button('catalog-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${groups.map(([k, l]) => button('catalog-filter', l, `data-filter="${k}" class="${filter === k ? 'active' : ''}"`)).join(' ')}
-    · <label><input type="checkbox" data-catalog-here ${ui.catalogHere ? 'checked' : ''}> seulement la case ${selected && isLandCell(selected) ? `<b>${cityName(selected)}</b>` : 'choisie'}</label> ${button('catalog-pick', selected && isLandCell(selected) ? 'Changer de case' : 'Choisir sur la carte')}</div>`;
-  // Les lignes : une par famille (la production en trois), ou une par ministère
-  const rows = [];
-  if (mode === 'cat') {
-    for (const [cat, label] of Object.entries(PROJECT_CATS)) {
-      if (filter && filter !== cat) continue;
-      if (cat === 'production') for (const k in PROJECT_TIERS) rows.push([PROJECT_TIERS[k].name, visible.filter(t => PROJECTS[t].cat === cat && PROJECT_TIERS[k].types.includes(t))]);
-      else rows.push([label, visible.filter(t => PROJECTS[t].cat === cat)]);
-    }
-  } else {
-    for (const m of ministries) if (!filter || filter === m) rows.push([bureauName(m), visible.filter(t => catalogMinistry(PROJECTS[t]) === m)]);
-  }
-  let shown = 0;
-  for (const [label, types] of rows) {
-    if (!types.length) continue;
-    shown += types.length;
-    html += `<h4 class="pc-line">${label}</h4><div class="catalog pcards">${types.map(t => projectCardHtml(t, catalogInfo(t))).join('')}</div>`;
-  }
-  if (!shown) html += note(here ? 'Aucun projet possible sur cette case.' : 'Aucun projet dans cette famille.');
-  return html;
-}
-
 function constructionHtml() {
   const list = topProjects().filter(p => !p.private); // les chantiers privés ne passent pas par la régie : leur propre page
   const used = {};
@@ -386,7 +349,7 @@ function constructionHtml() {
   html += archiveProjectsHtml(doneList);
   html += privateProjectsHtml();
 
-  html += '<h3>Lancer un projet</h3>' + catalogHtml();
+  html += '<h3>Lancer un projet</h3>' + launchViewHtml();
   return html + '</div>';
 }
 

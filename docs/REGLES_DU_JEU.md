@@ -2384,3 +2384,9 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 
 - **Charbon** (`coalWeek`, `siteStage`, `COAL.swap`, `COAL.stage`) : dès qu'un site porte une amélioration de stade 5 ou plus, il commande sa grille et son premier mois de charbon (`f.coalFirst`, demandé à la bourse) ; il change de feu quand les deux sont là, quel que soit le prix. Quatre semaines sans charbon : il revient à l'ancien combustible pour un an. Le fumage du poisson reste au bois. Si l'importation est fermée et qu'aucune mine n'en sort, une ligne au journal le dit une fois par an.
 - **Machines** (`MACHINE_CLASSES`) : ×2 pour presse, manège et voie, ×3 pour la grosse mécanique, ×5 pour la vapeur, aux prix d'août 1873 ; attelage, levage et bateau inchangés. Une commande signée avant garde sa recette (`o.recipe`, `ordDef`).
+
+## Lancer un projet : carte et projets ensemble (27 décembre 2026)
+
+- `ui_construire.js` (`launchViewHtml`, `openBuild`) remplace le catalogue en cartes. Tout bouton « Préparer » sans case ouvre cette vue avec le projet choisi ; avec une case, il ouvre le bon de commande (nombre compris, `data-n`). La route garde son tracé à part.
+- **État de la case** : `bdService` (habitants à portée, servis, sans service, servis en plus), `bdNature` (forêt, gisement, côte, terre libre), `bdUp` (chaque intrant et les outils : la source la plus proche à un jour, ce qui n'est pas promis par contrat), `bdDown` (demande par case : ateliers, marchés, chantiers, moins ce que des contrats livrent déjà ; la plus proche et la plus grosse). Rayon : `BD.near`, un jour de charrette ; au-delà, une seule ligne, la plus proche avec son trajet.
+- Un chantier compte pour ce qui lui reste à recevoir, étalé sur trois mois.

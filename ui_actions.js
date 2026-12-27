@@ -73,13 +73,16 @@ function onAction(btn, ev) {
     case 'expand-warehouse': toast(expandWarehouse(depotById(id)) || 'Agrandissement de l’entrepôt lancé'); break;
     case 'back': ui.project = null; ui.bureau = 'construction'; break;
     case 'prepare': {
-      const p = createProject(btn.dataset.type);
-      // La case du bouton (fiche de case, gisement), sinon celle choisie sur la carte quand le catalogue s'y limite
-      const at = btn.dataset.x !== undefined ? cellAt(Number(btn.dataset.x), Number(btn.dataset.y)) : ui.catalogHere ? selected : null;
-      if (at && p.type !== 'road' && !siteError(PROJECTS[p.type], at)) { p.x = at.x; p.y = at.y; placeStone(p); }
-      ui.project = p.id;
+      const t = btn.dataset.type, at = btn.dataset.x !== undefined ? cellAt(Number(btn.dataset.x), Number(btn.dataset.y)) : null;
+      if (t !== 'road' && !at) { openBuild(t); break; } // sans case : la vue « Lancer un projet », la carte et le projet déjà choisi (27 décembre 2026)
+      const p = createProject(t);
+      if (at && t !== 'road' && !siteError(PROJECTS[t], at)) { p.x = at.x; p.y = at.y; const n = Math.max(1, Number(btn.dataset.n) || 1); p.order = [{ x: at.x, y: at.y, qty: Math.min(n, Math.max(1, orderCap(t, at).max)) }]; placeStone(p); orderRoadSync(p); }
+      ui.cardOpen = null; ui.project = p.id;
       break;
     }
+    case 'bd-type': ui.bdType = btn.dataset.type || null; ui.bdN = 1; break;
+    case 'bd-cell': ui.bdCell = btn.dataset.x === '' ? null : `${btn.dataset.x},${btn.dataset.y}`; ui.bdN = 1; if (ui.bdCell && !ui.bdType) ui.catalogFilter = 'here'; break;
+    case 'bd-n': ui.bdN = Number(btn.dataset.n) || 1; break;
     // Objectifs annuels : l'écran du 1er octobre
     case 'plan-page': if (state.planning) { computePlanSteps(state.planning); state.planning.page = clamp(Number(btn.dataset.page), 0, PLAN_PAGES.length - 1); } refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return;
     case 'obj-tab': ui.objTab = btn.dataset.k; ui.objSel = null; ui.objPage = undefined; refreshPlanDialog(); return;
@@ -150,7 +153,6 @@ function onAction(btn, ev) {
     case 'bilan-read': { const pl = state.planning; if (!pl) break; bilanRead(pl.year, btn.dataset.k); const next = bilanLeft(pl.year)[0]; ui.bilTwo = false; ui.bilK = next || null; if (!next) pl.page = 1; refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return; }
     case 'plan-later': if (state.planning) { state.planning.show = false; state.planning.later = true; } document.getElementById('planDialog').close(); toast('La session reste au parapheur'); break;
     case 'plan-ok': { const W = state.planning ? groupsLeft(state.planning) : []; if (W.length) { toast(`Reste à valider : ${affList(W.map(k => SECRETARIES[k].name))}.`); return; } const err = validatePlanning(); if (err) { toast(err); return; } document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
-    case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
     case 'priv-by': ui.privBy = btn.dataset.by; break; // chantiers privés : la répartition par secteur, case ou propriétaire
     case 'proj-unfilter': ui.projFilter = ''; break;
     case 'catalog-filter': ui.catalogFilter = btn.dataset.filter; break;
@@ -162,7 +164,6 @@ function onAction(btn, ev) {
     case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); orderRoadSync(p); break; }
     case 'order-road': { const p = projectById(id); toast(orderRoadAdd(p, orderLines(p)[Number(btn.dataset.line)]) || 'Piste tracée sur le bon'); break; }
     case 'order-road-off': state.projects = state.projects.filter(p => p.id !== id); break;
-    case 'catalog-pick': ui.cardOpen = null; return startPick({ kind: 'catalog' });
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'pick-road-via': return startPick({ kind: 'roadVia', projectId: id, line: btn.dataset.line });
     case 'road-via-remove': { const p = projectById(id); if (p && p.via) { p.via.splice(Number(btn.dataset.line), 1); planRoad(p); } break; }
@@ -350,10 +351,6 @@ function onMapClick(c) {
     via[i] = { x: c.x, y: c.y };
     const was = p.via; p.via = via; planRoad(p);
     if (!p.plan.length) { const why = p.linked ? roadWhy(p) : 'Aucun tracé possible par cette case.'; p.via = was; planRoad(p); return toast(why); }
-    cancelPick();
-  } else if (pick && pick.kind === 'catalog') { // la case du catalogue « Lancer un projet »
-    if (!isLandCell(c)) return toast('Choisissez une case à terre.');
-    selected = c; ui.catalogHere = true;
     cancelPick();
   } else if (pick && pick.kind === 'site') {
     const p = projectById(pick.projectId), L = orderLines(p);

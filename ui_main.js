@@ -127,7 +127,6 @@ function setupUi() {
     }
     if (e.target.dataset.goodsFilter) { ui.goodsFilter = e.target.value; e.target.blur(); render(); return; }
     if (e.target.dataset.costPlace) { ui.costPlace = e.target.value; e.target.blur(); render(); return; }
-    if ('catalogHere' in e.target.dataset) { ui.catalogHere = e.target.checked; render(); return; }
     if (e.target.dataset.road) {
       const p = projectById(Number(e.target.dataset.id)), k = e.target.dataset.road;
       if (k === 'paved') p.paved = e.target.value === '1';

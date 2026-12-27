@@ -165,6 +165,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_summaries.js` | 299 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
 | `ui_exterieur.js` | 65 | interface des Relations extérieures : nos postes, un poste, la fiche d'un pays, ceux qui s'installent chez nous. |
 | `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
+| `ui_construire.js` | 120 | interface : la vue « Lancer un projet » (27 décembre 2026) : carte et projets ensemble, état d'une case pour un bâtiment (service rendu, nature, amont, aval), nombre et accès. |
 | `ui_sheets.js` | 238 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
 | `ui_cloud.js` | 108 | interface : volet « En ligne » (connexion par lien e-mail, liste de toutes les parties du compte, sauvegardes de la partie choisie). |
 | `ui_bourse.js` | 38 | interface : page « Bourse » (offre, demande, contrats et couloir des prix par produit, par district). |

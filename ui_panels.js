@@ -45,10 +45,6 @@ function renderHoverInfo() {
   const el = document.getElementById('hoverinfo');
   if (pick) {
     const c = hover && isLandCell(hover) ? hover : null;
-    if (pick.kind === 'catalog') {
-      el.innerHTML = `<b>Case du catalogue</b> : cliquez une case à terre · Échap pour annuler${c ? ` · ${cityName(c)}` : ''}`;
-      return;
-    }
     if (pick.kind === 'roadVia') {
       el.innerHTML = `<b>Case relais de la route</b> : cliquez une case à terre · Échap pour annuler${c ? ` · ${cityName(c)}` : ''}`;
       return;
