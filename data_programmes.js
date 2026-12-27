@@ -52,6 +52,8 @@ const PROG = {
   // max, min : la part de l'entreprise ; blocks, per : lots de dix maisons par bourg, et par chantier ; live : bourgs en chantier par entreprise ; families : la part d'un bourg ordinaire laissée aux familles
   // sci : une société commune à quatre, l'Office, le district (land), un financeur et une entreprise d'ici (exec) ; yield : ce que demande qui rachète des parts de maisons livrées ; sell : ventes par mois
   sci: { land: 0.05, exec: 0.05, max: 0.6, yield: { ep: 0.08, ag: 0.09, p: 0.085 }, sell: 3 },
+  // Le calendrier (27 décembre 2026, décision de Charles) : janvier, l'état des besoins ; mars, l'annonce du programme d'août à juillet ; chaque mois, le tour de table des chantiers de dans trois mois
+  cal: { need: 0, from: 7, lead: 3, open: 0.5, intl: 0.01 },
   plan: { land: 0.1, rate: 0.1, years: 20, max: 0.9, min: 0.2, blocks: 12, per: 4, live: 6, families: 0.4, sign: 2, min0: 50, pay: 0.5 },
   plant: { ha: 400, N: 0.25, tools: 0.02, years: 25 }, // reboiser : hectares par case, travail et outils par hectare, années avant la première coupe
   townDrains: { iron: 9, bricks: 40 },     // un bourg neuf : 9 t de fonte pour l'eau et les branchements, 40 000 briques pour l'évacuation des rues
@@ -79,4 +81,17 @@ for (const T of Object.values(PROJECTS)) if (!T.stoneSwap && T.effect && !T.effe
 
 // Les programmes en chaîne (26 décembre 2026, sim_chaines.js) : kinds, ceux qui bâtissent une chaîne ; neckDays, au-delà un entrepôt ferait goulot ; next, part d'un maillon livrée avant de bâtir le suivant ; over, dépassement permis sans autre signature ; buyers, pays que l'envoyé va voir avant de renoncer
 // lab : trois améliorations au plus ; fill, le contrat de remplissage : posts, part des postes à tenir ; months, le délai ; stockMonths, la matière avancée ; risk, la part d'une avance comptée comme perdue ; cheaper, l'aide coûte au plus cette part de ce que coûterait un site neuf
+// Les financeurs du dehors (27 décembre 2026, Charles ; noms, taux et parts : choix de Claude). after : années après les premières maisons de l'Office ; share : budget d'un an, en part
+// de notre PIB ; cap : au plus, d'après la taille du fonds ; g monte de `rise` après une bonne année et baisse de `fall` après une perte ; lbo : rachat à crédit ; short : bons de douze mois ; stake : 5 % d'un géant
+const FINS = {
+  after: 2, min: 1000, rise: 1.15, fall: 0.7, bound: [0.4, 2],
+  list: {
+    dhamana: { c: 'mashakiri', name: 'Dhamana', what: 'l’assureur public', of: 'de Mashakiri', share: 0.006, cap: 5e6 },
+    akiba: { c: 'mashakiri', name: 'Akiba ya Wazee', what: 'le fonds de retraite', of: 'de Mashakiri', share: 0.01, cap: 5e7 },
+    kiiraay: { c: 'bahari', name: 'Kiiraay', what: 'l’assureur public', of: 'de Bahari', share: 0.006, cap: 5e6 },
+    aabo: { c: 'irin', name: 'Ààbò Irin', what: 'l’assureur', of: 'd’Irin', share: 0.005, cap: 4e6 },
+  },
+  sci: { share: 0.5, max: 0.6, yield: 0.082 }, levy: 0.3,
+  lbo: { part: 0.6, share: 0.4, rate: 0.1, years: 5 }, short: { months: 2, rate: 0.07, share: 0.15 }, stake: { s: 0.05, months: 24, worth: 0.01, lead: 0.3, share: 0.4 },
+};
 const PSERIES = { kinds: ['importer', 'exporter', 'conquete', 'materiaux', 'elevage'], neckDays: 2, next: 0.8, over: 0.15, buyers: 3, minPop: 2000, lab: { max: 3 }, fill: { posts: 0.75, months: 6, stockMonths: 1, risk: 0.3, cheaper: 0.8, max: 8 } };

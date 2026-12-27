@@ -483,7 +483,7 @@ function officeBuy(id) {
 // ================= Acheter et vendre des parts (27 décembre 2026, décisions de l'auteur) =================
 // Trois affaires, un même papier : des parts de l'associé (il est payé), des parts nouvelles (la société est payée, pour un chantier nommé), la société entière
 const stakeCap = x => x.mixed ? PATRONS.stake.mixed : PATRONS.stake.max;
-const fullHouse = x => (x.sh || []).length >= PATRONS.stake.owners;
+const fullHouse = x => (x.sh || []).filter(h => !h.k.startsWith('fi:')).length >= PATRONS.stake.owners; // les 5 % d'un financeur du dehors ne prennent pas de place
 const shareLotOf = x => (groupState().lots || []).find(l => l.x === x.id) || null;
 const growPlan = x => { // ce que l'argent des parts nouvelles paie : un niveau de plus si ses postes sont pleins, sinon le prêt qu'elle doit
   const f = siteOfFirm(x); if (!f || !((x.lastProfit || 0) > 0) || state.projects.some(p => p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return null;
@@ -497,7 +497,7 @@ function shareNo(x, to, s, from) {
   const A = sharesAfter(x, to, s, from); return A[0] && A[0][1] > 0.5 ? '' : 'Plus personne n’aurait la majorité.';
 }
 function shareTake(k, v) { // l'acheteur paie : son argent sort de sa caisse
-  const [w, id] = k.split(':'); if (w === 'etat') state.pendingCapital += v; else if (w === 'ep') state.debt.reserve -= v; else if (w === 'vc') state.vc.cash -= v; else if (w === 'f' || w === 'e') { const z = w === 'f' ? firmById(Number(id)) : state.enterprises[id]; z.cash -= v; txn(z, 'put', -v); } else if (w === 'ag') { const a = agencyById(Number(id)); a.cash -= v; agencySpent(a, v); a.in.bought = (a.in.bought || 0) + v; } else patronById(id).purse -= v;
+  const [w, id] = k.split(':'); if (w === 'etat') state.pendingCapital += v; else if (w === 'ep') state.debt.reserve -= v; else if (w === 'vc') state.vc.cash -= v; else if (w === 'fi') finPay(id, -v, false); else if (w === 'f' || w === 'e') { const z = w === 'f' ? firmById(Number(id)) : state.enterprises[id]; z.cash -= v; txn(z, 'put', -v); } else if (w === 'ag') { const a = agencyById(Number(id)); a.cash -= v; agencySpent(a, v); a.in.bought = (a.in.bought || 0) + v; } else patronById(id).purse -= v;
 }
 const planFor = P => P.loan ? 'pour rembourser son prêt' : `afin d’${P.name}`;
 const newSharePrice = (x, s) => Math.max(1, Math.round(Math.max(0, firmWorth(x)) * s / (1 - s))); // ce qu'il faut mettre pour tenir s, une fois l'argent dans la société

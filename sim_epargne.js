@@ -183,7 +183,8 @@ function levyTakers(L) {
     for (const c of Object.keys(LENDERS)) {
       const rel = (state.relations || {})[c] ?? DIPLOMACY.relationStart; if (rel < POOL.intl.relMin || !MARKETS[c]) continue;
       const held = state.debt.bonds.reduce((t, b) => t + b.principal * bondShare(b, 'ext:' + c), 0), owes = activeLoans().filter(l => l.lender === c).reduce((t, l) => t + l.principal, 0);
-      out.push({ w: 'ext:' + c, max: Math.max(0, Math.max(LENDERS[c].max, gdpYear() * POOL.intl.gdpShare * (LENDERS[c].max / LENDERS.irin.max)) * rel / 100 - held - owes) });
+      const base = Math.max(0, Math.max(LENDERS[c].max, gdpYear() * POOL.intl.gdpShare * (LENDERS[c].max / LENDERS.irin.max)) * rel / 100 - held - owes), F = finLive().filter(id => finDef(id).c === c).map(id => ({ id, v: finLeft(id) * FINS.levy })); // un assureur ou un fonds du pays souscrit avec ses épargnants, sur son budget
+      out.push({ w: 'ext:' + c, max: base + F.reduce((t, z) => t + z.v, 0), base, F });
     }
     return out.filter(x => x.max >= 1);
   }
@@ -201,7 +202,7 @@ function closeLevy(L) {
   for (const x of h) {
     const v = got * x.s, [k, id] = x.w.split(':');
     L.by[k] = (L.by[k] || 0) + v;
-    if (k === 'pool') state.debt.reserve -= v; else if (k === 'firm') firmById(Number(id)).cash -= v; else if (k === 'ent') state.enterprises[id].cash -= v; else { extIn('loans', v); rivalChill(id, v); }
+    if (k === 'pool') state.debt.reserve -= v; else if (k === 'firm') firmById(Number(id)).cash -= v; else if (k === 'ent') state.enterprises[id].cash -= v; else { extIn('loans', v); rivalChill(id, v); const z = T.find(t => t.w === x.w); if (z && z.F) for (const f of z.F) { const q = v * f.v / Math.max(1, z.max); finOf(f.id).left -= q; finOf(f.id).put += q; } }
   }
   state.debt.bonds.push({ id: state.nextId++, principal: got, rate: L.rate, kind: 'obligation', issueDay: state.day, maturityDay: state.day + Math.round(L.years * 365.25), h, use: L.use });
   const ag = L.use.startsWith('agency:') && typeof agencyById === 'function' && agencyById(Number(L.use.slice(7)));

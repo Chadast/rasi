@@ -7,7 +7,7 @@
 const patrons = () => state.patrons || [];
 const patronById = id => patrons().find(p => p.id === Number(id)) || null;
 const liveFirms = () => (state.firms || []).filter(x => !x.closed);
-const holderName = k => { const [w, id] = k.split(':'); return w === 'p' ? (patronById(id) || { L: { name: 'une famille' } }).L.name : w === 'f' ? (firmById(Number(id)) || { name: 'une société' }).name : w === 'a' ? (btpFirm(id) || { name: 'une entreprise de travaux' }).name : w === 'ep' ? 'Épargne populaire' : w === 'vc' ? 'Fonds des techniciens et des diplômés' : w === 'etat' ? 'L’État' : w === 'ag' ? (agencyById(Number(id)) || { name: 'une agence' }).name : w === 'e' ? pactName(id) : 'inconnu'; };
+const holderName = k => { const [w, id] = k.split(':'); return w === 'p' ? (patronById(id) || { L: { name: 'une famille' } }).L.name : w === 'f' ? (firmById(Number(id)) || { name: 'une société' }).name : w === 'a' ? (btpFirm(id) || { name: 'une entreprise de travaux' }).name : w === 'ep' ? 'Épargne populaire' : w === 'vc' ? 'Fonds des techniciens et des diplômés' : w === 'etat' ? 'L’État' : w === 'ag' ? (agencyById(Number(id)) || { name: 'une agence' }).name : w === 'e' ? pactName(id) : w === 'fi' ? (finDef(id) || { name: 'un financeur' }).name : w === 'ext' ? `Épargnants ${affDe((MARKETS[id] || { name: id }).name)}` : 'inconnu'; };
 const holderThe = k => k === 'ep' ? 'l’Épargne populaire' : k === 'vc' ? 'le fonds des techniciens et des diplômés' : holderName(k);
 const shareOfK = (x, k) => (x.sh || []).filter(h => h.k === k).reduce((t, h) => t + h.s, 0);
 
@@ -58,6 +58,8 @@ function payHolder(k, v, income = true) {
   if (w === 'p') { const p = patronById(id); if (p) { p.purse += v; if (income) p.got = (p.got || 0) + v; return; } }
   if (w === 'f') { const x = firmById(Number(id)); if (x && !x.closed) { x.cash += v; txn(x, income ? 'subs' : 'put', v); if (income) x.divIn = (x.divIn || 0) + v; return; } }
   if (w === 'a') { const a = btpFirm(id); if (a) { a.cash += v; txn(a, income ? 'subs' : 'put', v); if (income) a.btp.divIn = (a.btp.divIn || 0) + v; return; } } // une entreprise de travaux, associée d'une société commune
+  if (w === 'fi') { finPay(id, v, income); return; }
+  if (w === 'ext') { if (v < 0) { flow('goldIn', -v); extIn('loans', -v); } else { flow('goldOutPrivate', v); extOut(income ? 'loanInterest' : 'loanPaid', v); } return; } // les familles d'un pays voisin
   if (w === 'ep') { state.debt.reserve += v; if (income) poolEarn('shares', v); return; }
   if (w === 'ag') { const a = agencyById(Number(id)); if (a) { a.cash += v; a.in.shares = (a.in.shares || 0) + v; return; } } // une société que l'Office a achetée
   if (w === 'e' && state.enterprises[id]) { state.enterprises[id].cash += v; return; } // une entreprise publique, associée d'un fournisseur
@@ -253,7 +255,7 @@ function moveShare(x, from, to, s) { const a = x.sh.find(h => h.k === from); if 
 function buyShare(p, x, from, s, price) {
   const T = !p.country && ['conq', 'int', 'flux'].includes(p.amb) ? firmsOf(p).filter(z => z.whole && z !== x && freeCashOf(z) >= price * 0.4).sort((a, b) => freeCashOf(b) - freeCashOf(a))[0] : null; let paid = 0;
   if (T) { const own = Math.min(price, freeCashOf(T)), lend = Math.min(price - own, price * PATRONS.buyLoan, epRoom(p)); if (own + lend + Math.max(0, p.purse) < price - 0.5) return false;
-    if (lend > 0) { state.debt.reserve -= lend; T.cash += lend; txn(T, 'loan', lend, '', 0, 'Épargne populaire'); T.loan = (T.loan || 0) + lend; T.borrowed = (T.borrowed || 0) + lend; T.repaid = false; refreshLoanPayment(T); } const gap = Math.max(0, price - own - lend); if (gap > 0) { p.purse -= gap; T.cash += gap; txn(T, 'recap', gap, '', 0, 'son patron'); T.injected = (T.injected || 0) + gap; } T.cash -= price; txn(T, 'capex', -price, '', 0, 'rachat'); paid = price; }
+    if (lend > 0) { state.debt.reserve -= lend; T.cash += lend; txn(T, 'loan', lend, '', 0, 'Épargne populaire'); T.loan = (T.loan || 0) + lend; T.borrowed = (T.borrowed || 0) + lend; T.repaid = false; refreshLoanPayment(T); } let gap = Math.max(0, price - own - lend); if (gap >= FINS.min) gap -= finBuyout(T, gap); if (gap > 0) { p.purse -= gap; T.cash += gap; txn(T, 'recap', gap, '', 0, 'son patron'); T.injected = (T.injected || 0) + gap; } T.cash -= price; txn(T, 'capex', -price, '', 0, 'rachat'); paid = price; }
   else { if (p.purse < price) return false; p.purse -= price; paid = price; }
   payHolder(from, paid, false); if (from === 'ep') { const h = x.sh.find(z => z.k === 'ep'); if (h) { const g = paid - (h.cost || 0) * Math.min(1, s / h.s); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } }
   moveShare(x, from, T ? 'f:' + T.id : 'p:' + p.id, s); return true;
@@ -400,8 +402,8 @@ function notesMonth() {
   }
 }
 // À la faillite, dans l'ordre : le prêt de l'Épargne, puis les obligations, puis les propriétaires
-const epLost = x => { const h = (x.sh || []).find(z => z.k === 'ep'); if (h && h.cost > 0) { poolEarn('lost', h.cost); h.cost = 0; } }; // ses parts d'une société fermée ne valent plus rien
-function payRank(x) { epLost(x); for (const n of x.notes || []) { const q = Math.min(Math.max(0, x.cash), n.v); if (q > 0) { x.cash -= q; payNote(n.k, q, false); } if (n.k === 'ep') poolEarn('lost', n.v - q); x.lostNotes = (x.lostNotes || 0) + n.v - q; } x.notes = []; if (x.cash > 0) { payShares({ ...x, whole: true }, x.cash); x.cash = 0; } }
+const epLost = x => { for (const z of x.sh || []) finLost(z.k, z.cost || 0); const h = (x.sh || []).find(z => z.k === 'ep'); if (h && h.cost > 0) { poolEarn('lost', h.cost); h.cost = 0; } }; // ses parts d'une société fermée ne valent plus rien
+function payRank(x) { epLost(x); for (const n of x.notes || []) { const q = Math.min(Math.max(0, x.cash), n.v); if (q > 0) { x.cash -= q; payNote(n.k, q, false); } if (n.k === 'ep') poolEarn('lost', n.v - q); finLost(n.k, n.v - q); x.lostNotes = (x.lostNotes || 0) + n.v - q; } x.notes = []; if (x.cash > 0) { payShares({ ...x, whole: true }, x.cash); x.cash = 0; } }
 
 // ================= Les étrangers =================
 const ownLaw = k => chosenOption('economy', k) || FOUNDING_CHOICES.economy[k].default;
@@ -604,4 +606,4 @@ function migrateGroups() {
 }
 function groupsInit() { if (!state.patrons) migrateGroups(); for (const a of ateliers()) if (!patrons().some(p => p.atelier === a.id)) { const [amb, style] = PATRONS.atelierAmb[a.id] || ['bat', 'siege']; newPatron({ atelier: a.id, country: engBase(a.id), amb, style, from: 'étranger' }); } }
 // Chaque mois, après les comptes des sociétés
-function groupsStep() { groupsInit(); groupsMonth(); notesMonth(); adminMonth(); worksCapitalMonth(); epMonth(); abroadMonth(); vcMonth(); casesMonth(); groupsRefresh(); }
+function groupsStep() { groupsInit(); groupsMonth(); notesMonth(); finsMonth(); adminMonth(); worksCapitalMonth(); epMonth(); abroadMonth(); vcMonth(); casesMonth(); groupsRefresh(); }

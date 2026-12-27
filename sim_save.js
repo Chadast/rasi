@@ -443,6 +443,12 @@ function migrateMachines() {
   for (const o of state.orders || []) { if (o.status !== 'open' || !o.product || !o.product.startsWith('m:')) continue; const m = machineOf(o.product.slice(2)), z = m && old[m.cls]; if (!z) continue; const f = MACHINES[o.product.slice(2)][3] || 1; o.recipe = { materials: { ...m.materials, iron: z.iron * f, tools: z.tools * f }, Q: (z.Q + 2 * MACHINE_CLASSES[m.cls].T) * f }; }
   addLog('Machines : presses, manèges et voies coûtent deux fois plus cher, la grosse mécanique trois fois, la vapeur cinq fois, surtout en fer et en outils. Les commandes déjà signées gardent leur prix. Au palier 5 de son métier, un site à feu passe désormais au charbon minéral et n’en revient que s’il manque.');
 }
+// Version 130 (27 décembre 2026) : le programme de l'Office court d'août à juillet ; celui d'une partie en cours va jusqu'en juillet, au rythme d'avant
+function migrateFinanceurs() {
+  const o = housingOffice(); state.fins = {}; if (!o || !o.plan) return; const P = o.plan;
+  if (P.status === 'draft') { o.next = P; delete o.plan; } else if (P.cal) { const end = P.cal.from + P.cal.n - 1; P.cal.n += ((PROG.cal.from - 1 - end % 12) % 12 + 12) % 12; }
+  addLog('Office du logement : l’état des besoins se fait en janvier, le programme s’annonce en mars et court d’août à juillet ; chaque mois, un tour de table finance les chantiers de dans trois mois. Le programme en cours va jusqu’en juillet.');
+}
 function migrateParts() {
   for (const x of state.firms || []) for (const h of x.sh || []) if (h.since === undefined) h.since = state.day;
   addLog('Les parts des sociétés s’achètent désormais par un protocole, à partir de 5 %. À la fin d’une concession, l’État peut prolonger, vendre les droits ou entrer dans la société.');
@@ -570,7 +576,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 129; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 130; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -663,6 +669,7 @@ function applyState(s) {
   if (fromVersion < 127) migrateParts();
   if (fromVersion < 128) migrateComptes();
   if (fromVersion < 129) migrateMachines();
+  if (fromVersion < 130) migrateFinanceurs();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

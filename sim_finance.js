@@ -840,6 +840,7 @@ const EXT_LABELS = {
   demurrage: 'Surestaries des navires au mouillage',
   penalties: 'Pénalités commerciales', guarantee: 'Douane saisie par un prêteur', foreign: 'Missions, passages et études à l’étranger',
   investment: 'Capitaux étrangers investis', houseProfit: 'Bénéfices renvoyés par les maisons de commerce',
+  finBack: 'Placements étrangers rendus',
   arms: 'Armes achetées à l’étranger', raids: 'Pillages de bandes venues de la frontière', departures: 'Épargne emportée au départ', remittances: 'Envois des travailleurs sous contrat',
 };
 const AUDIT_STEPS = {
