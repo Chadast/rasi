@@ -415,4 +415,4 @@ try { setupUi(); } catch (e) { console.error(e); toast('Page incomplète : recha
 setSpeed(0);
 render();
 resizeCanvas();
-updateResume();
+updateResume().then(() => { if (location.hash === '#parties') { history.replaceState(null, '', location.pathname + location.search); openSaves(); } }); // « Reprendre ma partie », depuis la page d'accueil

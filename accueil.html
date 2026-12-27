@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rasi, gouvernez un pays à partir de rien</title>
+<meta name="description" content="1860. On vous confie un territoire vierge. Un jeu de gestion d’État, dans le navigateur.">
+<meta property="og:title" content="Rasi">
+<meta property="og:description" content="1860. On vous confie un territoire vierge.">
+<meta property="og:image" content="https://rasi-chi.vercel.app/images/carte-1860.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f1ecdf; --ink: #1e2430; --text: #3a4250; --line: #cdc4ae; --prussian: #2f5a7a; --carmine: #b23a2e; --folder: #f2e3bd; --folder-edge: #cdb27a;
+    --display: 'Libre Caslon Display', Georgia, serif; --serif: 'Libre Caslon Text', Georgia, serif;
+    --c: clamp(34px, min(3vw, 4.75vh), 56px); /* une case de la carte : la mer de la page en est la suite */
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 var(--serif); }
+  h1, h2, h3, p { margin: 0; }
+  a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--carmine); outline-offset: 3px; }
+
+  /* Le cap, et la mer autour */
+  .cap { position: relative; height: calc(var(--c) * 21); overflow: hidden; background: url(images/mer.png) right 0 top 0 / var(--c) var(--c); }
+  .carte { position: absolute; top: 0; right: var(--c); width: calc(var(--c) * 20); height: calc(var(--c) * 20); }
+  .carte img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .carte .apres { clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0); }
+  .temps { position: absolute; right: calc(var(--c) * 6); bottom: calc(var(--c) * .3); width: calc(var(--c) * 8); display: flex; align-items: center; gap: 12px; padding: 7px 14px; background: var(--paper); border: 1.5px solid var(--ink); }
+  .temps input { flex: 1; min-width: 0; accent-color: var(--carmine); height: 24px; cursor: ew-resize; }
+  .cartouche { position: absolute; left: var(--c); top: calc(var(--c) * 3); width: min(calc(var(--c) * 10.4), calc(100vw - var(--c) * 20)); padding: 34px 38px 36px; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 0 0 0 5px var(--paper), 0 0 0 6.5px var(--ink); }
+  h1 { font: 400 clamp(86px, 9vw, 150px)/.9 var(--display); letter-spacing: .03em; margin-left: -4px; }
+  .phrase { font: 400 clamp(25px, 2.1vw, 33px)/1.22 var(--display); margin-top: 22px; text-wrap: balance; }
+  .suite { margin-top: 14px; color: var(--text); }
+  .agir { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+  .btn { display: inline-block; padding: 12px 18px; border: 1.5px solid var(--ink); color: var(--ink); text-decoration: none; font-weight: 700; }
+  .btn:hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .btn.jouer { background: var(--carmine); border-color: var(--carmine); color: #fff; padding-inline: 32px; }
+  .btn.jouer:hover { background: var(--ink); border-color: var(--ink); }
+  .cartouche small { display: block; margin-top: 16px; color: var(--text); font-size: 14.5px; }
+
+  /* Trois pages du jeu */
+  .pages { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 56px; max-width: 1360px; margin: 0 auto; padding: 88px 40px 80px; align-items: center; }
+  .choix { border-top: 1.5px solid var(--ink); }
+  .choix button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 20px 0; cursor: pointer; }
+  .choix h2 { font: 400 27px/1.2 var(--display); color: var(--prussian); }
+  .choix button[aria-pressed="true"] h2 { color: var(--ink); }
+  .choix p { color: var(--text); margin-top: 8px; display: none; }
+  .choix button[aria-pressed="true"] p { display: block; }
+  .choix button:hover h2 { color: var(--carmine); }
+  .vue img { width: 100%; height: auto; display: block; border: 1.5px solid var(--ink); }
+
+  .nouveau { background: var(--folder); border-top: 1px solid var(--folder-edge); border-bottom: 1px solid var(--folder-edge); }
+  .nouveau > div { max-width: 1360px; margin: 0 auto; padding: 56px 40px 60px; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 56px; }
+  .nouveau h2 { font: 400 34px/1.15 var(--display); }
+  .nouveau dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 12px 28px; }
+  .nouveau dt { color: var(--text); white-space: nowrap; }
+  .nouveau dd { margin: 0; max-width: 62ch; }
+  footer { max-width: 1360px; margin: 0 auto; padding: 44px 40px 56px; }
+
+  @media (max-width: 1000px) {
+    :root { --c: 5vw; }
+    .cap { height: auto; padding-top: calc(var(--c) * 19.7); padding-bottom: 34px; background-size: var(--c) var(--c); }
+    .carte { right: 0; }
+    .cartouche { position: relative; left: 0; top: 0; width: auto; margin: 0 20px; padding: 24px 22px 26px; }
+    h1 { font-size: 78px; }
+    .phrase { font-size: 26px; margin-top: 14px; }
+    .agir { margin-top: 20px; }
+    .btn { padding: 11px 18px; }
+    .temps { position: static; width: auto; margin-top: 20px; padding: 4px 0 0; border: 0; border-top: 1px solid var(--line); }
+    .pages { display: block; padding: 48px 20px 40px; }
+    .vue { margin-top: 24px; }
+    .nouveau > div { display: block; padding: 40px 20px; }
+    .nouveau dl { display: block; margin-top: 18px; }
+    .nouveau dt { font-size: 15px; } .nouveau dd { margin-bottom: 16px; }
+    footer { padding: 32px 20px 44px; }
+  }
+</style>
+</head>
+<body>
+<header class="cap">
+  <div class="carte" id="carte">
+    <img src="images/carte-1860.webp" alt="La carte de Rasi en 1860 : un cap de vingt cases, un fleuve, une lagune et une seule ville, la capitale" width="1400" height="1400">
+    <img class="apres" src="images/carte-1870.webp" alt="" width="1400" height="1400">
+  </div>
+  <div class="cartouche">
+    <h1>Rasi</h1>
+    <p class="phrase">1860. On vous confie un territoire vierge.</p>
+    <p class="suite">Un port, 800 habitants et une tutelle étrangère. À vous d’en faire un pays.</p>
+    <p class="agir"><a class="btn jouer" href="index.html">Jouer</a><a class="btn" href="index.html#parties">Reprendre ma partie</a></p>
+    <small>Dans le navigateur, sur ordinateur.</small>
+  </div>
+  <label class="temps" id="temps"><span>1860</span><input type="range" min="0" max="100" value="0" aria-label="Voir la carte dix ans plus tard"><span>1870</span></label>
+</header>
+
+<main>
+  <section class="pages">
+    <div class="choix">
+      <button aria-pressed="true" data-img="parapheur" data-alt="Une pièce du parapheur : ce qui se passe, ce qu’on peut faire et ce que cela coûte"><h2>Vous signez, les ministres exécutent</h2><p>Chaque pièce du parapheur dit ce qui se passe, ce que coûte chaque réponse, et ce qui arrive si vous ne faites rien.</p></button>
+      <button aria-pressed="false" data-img="commerce" data-alt="Le tableau des importations : produits, tonnes, valeur et clients"><h2>Rien n’arrive par magie</h2><p>Une brique vient par navire, passe le quai, puis prend la charrette jusqu’au chantier. Quand elle manque, vous savez où elle est bloquée.</p></button>
+      <button aria-pressed="false" data-img="pays" data-alt="Les neuf pays voisins comparés à Rasi : habitants, niveau de vie, salaires, achats et ventes"><h2>Vos voisins ont leur propre vie</h2><p>Neuf pays ont leurs familles, leurs champs et leurs prix. Ils vous vendent, vous prêtent, et s’installent chez vous.</p></button>
+    </div>
+    <div class="vue"><img id="vue" src="images/parapheur.webp" width="1800" height="1125" alt="Une pièce du parapheur : ce qui se passe, ce qu’on peut faire et ce que cela coûte"></div>
+  </section>
+
+  <section class="nouveau"><div>
+    <h2>Dernières nouveautés</h2>
+    <dl>
+      <dt>27 décembre</dt><dd>Un Office de construction bâtit pour l’État, et la loi dit s’il travaille seul, en concurrence ou plus du tout.</dd>
+      <dt>27 décembre</dt><dd>Le port tient ses comptes : ce qui entre, ce qui sort, pour qui et de quel pays.</dd>
+      <dt>26 décembre</dt><dd>Trois canaux et une agence du fleuve ouvrent la lagune aux chalands.</dd>
+      <dt>26 décembre</dt><dd>Des entreprises de travaux naissent au pays, face aux étrangères.</dd>
+    </dl>
+  </div></section>
+</main>
+<footer><a class="btn jouer" href="index.html">Jouer</a></footer>
+
+<script>
+  // Un lien de connexion reçu par e-mail peut arriver ici : le jeu sait le lire
+  if (/access_token=|error=|error_code=/.test(location.hash)) location.replace('index.html' + location.hash);
+  const carte = document.getElementById('carte'), temps = document.getElementById('temps'), cap = document.querySelector('.cap'), cartouche = document.querySelector('.cartouche'), petit = matchMedia('(max-width: 1000px)');
+  temps.querySelector('input').addEventListener('input', e => carte.style.setProperty('--p', e.target.value + '%'));
+  const place = () => (petit.matches ? cartouche : cap).append(temps); // sur un petit écran, la réglette va sous le titre
+  petit.addEventListener('change', place); place();
+  const vue = document.getElementById('vue'), choix = [...document.querySelectorAll('.choix button')];
+  for (const b of choix) b.addEventListener('click', () => { for (const x of choix) x.setAttribute('aria-pressed', x === b); vue.src = `images/${b.dataset.img}.webp`; vue.alt = b.dataset.alt; });
+</script>
+</body>
+</html>
