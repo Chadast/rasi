@@ -302,7 +302,7 @@ const adjStaff = f => Object.keys(staffUnit(f)).reduce((t, q) => t + (f.wanted[q
 function staffMode(f) {
   if (f.firm) return 'auto';
   const d = fxS('entDoctrine');
-  return d === 'mixte' ? 'auto' : d === 'etat' ? goalCovers(f) ? 'auto' : f.staffMode || 'fixed' : f.staffMode || 'auto'; // une cible règle elle-même l'effectif
+  return d === 'mixte' ? 'auto' : d === 'etat' ? goalCovers(f) ? 'auto' : f.staffMode || 'up' : f.staffMode || 'auto'; // « up », en État entrepreneur (27 décembre 2026) : le site embauche quand la demande monte et ne renvoie personne de lui-même ; avant, il restait gelé à son effectif de départ. Et // une cible règle elle-même l'effectif
 }
 // Plancher de l'État : au plus STAFFING.floorMaxShare (50 %) de l'effectif maximal du site, en personnes entières
 const staffFloorMax = f => Math.floor(Object.keys(staffUnit(f)).reduce((t, q) => t + maxOf(f, q), 0) * STAFFING.floorMaxShare + 1e-9);
@@ -372,7 +372,7 @@ function staffAdjustMonth() {
     // La famine appelle les fermes : le manque de vivres des ménages est une demande de plus (perspective du bien) ; un site vivrier embauche alors sans regarder sa marge
     const famine = isFoodSite(f) && !!state.hh && state.hh.coverage < HEALTH.famineBelow;
     f.cover = cover;
-    if (staffMode(f) !== 'auto' || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
+    if (staffMode(f) === 'fixed' || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
     const goal = !f.firm && goalCovers(f);
     if (!goal && !(o.expected > 1e-9) && !(o.stock > 1e-9)) continue; // ni demande ni stock : rien à lire
     const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);
@@ -384,7 +384,7 @@ function staffAdjustMonth() {
       if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
       if (!famine && !(f.goalPush && stateRuns()) && !workerPays(f, g)) { target = n; why = 'un ouvrier de plus ne rapporte pas son salaire'; }
     }
-    if (target === n) continue;
+    if (target === n || target < n && staffMode(f) === 'up') continue;
     // Chaque mois, l'effectif comble un quart de l'écart avec l'effectif voulu, à la hausse comme à la baisse (au moins une unité)
     const step = Math.max(1, Math.round(Math.abs(target - n) * (f.goalPush && stateRuns() ? GOAL.step : S.targetGap)));
     let n2;
@@ -429,12 +429,13 @@ function foremenWanted(f) {
   const n = f.wanted.N || 0;
   if (n <= FOREMAN.free) return 0;
   const base = siteValueMonth(f);
-  let k = 0;
-  while (k < maxOf(f, 'Q') && base * (supervisionFactor(n, k + 1) - supervisionFactor(n, k)) > offerOf(entOf(f), 'Q')) k++;
+  // le nombre qui laisse le plus au site (27 décembre 2026) : compter un par un s'arrêtait à zéro dans un grand site, où le premier contremaître seul ne change rien
+  const pay = offerOf(entOf(f), 'Q'); let k = 0, best = base * supervisionFactor(n, 0);
+  for (let i = 1; i <= maxOf(f, 'Q'); i++) { const v = base * supervisionFactor(n, i) - i * pay; if (v > best + 1e-9) { best = v; k = i; } }
   return k;
 }
 function foremenMonth() {
-  for (const f of state.facilities) { if (f.ruin || (!f.firm && staffMode(f) === 'fixed')) continue; f.wanted.Q = foremenWanted(f); }
+  for (const f of state.facilities) { if (f.ruin || (!f.firm && staffMode(f) !== 'auto')) continue; f.wanted.Q = foremenWanted(f); }
 }
 // Producteurs d'un bien, au pluriel (« fermes » pour les vivres)
 const producersName = g => { const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g); return t && ENTERPRISES[t] ? ENTERPRISES[t].name.replace(/ publi(que|c)s$/, '').toLowerCase() : 'producteurs'; };

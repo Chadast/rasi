@@ -234,7 +234,7 @@ function siteGlut(f, g) {
 // quatre à six fois le prix du marché (des planches à 373 pour 58, 24 décembre 2026) : il ne vendait plus, ne repartait plus, et les chantiers attendaient ces mêmes planches
 function fullRunCost(f, g) {
   const def = FACILITIES[f.type], staff = Object.fromEntries(Object.keys(staffUnit(f)).map(q => [q, maxOf(f, q)])), out = siteOutputMonth(def, staff), e = entOf(f); if (!(out > 0)) return null;
-  return (Object.entries(staff).reduce((t, [q, n]) => t + n * payOf(e, q), 0) / out + Object.entries(inputsOf(def, f)).reduce((t, [i, per]) => t + per * marketPrice(i), 0)) * BOURSE.fullRunMargin;
+  return (Object.entries(staff).reduce((t, [q, n]) => t + n * payOf(e, q), 0) / out + Object.entries(inputsOf(def, f)).reduce((t, [i, per]) => t + per * Math.min(marketPrice(i), (f.lastPaid || {})[i] || Infinity), 0)) * BOURSE.fullRunMargin; // sa matière au prix qu'il la paie vraiment : le prix du pays compte le charroi des autres (une scierie à côté de sa forêt payait son bois 27, on le lui comptait 44)
 }
 function askBounds(f, g) {
   if (f.house) { const p = housePrice(f.house, g); return { floor: p, ceil: p }; } // une maison de commerce fixe son prix elle-même (sim_maisons.js)
@@ -279,7 +279,10 @@ function bourseUpdatePrices(offers, demands) {
     const served = (a.full - a.res) / a.full, cur = bidPrice(f, a.good), st = stepOf(a.good), bound = bidBound(f, a.good);
     let next = cur;
     if (served >= 0.99) next = Math.max(cur * (1 - st), (f.lastPaid && f.lastPaid[a.good]) || 0);
-    else if (served < 0.5) next = cur * (1 + st);
+    else if (served < 0.5) { // mal servi : il va tout de suite jusqu'à l'offre restée sans preneur la moins chère, rendue chez lui, si sa borne le permet (27 décembre 2026) ; sinon il monte de 1 %
+      let best = Infinity; for (const o of offers) if (o.good === a.good && o.res > 0.01 && o.site !== a.site) best = Math.min(best, o.price + landCost(o.good, o.depot, a.depot));
+      next = Math.max(cur * (1 + st), best <= bound ? best + 1e-6 : 0);
+    }
     (f.bid = f.bid || {})[a.good] = Math.min(Math.max(next, 0), bound);
   }
 }

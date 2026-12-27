@@ -63,7 +63,7 @@ const foremanFactor = f => supervisionFactor(f.workers.N || 0, f.workers.Q || 0)
 const unsupervised = f => Math.max(0, (f.workers.N || 0) - FOREMAN.free - (f.workers.Q || 0) * FOREMAN.span);
 // Correctif du 1er décembre : en effectif fixe (État entrepreneur), les contremaîtres suivent les N, assez pour les encadrer tous
 const foremenFor = (f, n) => Math.min(maxOf(f, 'Q'), Math.max(0, Math.ceil((n - FOREMAN.free) / FOREMAN.span - 1e-9)));
-const foremenFollow = f => FACILITIES[f.type].max.Q === undefined && !f.firm && staffMode(f) === 'fixed';
+const foremenFollow = f => FACILITIES[f.type].max.Q === undefined && !f.firm && staffMode(f) !== 'auto';
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Postes d'un site à un niveau donné, avant le plafond de la terre
 // Lot BV4-6 : les recherches de main-d'œuvre divisent les postes N du site par leur facteur (laborFactor, au rendement de la pratique) ;

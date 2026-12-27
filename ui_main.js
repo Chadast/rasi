@@ -248,7 +248,7 @@ function setupUi() {
     }
     if (e.target.dataset.staffMode) {
       const f = facilityById(Number(e.target.dataset.staffMode));
-      f.staffMode = e.target.value === 'fixed' ? 'fixed' : 'auto';
+      if (e.target.value === 'up') delete f.staffMode; else f.staffMode = e.target.value === 'fixed' ? 'fixed' : 'auto';
       render();
       return;
     }

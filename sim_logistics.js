@@ -1422,7 +1422,7 @@ function latePenalty(payer, buyer, amount, why) {
 function transportGoods() {
   // Chaque entrepôt a sa flotte (charretiers payés par le Commerce) ; un trajet prend les charrettes de son entrepôt
   const free = new Map(warehouses().map(w => [w.id, cartsInService(w)]));
-  const short = new Set(), waiting = {}, waitingT = {};
+  const short = new Set(), waiting = {}, waitingT = {}; let near = false;
   // Les porteurs : des chômeurs qui portent à la journée (un emploi passe avant) ; leur nombre est compté sur tout le pays
   // Localisés (12 décembre 2026) : les chômeurs d'une case et de ses voisines, d'après leur population et le chômage du pays
   // Les chômeurs de la case de départ et de ses voisines (emploi par case : localEmployment, sim_labor.js), une fois par semaine
@@ -1455,6 +1455,8 @@ function transportGoods() {
       state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
       continue;
     }
+    // Sur la même case, rien à transporter (27 décembre 2026, demande de l'auteur) : ni charrette, ni prix, ni attente ; la marchandise change de dépôt tout de suite
+    if (cellOf(from) === cellOf(toD)) { if (!well) from.stock[o.good] = available - want; o.qty -= want; o.blocked = null; state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day, fee: 0, atelierMat: o.atelierMat }); near = true; continue; }
     noteFlow(from, toD, want * tonsOf(o));
     // Le rail entre deux gares de la même ligne (12 décembre 2026) : dans la limite de la capacité et du quota de la gare de départ
     if (from.lineId && toD.lineId && !(o.facility && !o.contract && !o.payer)) {
@@ -1581,4 +1583,5 @@ function transportGoods() {
   state.cartsUsed = warehouses().reduce((s, w) => s + w.cartsUsed, 0);
   state.cartsBlockedWeeks = Math.max(0, ...warehouses().map(w => w.blockedWeeks));
   state.transports = state.transports.filter(o => o.qty > 1e-6);
+  if (near) deliverArrivals();
 }

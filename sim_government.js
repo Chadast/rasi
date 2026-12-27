@@ -511,7 +511,7 @@ const REC_GEN = {
       // du stock qui s'accumule : réduire, ou trouver un débouché
       const ol = goodOutlook(g, e), cover = ol.coverSales; // invendus en semaines de ventes (perspective du bien, lot R10)
       if (u > 0 && cover !== null && cover > STAFFING.coverHigh) out.push({ key: 'unsold:' + t, prio: 60, title: `${ENTERPRISES[t].name} : du stock s’accumule`,
-        text: `${ENTERPRISES[t].name} gardent ${cargo(g, u)} invendus (${coverText(cover)} de ventes). ${sites.some(f => staffMode(f) === 'auto') ? 'L’ajustement automatique réduit leurs effectifs chaque mois ; ' : 'Leurs sites sont en effectif fixe : réduire l’effectif, ou '}chercher un débouché : accord commercial, vente à l’étranger.`, go: goTo('holdings') });
+        text: `${ENTERPRISES[t].name} gardent ${cargo(g, u)} invendus (${coverText(cover)} de ventes). ${sites.some(f => staffMode(f) === 'auto') ? 'L’ajustement automatique réduit leurs effectifs chaque mois ; ' : 'Leurs sites ne réduisent pas leur effectif d’eux-mêmes : le réduire, ou '}chercher un débouché : accord commercial, vente à l’étranger.`, go: goTo('holdings') });
       // le pays importe encore ce que l'entreprise produit : un site peut grandir
       else if (sites.length && b.imp + ol.exportUnmet.q > 0 && (cover === null || cover < STAFFING.coverLow)) {
         // le site qui peut grandir : un niveau d'abord, sinon une extension ; le plus de terre libre autour de lui

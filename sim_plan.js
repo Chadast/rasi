@@ -327,7 +327,7 @@ function objSteps(o, taken) {
       const t = produceFacility(a), def = t && FACILITIES[t];
       if (!t) break;
       // Des sites publics en effectif fixe sous leur maximum : les porter au maximum (fait à la validation)
-      for (const f of publicSites(t).filter(f => !f.ruin && staffMode(f) === 'fixed' && Object.keys(def.max).some(q => (f.wanted[q] || 0) < maxOf(f, q))))
+      for (const f of publicSites(t).filter(f => !f.ruin && staffMode(f) !== 'auto' && Object.keys(def.max).some(q => (f.wanted[q] || 0) < maxOf(f, q))))
         out.push(actionStep('staff:' + f.id, `Porter l’effectif de ${facilityName(f)} au maximum`, 'fait à la validation', { do: 'staffMax', facilityId: f.id }));
       const raw = rawMissing(t); // la matière d'abord : son site entre dans la marche à suivre, avant l'usine
       for (const g of raw) { const xs = siteSteps(rawMaker(g), gap() * (inputsOf(def)[g] || 0.1) * GOODS[g].tons, taken); out.push(...(xs.length ? xs : [actionStep('raw:' + g, `Trouver ${ofGood(g).replace(/^de |^d’/, m => m === 'de ' ? 'du ' : 'de l’')} d’abord : aucun lieu connu pour en produire`, 'Mines › Prospection')])); }

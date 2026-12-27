@@ -135,7 +135,7 @@ function describeInput(t) {
   if (ds.schoolWanted) return ['Instruction publique', `départs par an vers l’établissement spécialisé : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
   if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];
-  if (ds.staffMode) return ['Économie', `effectif de ${facilityName(facilityById(Number(ds.staffMode)))} : ${v === 'fixed' ? 'fixe' : 'automatique'}`];
+  if (ds.staffMode) return ['Économie', `effectif de ${facilityName(facilityById(Number(ds.staffMode)))} : ${v === 'fixed' ? 'fixe' : v === 'up' ? 'monte avec la demande' : 'automatique'}`];
   if (ds.staffMin) return ['Économie', `plancher d’effectif de ${facilityName(facilityById(Number(ds.staffMin)))} : ${v}`];
   if (ds.reserve) return ['Commerce', `réserve ${ofGood(ds.good)} à ${depotById(Number(ds.reserve)).name} : ${v}`];
   if (ds.policyRegime) return ['Commerce', `politique commerciale, ${TRADE_FAMILIES[ds.policyRegime].name.toLowerCase()} : ${TRADE_POLICY.regimes[v] || v}`];
