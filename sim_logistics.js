@@ -214,12 +214,11 @@ const chantierWant = (p, m) => {
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
-  // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
-  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false, own = false) => {
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, by = null, cap = false, noBuy = false, own = false) => {
     if (qty <= 0) return;
     cap = cap && !GOODS[good].well && !GOODS[good].fleet; // l'eau du puits n'a pas de prix ni de vendeur : elle garde son chemin
-    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : '') + (own ? ':own' : '') + (noBuy ? ':noBuy' : ''); // le volume à exporter est un besoin à part, jamais importé ; un acheteur qui ne couvre pas le prix de l'importation aussi (sinon le premier de la liste bloquait l'importation de tous les autres, 25 décembre 2026)
-    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy, own };
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (by ? ':' + by : '') + (cap ? ':cap' : '') + (own ? ':own' : '') + (noBuy ? ':noBuy' : ''); // le volume à exporter est un besoin à part, jamais importé ; un acheteur qui ne couvre pas le prix de l'importation aussi (sinon le premier de la liste bloquait l'importation de tous les autres, 25 décembre 2026)
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, by, cap, noBuy, own };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
@@ -228,7 +227,6 @@ function stockTargets() {
   for (const p of state.projects) {
     if (p.status !== 'active' || p.type === 'road' || !p.depotId || p.hold) continue; // un chantier suspendu faute de fonds ne réclame rien
     const d = depotById(p.depotId);
-    const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
     // Lot V4A-1b-chantiers (refait) : les matériaux du chantier ne sont plus un besoin d'État : il les demande lui-même à la bourse (chantierSpecs, sim_centrales.js)
     // Lot V4-B3 : les vivres du camp d'un chantier sont demandés à la bourse par le site du chantier (chantierSpecs)
   }
@@ -237,7 +235,7 @@ function stockTargets() {
     const def = FACILITIES[f.type];
   }
   // Lot V4A-1a : les intrants et les outils des unités de production ne sont plus acheminés d'office ; seul ce qui est resté sans preneur à la bourse
-  // et que le pays peut importer est un besoin (la Société nationale l'importe, sans licence), en plus de ce que le site a déjà payé par contrat
+  // et que le pays peut importer est un besoin (la Société nationale l'importe), en plus de ce que le site a déjà payé par contrat
   for (const n of [...(state.bourseNeeds || [])].sort((a, b) => !!a.noBuy - !!b.noBuy)) add(depotById(n.depotId), n.good, n.qty, null, false, false, null, false, !!n.noBuy, true); // noBuy : prix trop bas pour importer, le pays sert ce qu'il a ; ceux qui paient l'importation d'abord, le stock est à eux
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
@@ -307,7 +305,6 @@ function logistics() {
   state.supplyWhy = {}; // pourquoi un besoin reste sans source (lu par les chantiers bloqués, BV4-2)
   const port = portDepot();
   const shortfall = {}; // « bien|route » → quantité à importer
-  const licNeeds = {};  // « entreprise|bien » → ce qui manque, à importer sous licence
   const held = {}; // ce que chaque dépôt doit garder (réserves et besoins sur place) : non exportable, clé « dépôt:bien »
   const targets = stockTargets();
   state.capTargets = targets.filter(t => t.cap).map(t => ({ depotId: t.depot.id, good: t.good, qty: t.qty })); // lot V4A-1c : ce que la centrale d'achat public livre
@@ -318,7 +315,7 @@ function logistics() {
   const heldExport = {};
   for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
   for (const d of state.depots) if (d.demolished) evacuate(d, held);
-  // Plusieurs besoins d'un même bien dans un dépôt (une clé par entreprise, pour les licences) s'additionnent : chacun est
+  // Plusieurs besoins d'un même bien dans un dépôt s'additionnent : chacun est
   // comparé au stock du dépôt après les besoins qui le précèdent (lot R2e : trois fermes d'un dépôt se partageaient le tampon
   // d'outils d'une seule, et tournaient une semaine sur deux à 50 %)
   const cumNeed = {}, carry = {};
@@ -369,14 +366,6 @@ function logistics() {
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
     if (left > 0.01 && t.noBuy) continue; // lot V4E-2 : le prix maximal de l'acheteur ne couvre pas le prix rendu de l'importation
-    if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic && t.good !== 'tools') { // les outils ne demandent plus de licence (R2f) : la Société groupe et importe
-      if (!bestRoute(t.good, t.depot)) continue; // ne s'importe pas (charbon, minerai, argile…) : pas de licence possible
-      // Besoin d'une entreprise : la Société nationale n'importe que sous licence du Commerce
-      const k = t.lic + '|' + t.good;
-      const x = licNeeds[k] = licNeeds[k] || { lic: t.lic, good: t.good, left: 0, depot: t.depot };
-      x.left += left;
-      continue;
-    }
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport) {
       // Par la route la moins chère jusqu'à ce dépôt : la mer et le port, ou la terre et le poste frontière
       const b = bestRoute(t.good, t.depot);
@@ -397,11 +386,11 @@ function logistics() {
     if (!(g in localLeft)) localLeft[g] = localOutput(g) * LOGISTICS.importLeadWeeks;
     const local = Math.min(localLeft[g], shortfall[k]);
     localLeft[g] -= local;
-    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !worksOwner(s.owner) && !commissionShip(s) && !s.license && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
+    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !worksOwner(s.owner) && !commissionShip(s) && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
     let qty = Math.ceil(shortfall[k] - coming - local); // un lot lourd part sur plusieurs navires à la fois (100 t chacun, placeImport)
     if (qty <= 0) continue;
     // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
-    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !worksOwner(x.owner) && !commissionShip(x) && !x.license)) continue;
+    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !worksOwner(x.owner) && !commissionShip(x))) continue;
     // Les machines des améliorations : la Société les commande aux Ateliers et Chantiers du pays plutôt que de les importer (12 décembre 2026)
     if (g === 'machines') { state.importBlocked[g] = 'les machines se commandent aux Ateliers et Chantiers, par appel d’offres des chantiers'; continue; }
     if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; continue; }
@@ -410,16 +399,6 @@ function logistics() {
     if (err) state.importBlocked[g] = err;
     else { state.trade.imports[g] = (state.trade.imports[g] || 0) + qty; policyCount(g, qty); }
   }
-  // Licences : une entreprise qui a besoin d'une importation nouvelle la demande au Commerce. Ce qui reste libre
-  // dans les entrepôts du pays s'achète sans licence : on attend qu'il soit acheminé.
-  for (const k in licNeeds) {
-    const x = licNeeds[k];
-    if (freeInCountry(x.good) >= LOGISTICS.minNationalStock) continue;
-    const open = licOpen(x.lic, x.good);
-    if (open) { if (open.status === 'pending') state.importBlocked[x.good] = state.importBlocked[x.good] || `licence d’importation en attente au Commerce (${open.name})`; continue; }
-    requestLicense(x.lic, x.good, x.left, licMonthly(x.lic, x.good), x.depot.id);
-  }
-  shipLicenses();
   portTransit(held);
   exportSurplus(heldExport, held, targets);
 }
@@ -1288,7 +1267,7 @@ const tradeYear = (y = gameDate().getUTCFullYear()) => { const L = tradeLog(); i
 const tradeMonth = () => { const L = tradeLog(), d = gameDate(), k = d.getUTCFullYear() * 12 + d.getUTCMonth(); let m = L.m[L.m.length - 1]; if (!m || m.k !== k) { L.m.push(m = { k, day: state.day, it: 0, iv: 0, et: 0, ev: 0 }); if (L.m.length > 36) L.m.shift(); } return m; };
 // Pour qui : une entreprise de travaux importe pour les chantiers qu'elle bâtit, et pour les maisons des bourgs qu'elle trace
 function tradeFor(s) {
-  const a = worksOwner(s.owner), g = s.good; if (!a) return { [commissionShip(s) ? 'commission' : houseCountry(s.owner) ? 'maisons' : transportOwner(s.owner) || s.owner === 'snt' ? 'transport' : s.license ? 'societes' : s.owner === 'private' || s.forTraders && (g === 'food' || SHELF_GOODS.includes(g)) ? 'commercants' : s.owner === 'atelier' ? 'societes' : s.owner === 'snd' || s.owner === 'cap' ? 'distribution' : 'etat']: 1 };
+  const a = worksOwner(s.owner), g = s.good; if (!a) return { [commissionShip(s) ? 'commission' : houseCountry(s.owner) ? 'maisons' : transportOwner(s.owner) || s.owner === 'snt' ? 'transport' : s.owner === 'private' || s.forTraders && (g === 'food' || SHELF_GOODS.includes(g)) ? 'commercants' : s.owner === 'atelier' ? 'societes' : s.owner === 'snd' || s.owner === 'cap' ? 'distribution' : 'etat']: 1 };
   const W = {}, add = (k, q) => { if (q > 0) W[k] = (W[k] || 0) + q; }, o = housingOffice();
   for (const p of state.projects) if (p.btp === a.id && p.materials && p.materials[g] > 0 && (p.status === 'active' || p.status === 'queued')) { const A = p.agency && agencyById(p.agency), T = btpTop(p), c = tenderClient(T); add(A ? A.kind === 'office' ? 'logement' : 'programmes' : c === 'district' ? 'districts' : c === 'etat' ? 'etat' : 'societes', siteLeft(p, g)); }
   if (o) for (const L of o.lots || []) if (L.a === a.id && L.st === 'town') add('logement', (PROJECTS.houseBlock.materials[g] || 0) * PROG.plan.per * 2);

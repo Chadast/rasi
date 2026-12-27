@@ -133,21 +133,6 @@ const SEC_FN = {
   corpsWeeks: () => corpsWeeksHtml(),
   worksSummary: () => worksSummaryHtml(),
   waters: () => watersHtml(),
-  // Commerce : licences d'importation demandées par les entreprises et les commerçants
-  licenses: () => {
-    const L = state.licenses || [], pending = L.filter(l => l.status === 'pending');
-    const twoLicences = note('La licence d’importation est celle des entreprises (publiques ou privées) qui veulent un bien que ni le marché de détail ni la Société nationale n’ont. La licence de commerçant est autre chose : le droit d’avoir sa place de marché (Commerce › Marché intérieur) ; un commerçant achète à la Société nationale et ne demande aucune licence d’importation.');
-    let html = '<h3>Demandes en attente</h3>' + twoLicences;
-    html += pending.length ? '<table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur (sortie d’or)</th><th>Dans le pays</th><th>Décision</th></tr>'
-      + pending.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td><td>${licenseContext(l.good)}</td>`
-        + `<td>${licenseButtons(l)}</td></tr>`).join('') + '</table>'
-      : note('Aucune demande.');
-    const done = L.filter(l => l.status !== 'pending').slice(0, 8);
-    if (done.length) html += '<h3>Décisions récentes</h3><table class="grid"><tr><th>Date</th><th>Demandeur</th><th>Produit</th><th>Accordé</th><th>Suite</th></tr>'
-      + done.map(l => `<tr><td>${shortDate(l.decidedDay ?? l.day)}</td><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${l.status === 'refused' ? '<span class="warn">refusé</span>' : `${cargo(l.good, l.granted)} <small>(${fmt((l.share ?? l.granted / Math.max(1, l.qty)) * 100)} % de ${cargo(l.good, l.qty)})</small>`}</td>`
-        + `<td>${l.blocked ? `<span class="warn">${l.blocked}</span>` : l.toShip > 0.5 ? 'à importer' : state.ships.some(s => s.license === l.id) ? 'en mer' : l.status === 'refused' ? '—' : 'livré'}</td></tr>`).join('') + '</table>';
-    return html;
-  },
   roads: () => roadsPageHtml(),
   camps: () => campsPageHtml(),
   trSummary: () => transportSummaryHtml(),

@@ -87,6 +87,26 @@ function buildingCardHtml(type, est, mats, extra = []) {
       ${cardSection('Ce qu’il fait', S.does, `<p class="pc-sent">${S.sentence}</p>`)}${cardSection('Ce qu’il coûte, par chantier', S.cost)}${cardSection('Pour tourner', S.run)}${cardSection('Règles', S.rules)}</div>`;
 }
 
+// Une quantité courte : unités entières pour les caisses, sacs, têtes ; une décimale au plus pour le reste ; un tiret pour rien
+const qtyShort = (m, v) => v < 0.05 ? '—' : isWholeGood(m) ? fmt(Math.round(v)) : fmt(Math.round(v * 10) / 10);
+// ---------- Fiche de suivi de projet ----------
+// Un tableau quadrillé : `head` = titres, `rows` = lignes de cellules (la première à gauche, les autres à droite)
+const sheetTable = (head, rows, cls = '') => `<table class="calc ${cls}"><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table>`;
+const sheetRow = (cells, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+// Les matériaux d'un chantier (22 décembre 2026) : un seul tableau, où requis = utilisé + sur place + en route + commission + reste.
+// Seulement ce qui est à lui (8 décembre 2026) ; une ligne rouge dit pourquoi un matériau n'arrive pas.
+function materialsTable(p) {
+  const active = p.status === 'active', goods = Object.keys(p.materials).filter(m => p.materials[m] > 0), given = FOUNDING.commission.includes(p.type), late = [];
+  const rows = goods.map(m => {
+    const need = p.materials[m], used = p.consumed[m] || 0, com = given ? Math.min(need - used, commissionCover(p, m)) : 0;
+    const c = active ? chantierDemand(p, m) : { held: 0, mineRoad: 0, short: null };
+    const left = Math.max(0, need - used - com - c.held - c.mineRoad), stuck = c.short && left >= 0.05;
+    if (stuck) late.push(`<b>${GOODS[m].name}</b> : ${c.text}${c.others >= 0.05 ? ` (au dépôt, ${qtyShort(m, c.others)} à d’autres)` : ''}.`);
+    const state = used >= need - 1e-6 ? 'fini' : stuck ? c.short : left < 0.05 ? (com > 0 && c.held + c.mineRoad < 0.05 ? 'assuré' : c.mineRoad >= 0.05 ? 'en route' : 'tout est là') : !active ? 'pas commencé' : c.flow > 0.01 || c.mineRoad >= 0.05 ? 'en route' : 'assez pour l’instant';
+    return sheetRow([`${GOODS[m].name} <small>${GOODS[m].unit}</small>`, qtyShort(m, need), qtyShort(m, used), qtyShort(m, c.held), qtyShort(m, c.mineRoad), ...(given ? [qtyShort(m, com)] : []), qtyShort(m, left), state], stuck ? 'stuck' : '');
+  });
+  return sheetTable(['Matériau', 'Requis', 'Utilisé', 'Sur place', 'En route', ...(given ? ['Commission'] : []), 'Reste', 'État'], rows, 'state') + (late.length ? `<p class="warn calc-why">${late.join('<br>')}</p>` : '');
+}
 // Les machines d'un chantier (13 décembre 2026) : les commandes passées, sinon le devis des Ateliers
 function machinesLine(p) {
   if (!(p.materials && p.materials.machines > 0) || typeof projectMachines !== 'function' || !ateliers().length) return '';

@@ -134,9 +134,9 @@ function councilSituation(seat) {
     if (openHouses().length) { const g = houseCraft().sort((x, y) => houseShare(y) - houseShare(x))[0], h = g ? houseShare(g) : 0; add('Vendu par les maisons étrangères', g ? `${pc(h)} (${GOODS[g].name.toLowerCase()})` : 'peu', step(h, HOUSES.craftShare, 0.6), g ? `Les maisons étrangères vendent ${pc(h)} de ce que le pays achète en ${GOODS[g].name.toLowerCase()}.` : ''); }
   } else if (seat === 'commerce') {
     const M = state.merchants || [], bad = M.filter(x => (x.lossMonths || 0) >= 2).length, s = M.length ? bad / M.length : 0;
-    const ref = (state.licenses || []).filter(l => l.status === 'refused' && state.day - (l.decidedDay ?? l.day) <= 180).length;
+    const ref = importerList().filter(x => (derogOf(x.k) || {}).st === 'off').length;
     add('Commerçants en perte', M.length ? `${fmtP(bad)} sur ${fmtP(M.length)}` : '—', step(s, 0.3, 0.6), `${fmtP(bad)} commerçant${bad > 1 ? 's sur ' : ' sur '}${fmtP(M.length)} ${bad > 1 ? 'vendent' : 'vend'} à perte.`);
-    add('Licences refusées en six mois', fmtP(ref), step(ref, 2, 5), `${fmtP(ref)} demandes d’importation ont été refusées en six mois.`);
+    if (ref) add('Dérogations d’importation retirées', fmtP(ref), step(ref, 1, 3), `Vous avez retiré à ${fmtP(ref)} maison${ref > 1 ? 's' : ''} le droit d’importer.`);
     judge();
   } else if (seat === 'capital') {
     const bad = firms.filter(x => (x.lossMonths || 0) >= 3).length, s = firms.length ? bad / firms.length : 0;
@@ -231,9 +231,10 @@ function councilApply(law, changes, how, by) {
     const [m, k] = voletParts(key), opt = voletOption(key, o);
     if (m === 'council') C.maker = o;
     else {
-      state.foundings[m].choices[k] = o;
+      const was = voletCur(key); state.foundings[m].choices[k] = o;
       state.fxVersion = (state.fxVersion || 0) + 1;
       if (key === 'finance.base') { state.taxRate = opt.taxRate ?? START.taxRate; state.customsRate = opt.customsRate ?? TRADE_TAX.customs; } // les taux de départ de la nouvelle base
+      if (key === 'commerce.derogations') derogLawChanged(was, o);
       if (key === 'economy.doctrine') migrateMixedStaffing(); // en mixte, plus d'effectif fixe
     }
     journalOfficiel(m === 'council' ? 'governor' : m, by, `${L.name} : ${L.volets.find(v => v[0] === key)[1].toLowerCase()}`, `${opt.name} (${how})`);

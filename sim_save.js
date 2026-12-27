@@ -443,6 +443,15 @@ function migrateMachines() {
   for (const o of state.orders || []) { if (o.status !== 'open' || !o.product || !o.product.startsWith('m:')) continue; const m = machineOf(o.product.slice(2)), z = m && old[m.cls]; if (!z) continue; const f = MACHINES[o.product.slice(2)][3] || 1; o.recipe = { materials: { ...m.materials, iron: z.iron * f, tools: z.tools * f }, Q: (z.Q + 2 * MACHINE_CLASSES[m.cls].T) * f }; }
   addLog('Machines : presses, manèges et voies coûtent deux fois plus cher, la grosse mécanique trois fois, la vapeur cinq fois, surtout en fer et en outils. Les commandes déjà signées gardent leur prix. Au palier 5 de son métier, un site à feu passe désormais au charbon minéral et n’en revient que s’il manque.');
 }
+// Version 132 (27 décembre 2026) : les licences disparaissent, la loi sur les importations les remplace ; une partie en cours garde ce qu'elle pouvait faire (concession permise, dérogations d'office)
+function migrateImportLaw() {
+  const F = (state.foundings || {}).commerce, C = state.council, old = 'commerce.imports'; if (F && F.choices) { delete F.choices.imports; F.choices.monopole = 'concession'; F.choices.derogations = 'office'; }
+  delete state.licenses; for (const f in state.tradePolicy || {}) if (state.tradePolicy[f].regime === 'licence') delete state.tradePolicy[f].regime;
+  if (C) { const ok = x => !(x.changes && old in x.changes); for (const L of [C.next && C.next.items, C.decrees, C.papers]) if (L) for (let i = L.length - 1; i >= 0; i--) if (!ok(L[i])) L.splice(i, 1); for (const k of Object.keys(C.asked || {})) if (k.startsWith(old)) delete C.asked[k]; if (Array.isArray(C.pledges)) C.pledges = C.pledges.filter(p => p.key !== old); }
+  const J = state.justice; if (J) { J.trials = (J.trials || []).filter(t => t.kind !== 'licence'); if (J.verdict && J.verdict.kind === 'licence') J.verdict = null; }
+  state.fxVersion = (state.fxVersion || 0) + 1;
+  addLog('Loi sur les importations : elle remplace les licences, que plus personne ne demandait. Elle dit si la Société de distribution peut être confiée à un concessionnaire, et qui d’autre a le droit d’importer.');
+}
 // Version 131 (27 décembre 2026) : le registre des importateurs commence vide, toutes les dérogations sont accordées
 function migrateImports() {
   state.derog = {}; state.impBook = null; impBook();
@@ -581,7 +590,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 131; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 132; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -676,6 +685,7 @@ function applyState(s) {
   if (fromVersion < 129) migrateMachines();
   if (fromVersion < 130) migrateFinanceurs();
   if (fromVersion < 131) migrateImports();
+  if (fromVersion < 132) migrateImportLaw();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

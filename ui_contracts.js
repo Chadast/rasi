@@ -108,7 +108,7 @@ function contractListHtml(list) {
 // Les charrettes et les flux sont chez la Société des charrettes, l'agrandissement d'un entrepôt chez son propriétaire.
 const entLink = (t, l) => `<a href="#" class="lk" data-action="open-enterprise" data-type="${t}">${l}</a>`;
 const shipsWaiting = () => state.ships.filter(s => s.status === 'anchor');
-const shipOwner = s => s.license ? 'une société' : { private: 'commerçants', snd: 'distribution', snt: 'charrettes', commission: 'commission', cap: 'centrale d’achat', atelier: 'un Atelier' }[s.owner] || (worksOwner(s.owner) ? worksOwner(s.owner).name : houseCountry(s.owner) ? `maison ${affDe(houseM(houseCountry(s.owner)).name)}` : 'l’État');
+const shipOwner = s => ({ private: 'commerçants', snd: 'distribution', snt: 'charrettes', commission: 'commission', cap: 'centrale d’achat', atelier: 'un Atelier' })[s.owner] || (worksOwner(s.owner) ? worksOwner(s.owner).name : houseCountry(s.owner) ? `maison ${affDe(houseM(houseCountry(s.owner)).name)}` : 'l’État');
 const dayMonth = d => shortDate(d).replace(/ \d{4}$/, '');
 // Le ministère lui-même, en trois lignes : la même colonne dans tous les résumés
 const ownMinistryHtml = id => { const P = topProjects().filter(p => p.ministry === id && statePaid(p) && p.status === 'active').length; return `<h3>Le ministère</h3><table>${row('Confiance du ministre', `<span title="${esc(trustWhy(id))}">${trustWord(id)}</span>`)}${opexNeed(id) ? row('Fonctionnement par mois', `${eN(opexRunning(id))} <small>${fmtP(funded(id) * 100)} % du besoin</small>`) : ''}${row('Chantiers portés', P ? `${fmt(P)} en cours ${goBtn('Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')}</table>`; };
@@ -301,21 +301,12 @@ function updateQuotes() {
 }
 // Commerce › Importations › Qui importe : le monopole, celui qui le tient, et les dérogations une à une (27 décembre 2026)
 const DEROG_TIP = 'Accordée : elle importe pour son usage.\nLimitée : une valeur au plus par mois, au prix mondial.\nRetirée : elle n’importe plus et achète au marché du pays. Ce qui est en mer arrive.';
-function importerList() {
-  const L = btpAll().map(a => ({ k: 'works:' + a.id, n: a.name, use: a.btp.shop ? 'son atelier' : 'ses chantiers', end: a.public ? 'avec l’Office' : a.guest || a.home ? 'à son départ' : 'à sa fermeture' }));
-  for (const h of houseList()) if (h.status === 'open') L.push({ k: houseKey(h.c), n: cap1(houseName(h.c)), use: 'vendre ici', end: 'à son départ' });
-  if (state.snt) L.push({ k: 'snt', n: NATIONAL_TRANSPORT.name, use: 'ses charrettes', end: 'jamais' });
-  if (state.stf) L.push({ k: 'stf', n: boatName(state.stf), use: 'ses chalands', end: 'jamais' });
-  for (const B of boats()) L.push({ k: 'boat:' + B.id, n: boatName(B), use: 'ses chalands', end: 'à son départ' });
-  for (const r of railLines()) L.push({ k: 'rail:' + r.id, n: r.name || 'Chemin de fer', use: 'ses locomotives et wagons', end: 'avec la ligne' });
-  return L;
-}
 function importersHtml() {
   const B = impBook(), v = x => x >= 0.5 ? fmt(Math.round(x)) : '—', C = concOf(), free = C ? concFree() : '', L = importerList().sort((a, b) => (B.year[b.k] || 0) - (B.year[a.k] || 0)), D = L.reduce((t, x) => t + (B.year[x.k] || 0), 0);
   const top = k => Object.entries(B.g[k] || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => GOODS[g].name.toLowerCase()).join(', ') || '—';
-  const line = x => { const S = derogOf(x.k), st = S ? S.st : 'on'; return `<tr><td>${x.n}</td><td>${x.use}</td><td>${top(x.k)}</td><td>${v(B.m[x.k])}</td><td>${v(B.year[x.k])}</td><td><select data-derog="${x.k}">${Object.entries(DEROG).map(([k, n]) => `<option value="${k}"${k === st ? ' selected' : ''}>${n}</option>`).join('')}</select>${st === 'cap' ? ` <input type="number" min="0" step="100" value="${Math.round(S.cap)}" data-derog-cap="${x.k}" class="small wide" title="valeur au plus par mois">` : ''}</td><td>${x.end}</td></tr>`; };
-  return finTile([['Le monopole d’État', C ? cap1(concName(C.who)) : 'Société publique'], [`La Société, en ${B.y}`, v(B.year.snd)], [`L’État lui-même, en ${B.y}`, v(B.year.state)], [`Par dérogation, en ${B.y}`, v(D)], ...(C ? [['Deux semaines de vivres', free ? 'suspendu' : C.foodLow ? 'pas tenu' : 'tenu', C.foodLow && !free ? 'neg' : '']] : [])])
+  const law = derogLaw(), line = x => { const S = derogOf(x.k), st = derogSt(x.k), shut = law === 'aucune' && !derogOwn(x.k); return `<tr><td>${x.n}</td><td>${x.use}</td><td>${top(x.k)}</td><td>${v(B.m[x.k])}</td><td>${v(B.year[x.k])}</td><td><select data-derog="${x.k}"${shut ? ' disabled title="La loi n’en accorde aucune."' : ''}>${st === 'wait' ? '<option value="wait" selected>Demandée</option>' : ''}${Object.entries(DEROG).map(([k, n]) => `<option value="${k}"${k === st ? ' selected' : ''}>${n}</option>`).join('')}</select>${st === 'cap' ? ` <input type="number" min="0" step="100" value="${Math.round(S.cap)}" data-derog-cap="${x.k}" class="small wide" title="valeur au plus par mois">` : ''}</td><td>${x.end}</td></tr>`; };
+  return finTile([['Le monopole d’État', C ? cap1(concName(C.who)) : 'Société publique'], ['Les dérogations', voletOption('commerce.derogations', law).name], [`La Société, en ${B.y}`, v(B.year.snd)], [`L’État lui-même, en ${B.y}`, v(B.year.state)], [`Par dérogation, en ${B.y}`, v(D)], ...(C ? [['Deux semaines de vivres', free ? 'suspendu' : C.foodLow ? 'pas tenu' : 'tenu', C.foodLow && !free ? 'neg' : '']] : [])])
     + (free ? `<p><small>${cap1(free)} : ${concName(C.who)} n’a pas à tenir son stock.</small></p>` : '')
     + `<table class="grid even imps" data-limit="12"><tr><th>Dérogation</th><th>Pour</th><th>Ses premiers biens</th><th title="Au prix mondial.">Ce mois</th><th title="Au prix mondial.">En ${B.y}</th><th title="${esc(DEROG_TIP)}">Elle est</th><th>Prend fin</th></tr>${L.map(line).join('')}</table>`
-    + `<p><small>La Société de distribution importe pour tous les autres : les entreprises et les commerçants passent par elle, avec une licence. ${goBtn('Licences', 'commerce', 'Importations', 'Licences d’importation')} · ${goBtn('Fermer ou plafonner un bien', 'commerce', 'Importations', 'Politique commerciale')}</small></p>`;
+    + `<p><small>La Société de distribution importe pour tous les autres. ${lawsLink('Loi sur les importations')} · ${goBtn('Fermer ou plafonner un bien', 'commerce', 'Importations', 'Politique commerciale')}</small></p>`;
 }

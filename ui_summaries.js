@@ -191,7 +191,7 @@ function justiceCourtsHtml() {
   return '<h3>Tribunaux</h3>' + finTile([['Affaires portées par mois', fmtP(J.brought || 0)], ['Jugées au tribunal', `${fmtP(Math.min(J.judged, courtCapacity()))} sur ${fmtP(courtCapacity())} possibles`], ['Jugées au village', P.length ? `${fmtP(J.peace || 0)} sur ${fmtP(peaceCapacity())} possibles` : '—'], ['En attente', fmtP(J.pending), J.delay > JUSTICE.fairMonths ? 'neg' : ''], ['Délai', jMonths(J.delay), J.delay > JUSTICE.fairMonths * 2 ? 'neg' : '']]) + finSplit(a, b);
 }
 // Les affaires qui ont un nom : à gauche la liste, à droite celle qu'on ouvre
-const CASE_KIND = { terre: 'Un champ pris', licence: 'Une licence refusée', garde: 'Une garde trop longue', litige: 'Un litige' };
+const CASE_KIND = { terre: 'Un champ pris', licence: 'Une licence refusée', derog: 'Un droit d’importer retiré', garde: 'Une garde trop longue', litige: 'Un litige' };
 function caseRows(past) {
   const J = justiceState(), G = casesState();
   if (past) return [...(J.past || []).map((e, i) => ({ id: 'e' + i, day: e.day, kind: CASE_KIND[e.kind] || 'Une affaire', who: e.kind === 'litige' ? e.who : `${e.who} contre l’État`, sum: e.sum, how: e.how, text: e.text, paid: e.paid })),

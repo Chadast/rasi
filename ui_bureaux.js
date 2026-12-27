@@ -60,7 +60,7 @@ function ministryHtml(host) {
   const b = BUREAUS.find(x => x.id === host), secs = SECRETARIATS[id].filter(([n]) => n !== 'Corps des ouvriers' || !corpsGone()); // les entreprises seules : plus de corps à régler
   const cur = secs.find(([n]) => n === ui.secs[id]) ? ui.secs[id] : secs.find(([n]) => n === SEC_RENAMED[id + '|' + ui.secs[id]]) ? SEC_RENAMED[id + '|' + ui.secs[id]] : secs[0][0];
   const n = ports.reduce((t, p) => t + visibleDossiers(p).length, 0);
-  const portTabs = ports.length > 1 ? `<nav class="portfolios"><span>Portefeuilles</span>${ports.map(p => { const k = visibleDossiers(p).length + (p === 'commerce' || (p === host && host === 'commerce') ? licPending().length : 0);
+  const portTabs = ports.length > 1 ? `<nav class="portfolios"><span>Portefeuilles</span>${ports.map(p => { const k = visibleDossiers(p).length;
     return `<button data-action="open-portfolio" data-id="${host}" data-pid="${p}" class="${p === id ? 'active' : ''}">${bureauName(p)}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`; }).join('')}`
     + `<small>${fmt(ports.length)} portefeuilles : efficacité ${fmtP(hqFactor(host) * 100)} %. Bâtir un siège en détache un.</small></nav>` : '';
   let portNote = '';
@@ -70,7 +70,7 @@ function ministryHtml(host) {
       + (p ? `${PROJECTS[type].name} : <a href="#" data-action="open-project" data-id="${p.id}">${statusText(p)}</a>` : button('prepare', `Préparer : ${PROJECTS[type].name.toLowerCase()}`, `data-type="${type}"`)) + '</p>';
   }
   const tabs = secs.map(([name]) => {
-    const k = visibleDossiers(id).filter(d => DOSSIER_SEC[d.type] === name).length + (name === 'Importations' ? licPending().length : 0);
+    const k = visibleDossiers(id).filter(d => DOSSIER_SEC[d.type] === name).length;
     return `<button data-action="open-sec" data-id="${id}" data-sec="${name}" class="${name === cur ? 'active' : ''}">${name}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`;
   }).join('');
   // Seconde rangée : les pages de la direction ouverte (s'il y en a plusieurs)
@@ -323,16 +323,6 @@ function alertLink(a) {
 function recsLineHtml(ministry) {
   const n = parapheurQueue().filter(p => p.ministry === ministry).length;
   return n ? `<p>${fmt(n)} pièce${n > 1 ? 's' : ''} de ce ministère attend${n > 1 ? 'ent' : ''} au parapheur du Gouverneur ${button('para-open', 'Ouvrir le parapheur', 'class="small"')}</p>` : '';
-}
-// Décision sur une licence : tout accorder, une part au choix (case en %, 50 par défaut), ou refuser
-const licenseButtons = l => `${button('license', 'Accorder', `data-id="${l.id}" data-share="1"`)} `
-  + `<input type="text" inputmode="numeric" class="small" value="50" data-lic-pct="${l.id}" title="Part accordée, en %" aria-label="Part accordée, en %"> % `
-  + `${button('license', 'Accorder ce %', `data-id="${l.id}" data-pct=""`)} ${button('license', 'Refuser', `data-id="${l.id}" data-share="0"`)}`;
-// Pour juger une demande : ce que le pays a déjà en stock et ce qu'il produit par mois
-function licenseContext(g) {
-  const stock = nationalStock(g) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
-  const prod = goodMonth(g).prod;
-  return `${cargo(g, stock)} en stock${prod >= 0.5 ? `, ${cargo(g, prod)} produits par mois` : ''}`;
 }
 // Le Cabinet : le mandat, le registre, les décisions prises et les rapports annuels. Ce qui attend une décision est au parapheur.
 function governorSummary() {

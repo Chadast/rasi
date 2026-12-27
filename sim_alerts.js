@@ -243,8 +243,8 @@ function computeAlerts() {
     if (loyaltyOf(id) < LOYALTY.warnBelow) add('loyal:' + id, 1, `Le ministre ${duMinistere(id)} ne vous fait presque plus confiance${trustWhy(id) ? ` : ${trustWhy(id)}` : ''}.`, goTo(id), { id: 'loyal', noun: 'ministres prêts à partir', name: bureauName(id) });
     if (opexNeed(id) && funded(id) < BUDGET.underfundedBelow) add('fund:' + id, 1, `Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`, goTo('finance', 'Budget'), { id: 'fund', noun: 'ministères sous-financés', name: `${bureauName(id)} (${fmt(funded(id) * 100)} %)` });
   }
-  { const n = visibleDossiers(null).length + (state.licenses || []).filter(l => l.status === 'pending').length;
-    if (n) add('requests', 0, `${fmtP(n)} demande${n > 1 ? 's' : ''} des ministères attend${n > 1 ? 'ent' : ''} votre décision (dossiers, concessions, licences).`, { action: 'goto', id: 'governor', page: 'Demandes des ministères' }); }
+  { const n = visibleDossiers(null).length;
+    if (n) add('requests', 0, `${fmtP(n)} demande${n > 1 ? 's' : ''} des ministères attend${n > 1 ? 'ent' : ''} votre décision (dossiers, concessions).`, { action: 'goto', id: 'governor', page: 'Demandes des ministères' }); }
   { const n = (state.recs || []).filter(r => r.status === 'new').length;
     if (n) add('recs', 2, `${fmtP(n)} recommandation${n > 1 ? 's' : ''} des ministres à lire.`, { action: 'goto', id: 'governor', page: 'Recommandations des ministres' }); }
   if (waitingDossiers().length) add('wdos', 2, `${fmt(waitingDossiers().length)} dossier(s) en attente de financement : ils reviendront quand la dépense sera payable.`, fin);

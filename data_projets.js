@@ -485,7 +485,7 @@ const PROJECTS = {
     description: 'Salles de dessin et magasins des Travaux publics : les chantiers publics tournent à plein.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
   hqCommerce: { cat: 'administration', name: 'Bureau du commerce', ministry: 'commerce', site: 'coast', hq: true,
-    description: 'Bureau du commerce : licences, commerçants, marchés et commandes spéciales.',
+    description: 'Bureau du commerce : importations, commerçants, marchés et réserve.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
   marketBase: { cat: 'urbanisme', name: 'Marché (30 places)', ministry: 'commerce', site: 'market', repeatable: true,
     description: 'Un marché complet, en un seul chantier : 10 boutiques de vivres, 10 boutiques de la maison (habits, poterie, appareils, savon) et 10 dépôts (bois, matériaux, meubles). Il s’allonge ensuite par tranches de 10.',

@@ -148,9 +148,6 @@ const RECOMMENDATIONS = {
   autonomyMonths: 6,     // moins de 6 mois d'autonomie de trésorerie
   idleTreasuryMonths: 24, // plus de 2 ans de dépenses courantes qui dorment au Trésor
 };
-// Licences d'importation (contrôle des changes) : la Société nationale de distribution est la seule importatrice ;
-// une entreprise qui a besoin d'une nouvelle importation la demande au Commerce, pour 3 mois de besoins (4 si la traversée est longue)
-const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 4 };
 // Politique commerciale par famille de produits (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
 // plafond en valeur par mois (au prix mondial), stock de sécurité au port d'arrivée en semaines de consommation du pays
 const TRADE_FAMILIES = {
@@ -167,7 +164,8 @@ const TRADE_FAMILIES = {
   household: { name: 'Savon, meubles et appareils', goods: ['soap', 'furniture', 'appliances', 'pottery'] },
 };
 const TRADE_POLICY = {
-  regimes: { licence: 'Sous licence', open: 'Libre', capped: 'Plafonné', closed: 'Fermé' },
+  regimes: { open: 'Ouvert', capped: 'Plafonné', closed: 'Fermé' },
+  derogCap: 2000, // la limite proposée, par mois, à un importateur qui demande sa dérogation
   maxSafetyWeeks: 26,
 };
 // Zone du quai : entrepôts et abris en planches, entretenus par le Commerce (t par mois selon le niveau du port)
@@ -509,7 +507,7 @@ const FOUNDING_STORY = {
 //  additions : attract (attractivité de tous les canaux), compensationPerHa (indemnité par hectare d'emprise d'un nouveau site),
 //    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (1 : quotas tenus par des gardes-pêche), fishRest (1 : repos d'octobre),
 //    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax, landTaxPlace ;
-//  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder, licenseMode,
+//  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder,
 //    publicLevels, privateMining, entDoctrine ; relations (une fois, à la fondation).
 const FOUNDING_CHOICES = {
   governor: {
@@ -597,11 +595,15 @@ const FOUNDING_CHOICES = {
     } },
   },
   commerce: {
-    // Régime d'exportation : l'office de commercialisation et la taxe à l'export arrivent avec leur lot (libre en attendant)
-    imports: { name: 'Régime d’importation', default: 'cas', options: {
-      cas:    { name: 'Licences au cas par cas', text: 'Chaque demande de licence d’importation attend votre décision.' },
-      auto:   { name: 'Licences automatiques', text: 'Toute licence demandée est accordée en entier, sans passer par vous : l’or sort sans contrôle.', licenseMode: 'auto' },
-      strict: { name: 'Rationnement', text: 'Toute licence demandée est accordée à moitié, sans passer par vous : l’or est économisé, les pénuries guettent.', licenseMode: 'strict' },
+    // L'importation est un monopole d'État (décisions de l'auteur, 27 décembre 2026) ; remplace les licences, que plus personne ne demandait
+    monopole: { name: 'Monopole d’importation', default: 'public', options: {
+      public:     { name: 'Monopole public', text: 'La Société de distribution importe pour tout le pays et reste à l’État : ses bénéfices, et ses pertes. Une concession en cours s’arrête.' },
+      concession: { name: 'Monopole en concession', text: 'L’État peut confier la Société pour dix ans à un groupe du pays ou à une maison étrangère, qui y met son argent, garde le bénéfice et porte les pertes. Il peut aussi la garder.' },
+    } },
+    derogations: { name: 'Dérogations au monopole', default: 'office', options: {
+      office:  { name: 'Accordées d’office', text: 'Une entreprise de travaux ou une maison de commerce importe pour son usage dès qu’elle s’installe. Vous pouvez limiter ou retirer chaque dérogation.' },
+      demande: { name: 'Sur demande', text: 'Une nouvelle entreprise de travaux du pays attend votre accord pour importer. Ceux qui importent déjà gardent leur droit. Une maison de commerce le reçoit quand vous la laissez s’installer. Les entreprises d’ingénierie ont un statut à part, et les compagnies de transport font venir leur matériel.' },
+      aucune:  { name: 'Aucune', text: 'Tout passe par la Société de distribution : les entreprises de travaux du pays achètent au marché, et les maisons de commerce ne font plus qu’exporter. Les entreprises d’ingénierie ont un statut à part, et les compagnies de transport font venir leur matériel.' },
     } },
   },
   agriculture: {
@@ -621,8 +623,8 @@ const FOUNDING_CHOICES = {
   },
   economy: {
     etrangers: { name: 'Ce qu’un étranger peut posséder', default: 'minoritaire', quiet: true, options: {
-      ferme: { name: 'Presque rien', text: 'Un étranger ne prend jamais plus de cinq pour cent d’une société.' },
-      minoritaire: { name: 'Une part, jamais la majorité', text: 'Un étranger peut prendre jusqu’à 49 % d’une société. Au-delà de cinq pour cent, les Finances répondent à chaque offre.' },
+      ferme: { name: 'Presque rien', text: 'Un étranger ne prend jamais plus de cinq pour cent d’une société, et plus aucune entreprise d’ingénierie étrangère ne s’installe. Celles qui sont là ont un statut à part.' },
+      minoritaire: { name: 'Une part, jamais la majorité', text: 'Un étranger peut prendre jusqu’à 49 % d’une société. Au-delà de cinq pour cent, les Finances répondent à chaque offre. Les entreprises d’ingénierie ont un statut à part.' },
       ouvert: { name: 'Tout', text: 'Un étranger peut racheter une société entière. Son argent entre, et ses bénéfices repartent.' },
     } },
     concurrence: { name: 'Taille limite d’un groupe', default: 'aucune', quiet: true, options: {
@@ -693,7 +695,7 @@ FOUNDING_CHOICES.justice = {
     aucun: { name: 'Aucun', text: 'Personne ne peut attaquer une décision de l’État.' },
     gouverneur: { name: 'Devant le Gouverneur', text: 'Les plaintes contre l’État vous arrivent : vous donnez raison, et le Trésor paie, ou vous rejetez.' },
     moitie: { name: 'Au tribunal, moitié payée', text: 'Le tribunal juge l’État. S’il perd, le Trésor paie la moitié de ce qui était demandé.' },
-    entiere: { name: 'Au tribunal, tout payé', text: 'Le tribunal juge l’État. S’il perd, le Trésor paie tout ce qui était demandé, et un refus de licence tombe.' },
+    entiere: { name: 'Au tribunal, tout payé', text: 'Le tribunal juge l’État. S’il perd, le Trésor paie tout ce qui était demandé, et une dérogation d’importation retirée est rendue.' },
   } },
   acces: { name: 'Accès au juge', default: 'capitale', options: {
     capitale: { name: 'À la capitale', text: `Un seul tribunal, à la capitale. Plein effet jusqu’à ${JUSTICE.fullKm} km, nul à ${JUSTICE.zeroKm} km.` },
@@ -947,7 +949,7 @@ const MINISTRY_OPEX = {
   school:   { label: 'Ministère, écoles et bourses', staff: { Q: 1, N: 1 }, offices: true, training: true, effect: 'Classes tenues', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, gendarmerie, armée de terre', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
-  commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
+  commerce: { label: 'Bureau des importations et des marchés', staff: { Q: 1 }, effect: 'Importations et marchés', floor: 0 },
   agriculture: { label: 'Ministère (les gardes-pêche et les gardes forestiers sont des corps de la Défense)', effect: 'Notes et rapports', floor: 0 },
   economy:  { label: 'Ministère, et Institut des statistiques', staff: { Q: 2 }, offices: true, effect: 'Relevés de l’Institut', floor: 0 },
   mines:    { label: 'Service des mines', effect: 'Notes et rapports', floor: 0 },
@@ -1055,7 +1057,7 @@ const BUREAUS = [
   { id: 'districts', name: 'Districts', group: 'Institutions', role: 'Une direction par district, son chef, votre consigne.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
-  { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Licences, commerçants, marchés et commandes spéciales auprès de la Société nationale.' },
+  { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Importations, commerçants, marchés et réserve.' },
   { id: 'transport', name: 'Transports', group: 'Ministères', role: 'Les ports, les navires et les stocks.' },
   { id: 'industry', name: 'Industrie', group: 'Ministères', role: 'Les ateliers : sciage, briques, savon, charbon de bois, fer, outils.' },
   { id: 'mines', name: 'Mines', group: 'Ministères', role: 'Carrières, mines de fer et prospection du sous-sol.' },
@@ -1191,7 +1193,7 @@ const MINISTRIES = {
     ['Produits', [['Produits', ['@fn:productsPage']]]],
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Imports et exports', [['Imports et exports', ['@fn:tradeBoard']]]],
-    ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Qui importe', ['@fn:importers']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
+    ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Qui importe', ['@fn:importers']], ['Routes', ['Routes']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Réserve stratégique', [['Réserve stratégique', ['@fn:reserve']]]],
     ['Marché intérieur', [['Districts', ['@fn:districtsTrade']], ['Prix du pays', ['@fn:countryPrices']]]],
     ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']], ['Archive', ['@fn:contractArchive']]]],
@@ -1332,7 +1334,8 @@ const COUNCIL_LAWS = [
   { id: 'nationalite', type: 'gens', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Droit d’entrer'], ['interior.statut', 'Priorité à l’embauche'], ['interior.refugies', 'Accueil des réfugiés']] },
   { id: 'ressources', type: 'eco', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'Propriété du sous-sol'], ['agriculture.forets', 'Coupe de la forêt'], ['agriculture.peche', 'Règles de pêche']] },
   { id: 'finances', type: 'argent', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Emprunts de l’État'], ['finance.reserve', 'Ce que l’épargne garde']] },
-  { id: 'impots', type: 'argent', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
+  { id: 'impots', type: 'argent', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt']] },
+  { id: 'importations', type: 'eco', name: 'Loi sur les importations', ministry: 'commerce', volets: [['commerce.monopole', 'Qui tient le monopole'], ['commerce.derogations', 'Qui d’autre peut importer']] },
   { id: 'entreprises', type: 'eco', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Direction des entreprises']] },
   { id: 'justice', type: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Juges'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Accès au juge']] },
   { id: 'penale', type: 'justice', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Durée de la détention d’un suspect'], ['justice.peines', 'Les peines']] },
@@ -1372,7 +1375,8 @@ const COUNCIL_SHORT = {
   'finance.emprunt': { libre: 'Ce qu’on veut bien lui prêter.', investir: 'Pour bâtir, jamais pour les paies.', plafond: '3 % du PIB par an, un point moins cher.' },
   'finance.reserve': { un: 'Plus de prêts, plus de risque.', trois: 'Trois mois jamais prêtés.', six: 'Solide, mais peu de prêts.' },
   'finance.base': { douanes: 'Tout pèse sur le port.', capitation: 'Trois par mois et par actif.', foncier: 'Les champs et les logements paient.', mixte: 'Revenus et douane, un peu de tout.' },
-  'commerce.imports': { cas: 'Chaque demande vous est soumise.', auto: 'Tout est accordé, sans attendre.', strict: 'La moitié de chaque demande passe.' },
+  'commerce.monopole': { public: 'La Société reste à l’État.', concession: 'Dix ans, avec l’argent d’un autre.' },
+  'commerce.derogations': { office: 'Chacun importe pour son usage.', demande: 'Une nouvelle maison du pays vous le demande.', aucune: 'Tout passe par la Société. L’ingénierie a un statut à part.' },
   'economy.doctrine': { etat: 'Vous pilotez tout, le Trésor avance la paie.', mixte: 'Elles se gèrent seules.', privee: 'Elles ne grandissent plus, le privé prend le relais.' },
   'justice.juge': { gouverneur: 'Vous tranchez vous-même.', nommes: 'Ils jugent, vous pouvez encore peser.', vie: 'Personne ne leur commande.' },
   'justice.recours': { aucun: 'L’État a toujours raison.', gouverneur: 'Vous jugez les plaintes.', moitie: 'S’il perd, il paie la moitié.', entiere: 'S’il perd, il paie tout.' },
@@ -1480,10 +1484,13 @@ const COUNCIL_STAKES = {
     capitation: { terre: [-10, 'Une tête, un impôt, même après une mauvaise récolte.'], commerce: [5, 'Le port respire.'], capital: [8, 'Un riche paie comme un pauvre.'], travail: [-12, 'Un manœuvre paie autant qu’un patron.'], foi: [-8, 'L’impôt frappe des familles qui n’ont rien.'] },
     foncier: { terre: [-15, 'Chaque hectare paie, bon ou mauvais.'], commerce: [6, 'Le port respire.'], capital: [-8, 'Les logements paient.'], travail: [4, 'Le salaire est moins touché.'] },
     mixte: { commerce: [-3], capital: [-4, 'Les revenus des propriétaires sont imposés.'], travail: [-4, 'Une part du salaire s’en va.'], savoir: [-4, 'Une part du salaire s’en va.'] } },
-  'commerce.imports': {
-    cas: { atelier: [2], commerce: [-3] },
-    auto: { atelier: [-12, 'Les biens étrangers entrent sans limite.'], commerce: [15, 'Plus d’attente, plus de demandes refusées.'], capital: [4, 'Les commandes arrivent sans délai.'], travail: [4, 'Les prix baissent au marché.'] },
-    strict: { atelier: [12, 'Les ateliers d’ici redeviennent les premiers fournisseurs.'], commerce: [-15, 'La moitié de chaque demande est refusée.'], capital: [-4, 'Les commandes n’arrivent qu’à moitié.'], travail: [-6, 'Les prix montent au marché.'], savoir: [-2] } },
+  'commerce.monopole': {
+    public: { commerce: [-2], capital: [-4, 'La plus grosse affaire du pays reste fermée.'], travail: [5, 'Le bénéfice du port reste au pays.'], savoir: [3], armee: [3] },
+    concession: { commerce: [4, 'Un patron tient mieux un stock qu’un ministère.'], capital: [10, 'La plus grosse affaire du pays s’ouvre enfin.'], travail: [-6, 'Un particulier fixera le prix des vivres.'], savoir: [-2], armee: [-4, 'Nos vivres seraient dans la main d’un marchand.'] } },
+  'commerce.derogations': {
+    office: { atelier: [-5, 'Chacun fait venir de loin ce que nous savons faire.'], commerce: [4], capital: [6, 'On ne perd pas un mois pour un navire.'] },
+    demande: { atelier: [2], commerce: [-2], capital: [-3] },
+    aucune: { atelier: [10, 'Les chantiers devront acheter ici.'], commerce: [-6, 'Un seul guichet pour tout le port.'], capital: [-8, 'Un seul guichet pour tout le port.'], travail: [2] } },
   'economy.doctrine': {
     etat: { commerce: [-4, 'L’État vend avant les marchands.'], capital: [-10, 'L’État fait concurrence aux sociétés avec l’argent du Trésor.'], travail: [8, 'La paie tombe même quand les ventes baissent.'], savoir: [8, 'Des places dans les sites publics.'], armee: [3] },
     mixte: {},
@@ -1522,7 +1529,7 @@ const COUNCIL_STAKES = {
     nommes: { commerce: [3], capital: [3], savoir: [3] },
     vie: { terre: [2], commerce: [8, 'Un contrat vaut enfin la même chose pour tous.'], capital: [11, 'Un juge qu’on ne peut pas renvoyer protège les biens.'], travail: [3], savoir: [13, 'Un juge ne doit rien à personne.'], foi: [2], districts: [-4, 'Un juge à vie échappe aussi aux chefs de district.'], armee: [-10, 'Des juges que personne ne commande.'] } },
   'justice.recours': {
-    aucun: { terre: [-6, 'Un champ pris par l’État est perdu.'], commerce: [-6, 'Une licence refusée ne se discute pas.'], savoir: [-6, 'Un État sans juge au-dessus de lui.'], armee: [4, 'Une décision de l’État s’exécute.'] },
+    aucun: { terre: [-6, 'Un champ pris par l’État est perdu.'], commerce: [-6, 'Une dérogation retirée ne se discute pas.'], savoir: [-6, 'Un État sans juge au-dessus de lui.'], armee: [4, 'Une décision de l’État s’exécute.'] },
     gouverneur: { terre: [2], commerce: [1], savoir: [-3, 'L’État reste juge et partie.'], foi: [2] },
     moitie: { terre: [7, 'Un champ pris se défend enfin.'], commerce: [6, 'Un refus peut se plaider.'], capital: [6, 'L’État répond de ses décisions.'], travail: [3], savoir: [8, 'L’État obéit à sa propre loi.'], foi: [4], districts: [-2], armee: [-5, 'Des juges au-dessus des ordres.'] },
     entiere: { terre: [11, 'Un champ pris se paie en entier.'], commerce: [12, 'Un refus injuste tombe devant le juge.'], capital: [10, 'L’État répond de tout ce qu’il prend.'], travail: [5, 'Un ouvrier peut gagner contre l’État.'], savoir: [10, 'L’État obéit à sa propre loi.'], foi: [6, 'Même un arrivant peut gagner.'], districts: [-6, 'Chaque chantier risquera un procès.'], armee: [-10, 'Des juges au-dessus des ordres.'] } },

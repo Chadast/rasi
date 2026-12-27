@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · Une loi sur les importations remplace les licences : elle dit si la Société de distribution peut être confiée à un concessionnaire, et qui d’autre a le droit d’importer (d’office, sur demande, ou personne). La fiche d’un chantier, qui ne s’ouvrait plus depuis la version 20261501, s’ouvre de nouveau.
 - 27/12/2026 · Page d’accueil : la carte de 1870 est celle d’une vraie partie, avec ses routes, ses villes et ses sites.
 - 27/12/2026 · Importations : celui qui commande paie, celui qui interdit répond. Ce que l’État commande dehors est payé par le Trésor, puis revendu au marché à son compte ou gardé dans la réserve, qui a son bouton « Importer ». Une nouvelle page, « Qui importe », montre le monopole et chaque dérogation, à accorder, limiter ou retirer. Fermer ou plafonner les vivres suspend l’obligation de stock du concessionnaire. Les ventes de la réserve stratégique, qui ne partaient jamais, partent.
 - 27/12/2026 · Lancer un projet : tout se fait sur une seule page. Chaque clic sur la carte ajoute une case, avec son nombre et sa piste, et la commande part de là ; le tracé d’une route aussi. L’ancien bon de commande n’existe plus. Curseurs de l’immigration : monter les N fait baisser les Q quand tout est pris, et inversement.

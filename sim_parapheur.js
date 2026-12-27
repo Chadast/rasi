@@ -1,7 +1,7 @@
 'use strict';
 // Rasi – le parapheur du Gouverneur (lot BV4-4) : les pièces, la file, les décisions, les archives.
 // Une pièce n'est pas une copie : elle se lit à chaque fois dans ce qui attend une décision du Gouverneur (dossiers des ministères,
-// licences d'importation en attente, recommandations des ministres, offres et renouvellements des pays, demandes de la Défense).
+// recommandations des ministres, offres et renouvellements des pays, demandes de la Défense).
 // Le parapheur ne garde que les numéros (`seen`) et les archives des décisions ; décider appelle les fonctions qui existent déjà.
 
 const PARA = {
@@ -19,7 +19,7 @@ const PARA_GENRES = {
   dossier: { name: 'Dossier d’un ministère', prio: 20 },
   country: { name: 'Offre d’un pays', prio: 25 },
   concession: { name: 'Demande de concession', prio: 30 },
-  license: { name: 'Licence d’importation', prio: 40 },
+  license: { name: 'Licence d’importation', prio: 40 }, // plus aucune depuis le 27 décembre 2026 : seulement dans les archives
   rec: { name: 'Recommandation d’un ministre', prio: 60 },
   concessions: { name: 'Demandes de concession du mois', prio: 30 },
   affair: { name: 'Affaire d’un ministre', prio: 22 }, // sim_affaires.js : dépêches urgentes et notes de prospective
@@ -29,7 +29,7 @@ const PARA_GENRES = {
   note: { name: 'Note trimestrielle', prio: 50 },
   notes: { name: 'Notes trimestrielles', prio: 50 }, // lot BV4-8 : les notes non lues d'un trimestre forment une liasse
 };
-const PARA_PREFIX = { dossier: 'dos', license: 'lic', offer: 'off', rec: 'rec' };
+const PARA_PREFIX = { dossier: 'dos', offer: 'off', rec: 'rec' };
 
 // notes (notes trimestrielles), snap (chiffres du trimestre d'avant), read (échéances du Mandat classées), noteQ (dernier trimestre noté) : lus
 // avec leurs valeurs par défaut, sans migration (lot BV4-5)
@@ -146,7 +146,6 @@ function paraList() {
     const hidden = d.type === 'concession' || affHides(d) || !(d.until <= state.day && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry))); // une concession passe par la pièce du mois
     add('dos:' + d.id, 'dossier', d.id, paraDossierGenre(d), d.ministry, d.day, d.title, hidden);
   }
-  for (const l of licPending()) add('lic:' + l.id, 'license', l.id, 'license', 'commerce', l.day, `${l.name} : ${cargo(l.good, l.qty)} à importer`, false);
   for (const o of state.offers || []) if (!o.pending && o.expiresDay > state.day && (!o.back || o.talk)) add('off:' + o.id, 'offer', o.id, o.renewal ? 'renewal' : 'country', 'foreign', o.day || state.day, paraUp(offerText(o)), false);
   // Les affaires (sim_affaires.js) remplacent les recommandations et les alertes : une pièce par situation vraie aujourd'hui
   const A = affState();
@@ -211,7 +210,6 @@ function paraFmtInd(unit, v) {
 }
 // Les indicateurs qui concernent une pièce
 function paraWatch(p, src) {
-  if (p.kind === 'license') return ['stock:' + src.good, 'price:' + src.good, 'treasury'];
   if (p.kind === 'rec') return ['loyal:' + src.ministry, 'discontent', 'treasury'];
   if (p.kind === 'offer') return ['relation:' + src.country, ...(src.good ? ['price:' + src.good] : []), 'treasury'];
   const d = src, t = d.type;
@@ -281,25 +279,6 @@ function paraBuild(p) {
     const cell = paraCellOf(d);
     out.viz = cell ? { kind: 'map', x: cell.x, y: cell.y } : d.type === 'tax' ? { kind: 'curve', title: 'Trésorerie', lines: [['Trésorerie', r => r.treasury]] }
       : d.type === 'immigration' ? { kind: 'curve', title: 'Chômage (%)', lines: [['Chômage', r => (r.unemployment || 0) * 100]] } : d.cost > 0 ? { kind: 'bilan', rows: paraBilan() } : null; // sans case ni courbe, le bilan ne reste que si le dossier coûte
-  } else if (p.kind === 'license') {
-    const l = (state.licenses || []).find(x => x.id === p.id && x.status === 'pending');
-    if (!l) return null;
-    let q = null; try { q = importQuote(l.good, l.qty); } catch (e) { /* aucune route */ }
-    const stock = nationalStock(l.good) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[l.good] || 0), 0), prod = goodMonth(l.good).prod;
-    out.cost = q ? q.cost : 0;
-    Object.assign(out, { src: l, watch: paraWatch(p, l),
-      text: `${l.name} demande une licence pour importer ${cargo(l.good, l.qty)}, soit ${fmt(l.months)} mois de ses besoins. Le pays a ${cargo(l.good, stock)} en stock${prod >= 0.5 ? ` et produit ${cargo(l.good, prod)} par mois` : ' et ne produit presque rien de ce bien'}.`,
-      proposal: 'Accorder la licence en entier, en partie (un pourcentage) ou la refuser. Accordée, la Société nationale de distribution importe, livre et facture.',
-      refusal: `Refusée, la demande ne revient pas avant ${fmt(LICENSE.refusedWaitWeeks)} semaines.` });
-    out.facts = [['Demandeur', l.name], ['Quantité', cargo(l.good, l.qty)], ['Sortie d’or', q ? fmt(q.cost) : '—'], ['Arrivée', q ? 'le ' + shortDate(q.arriveDay) : '—'], ['Politique du bien', regimeOf(l.good)]];
-    out.stakes.push(paraMinistryStake('commerce', 'Instruit la demande ; la décision revient au Gouverneur.'));
-    const tr = paraTreasuryStake(out.cost); if (tr) out.stakes.push(tr);
-    out.stakes.push({ who: l.name, kind: 'Entreprise', stance: 'pour', line: `Demande ${fmt(l.months)} mois de besoins en ${GOODS[l.good].name.toLowerCase()}.`, figure: cargo(l.good, l.qty) });
-    if (prod >= 0.5) out.stakes.push({ who: 'Producteurs du pays', kind: 'Entreprise', stance: prod >= l.monthly * 0.5 ? 'contre' : 'réservé',
-      line: `Produisent déjà ${cargo(l.good, prod)} par mois, face à un besoin de ${cargo(l.good, l.monthly)}.`, figure: cargo(l.good, prod) + ' / mois' });
-    else { const cover = l.monthly > 0 ? stock / l.monthly : 99; out.stakes.push({ who: 'Stock du pays', kind: 'Marché', stance: cover >= 6 ? 'contre' : cover >= 1 ? 'réservé' : 'pour',
-      line: `Rien d’important n’est produit ici ; le stock couvre ${fmt(Math.min(cover, 99))} mois de besoins.`, figure: cargo(l.good, stock) }); }
-    out.viz = { kind: 'bilan', rows: [['Stock du pays', cargo(l.good, stock)], ['Production par mois', cargo(l.good, prod)], ['Besoin par mois', cargo(l.good, l.monthly)], ['Prix du marché', fmt(marketPrice(l.good))]] };
   } else if (p.kind === 'offer') {
     const o = (state.offers || []).find(x => x.id === p.id);
     if (!o) return null;
@@ -370,7 +349,7 @@ function paraArchive(P, choice, note) {
     ind: P.watch.map(k => [k, paraInd(k).v, null, null]) });
   while (A.length > PARA.keep) A.pop();
 }
-// kind : dossier (choice accept | postpone | refuse), license (choice = part accordée, 0 à 1), offer (accept | refuse), rec (suivie | classée)
+// kind : dossier (choice accept | postpone | refuse), offer (accept | refuse), rec (suivie | classée)
 function parapheurDecide(kind, id, choice) {
   const key = PARA_PREFIX[kind] + ':' + id;
   const before = paraList().find(p => p.key === key);
@@ -378,7 +357,6 @@ function parapheurDecide(kind, id, choice) {
   const d0 = kind === 'dossier' ? state.dossiers.find(x => x.id === id) : null;
   let err = null;
   if (kind === 'dossier') err = decideDossier(id, choice);
-  else if (kind === 'license') err = decideLicense(id, choice);
   else if (kind === 'offer') {
     if (choice === 'accept') err = acceptOffer(id);
     else { const o = state.offers.find(x => x.id === id); if (o) archive('offers', o, 'écartée'); state.offers = state.offers.filter(x => x.id !== id); }
@@ -389,7 +367,6 @@ function parapheurDecide(kind, id, choice) {
   if (snap && !paraList().some(p => p.key === key)) {
     let label;
     if (kind === 'dossier') label = choice === 'accept' ? (d0 && d0.acceptLabel) || 'Accepté' : (d0 && d0.refuseLabel) || 'Refusé';
-    else if (kind === 'license') { const l = state.licenses.find(x => x.id === id); label = !l || l.status === 'refused' ? 'Refusée' : l.status === 'granted' ? 'Accordée' : `Accordée à ${fmt((l.share || 0) * 100)} %`; }
     else if (kind === 'offer') label = choice === 'accept' ? 'Retenue' : 'Écartée';
     else label = choice === 'suivie' ? 'Suivie' : 'Classée';
     paraArchive(snap, label, typeof err === 'string' ? err : null);
@@ -413,7 +390,7 @@ function parapheurWeek() {
 function migrateParapheurBV44() {
   if (state.parapheur) return;
   const list = paraList(), n = g => list.filter(p => p.kind === g).length;
-  const parts = [[n('dossier'), 'dossier', 'dossiers'], [n('license'), 'licence d’importation', 'licences d’importation'], [n('rec'), 'recommandation', 'recommandations'], [n('offer'), 'offre d’un pays', 'offres de pays']]
+  const parts = [[n('dossier'), 'dossier', 'dossiers'], [n('rec'), 'recommandation', 'recommandations'], [n('offer'), 'offre d’un pays', 'offres de pays']]
     .filter(([k]) => k > 0).map(([k, one, many]) => `${fmt(k)} ${k > 1 ? many : one}`);
   addLog(parts.length ? `Parapheur du Gouverneur : ${parts.join(', ')} en cours y entrent comme pièces numérotées ; chaque décision y sera archivée, avec le relevé de ses conséquences à 3 et 12 mois.`
     : 'Parapheur du Gouverneur : rien n’attend de décision ; chaque décision y sera archivée, avec le relevé de ses conséquences à 3 et 12 mois.');

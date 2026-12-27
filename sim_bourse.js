@@ -498,7 +498,7 @@ function bourseWeek() {
   for (const a of demands) if (a.res > 0.01 && !a.f.house) {
     const w = weekOfBourse(a.b.B, a.good), unmet = Math.min(a.res, a.full - (used.get(a.site + '|' + a.good + '|d') || 0));
     w.unmetDemandQ += a.res;
-    // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
+    // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe (stockTargets)
     // Lot V4A-1r : la quantité importée ne dépasse pas la place libre du dépôt acheteur (essai : ne rien importer d'un bien déjà en vente sans preneur a vidé la caisse de l'État sur la partie jouée, retiré)
     const cheap = a.price < sndTop(a.good) - 1e-6; // lot V4-B1 : son prix maximal ne couvre pas le prix de la Société (parité import + marge) // lot V4E-2 : son prix maximal ne couvre pas le prix rendu de l'importation : pas un déficit à importer
     if (unmet > 0.01 && !(a.f.acct && a.f.kind === 'reserve') && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)

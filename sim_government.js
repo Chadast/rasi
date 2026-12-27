@@ -60,7 +60,7 @@ const ministryShown = id => founded(id);
 // Tant qu'un ministère n'a pas fait sa cérémonie, ses choix valent l'option d'avant la v3 (default).
 const FX_MUL = ['endowment', 'officeOpex', 'coverage', 'taxCollect', 'worksProd', 'corpsNWage', 'bahariShip', 'continentFlow', 'bahariSkilled',
   'indepYield', 'indepHa', 'loggingOutput', 'forestDepletion', 'fishRegrowth', 'reconCost', 'reconSpeed', 'teamCost'];
-const FX_SET = ['taxRate', 'customsRate', 'taxMax', 'customsMax', 'creditCapMonths', 'reserveMonths', 'jobOrder', 'licenseMode', 'concessionAuto',
+const FX_SET = ['taxRate', 'customsRate', 'taxMax', 'customsMax', 'creditCapMonths', 'reserveMonths', 'jobOrder', 'concessionAuto',
   'publicLevels', 'privateMining', 'entDoctrine', 'safetyMonths', 'borrowCap', 'buildOnly'];
 let fxCache = null;
 const chosenOption = (m, k) => { const F = (state.foundings || {})[m], C = FOUNDING_CHOICES[m][k], o = F && F.choices && F.choices[k]; return o && C.options[o] ? o : C.keepCurrentUntilChosen ? null : C.default; };
@@ -415,9 +415,6 @@ const REC_GEN = {
         text: `La construction demandera ${cargo(g, d.total)} sur l’année qui vient ; les sites du pays, à leur effectif maximal, n’en produiraient que ${cargo(g, d.cap)} (couverture ${coverPct(d.cover)}). Une commande spéciale de ${cargo(g, q)} (trois mois du manque, moins le stock du pays et ce qui est en mer ; environ ${fmt(q * importParity(g))}) ferait un stock d’avance au lieu d’attendre les navires chantier par chantier.`,
         go: specialOrderGo(g, q) });
     }
-    const L = (state.licenses || []).filter(l => l.status === 'pending');
-    if (L.length) out.push({ key: 'licenses', prio: 50, title: 'Licences d’importation en attente',
-      text: `${fmt(L.length)} demande${L.length > 1 ? 's' : ''} de licence attend${L.length > 1 ? 'ent' : ''} : ${L.slice(0, 3).map(l => `${l.name} (${GOODS[l.good].name.toLowerCase()})`).join(', ')}. Sans licence, ces entreprises s’arrêtent faute d’intrants.`, go: goTo('commerce', 'Importations', 'Licences d’importation') });
     return out;
   },
   transport: () => {

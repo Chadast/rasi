@@ -72,7 +72,6 @@ function describeAction(b) {
     case 'camp-remove': return p && ['Travaux publics', `démonter le camp : ${p.name}`];
     case 'special-order': return ['Commerce', `commande spéciale : ${cargo(ui.spGood, Math.floor(Number(ui.spQty)) || 0)}`];
     case 'launch-mission': return ['Relations extérieures', `mission vers ${MARKETS[ui.mission.country].name} : ${ui.mission.kind === 'agreement' ? 'accord commercial' : ui.mission.kind === 'study' ? 'étude de marché' : ui.mission.kind === 'staff' ? `engager ${staffWho(ui.mission.staffQ, ui.mission.staffN)}` : ui.mission.kind === 'transit' ? 'accord de transit' : ui.mission.kind === 'credit' ? `crédit de ${fmt(ui.mission.amount || 20000)}` : ui.mission.kind === 'explore' ? 'prospection libre' : ui.mission.kind === 'sell' ? `vendre ${cargo(ui.mission.good, ui.mission.monthly)} / mois${ui.mission.price ? ' à ' + fmt(ui.mission.price) : ''}` : `acheter ${GOODS[ui.mission.good].name.toLowerCase()} à ${fmt((ui.mission.factor || 0.9) * 100)} %`}`];
-    case 'agreement-contract': toast(contractUnderAgreement(id, btn.dataset.good) || 'Contrat signé'); break;
     case 'accept-offer': return ['Relations extérieures', `offre retenue : ${offerText(o)}`];
     case 'reject-offer': return ['Relations extérieures', `offre écartée : ${offerText(o)}`];
     case 'send-counter': return o && ['Relations extérieures', `contre-proposition à ${MARKETS[o.country].name} : ${askText(o, readCounterForm(o))}`];
@@ -95,7 +94,6 @@ function describeAction(b) {
     case 'prio-up': case 'prio-down': return p && ['Travaux publics', `priorité ${b.dataset.action === 'prio-up' ? 'relevée' : 'abaissée'} : ${p.name}`];
     case 'corps-dismiss': return ['Travaux publics', 'renvoyer le personnel de chantier'];
     case 'corps-recall': return ['Travaux publics', 'rappeler le personnel de chantier'];
-    case 'license': { const l = (state.licenses || []).find(x => x.id === id); const sh = licenseShareOf(b); return l && Number.isFinite(sh) && ['Commerce', `licence ${sh >= 1 ? 'accordée' : sh > 0 ? `accordée à ${fmt(sh * 100)} %` : 'refusée'} : ${l.name}, ${GOODS[l.good].name.toLowerCase()}, ${cargo(l.good, l.qty)} demandés`]; }
     case 'end-contract': { const c = state.contracts.find(x => x.id === id); return c && ['Commerce', `résilier le contrat : ${MARKETS[c.partner].name}, ${GOODS[c.good].name.toLowerCase()}`]; }
     case 'staff-max': { const f = facilityById(id); for (const q of staffKeys(FACILITIES[f.type])) f.wanted[q] = maxOf(f, q); break; } // contremaîtres compris
     case 'expand-site': { const f = facilityById(id); return f && ['Économie', `agrandir : ${facilityName(f)}`]; }

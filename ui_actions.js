@@ -155,11 +155,11 @@ function onAction(btn, ev) {
     case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1, btn.dataset.action === 'prio-up' && !!ev && (ev.shiftKey || ev.ctrlKey)); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
-    case 'license': { const err = parapheurDecide('license', id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }
     case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
     // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
     case 'fin-per': ui.finPer = btn.dataset.k; break;
     case 'tres-move': { const v = id => document.getElementById(id).value, e = tresMove(v('tresFrom'), v('tresTo'), Number(String(v('tresSum')).replace(/\s/g, '')) || 0); toast(e || 'Virement fait'); break; }
+    case 'agreement-contract': toast(contractUnderAgreement(id, btn.dataset.good) || 'Contrat signé'); break;
     case 'conc-call': toast(concCall() || 'Appel ouvert'); break;
     case 'tres-own': state.tres.share = tresLastShare(); recordChoice('Finances', 'partage des recettes', 'réglé à la main'); break;
     case 'tres-auto': state.tres.share = null; recordChoice('Finances', 'partage des recettes', 'selon les besoins'); break;

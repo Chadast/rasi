@@ -215,7 +215,7 @@ function countryPricesHtml() {
 // Veille économique : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
 // Résumé de la Veille économique : le portefeuille de l'État en un coup d'œil
 const LEDGER_LABELS = {
-  between: 'Décisions du joueur (recapitalisation, licences…)', logistics: 'Importations et approvisionnement des dépôts', merchantsWeek: 'Ventes aux commerçants (et rachats de stocks)',
+  between: 'Décisions du joueur (recapitalisation…)', logistics: 'Importations et approvisionnement des dépôts', merchantsWeek: 'Ventes aux commerçants (et rachats de stocks)',
   households: 'Ventes aux ménages', housingWeek: 'Bois du logement et abris du quai', workSites: 'Ventes aux chantiers de l’État et camps',
   produce: 'Production : salaires, intrants, charroi, outils', transportGoods: 'Charroi facturé', transportWeek: 'Charretiers, charrettes achetées',
   unloadPort: 'Droits de quai', bourseWeek: 'Bourse de district (avances aux entreprises publiques et aux centrales)', centralesWeek: 'Centrales de la bourse (livraisons, remboursements)', treasuryAdvances: 'Avances du Trésor (reçues ou remboursées)', payDividends: 'Dividendes au Trésor (acomptes trimestriels, solde en décembre)',
@@ -327,7 +327,7 @@ function sndSheetHtml() {
     ['Caisse', fmt(snd.cash), snd.cash < 1000 ? 'neg' : ''], ['Stock (au coût)', fmt(stock)], ['En mer', fmt(sea)], ['Avoir total', fmt(snd.cash + stock + sea)],
     ['Capital apporté', fmt(snd.capital + (snd.recapitalized || 0) * 0)], ['Avance du Trésor', fmt(snd.advance || 0), snd.advance > 0 ? 'neg' : ''], ['Dividendes versés', fmt(snd.dividends)],
   ]);
-  { const N = sndCapitalNeed(), C = concOf(), S = state.conc || {}; html += `<p>Chef : ${leaderText(snd.leader)}. ${C ? '' : (N ? recapitalizeButton(N.amount) + ' ' : '') + button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`) + ' ' + (S.asked && !S.offers ? `Appel ouvert : réponses le ${shortDate(S.asked + CONC.askDays)}.` : S.offers ? `Des offres attendent au ${goBtn('parapheur', 'governor')}.` : founded('commerce') ? button('conc-call', 'Chercher un concessionnaire') : '')}</p>`; if (C) html += concBoxHtml(C); }
+  { const N = sndCapitalNeed(), C = concOf(), S = state.conc || {}; html += `<p>Chef : ${leaderText(snd.leader)}. ${C ? '' : (N ? recapitalizeButton(N.amount) + ' ' : '') + button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`) + ' ' + (S.asked && !S.offers ? `Appel ouvert : réponses le ${shortDate(S.asked + CONC.askDays)}.` : S.offers ? `Des offres attendent au ${goBtn('parapheur', 'governor')}.` : !founded('commerce') ? '' : monopoleLaw() === 'concession' ? button('conc-call', 'Chercher un concessionnaire') : `La loi la garde à l’État. ${lawsLink('Loi sur les importations')}`)}</p>`; if (C) html += concBoxHtml(C); }
   html += note(`Avoir = caisse + stock + cargaisons en mer. S’il monte, la Société gagne de l’argent même quand sa caisse baisse : elle a acheté du stock. Elle revend au coût rendu, charrette comprise jusqu’à son entrepôt, plus ${fmt(sndMargin() * 100)} %${concOf() ? '' : ', et verse au Trésor le dividende sur sa marge'}.`);
   const rules = Object.entries(snd.rules || {}).filter(([, R]) => R.rule).sort((x, y) => (y[1].rule === 'flux') - (x[1].rule === 'flux') || (((state.spread || {})[y[0]] || {}).demandMonth || 0) - (((state.spread || {})[x[0]] || {}).demandMonth || 0));
   html += '<h3>Raisons d’importer, ou non</h3>';
@@ -416,7 +416,7 @@ function tradePolicyHtml() {
   // Une ligne par famille, ses réglages ; les biens de la famille choisie sont à droite (24 décembre 2026 : les lignes groupées se décalaient)
   const seen = surveyed(), F = Object.keys(TRADE_FAMILIES).filter(f => famImports(f).length), cur = F.includes(ui.polFam) ? ui.polFam : F[0];
   const real = g => { const b = (state.importBlocked || {})[g]; return b && !/^en attente/.test(b) ? b : ''; };
-  const rows = F.map(f => { const P = famPolicy(f), reg = P.regime || 'licence', bad = famImports(f).filter(real).length;
+  const rows = F.map(f => { const P = famPolicy(f), reg = P.regime || 'open', bad = famImports(f).filter(real).length;
     return `<tr class="${f === cur ? 'on' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="polFam" data-v="${f}">${TRADE_FAMILIES[f].name}</a></td><td><select data-policy-regime="${f}">${Object.entries(TRADE_POLICY.regimes).map(([k, n]) => `<option value="${k}" ${k === reg ? 'selected' : ''}>${n}</option>`).join('')}</select></td>`
       + `<td>${reg === 'capped' ? `<input type="number" min="0" step="100" value="${Math.round(P.cap || 0)}" data-policy-cap="${f}" class="small wide">` : '—'}</td><td>${famUsed(f) ? fmt(Math.round(famUsed(f))) : '—'}</td><td>${fmt((P.duty == null ? customsRate() : P.duty) * 100)} %</td>`
       + `<td><input type="number" min="0" max="${TRADE_POLICY.maxSafetyWeeks}" step="1" value="${P.safetyWeeks || 0}" data-policy-weeks="${f}" class="small" title="semaines de consommation gardées au port"></td><td>${bad ? `<span class="warn">${fmtP(bad)} bloqué${bad > 1 ? 's' : ''}</span>` : '—'}</td></tr>`; }).join('');
@@ -424,7 +424,7 @@ function tradePolicyHtml() {
   return `<div class="fin2 wide"><div><table class="grid even"><tr><th>Famille</th><th title="${esc(TRADE_REGIME_TIP)}">Régime</th><th title="Valeur importée au plus par mois, au prix mondial.">Plafond</th><th>Importé ce mois</th><th>${goBtn('Douane', 'finance', 'Fiscalité et douanes')}</th><th title="Semaines de consommation du pays gardées au port.">Stock gardé</th><th>État</th></tr>${rows}</table></div>`
     + `<div><h3>${TRADE_FAMILIES[cur].name}</h3><table class="grid even"><tr><th>Bien</th><th>Importé par mois</th>${seen ? '<th>Le stock tient</th>' : ''}<th>Gardé au port</th></tr>${goods}</table></div></div>`;
 }
-const TRADE_REGIME_TIP = 'Sous licence : les sociétés et les commerçants demandent une licence.\nLibre : accordée d’office.\nPlafonné : une valeur au plus par mois, dérogations comprises.\nFermé : plus rien n’entre, sauf les contrats signés et ce que l’État commande.';
+const TRADE_REGIME_TIP = 'Ouvert : on importe ce qui manque.\nPlafonné : une valeur au plus par mois, dérogations comprises.\nFermé : plus rien n’entre, sauf les contrats signés et ce que l’État commande.';
 // Ce que fait chaque vocation (vérifié dans whAccepts, takesOutput, outputDestination, merchantWarehouses et les sources des transports) :
 // la vocation décide de ce qui ENTRE dans l'entrepôt, pas de qui peut y PRENDRE
 const WAREHOUSE_VOCATION_HELP = {

@@ -869,12 +869,12 @@ function ensureMoneyState() {
   // à la première négociation ; ils passent sous state.yearReports
   if (state.reports && !Array.isArray(state.reports)) { state.yearReports = state.reports; state.reports = []; }
   if (state.tradePolicy && Object.keys(state.tradePolicy).some(k => GOODS[k] && !TRADE_FAMILIES[k])) {
-    const old = state.tradePolicy, order = ['licence', 'open', 'capped', 'closed'], fams = {};
+    const old = state.tradePolicy, order = ['open', 'capped', 'closed'], fams = {};
     for (const [g, p] of Object.entries(old)) {
       const f = GOODS[g] ? familyOf(g) : TRADE_FAMILIES[g] ? g : null;
       if (!f) continue;
       const P = fams[f] = fams[f] || {};
-      if (p.regime && order.indexOf(p.regime) > order.indexOf(P.regime || 'licence')) P.regime = p.regime;
+      if (p.regime && order.indexOf(p.regime) > order.indexOf(P.regime || 'open')) P.regime = p.regime;
       if (p.duty != null) P.duty = Math.max(P.duty ?? 0, p.duty);
       if (p.safetyWeeks) P.safetyWeeks = Math.max(P.safetyWeeks || 0, p.safetyWeeks);
       if (p.cap && GOODS[g]) P.cap = (P.cap || 0) + p.cap * GOODS[g].importPrice;
@@ -949,7 +949,6 @@ function ensureMoneyState() {
   // Mise à jour « qualité de vie » : personnel de chantier embauché, renvoyés rappelables, licences, chômage technique
   if (!state.corpsStaff) state.corpsStaff = Object.fromEntries(Object.keys(state.corps).map(q => [q, state.corps[q]]));
   if (!state.corpsRecall) state.corpsRecall = {};
-  if (!state.licenses) state.licenses = [];
   if (!state.techIdle) state.techIdle = {};
   for (const x of state.firms || []) if (x.closed) { const f = facilityById(x.facilityId); if (f && !f.ruin) f.ruin = { since: state.day, firmName: x.name }; }
   // Patch 2, lot 6 (ajout) : les sites publics d'une partie antérieure reçoivent leur effectif de départ comme minimum

@@ -57,7 +57,7 @@ function pfTotals(key, options) {
   return { n: L.length, rows };
 }
 
-// ---------- Les pièces d'un seul geste : dossiers, licences, offres, conseil. Chaque décision a sa carte et son bouton ----------
+// ---------- Les pièces d'un seul geste : dossiers, offres, conseil. Chaque décision a sa carte et son bouton ----------
 function pfDecisions(p) {
   const id = `data-id="${p.id}"`;
   if (p.kind === 'dossier') {
@@ -65,12 +65,6 @@ function pfDecisions(p) {
     return pfChoice(d.acceptLabel || 'Accepter', loss ? 'le Trésor verse' : d.type === 'visit' ? 'la délégation attend votre réponse' : [d.delay, d.cost ? `coût ${fmt(Math.round(d.cost))}` : 'sans coût'].filter(Boolean).join(' · '), loss ? paraUp(loss[0].replace(/^Subventionner : /, '')) : paraUp(d.effect), pfButton('dossier-accept', d.acceptLabel || 'Accepter', id, true))
       + pfChoice(d.refuseLabel || 'Refuser', d.noPenalty ? '' : 'le ministre perdra confiance', loss && loss[1] ? paraUp(loss[1].replace(/^Réduire : /, '')) : d.refusal, pfButton('dossier-refuse', d.refuseLabel || 'Refuser', id))
       + pfChoice('Reporter', `${fmt(DOSSIER.postponeWeeks)} semaines`, loss ? 'La perte continue d’ici là.' : 'Le dossier reviendra tel quel, si la situation n’a pas changé.', pfButton('dossier-postpone', 'Reporter', id));
-  }
-  if (p.kind === 'license') {
-    const l = p.src;
-    return pfChoice('Accorder en entier', `${cargo(l.good, l.qty)} · sortie d’or ${fmt(Math.round(p.cost))}`, 'La Société de distribution importe, livre et facture.', button('license', 'Accorder', `data-id="${l.id}" data-share="1" class="pf-main"`))
-      + pfChoice('Accorder une part', 'le reste devra se trouver dans le pays', '', `<span class="pf-pct"><input type="text" inputmode="numeric" class="small" value="50" data-lic-pct="${l.id}" aria-label="Part accordée, en %"> % ${button('license', 'Accorder', `data-id="${l.id}" data-pct="" class="pf-btn"`)}</span>`)
-      + pfChoice('Refuser', '', p.refusal, button('license', 'Refuser', `data-id="${l.id}" data-share="0" class="pf-btn"`));
   }
   if (p.kind === 'council') {
     const act = (label, what, main) => pfButton('council-paper', label, `${id} data-do="${what}"`, main), t = p.src.type, S = p.src.seat && COUNCIL_SEATS[p.src.seat];
@@ -85,7 +79,6 @@ function pfDecisions(p) {
 function paraLinkHtml(p) {
   if (p.kind === 'dossier' && SECRETARIATS[p.ministry]) { const sec = DOSSIER_SEC[p.d.type] || 'Secrétariat général'; return button('open-sec', `Voir : ${bureauName(p.ministry)}`, `data-id="${p.ministry}" data-sec="${esc(sec)}" class="pf-btn"`); }
   if (p.kind === 'council') return goBtn('Voir les lois', 'council', undefined, undefined, 'Lois');
-  if (p.kind === 'license') return goBtn('Voir au Commerce', 'commerce', 'Importations', 'Licences d’importation');
   if (p.kind === 'offer') return goBtn('Voir les offres', 'foreign', 'Offres');
   if (p.kind === 'works') return goBtn('Voir les chantiers', 'construction', undefined, undefined, 'Projets');
   if (p.kind === 'aff') return goBtn('Voir ' + (p.ministry === 'governor' ? 'le Cabinet' : 'le ministère'), p.ministry);
@@ -269,7 +262,7 @@ function paraAction(btn) {
 function decisionsHtml() {
   const A = parapheurState().archive;
   let html = '<h3>Décisions</h3>';
-  if (!A.length) return html + note('Aucune décision n’est encore archivée : chaque décision prise au parapheur, ou sur un dossier, une licence, une offre ou une recommandation, s’y inscrit avec le relevé de ses conséquences à 3 et 12 mois.');
+  if (!A.length) return html + note('Aucune décision n’est encore archivée : chaque décision prise au parapheur, ou sur un dossier, une offre ou une recommandation, s’y inscrit avec le relevé de ses conséquences à 3 et 12 mois.');
   const at = e => { const d = dateOf(e.signed); return [d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) + 1]; };
   const years = [...new Set(A.map(e => at(e)[0]))], y = years.includes(ui.decYear) ? ui.decYear : years[0], inYear = A.filter(e => at(e)[0] === y);
   const q = ui.decQ && inYear.some(e => at(e)[1] === ui.decQ) ? ui.decQ : 0, L = q ? inYear.filter(e => at(e)[1] === q) : inYear;

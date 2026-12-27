@@ -28,6 +28,7 @@ function affPick(block, n) {
 }
 const affFill = (t, d) => t.replace(/\{(\w+)\}/g, (m, k) => d[k] ?? m);
 const AFF_BYE = {
+  courant: ['Dites oui ou non, mes services suivront.', 'L’affaire tient en une signature.', 'Je m’en remets à vous.'],
   budget: ['Les chiffres sont justes. Le choix est à vous.', 'Un budget dit ce qu’un gouvernement préfère.', 'Je peux compter l’argent, pas en inventer.', 'Ce que vous ne tranchez pas, le calendrier le tranchera.', 'Mes services tiendront ce que vous signerez.'],
   diplo: ['Je lui ai offert du café. La réponse vous appartient.', 'Il repartira avec ce que vous lui direz, et le répétera.', 'Un port vaut par ceux qui s’y arrêtent, et par ceux qu’on y laisse s’installer.', 'J’ai été aimable. Je n’ai rien promis.', 'Prenez votre temps, mais pas toute la saison : ses navires attendent.'],
   urgent: ['Ce qui se décide cette semaine comptera plus que ce qui se décidera dans un mois.', 'Je préfère vous déranger trop tôt que trop tard.', 'Mes services sont prêts : il ne manque que votre signature.', 'Nous tiendrons encore un peu. Pas longtemps.', 'Je ne vous écris pas à la légère.', 'Dites-nous seulement par où commencer.', 'Si vous choisissez autre chose, je l’exécuterai ; mais choisissez vite.', 'Le terrain n’attend pas nos bureaux.'],
@@ -228,7 +229,7 @@ const AFFAIRS = {
     cause: () => 'Elle importe pour tout le pays et se paie sur ses ventes. Quand les achats vont plus vite que les ventes, sa caisse se vide.',
     worse: true,
     after: () => [['Dans deux mois', 'des étals vides et des ateliers sans matières']],
-    options() { const N = sndCapitalNeed(); return [N && affRecap(N), founded('commerce') && !(state.conc && state.conc.asked) && { id: 'conc', label: 'Chercher un concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: false, text: 'Un groupe ou une maison étrangère la gère dix ans avec son argent. Les pertes sont pour lui, le bénéfice aussi.', run: concCall }]; },
+    options() { const N = sndCapitalNeed(); return [N && affRecap(N), founded('commerce') && monopoleLaw() === 'concession' && !(state.conc && state.conc.asked) && { id: 'conc', label: 'Chercher un concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: false, text: 'Un groupe ou une maison étrangère la gère dix ans avec son argent. Les pertes sont pour lui, le bénéfice aussi.', run: concCall }, founded('commerce') && monopoleLaw() !== 'concession' && lawLever('importations', { 'commerce.monopole': 'concession' }, 'Permettre une concession', 'La loi garde la Société à l’État. Une fois changée, un groupe ou une maison étrangère pourra la gérer avec son argent.', false)]; },
   },
   input: {
     subject: 'output', ministry: 'industry', with: 'commerce', sort: () => 'urgent',
@@ -423,9 +424,6 @@ function affTaxBase(o) {
   const x = opt || { capitation: fxA('capitation'), landTax: fxA('landTax'), landTaxPlace: fxA('landTaxPlace') }, rate = opt ? opt.taxRate ?? START.taxRate : state.taxRate, duty = opt ? opt.customsRate ?? TRADE_TAX.customs : customsRate();
   return E.taxable * WEEKS_PER_MONTH * rate * part + ((x.capitation || 0) * E.actives + (x.landTax || 0) * E.independents * indepHa() + (x.landTaxPlace || 0) * places) * part + imp * duty;
 }
-const affLicences = goods => { const m = chosenOption('commerce', 'imports'), n = licPending().filter(l => goods.includes(l.good)).length;
-  return m === 'strict' ? ['impots', { 'commerce.imports': 'cas' }, 'Fin du rationnement des importations', 'Aujourd’hui, seule la moitié de chaque demande passe. Vous jugeriez de nouveau chaque licence.']
-    : m === 'cas' && n ? ['impots', { 'commerce.imports': 'auto' }, 'Des licences sans attendre', `${fmtP(n)} demande${n > 1 ? 's' : ''} pour ces biens ${n > 1 ? 'attendent' : 'attend'} votre signature. Tout passerait d’office ; l’or sortirait sans contrôle.`] : null; };
 const AFF_LAWS = {
   food: () => chosenOption('interior', 'foncier') !== 'titres' && householdEstimate().independents >= 1 && [['fonciere', { 'interior.foncier': 'titres' }, 'Des titres de propriété', 'Les cultivateurs récoltent 10 % de plus sur une terre à eux. Chaque nouveau site la rachètera 40 par hectare.']],
   cash() {
@@ -438,9 +436,6 @@ const AFF_LAWS = {
   vacant: () => immigPolicy() === 'qualifiee' ? [['nationalite', { 'interior.immigration': 'choisie' }, 'Rouvrir la porte aux non qualifiés', 'La loi n’accepte plus que des ouvriers formés. Vous choisiriez de nouveau, pays par pays.']]
     : immigPolicy() === 'choisie' && IMMIGRATION.countries.filter(o => !countryOpen(o)).length >= 2 && [['nationalite', { 'interior.immigration': 'ouverte' }, 'Ouvrir le pays à tous', 'Tous les canaux d’un coup, avec un effort d’accueil partout. Le Travail craindra pour les places et les salaires.']],
   unemp: () => immigPolicy() === 'ouverte' && [['nationalite', { 'interior.immigration': 'choisie' }, 'Choisir de nouveau qui entre', 'La loi tient tous les canaux ouverts. Sans la changer, aucun ne peut se fermer.']],
-  mats: () => [affLicences(affMissing().map(x => x.g))],
-  input: () => [affLicences(affShort().map(x => x.g))],
-  prices: () => [chosenOption('commerce', 'imports') === 'strict' && affLicences([])],
   ground(a) {
     const c = state.cells[Number(a.key.split(':')[2])], now = chosenOption('economy', 'sousSol'); if (!c || !c.found || now === 'concessions') return []; // la clé dit combien de gisements, puis la case du meilleur
     return c.found === 'iron' ? [['ressources', { 'economy.sousSol': 'concessions' }, 'Laisser le privé ouvrir la mine', 'Le fer est réservé à l’État. Une société pourrait l’exploiter avec son argent, contre 10 % de ses ventes.']]

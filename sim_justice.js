@@ -127,12 +127,12 @@ function justiceRights() {
 const justiceName = seat => { const e = seat === 'foi' ? 'Wakulima' : 'Adjedji', N = LEADERS.names[e], r = makeRng(state.seed * 877 + ++justiceState().no * 53), p = a => a[Math.floor(r() * a.length)]; return `${p(N.first)} ${p(N.last)}`; };
 const seatRel = (seat, d) => { const C = councilState(); if (C.members[seat]) councilRel(seat, d); };
 const roundTo = (v, n) => Math.max(n, Math.round(v / n) * n);
-// Une plainte vraie aujourd'hui : un champ pris sans indemnité, une licence refusée, un suspect qui attend trop
+// Une plainte vraie aujourd'hui : un champ pris sans indemnité, une dérogation d'importation retirée, un suspect qui attend trop
 function justiceGrievance() {
   const J = justiceState(), since = state.day - 180, L = [];
   if (!fxA('compensationPerHa')) for (const f of state.facilities) if (!f.firm && !f.ruin && f.openDay >= since && siteHa(f.type) >= 4 && !J.sued['f' + f.id]) L.push({ key: 'f' + f.id, seat: 'terre', kind: 'terre', sum: roundTo(siteHa(f.type) * 40, 50), where: placeLabel(cellAt(f.x, f.y)), what: FACILITIES[f.type].name.toLowerCase(), merit: 0.5 });
   if (!fxA('compensationPerHa')) for (const z of (housingOffice() || {}).lots || []) if (z.d && !z.paid && z.day >= since && !J.sued['j' + z.id]) L.push({ key: 'j' + z.id, seat: 'terre', kind: 'terre', sum: roundTo((z.ha || 4) * 40, 50), where: placeLabel(cellAt(z.x, z.y)), what: 'bourg', merit: 0.5 });
-  for (const l of state.licenses || []) if (l.status === 'refused' && l.decidedDay >= since && !J.sued['l' + l.id]) L.push({ key: 'l' + l.id, seat: 'commerce', kind: 'licence', who: l.name, lic: l.id, sum: Math.min(2000, roundTo(l.qty * (GOODS[l.good].importPrice || 0) * 0.1, 50)), what: cargo(l.good, l.qty), merit: 0.4 });
+  for (const x of importerList()) { const D = derogOf(x.k); if (D && D.st === 'off' && D.day >= since && !derogKind(x.k) && !J.sued['i' + x.k]) L.push({ key: 'i' + x.k, seat: 'commerce', kind: 'derog', who: x.n, drg: x.k, sum: clamp(roundTo((impBook().year[x.k] || 0) * 0.1, 50), 200, 2000), what: x.use, merit: 0.4 }); }
   if (justiceOpt('detention') === 'libre' && J.delay > 6 && J.held >= 1 && !(J.sued.garde > state.day - 365)) L.push({ key: 'garde', seat: 'foi', kind: 'garde', sum: 300, months: Math.round(J.delay), merit: 0.8 });
   return L.sort((a, b) => b.sum * b.merit - a.sum * a.merit)[0] || null;
 }
@@ -168,17 +168,17 @@ function justiceVerdict(t) {
   const lost = makeRng(state.seed * 3301 + t.id * 71)() < p, sum = lost ? Math.round(t.sum * (full ? 1 : JUSTICE.half)) : 0;
   if (lost) {
     J.lost++; justicePay(sum, t); seatRel(t.seat, 3); seatRel('savoir', 2);
-    if (full && t.lic) { const l = (state.licenses || []).find(x => x.id === t.lic); if (l) l.decidedDay = -1e6; } // le refus tombe : il peut redemander tout de suite
+    if (full && t.drg) setDerog(t.drg, 'st', 'on'); // la dérogation est rendue
   } else { J.won++; seatRel(t.seat, -1); }
   justicePast({ kind: t.kind, who: t.who, seat: t.seat, sum: t.sum, paid: sum, text: TRIAL_FACTS[t.kind](t), how: lost ? 'l’État a perdu' : 'l’État a gagné' });
-  J.verdict = { id: t.id, day: state.day, lost, sum, who: t.who, seat: t.seat, lic: !!t.lic && full, kind: t.kind, what: t.what };
+  J.verdict = { id: t.id, day: state.day, lost, sum, who: t.who, seat: t.seat, drg: !!t.drg && full, kind: t.kind, what: t.what };
   addLog(`Justice : ${lost ? `l’État perd contre ${t.who}` : `l’État gagne contre ${t.who}`}.`);
 }
 const trialById = id => justiceState().trials.find(t => t.id === Number(id));
 const trialDone = (t, how, paid = 0) => { const J = justiceState(); J.trials.splice(J.trials.indexOf(t), 1); justicePast({ kind: t.kind, who: t.who, seat: t.seat, sum: t.sum, paid, text: TRIAL_FACTS[t.kind](t), how }); };
 const TRIAL_FACTS = {
   terre: t => `À ${t.where}, le chantier (${t.what}) a pris un champ cultivé, sans indemnité. ${t.who} demande ${fmt(t.sum)}.`,
-  licence: t => `Sa demande d’importer ${t.what} a été refusée. ${t.who} parle d’une perte de ${fmt(t.sum)}, et réclame cette somme.`,
+  derog: t => `L’État a retiré à ${t.who} son droit d’importer. La maison parle d’une perte de ${fmt(t.sum)}, et réclame cette somme.`,
   garde: t => `Le frère de ${t.who} attend son jugement depuis ${fmtP(t.months)} mois, en cellule. La famille demande ${fmt(t.sum)}.`,
 };
 // Les litiges que le Gouverneur tranche lui-même : deux sièges, deux façons d'avoir tort
@@ -295,7 +295,7 @@ Object.assign(AFFAIRS, {
     title: () => { const V = justiceState().verdict; return !V ? 'Le jugement est rendu' : V.lost ? `L’État perd contre ${V.who}` : `L’État gagne contre ${V.who}`; },
     openOf: () => { const V = justiceState().verdict; return !V ? 'le jugement est rendu.' : V.lost ? 'le juge nous a donné tort.' : 'le juge nous a donné raison.'; },
     open: ['', '', ''],
-    cause: () => { const V = justiceState().verdict; return !V ? '' : V.lost ? `Le Trésor a versé ${fmt(V.sum)}.${V.lic ? ' Le refus de licence tombe : la demande peut être refaite tout de suite.' : ''} Dans la rue, on répète qu’un homme a gagné contre l’État.` : `${V.who} repart sans rien. Le siège ${COUNCIL_SEATS[V.seat].of} trouve que l’État gagne bien souvent.`; },
+    cause: () => { const V = justiceState().verdict; return !V ? '' : V.lost ? `Le Trésor a versé ${fmt(V.sum)}.${V.drg ? ' Son droit d’importer lui est rendu.' : ''} Dans la rue, on répète qu’un homme a gagné contre l’État.` : `${V.who} repart sans rien. Le siège ${COUNCIL_SEATS[V.seat].of} trouve que l’État gagne bien souvent.`; },
     none: 'Rien à décider : le jugement est rendu, et l’État s’y tient.',
     after: () => [], options: () => [],
   },
@@ -428,7 +428,7 @@ function inspectMonth() {
 const graftWord = v => v < 0.02 ? 'rien de sérieux' : v < 0.06 ? 'des petits arrangements' : v < 0.12 ? 'une habitude' : 'un système';
 const GRAFT_FACTS = {
   finance: 'Des percepteurs gardent pour eux une part de l’impôt, et rendent des registres sans rature.', works: 'Des chefs de chantier font payer des journées que personne n’a faites.', interior: 'À la préfecture, un papier signé plus vite a son prix, et tout le monde le connaît.',
-  commerce: 'Des commis vendent une place dans la file des licences.', health: 'Du savon et des remèdes sortent par la porte de derrière.', defense: 'Au port, des douaniers ferment les yeux contre quelques pièces.', transport: 'Des agents louent le matériel du service, le soir, pour leur compte.',
+  commerce: 'Des commis font payer les dérogations d’importation.', health: 'Du savon et des remèdes sortent par la porte de derrière.', defense: 'Au port, des douaniers ferment les yeux contre quelques pièces.', transport: 'Des agents louent le matériel du service, le soir, pour leur compte.',
   justice: 'Au greffe, un dossier remonte la pile contre un cadeau.', economy: 'Des places en formation ont été vendues.', foreign: 'Des frais de voyage ont été payés pour des voyages que personne n’a faits.',
 };
 function newMinister(id) {

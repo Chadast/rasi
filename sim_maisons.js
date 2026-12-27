@@ -87,7 +87,7 @@ function houseOpen(h) {
   for (let i = 0; i < 20 && !x; i++) { const k = planCell('warehouse', taken, cellOf(port)); if (!k) break; taken.add('warehouse:' + k.x + ':' + k.y); if (!state.depots.some(d => d.warehouse && !d.demolished && d.x === k.x && d.y === k.y)) x = k; }
   if (!x) x = cellOf(port);
   const n = state.depots.filter(w => w.warehouse && w.x === x.x && w.y === x.y).length, d = { id: state.nextId++, name: `Entrepôt de la maison ${affDe(houseM(h.c).name)}${n ? ' ' + (n + 1) : ''}`, x: x.x, y: x.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0, owner: houseKey(h.c) };
-  state.depots.push(d); h.depotId = d.id; h.status = 'open'; h.openDay = state.day;
+  state.depots.push(d); h.depotId = d.id; h.status = 'open'; h.openDay = state.day; if (derogLaw() === 'demande') setDerog(houseKey(h.c), 'st', 'on'); // l'accueillir, c'est lui donner sa dérogation
   const z = centralSite(-90000000 - HOUSES.countries.indexOf(h.c), 'house', houseKey(h.c), cap1(houseName(h.c)), d); z.house = h.c;
   houseMoney(h, HOUSES.capital);
   addLog(`La ${houseName(h.c)} ouvre près du port, avec son entrepôt et ${fmt(HOUSES.capital)} de capital.`);
@@ -346,6 +346,7 @@ function concBidders() {
   return out.sort((a, b) => b.capital - a.capital || a.margin - b.margin).slice(0, 3);
 }
 function concCall() {
+  if (monopoleLaw() !== 'concession') return 'La loi sur les importations garde la Société à l’État.';
   if (concOf()) return 'Un concessionnaire est déjà là.'; if (state.conc && state.conc.asked && !state.conc.offers) return 'L’appel est déjà ouvert.'; if (!founded('commerce')) return 'Il faut d’abord le ministère du Commerce.';
   state.conc = { asked: state.day, offers: null }; recordChoice('Commerce', 'appel pour la Société de distribution', 'ouvert');
   addLog(`Le Commerce cherche un concessionnaire pour la Société de distribution : réponses le ${shortDate(state.day + CONC.askDays)}.`); return null;
@@ -363,6 +364,7 @@ function concCan(w) {
   if (w.k === 'land') return relationOf(w.c) < CONC.relClose ? 0 : room; const p = patronById(w.id); return p ? Math.min(room, Math.max(0, p.purse * 0.7)) : 0;
 }
 function concSign(i) {
+  if (monopoleLaw() !== 'concession') return 'La loi sur les importations garde la Société à l’État.';
   const S = state.conc, o = S && S.offers && S.offers[i], snd = state.snd; if (!o) return 'Cette offre n’est plus là.';
   if (o.who.k === 'patron') { const p = patronById(o.who.id); if (!p || p.purse < o.capital) return 'Il n’a plus l’argent.'; }
   // L'État reprend sa caisse ; ce que la Société lui devait est réglé d'abord
@@ -385,6 +387,7 @@ function concEnd(why) {
 // Chaque semaine : l'appel se dépouille, une caisse à sec se comble avec l'argent du concessionnaire, et le stock de vivres se surveille
 function concWeek() {
   const S = state.conc, snd = state.snd;
+  if (S && monopoleLaw() !== 'concession' && (S.on || S.asked)) { if (S.on) { const c = concLand(); concEnd('la loi rend le monopole à l’État'); if (c) changeRelation(c, -8); } else { state.conc = { told: true }; addLog('Société de distribution : la loi la garde à l’État, l’appel est retiré.'); } return; }
   if (S && !S.on && S.asked && !S.offers && state.day >= S.asked + CONC.askDays) { S.offers = concBidders(); addLog(S.offers.length ? `Société de distribution : ${fmt(S.offers.length)} réponse${S.offers.length > 1 ? 's' : ''} à notre appel.` : 'Société de distribution : personne n’a répondu à notre appel.'); if (!S.offers.length) { S.asked = 0; S.offers = null; S.none = state.day; } }
   else if (S && !S.on && S.offers && state.day >= S.asked + CONC.askDays + CONC.openDays) { state.conc = { told: true }; addLog('Société de distribution : sans réponse de notre part, les offres sont retirées.'); }
   const C = concOf(); if (!C) return;
@@ -422,7 +425,17 @@ Object.assign(AFFAIRS, {
     open: ['la Société importe pour tout le pays, et c’est le Trésor qui remplit sa caisse. Il y reste {c}. Un autre peut le faire à notre place.', 'nous nourrissons la Société de distribution chaque fois qu’elle est à sec. Un concessionnaire peut s’en charger.'],
     cause: () => `Un concessionnaire la gère ${fmt(CONC.years)} ans avec son argent. L’État reprend la caisse, garde les entrepôts et le stock, et ne verse plus rien. Le cahier des charges : ${fmt(CONC.foodWeeks)} semaines de vivres en stock, tant que vous n’en fermez ni n’en plafonnez l’importation, et une marge de ${fmt(CONC.marginMax * 100)} % au plus. Ce que l’État commande dehors, il le paie lui-même.`,
     after: () => [['Si vous la gardez', 'ses manques de caisse restent à payer, sur le compte Imprévu'], ['Plus tard', 'l’appel se lance aussi depuis la fiche de la Société, à la Veille']],
-    options: () => [{ id: 'call', x: 'c', label: 'Chercher un concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: true, text: 'Vous comparerez les offres avant de signer.', run: concCall }, { id: 'keep', x: 'c', label: 'La garder', when: 'Tout de suite', on: false, text: 'Le bénéfice reste à l’État, les pertes aussi.', run: () => { state.conc = { told: true }; return null; } }],
+    options: () => [monopoleLaw() !== 'concession' ? lawLever('importations', { 'commerce.monopole': 'concession' }, 'Permettre une concession', 'La loi garde la Société à l’État. Une fois changée, l’appel se lance depuis la fiche de la Société.') : { id: 'call', x: 'c', label: 'Chercher un concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: true, text: 'Vous comparerez les offres avant de signer.', run: concCall }, { id: 'keep', x: 'c', label: 'La garder', when: 'Tout de suite', on: false, text: 'Le bénéfice reste à l’État, les pertes aussi.', run: () => { state.conc = { told: true }; return null; } }],
+  },
+  derogAsk: {
+    subject: 'trade', ministry: 'commerce', sort: () => 'courant',
+    check() { return derogLaw() !== 'demande' ? [] : importerList().filter(x => derogSt(x.k) === 'wait').slice(0, 3).map(x => ({ key: 'derogAsk:' + x.k, prio: 50, v: 1, d: { n: x.n, u: x.use } })); },
+    title: a => `${a.d.n} demande à importer`,
+    open: ['{n} voudrait faire venir ses matériaux par navire, pour {u}.', '{n} demande sa dérogation, pour {u}. Jusqu’ici, elle achète au marché.'],
+    cause: () => 'La loi sur les importations garde le port à la Société de distribution. Une entreprise du pays n’importe qu’avec votre accord.',
+    after: () => [['Sans réponse', 'elle achète au marché, au prix de la Société']],
+    options(a) { const k = a.key.slice('derogAsk:'.length), set = st => () => { setDerog(k, 'st', st); if (st === 'cap') setDerog(k, 'cap', TRADE_POLICY.derogCap); return null; };
+      return [{ id: 'on', x: 'd', label: 'Accorder', when: 'Tout de suite', on: true, text: 'Elle importe ce que le pays ne lui vend pas, ou lui vend trop cher.', run: set('on') }, { id: 'cap', x: 'd', label: `Limiter à ${fmt(TRADE_POLICY.derogCap)} par mois`, when: 'Tout de suite', on: false, text: 'Le reste, elle l’achète au marché. La limite se change à la page « Qui importe ».', run: set('cap') }, { id: 'off', x: 'd', label: 'Refuser', when: 'Tout de suite', on: false, text: 'Elle achète tout au marché. Elle peut porter l’affaire au tribunal, si la loi le permet.', run: set('off') }]; },
   },
   concOffers: {
     subject: 'trade', ministry: 'commerce', sort: () => 'urgent',
