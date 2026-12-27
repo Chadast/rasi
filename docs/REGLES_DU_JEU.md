@@ -2413,3 +2413,7 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - **Contrat d'achat signé avec un pays** : payé par la Société publique ; en concession, par le Trésor.
 - **Concessionnaire** : l'obligation de deux semaines de vivres est suspendue quand l'importation des vivres est fermée ou que le plafond du mois est atteint (`concFree`).
 - **Réserve** : elle n'a pas de caisse à elle ; `bourseShipSite` ignorait ses contrats faute de vendeur, corrigé.
+
+## Page d'accueil : la carte de 1870 (27 décembre 2026)
+
+- `images/carte-1870.webp` est l'image de la carte d'une partie de l'auteur au 2 janvier 1870 (calques relief, population, sites et noms ; 1 400 px). L'image seulement : la partie n'est jamais mise en ligne.
