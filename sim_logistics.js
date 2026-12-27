@@ -113,7 +113,7 @@ const cellOf = o => cellAt(o.x, o.y);
 // ================= Transport à terre =================
 const tripDays = o => Math.max(0.25, cartDays(cellOf(depotById(o.from)), cellOf(depotById(o.to))));
 // Tonnes qu'une charrette transporte par semaine sur ce trajet (aller et retour)
-const cartTonsPerWeek = o => cartLoad(cellOf(depotById(o.from)), cellOf(depotById(o.to))) * 7 / (2 * tripDays(o));
+const cartTonsPerWeek = o => 1 / (BULKY[o.good] || 1) * cartLoad(cellOf(depotById(o.from)), cellOf(depotById(o.to))) * 7 / (2 * tripDays(o));
 
 // Livraison des chargements arrivés (vérifiée chaque jour)
 function deliverArrivals() {

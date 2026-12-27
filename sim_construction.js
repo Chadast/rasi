@@ -193,6 +193,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
   if (tpl.site === 'coal' && c.found !== 'coal') return 'Il faut un gisement de charbon confirmé par une étude détaillée.';
   if (tpl.site === 'clay' && c.found !== 'clay') return 'Il faut un gisement d’argile confirmé par une étude détaillée.';
+  if (tpl.effect && tpl.effect.facility === 'brickworks' && !(self && self.id) && ![c, ...neighbors4(c)].some(n => n.found === 'clay')) return 'L’argile voyage mal : une briqueterie se bâtit sur un gisement d’argile confirmé, ou juste à côté.';
   if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
   if (tpl.site === 'town' && !townAt(c) && !isCapital(c) && !(state.districts || []).some(d => d.x === c.x && d.y === c.y)) return 'Il faut un bourg officiel, la capitale ou le siège d’un district.';
   if (tpl.effect && ['tribunal', 'peace'].includes(tpl.effect.office)) { const e = courtSiteError(tpl.effect.office, c); if (e) return e; }

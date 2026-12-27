@@ -92,7 +92,7 @@ function subWeek() {
   for (const p of P) { const a = N.filter(x => homeSpace(x) >= 2).sort((x, y) => btpLoad(x) - btpLoad(y))[0]; if (!a) break; p.sub = a.id; a.btp.subs = (a.btp.subs || 0) + 1; p.history.unshift({ day: state.day, msg: `${btpBySite(p).name} le confie à ${a.name} : elle fournit les matériaux, ${a.name} mène les ouvriers.` }); }
 }
 // Avec la paie de la semaine, la part de la locale
-function subPay(p, wages) { const a = subFirm(p), v = a ? wages * BTP.locals.sub.fee : 0; if (!(v > 0)) return; btpPay(p, v); a.cash += v; a.btp.sales += v; a.btp.gain = (a.btp.gain || 0) + v; p.subPaid = (p.subPaid || 0) + v; }
+function subPay(p, wages) { if (!p.btp) { delete p.sub; return; } /* l'entreprise qui avait confié le chantier l'a quitté : le client le reprend, la locale n'est plus payée */ const a = subFirm(p), v = a ? wages * BTP.locals.sub.fee : 0; if (!(v > 0)) return; btpPay(p, v); a.cash += v; a.btp.sales += v; a.btp.gain = (a.btp.gain || 0) + v; p.subPaid = (p.subPaid || 0) + v; }
 // Livré : à l'heure, elle prend de la taille ; en retard, elle rend à l'étrangère une part des pénalités, jamais plus que ce qu'elle a touché
 function subEnd(p, late, cut) {
   const a = subFirm(p), g = btpBySite(p); if (!a || p.subDone) return; p.subDone = true; a.btp.done++; if (late <= 0) { a.btp.onTime++; a.btp.streak++; homeGrow(a); return; } a.btp.streak = 0;

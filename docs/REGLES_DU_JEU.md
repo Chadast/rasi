@@ -2326,3 +2326,10 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 - **Parts de maisons livrées** (`sciMonth`) : trois par mois au plus, vendues par les entreprises de travaux ; l'Épargne paie pour un rendement de 8 %, un patron 8,5 %, l'Office 9 %. L'Office ne vend jamais ses parts.
 - **Réserve de transformation** (`o.trans`) : 10 % de ses rentrées, d'abord pour refaire le bois en briques.
 - Page Intérieur › Office du logement › Actifs et dettes (`officeAssetsHtml`). Migration 126.
+
+## Ce qui voyage mal : briques, argile, poterie (27 décembre 2026, 20261491)
+
+- **Charrettes** (`BULKY`) : une charrette porte deux fois moins de briques et trois fois moins d'argile, et le trajet coûte d'autant plus (`landCost`, `cartTonsPerWeek`). Sur une même case, rien (`transportGoods`).
+- **Casse** (`FRAGILE`, `breakK`) : par semaine de voyage entre deux pays, 5 % de la poterie et 2 % des briques ; l'acheteur paie ce qu'il faut embarquer pour qu'une unité arrive entière. Par jour de charrette, 1 % du prix de la poterie.
+- **Poterie importable** (`openFrom`) : Visiwani, Baraka, Ugwu et Bahari la vendent sans contrat ; elle reste hors des accords et des exportations.
+- **Briqueterie** (`siteError`) : sur un gisement d'argile confirmé, ou sur une case voisine. Celles qui existent restent où elles sont.

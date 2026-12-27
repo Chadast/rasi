@@ -285,6 +285,9 @@ const CART_PARK = { slots: 10, crew: { N: 2, Q: 1 }, retryDays: 28,
 const CART_REAL = { carriage: { sawnWood: 0.3, iron: 0.02, tools: 1 }, carriageLifeYears: 10, oxPerCart: 2, oxLifeYears: 8, oxPerHerder: 10, rationSacsMonth: 1, trainWeeks: 8, unfit: 0.05, daysPerMonth: 30 };
 // Tarif du charroi : l'aller et le retour de la charrette, une demi-journée de chargement et de déchargement,
 // et 10 % pour l'usure de l'attelage et de la charrette
+// Les biens qui voyagent mal (Charles, 26 décembre 2026). bulk : les briques et l'argile pèsent trop pour leur prix, une charrette en prend une fraction ;
+// week : ce qui casse par semaine de voyage entre deux pays ; day : ce qui casse par jour de charrette
+const BULKY = { bricks: 2, clay: 3 }, FRAGILE = { pottery: { week: 0.05, day: 0.01 }, bricks: { week: 0.02, day: 0 } };
 const CART_TARIFF = { roundTrip: 2, handlingDays: 0.5, wear: 0.1 };
 // Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
 // Poste juxtaposé (commerce terrestre avec Agba, Aarin, Miji ; conception du 6 décembre 2026) : un par pays, de 1 à 5 niveaux ;

@@ -246,7 +246,7 @@ function proposeObjectives(year) {
 function addableObjectives() {
   const out = [['food', 'Couverture alimentaire']];
   for (const g of Object.keys(GOODS).filter(produceFacility)) out.push(['produce:' + g, `Production ${ofGood(g)} par mois`]);
-  for (const g of Object.keys(GOODS).filter(g => produceFacility(g) && !GOODS[g].localOnly)) out.push(['exports:' + g, `Exportations ${ofGood(g)} par mois`]);
+  for (const g of Object.keys(GOODS).filter(g => produceFacility(g) && !GOODS[g].localOnly && !GOODS[g].noTrade)) out.push(['exports:' + g, `Exportations ${ofGood(g)} par mois`]);
   for (const k of ['quay', 'storage', 'precarious', 'coverage', 'unemployment', 'balance', 'autonomy', 'debt', 'prospect']) out.push([k, OBJECTIVES[k].name]);
   for (const k of Object.keys(state.relations || {}).filter(x => MARKETS[x])) out.push(['relation:' + k, `Relation avec ${MARKETS[k].name}`]);
   for (const k of Object.keys(TECHS).filter(techAvailable)) out.push(['tech:' + k, `Amélioration au point : ${TECHS[k].name}`]);

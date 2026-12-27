@@ -23,7 +23,7 @@ const GOODS = {
   clothes:   { name: 'Habits',             unit: 'tenues',     tons: 0.0004, importPrice: 8.5 },
   fineClothes: { name: 'Habits de fête',   unit: 'tenues',     tons: 0.0008, importPrice: 75 },
   leather:   { name: 'Cuir',               unit: 'kg',         tons: 0.001, importPrice: 8 },
-  pottery:   { name: 'Poterie',            unit: 'pièces',     tons: 0.003, importPrice: 0.6, localOnly: true, noTrade: true }, // trop fragile et trop lourde pour son prix
+  pottery:   { name: 'Poterie',            unit: 'pièces',     tons: 0.003, importPrice: 0.6, openFrom: ['visiwani', 'baraka', 'ugwu'], noTrade: true }, // elle casse en route : plus le vendeur est loin, plus elle coûte (FRAGILE) ; achetée sans contrat, jamais dans les accords
   furniture: { name: 'Meubles',            unit: 'pièces',     tons: 0.06, importPrice: 61 },
   appliances: { name: 'Appareils du foyer', unit: 'pièces',    tons: 0.04, importPrice: 32 }, // marmites, lampes, poêles, horloges
   // Lot R5 : le poisson, la viande et le lait ne s'importent ni ne s'exportent (pas de froid en 1860) : localOnly (le plafond de leur prix

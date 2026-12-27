@@ -540,7 +540,7 @@ const lineOf = a => a && BTP.lines[a.id] || null;
 function lineFactor(l, g) { if (!WORLD.goods[g] || WORLD.machines.inner.includes(g)) return 1; const f = landFactor(l.r, g); if (f > 0) return f; const P = worldNow().P; return Math.min(...LANDS.filter(j => wCan(j, g)).map(j => wLanded(P, j, l.r, g))) * WORLD.margin / GOODS[g].importPrice; }
 const lineWeeks = l => l.weeks ? l.weeks + IMPORT.loadingWeeks : leadWeeks(l.r); // la commande part de sa maison : pas de voyage pour la passer
 function lineQuote(l, g, q) {
-  const G = GOODS[g], tons = q * G.tons, value = q * G.importPrice * lineFactor(l, g), freight = tons * (l.weeks ? l.land + l.sea : routeFreight(l.r)), full = (value + freight) * customsFor(l.r, g), customs = full * customsKept(state.port.depotId, l.r);
+  const G = GOODS[g], tons = q * G.tons, value = q * G.importPrice * breakK(l.r, g) * lineFactor(l, g), freight = tons * (l.weeks ? l.land + l.sea : routeFreight(l.r)), full = (value + freight) * customsFor(l.r, g), customs = full * customsKept(state.port.depotId, l.r);
   return { route: l.r, tons, value, freight, customs, customsLost: full - customs, cost: value + freight + customs, orderWeeks: 0, arriveDay: state.day + lineWeeks(l) * 7 };
 }
 // Une entreprise d'ingénierie importe depuis son marché domestique, et de nulle part ailleurs. Une entreprise sans maison dehors, ou dont la route est fermée, prend le navire le moins cher d'un pays qui vend ce bien

@@ -13,6 +13,7 @@ function sellsAt(r, g) {
   const s = (state.suppliers[r] || {})[g], line = s ? null : agreementLine(r, g, 'sell'), signed = s ? s.factor : line ? line.factor : 0;
   if (signed) return signed; // au prix du contrat ou de l'accord
   if (concLand() === r && WORLD.goods[g] && landSells(r, g)) return landFactor(r, g); // le pays du concessionnaire vend par lui, à son prix du jour
+  if ((GOODS[g].openFrom || []).includes(r)) return 1; // la poterie des voisins s'achète sans contrat
   return ROUTES[r].sells === 'all' ? WORLD.goods[g] && !WORLD.machines.inner.includes(g) ? landFactor(r, g) : 1 : 0; // sans contrat, seule Bahari vend, à son prix du jour ; les autres passent par un contrat, un accord ou leur maison de commerce (l'auteur, 25 décembre 2026) // 13 décembre 2026 : les bœufs s'importent comme les autres biens (Bahari vend de tout), avec leurs vivres de voyage
 }
 // Lot R5b : les bœufs voyagent avec leurs vivres. Vivres de voyage d'une tête (en sacs de vivres) vers ou depuis un pays : la ration par jour × les jours de
@@ -141,7 +142,7 @@ function expandPost(k) {
 const kmBetween = (a, b) => travelDays(cellOf(a), cellOf(b)) * WALK_KM_PER_DAY;
 // Transport terrestre en charrette d'un dépôt à l'autre
 // Coût du charroi d'une unité entre deux dépôts : aller et retour, manutention, usure (le tarif de la Société de transport)
-const landCost = (g, a, b) => { const ca = cellOf(a), cb = cellOf(b); if (ca === cb) return 0; return GOODS[g].tons * (CART_TARIFF.roundTrip * cartDays(ca, cb) + CART_TARIFF.handlingDays) * cartDayCost() * (1 + CART_TARIFF.wear) / cartLoad(ca, cb); };
+const landCost = (g, a, b) => { const ca = cellOf(a), cb = cellOf(b); if (ca === cb) return 0; return (FRAGILE[g] ? FRAGILE[g].day * cartDays(ca, cb) * GOODS[g].importPrice : 0) + (BULKY[g] || 1) * GOODS[g].tons * (CART_TARIFF.roundTrip * cartDays(ca, cb) + CART_TARIFF.handlingDays) * cartDayCost() * (1 + CART_TARIFF.wear) / cartLoad(ca, cb); };
 // Coût rendu à l'entrée du pays (prix et fret), par unité
 // Distance d'un port au côté d'où viennent les navires d'une route (0 = sur ce côté, 1 = à l'opposé)
 function sideDistance(r, P) {
@@ -152,7 +153,9 @@ function sideDistance(r, P) {
 // Fret par tonne et délai d'une route jusqu'à un port donné
 const routeFreight = (r, P = state.port) => ROUTES[r].mode === 'land' ? ROUTES[r].freightPerTon
   : ROUTES[r].freightPerTon * (PORT_FREIGHT.near + (PORT_FREIGHT.far - PORT_FREIGHT.near) * sideDistance(r, P));
-const cifAt = (r, g, P = state.port) => GOODS[g].importPrice * sellsAt(r, g) * (ROUTES[r].transit ? 1 + transitFee() : 1) + routeFreight(r, P) * GOODS[g].tons;
+// Ce qu'il faut embarquer pour qu'une unité arrive entière
+const breakK = (r, g) => FRAGILE[g] && ROUTES[r] ? Math.pow(1 - FRAGILE[g].week, -ROUTES[r].weeks) : 1;
+const cifAt = (r, g, P = state.port) => GOODS[g].importPrice * breakK(r, g) * sellsAt(r, g) * (ROUTES[r].transit ? 1 + transitFee() : 1) + routeFreight(r, P) * GOODS[g].tons;
 // Route la moins chère pour livrer g au dépôt d : prix, fret, douane, puis transport terrestre depuis l'entrée
 function bestRoute(g, d = portDepot()) {
   let best = null;
@@ -190,7 +193,7 @@ function importQuote(good, qty, route = null, portId = null, standing = false) {
   // Lot R5b : le vendeur embarque les vivres du voyage des bêtes ; leur valeur au prix mondial s'ajoute à la marchandise, leur poids au fret
   const foodUnits = qty * tripFoodPerHead(good, r), foodValue = foodUnits * GOODS.food.importPrice;
   const tons = qty * g.tons + foodUnits * GOODS.food.tons;
-  const value = qty * g.importPrice * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1) + foodValue; // droit de transit compris
+  const value = qty * g.importPrice * breakK(r, good) * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1) + foodValue; // droit de transit compris
   const freight = tons * routeFreight(r, P);
   // Lot R13a : une douane incomplète perd ses droits à proportion des agents qui manquent (contrebande) : l'importateur ne les paie pas non plus
   const customsFull = (value + freight) * customsFor(r, good), customs = customsFull * customsKept(ROUTES[r].mode === 'land' ? 'border' : P.depotId, r);
