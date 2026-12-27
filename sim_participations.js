@@ -146,7 +146,7 @@ function shareOut(e, v, up = true) {
     x.got = (x.got || 0) + q; state_ -= q;
   }
   const P = up && parentOf(e);
-  if (P && state_ > 0) { P.cash += state_; txn(P, 'subs', state_, '', 0, e.name || 'filiale'); plAdd(P, 'subs', state_); return 0; }
+  if (P && state_ > 0) { P.cash += state_; txn(P, 'subs', state_, '', 0, e.name || 'filiale'); plAdd(P, 'subs', state_); bookAdd(P, 'subs', state_); return 0; }
   return state_;
 }
 // ---------- La holding : une grande entreprise publique détient les petites (24 décembre 2026, décision de l'auteur) ----------
@@ -156,10 +156,10 @@ const subsOf = t => groupKeys().filter(k => state.enterprises[k].parent === t &&
 const subsValue = t => subsOf(t).reduce((s, k) => s + Math.max(0, entValue(k).v) * stateShare(state.enterprises[k]), 0);
 const canHold = () => liveEnts().filter(t => !state.enterprises[t].parent);
 function setParent(t, to) {
-  const e = state.enterprises[t]; if (!e || !isGroup(t)) return 'Seule une société de district peut entrer dans une autre.';
+  const e = state.enterprises[t]; if (!e || !isGroup(t)) return 'Seule une société à part peut entrer dans une autre.';
   if (!to) { delete e.parent; addLog(`${e.name} est de nouveau détenue directement par l’État.`); return null; }
   if (to === t || !state.enterprises[to] || state.enterprises[to].parent || subsOf(t).length) return 'Cette entreprise ne peut pas la détenir.';
-  e.parent = to; addLog(`${ENTERPRISES[to].name} détient désormais ${e.name} : ses dividendes lui reviennent.`); return null;
+  e.parent = to; holdApply(to, t); addLog(`${ENTERPRISES[to].name} détient désormais ${e.name} : ses dividendes lui reviennent.`); return null;
 }
 // Retirer de l'argent d'une caisse : toute l'année, sans descendre sous un mois de charges. Une entreprise endettée rembourse d'abord.
 const entFloor = t => (entChargesMonth(t) || 0) * RESTR.keepMonths;
@@ -509,7 +509,7 @@ function stateSubscribe(id, s) {
   if (state.day - (x.lotDay ?? -1e9) < 365) return 'Elle a déjà vendu des parts nouvelles cette année.'; if (shareLotOf(x)) return 'Son lot est à la séance de mars : inscrivez-y l’État.'; s = Math.min(s, PATRONS.stake.block); if (etatPart(x) * (1 - s) + s > stakeCap(x) + 1e-9) return `L’État ne tient pas plus de ${fmtP(stakeCap(x) * 100)} % de cette société.`;
   const no = shareNo(x, 'etat', s), v = newSharePrice(x, s); if (no) return no; if (v > roomNow()) return NO_CAPITAL; shareIssue(x, 'etat', s, v); planGo(x, P); noteDeal(patronById(x.boss), `L’État entre dans ${x.name} par des parts nouvelles : ${fmt(v)} pour ${fmtP(s * 100)} %, ${planFor(P)}.`); return null;
 }
-// La société entière : tous les propriétaires sortent au même prix, et le site rejoint l'entreprise publique. Un achat, pas une nationalisation
+// La société entière : tous les propriétaires sortent au même prix, et la société reste entière, à l'État. Six mois plus tard, un plan d'ensemble peut la reprendre. Un achat, pas une nationalisation
 function wholeNo(x) {
   const p = patronById(x.boss); if (!stateRuns()) return 'La doctrine ne laisse pas l’État acheter une société entière : il faut l’État entrepreneur.'; if (jvMembers(x)) return 'Elle sert ses associés.'; if (p && p.admin) return 'Le tribunal la dirige.'; if (liveFirms().some(z => shareOfK(z, 'f:' + x.id) > 0)) return 'Elle possède d’autres sociétés.';
   return p && !openTo(p) && (x.unpaidMonths || 0) < 2 ? `${p.L.name} ne vend pas.` : '';
@@ -517,7 +517,7 @@ function wholeNo(x) {
 function stateBuyWhole(id) {
   const x = firmById(Number(id)), f = x && !x.closed && siteOfFirm(x); if (!f) return 'Cette société n’est plus à vendre.'; const no = wholeNo(x); if (no) return no; const all = buyWhole(x), v = Math.round(all * (1 - etatPart(x))); if (v + Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2 > roomNow()) return NO_CAPITAL;
   state.pendingCapital += v; for (const h of x.sh) { if (h.k === 'etat') continue; const q = all * h.s; payHolder(h.k, q * v / Math.max(1e-9, all * (1 - etatPart(x))), false); if (h.k === 'ep') { const g = q - (h.cost || 0); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } }
-  const p = patronById(x.boss), pay = Math.min(Math.max(0, x.cash), x.loan || 0); x.cash -= pay; state.debt.reserve += pay; const owed = (x.loan || 0) - pay; if (owed > 0) { state.pendingCapital += owed; state.debt.reserve += owed; } x.loan = 0; x.sh = [{ k: 'etat', s: 1 }]; payRank(x); x.closed = true; x.closedDay = state.day; x.facilityId = null; toPublic(x, f);
+  const p = patronById(x.boss), pay = Math.min(Math.max(0, x.cash), x.loan || 0); x.cash -= pay; state.debt.reserve += pay; const owed = (x.loan || 0) - pay; if (owed > 0) { state.pendingCapital += owed; state.debt.reserve += owed; } x.loan = 0; x.sh = [{ k: 'etat', s: 1 }]; payRank(x); x.closed = true; x.closedDay = state.day; x.facilityId = null; const own = ownCompany(f, x.name); toPublic(x, f, own); if (own) groupRefresh(own);
   groupState().sales = groupState().sales.filter(z => z.x !== x.id); groupsRefresh(); noteDeal(p, `L’État achète ${x.name} en entier pour ${fmt(v)}, avec l’accord de ses propriétaires.`); return null;
 }
 const wholeCost = x => { const f = siteOfFirm(x); return Math.round(buyWhole(x) * (1 - etatPart(x)) + Math.max(0, (x.loan || 0) - Math.max(0, x.cash)) + (f ? Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2 : 0)); };
@@ -584,3 +584,118 @@ function rightsOptions(id, from) {
   if (R.g) O.push({ id: 'take', x: 'g', label: 'Reprendre la mine', when: `Le ${shortDate(R.end)}`, cost: 0, text: `L’État paiera ses installations (environ ${fmt(Math.round(takeoverPrice(f)))}) et le fonds de roulement. La mine rejoint les ${ENTERPRISES[f.type].name}.`, run: () => { R.g.asked = true; R.g.take = true; return null; } });
   return O;
 }
+
+// ================= La holding dirige ses filles (27 décembre 2026, décisions de l'auteur) =================
+// Le gouverneur parle à la holding, la holding à ses filles. Une fille tenue en entier vend et achète à prix coûtant dans la maison, et partage la caisse ; avec un associé, prix du marché
+const rootOf = e => parentOf(e) || e;
+const sameHolding = (e1, e2) => !!(e1 && e2 && !e1.private && !e2.private && (e1.parent || e2.parent) && rootOf(e1) === rootOf(e2) && !isMixed(e1) && !isMixed(e2));
+const newGroupKey = () => { let n = 1; while (state.enterprises['grp' + n]) n++; return n > 60 ? null : 'grp' + n; };
+function ownCompany(f, name) { // une société d'un seul site, achetée : elle garde son nom et ses comptes
+  const t = newGroupKey(); if (!t) return null; Object.assign(enterpriseFor(t), { co: true, wide: true, main: f.type, goods: [], district: siteDistrictKey(f), born: state.day, bought: state.day, name: String(name).slice(0, 40) }); return t;
+}
+const holders = () => canHold().filter(t => subsOf(t).length);
+const hqCost = t => { const H = RESTR.hold, n = subsOf(t).length; return n ? WAGES.D * H.q.D + WAGES.T * Math.ceil(n / H.per) : 0; };
+// Les ordres de la holding : la part du bénéfice qui remonte, et l'effectif. Une fille qui entre les reçoit
+function holdApply(P, t) { const D = (state.enterprises[P] || {}).direct, e = state.enterprises[t]; if (!D || !e) return; if (D.div !== undefined) e.divRate = D.div; if (D.staff) for (const f of publicSites(t)) f.staffMode = D.staff; }
+function holdOrder(P, k, v) {
+  const e = state.enterprises[P]; if (!e || !subsOf(P).length) return 'Cette entreprise ne détient personne.'; e.direct = { ...(e.direct || {}), [k]: v }; for (const t of subsOf(P)) holdApply(P, t);
+  addLog(`${ENTERPRISES[P].name} : ${k === 'div' ? `ses filles lui versent ${fmtP(v * 100)} % de leurs bénéfices` : `effectif de ses filles, ${({ auto: 'selon les ventes', up: 'il suit la demande sans renvoyer', fixed: 'fixe' })[v]}`}.`); return null;
+}
+const holdTrades = P => { const M = {}; for (const t of [P, ...subsOf(P)]) for (const y of topTrades(t)) { const r = M[y] = M[y] || { y, now: 0, cap: 0, want: 0, L: [] }; const c = tradeCap(t, y); r.now += tradeOut(t, y); r.cap += c; r.want += ((goalsOf(t)[y] || {}).n || 0); r.L.push({ t, c }); } return Object.values(M).sort((a, b) => b.cap * marketPrice(FACILITIES[b.y].output) - a.cap * marketPrice(FACILITIES[a.y].output)); };
+function holdGoal(P, y, n, years = 2) { // une cible pour toute la maison, partagée selon ce que chacune peut faire
+  const r = holdTrades(P).find(z => z.y === y), C = r && r.L.reduce((s, x) => s + x.c, 0); if (!r) return 'Aucune fille ne fait ce produit.'; for (const { t, c } of r.L) { const e = setGoal(t, y, n > 0 ? Math.max(1, Math.round(n * (C > 0 ? c / C : 1 / r.L.length))) : 0, years); if (e) return e; } return null;
+}
+// Chaque mois : la paie du siège, puis la caisse commune des filles tenues en entier
+function holdMonth() {
+  for (const P of holders()) {
+    const p = state.enterprises[P], pay = Math.min(hqCost(P), Math.max(0, p.cash)); if (pay > 0) { p.cash -= pay; toHH('wages', pay); txn(p, 'hq', -pay); plAdd(p, 'wages', pay); bookAdd(p, 'hq', pay); }
+    for (const t of subsOf(P)) { const e = state.enterprises[t], c = entChargesMonth(t) || 0; if (isMixed(e) || isMixed(p) || !(c > 0)) continue;
+      const need = Math.round(c - e.cash), can = entFreeCash(P); if (need > 0 && can >= 1) { const v = Math.min(need, can); p.cash -= v; txn(p, 'subs', -v, '', 0, e.name); plAdd(p, 'subs', -v); bookAdd(p, 'subs', -v); e.cash += v; e.capital += v; txn(e, 'recap', v, '', 0, ENTERPRISES[P].name); plAdd(e, 'recap', v); }
+      else if (!((e.advance || 0) > 0) && e.cash > c * RESTR.hold.keep + 100) { const v = Math.round(e.cash - c * RESTR.hold.keep); e.cash -= v; txn(e, 'div', -v, '', 0, ENTERPRISES[P].name); e.dividends = (e.dividends || 0) + v; plAdd(e, 'dividends', v); shareOut(e, v); } }
+  }
+  plansMonth();
+}
+// ---------- La règle de la moitié : qui dépend de l'autre pour plus de la moitié entre dans la même maison ----------
+const entIdOf = f => !f ? '' : f.firm ? 'firm:' + f.firm : f.kind || f.acct || f.atelier || f.snd || f.res || f.house ? '' : entKeyOf(f);
+function halfRule() {
+  return progOnce('half', () => {
+    const S = new Map(), out = [], add = (a, b, g, q) => { const k = a + '|' + g; if (!S.has(k)) S.set(k, { a, g, all: 0, to: {} }); const r = S.get(k); r.all += q; if (b) r.to[b] = (r.to[b] || 0) + q; };
+    for (const B of allBourses()) for (const c of B.contracts) { if (c.status === 'done' || !(c.siteFrom > 0) || !(c.flowMonthly > 0)) continue; add(entIdOf(siteById(c.siteFrom)), c.siteTo > 0 ? entIdOf(siteById(c.siteTo)) : '', c.good, c.flowMonthly); }
+    for (const r of S.values()) { if (!r.a) continue; const [b, q] = Object.entries(r.to).sort((x, y) => y[1] - x[1])[0] || []; if (!b || b === r.a || b.startsWith('firm:') || q <= r.all * RESTR.hold.half) continue; if (q * marketPrice(r.g) < RESTR.minLoss) continue;
+      const ea = r.a.startsWith('firm:') ? firmById(Number(r.a.slice(5))) : state.enterprises[r.a], eb = state.enterprises[b]; if (!ea || !eb || sameHolding(ea, eb) || shareOfK(ea, 'e:' + b) > 0 || ea.works || eb.works) continue; out.push({ a: r.a, b, g: r.g, share: q / r.all, v: q * marketPrice(r.g) }); }
+    return out.sort((x, y) => y.v - x.v);
+  });
+}
+const halfName = k => k.startsWith('firm:') ? (firmById(Number(k.slice(5))) || { name: 'une société' }).name : ENTERPRISES[k].name;
+const waitBought = t => { const e = state.enterprises[t]; return !!(e && e.bought && state.day - e.bought < RESTR.plan.wait); };
+function halfMerge(a, b) { if (waitBought(a) || waitBought(b)) return 'Une société achetée reste entière six mois.'; if (!isGroup(b) || !isGroup(a)) return 'Ces deux entreprises ne se réunissent pas.'; state.enterprises[b].wide = true; return joinSites(publicSites(a).map(f => f.id), b); }
+
+// ================= Le plan d'ensemble : tous les sites d'une filière sur la table =================
+// Le centre est le site qui transforme. Chaque fournisseur public va au centre où livrer coûte le moins, jusqu'à ce qu'il soit servi ; les autres redeviennent fournisseurs de tous.
+// Une société par centre, toutes détenues par l'entreprise du métier. Une seule signature, un jugement à six mois, un plan tous les trois ans par filière.
+const plansOf = () => state.chainPlans = state.chainPlans || [];
+const planLast = T => plansOf().find(p => p.T === T);
+const planSite = (f, T = null) => !f.firm && !f.ruin && !(f.co && (f.co === state.officeSup || waitBought(f.co))) && !plansOf().some(p => p.T !== T && p.how === 'chain' && state.day - p.day < RESTR.plan.every * 365 && p.sites.includes(f.id)); // un site déjà placé par le plan d'une autre filière y reste trois ans
+const mainInputs = f => { const E = Object.entries(inputsOf(FACILITIES[f.type], f)), all = E.reduce((t, [g, q]) => t + q * marketPrice(g), 0); return E.filter(([g, q]) => q * marketPrice(g) >= all * RESTR.plan.main); }; // la matière du métier, pas le bois de ses tonneaux
+const cellGap = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const siteFull = f => siteOutputMonth(FACILITIES[f.type], fullStaff(f));
+function planTrades() { // les métiers qui transforment, avec au moins un fournisseur public
+  const S = state.facilities.filter(f => planSite(f, f.type)), made = new Set(S.flatMap(siteGoods)); return [...new Set(S.map(f => f.type))].filter(t => mainInputs(S.find(f => f.type === t)).some(([g]) => made.has(g) && S.some(f => f.type !== t && siteGoods(f).includes(g))));
+}
+function chainPlan(T, how = 'chain') {
+  const S = state.facilities.filter(f => planSite(f, T)), C = S.filter(f => f.type === T), K = []; if (!C.length) return null; const used = new Map();
+  if (how === 'trade') { K.push({ sites: C.slice(), centre: C[0] }); C.forEach(f => used.set(f.id, 0)); }
+  else if (how === 'split') { const bad = C.filter(f => { const r = siteResult(f); return r && r.weeks >= 13 && r.net < 0; }), good = C.filter(f => !bad.includes(f)); if (bad.length > 1 && good.length) K.push({ sites: bad, centre: bad[0], bad: true }); }
+  else {
+    for (const f of C.slice().sort((a, b) => siteFull(b) - siteFull(a))) { const i = K.findIndex(k => k.sites.some(z => cellGap(z, f) <= RESTR.plan.near)); if (i >= 0) { K[i].sites.push(f); used.set(f.id, i); } else { used.set(f.id, K.length); K.push({ sites: [f], centre: f }); } }
+    let level = K.map(k => k.sites.slice());
+    for (let deep = 0; deep < 4 && level.some(L => L.length); deep++) { // du centre vers la matière, un maillon à la fois
+      const need = level.map(L => { const N = {}; for (const f of L) for (const [g, q] of mainInputs(f)) N[g] = (N[g] || 0) + q * siteFull(f); return N; }), all = need.map(N => ({ ...N })), next = K.map(() => []), goods = [...new Set(need.flatMap(N => Object.keys(N)))];
+      for (const g of goods) { const P = []; for (const f of S) if (!used.has(f.id) && f.type !== T && siteGoods(f).includes(g)) K.forEach((k, i) => { if (need[i][g] > 0 && level[i].length) P.push({ f, i, c: Math.min(...level[i].map(z => landCost(g, f, z))) }); });
+        for (const p of P.sort((a, b) => a.c - b.c)) { if (used.has(p.f.id) || need[p.i][g] <= all[p.i][g] * RESTR.plan.enough) continue; used.set(p.f.id, p.i); K[p.i].sites.push(p.f); next[p.i].push(p.f); need[p.i][g] -= siteFull(p.f); } }
+      level = next; }
+    { const out = FACILITIES[T].output, D = S.filter(f => !used.has(f.id) && mainInputs(f).some(([g]) => g === out)), room = K.map(k => k.sites.filter(f => f.type === T).reduce((s, f) => s + siteFull(f), 0)); // l'aval servi par un seul centre entre dans sa société ; servi par plusieurs, il reste à part
+      for (const f of D) { const q = inputsOf(FACILITIES[f.type], f)[out] * siteFull(f), i = K.map((k, j) => ({ j, c: Math.min(...k.sites.filter(z => z.type === T).map(z => landCost(out, z, f))) })).filter(z => room[z.j] >= q).sort((a, b) => a.c - b.c)[0]; if (i) { room[i.j] -= q; used.set(f.id, i.j); K[i.j].sites.push(f); } } }
+  }
+  const names = new Set(groupKeys().map(k => state.enterprises[k].name)); for (const k of K) { const base = k.bad ? `${FACILITIES[T].name} à redresser` : how === 'trade' ? ENTERPRISES[T].name : `${GOODS[FACILITIES[T].output].name} ${deOnly(cellOf(k.centre))}`; let n = base, i = 2; while (names.has(n) && !k.sites.every(f => f.co && state.enterprises[f.co].name === n)) n = `${base} ${i++}`; names.add(n); k.name = n; }
+  const freed = how === 'chain' ? S.filter(f => !used.has(f.id) && f.co && C.some(z => z.co === f.co)) : [], ids = new Set(K.flatMap(k => k.sites.map(f => f.id))), at = new Map(); K.forEach((k, i) => k.sites.forEach(f => at.set(f.id, i)));
+  // Le transport, avant et après, pour ce qui se livre aujourd'hui entre ces sites : au même volume, chez le fournisseur du plan
+  let was = 0, then = 0; for (const c of activeContracts()) { if (c.status === 'done' || !(c.siteFrom > 0) || !(c.siteTo > 0) || !ids.has(c.siteTo) || !(c.flowMonthly > 0)) continue; const to = facilityById(c.siteTo), from = facilityById(c.siteFrom); if (!to || !from) continue; const now = landCost(c.good, from, to) * c.flowMonthly, own = K[at.get(to.id)].sites.filter(z => z !== to && siteGoods(z).includes(c.good)).map(z => landCost(c.good, z, to)); was += now; then += Math.min(now, ...own.map(v => v * c.flowMonthly)); }
+  const move = K.flatMap(k => k.sites).filter(f => true).map(f => f.id), due = moveDue(move, 'grp0');
+  const top = how === 'trade' ? 0 : K.reduce((s, k) => s + (k.sites.length > 1 && !(new Set(k.sites.map(entKeyOf)).size === 1 && isGroup(entKeyOf(k.sites[0])) && publicSites(entKeyOf(k.sites[0])).length === k.sites.length) ? groupNeeds(k.sites).top : 0), 0);
+  return { T, how, K, freed, was, then, due, top, from: [...new Set([...K.flatMap(k => k.sites), ...freed].map(entKeyOf))], net: K.flatMap(k => k.sites).reduce((s, f) => { const r = siteResult(f); return s + (r ? r.net : 0); }, 0) };
+}
+function planNo(T) { const p = planLast(T), e = state.enterprises[T]; if (e && e.parent) return `${ENTERPRISES[T].name} est elle-même une fille.`; return p && state.day - p.day < RESTR.plan.every * 365 ? `Un plan par filière tous les ${fmt(RESTR.plan.every)} ans : le prochain à partir du ${shortDate(p.day + RESTR.plan.every * 365)}.` : ''; }
+function runChainPlan(T, how = 'chain') {
+  const no = planNo(T), P = chainPlan(T, how); if (no) return no; if (!P || !P.K.length) return 'Rien à réorganiser ici.'; if (P.due > roomNow()) return `Il faut payer ${fmt(Math.round(P.due))} aux actionnaires de ces sites, et le Trésor ne le peut pas.`; enterpriseFor(T); let made = 0;
+  for (const k of P.K) { const ids = k.sites.map(f => f.id), now = new Set(k.sites.map(entKeyOf)), one = [...now][0]; let t = null;
+    if (how === 'trade') { const e = ids.filter(i => entKeyOf(facilityById(i)) !== T); if (e.length) moveSites(e, T); continue; }
+    if (ids.length < 2) { if (one !== T && !isGroup(one)) moveSites(ids, T); t = isGroup(one) ? one : null; } // seul, il reste où il est, ou va à la holding
+    else if (now.size === 1 && isGroup(one) && publicSites(one).length === ids.length) t = one;
+    else { const e = createGroup(ids, k.name, true); if (e) return e; t = entKeyOf(facilityById(ids[0])); state.enterprises[t].wide = true; made++; }
+    if (t && isGroup(t) && t !== T && P.K.length > 1 && !subsOf(t).length) setParent(t, T); }
+  for (const f of P.freed) if (f.co && !moveRefusal([f.id], f.type)) moveSites([f.id], f.type);
+  plansOf().unshift({ T, how, day: state.day, due: state.day + RESTR.reviewDays, before: P.net, sites: P.K.flatMap(k => k.sites.map(f => f.id)), n: P.K.length }); if (plansOf().length > 20) plansOf().length = 20;
+  addLog(`Plan d’ensemble, ${FACILITIES[T].name.toLowerCase()} : ${fmt(P.K.reduce((s, k) => s + k.sites.length, 0))} sites réorganisés${made ? `, ${fmt(made)} sociétés créées` : ''}${P.freed.length ? `, ${fmt(P.freed.length)} rendus fournisseurs` : ''}. Jugement le ${shortDate(state.day + RESTR.reviewDays)}.`); recordChoice('Entreprises publiques', `plan d’ensemble : ${FACILITIES[T].name.toLowerCase()}`, `${fmt(P.K.length)} sociétés`); progMemo.k = ''; return null;
+}
+function plansMonth() { for (const p of state.chainPlans || []) { if (p.after !== undefined || state.day < p.due) continue; p.after = p.sites.reduce((s, i) => { const f = facilityById(i), r = f && !f.ruin && siteResult(f); return s + (r ? r.net : 0); }, 0); addLog(`Plan d’ensemble, ${FACILITIES[p.T].name.toLowerCase()}, six mois après : ${p.after > p.before + 1 ? 'il paie' : p.after < p.before - 1 ? 'il coûte' : 'rien n’a changé'}. Résultat par mois : ${fmtSigned(Math.round(p.before)) || '0'} avant, ${fmtSigned(Math.round(p.after)) || '0'} aujourd’hui.`); } }
+const planFeeds = r => planTrades().includes(r.b) && !planNo(r.b) ? r.b : null;
+Object.assign(AFFAIRS, {
+  holdHalf: { // une revue par an, une seule pièce
+    subject: 'output', ministry: 'economy', sort: () => 'pros',
+    check() { if ((state.halfNext || 0) > state.day) return []; const r = halfRule()[0]; return r ? [{ key: `half:${r.a}:${r.b}:${r.g}`, prio: 36, v: Math.round(r.share * 100), d: { a: r.a, b: r.b, g: r.g, na: halfName(r.a), nb: halfName(r.b), s: fmtP(r.share * 100), w: GOODS[r.g].name.toLowerCase() } }] : []; },
+    title: a => `${a.d.na} et ${a.d.nb}`,
+    open: ['{na} vend {s} % de sa production ({w}) à {nb}. Au-delà de la moitié, l’une ne vit plus sans l’autre.', '{nb} achète {s} % de ce que fait {na} ({w}) : leurs comptes sont séparés, leur sort ne l’est plus.'],
+    cause: () => 'Dans une même maison, elles se vendent à prix coûtant et partagent leur caisse.',
+    after: () => [['Sans réponse', 'rien ne change ; la prochaine revue est dans un an']],
+    options(a) {
+      const { b, g } = a.d, k = a.d.a, done = f => () => { const e = f(); if (!e) { state.halfNext = state.day + 365; progMemo.k = ''; } return e; }, O = [], T = planFeeds({ b });
+      if (k.startsWith('firm:')) { const x = firmById(Number(k.slice(5))); if (x && !x.closed) { const no = pactStakeNo(b, x) || pactNo(k, g); O.push({ id: 'stake', x: 'r', label: `Entrer pour ${fmtP(PROG.pact.stake * 100)} %, avec un pacte`, when: 'Tout de suite', cost: 0, on: !no, why: no, text: `Payés par ${a.d.nb}, en parts nouvelles. La moitié de la production lui est réservée tant qu’elle les tient.`, run: done(() => pactSignStake(b, g, k)) }); if (stateRuns()) O.push({ id: 'whole', x: 'r', label: 'L’acheter en entier', when: 'Tout de suite', cost: wholeCost(x), why: wholeNo(x) || affPay(wholeCost(x)), text: 'Elle reste une société à part, à l’État, et peut ensuite entrer dans la maison.', run: done(() => stateBuyWhole(x.id)) }); } }
+      else {
+        if (isGroup(k) && !subsOf(k).length && !state.enterprises[b].parent) O.push({ id: 'hold', x: 'r', label: `${a.d.nb} la détient`, when: 'Tout de suite', cost: 0, on: true, text: 'Elle garde ses comptes ; ses dividendes, ses ordres et sa caisse passent par la holding.', run: done(() => setParent(k, b)) });
+        if (isGroup(k) && isGroup(b)) O.push({ id: 'merge', x: 'r', label: 'Les réunir en une société', when: 'Tout de suite', cost: Math.round(moveDue(publicSites(k).map(f => f.id), b)), why: waitBought(k) || waitBought(b) ? 'Une société achetée reste entière six mois.' : '', text: 'Une seule caisse, un seul compte.', run: done(() => halfMerge(k, b)) });
+        if (T) { const P = chainPlan(T); O.push({ id: 'plan', x: 'r', label: 'Réorganiser toute la filière', when: 'Tout de suite', cost: Math.round(P.due + P.top), on: !O.length, why: affPay(P.due), text: `${fmt(P.K.reduce((s, z) => s + z.sites.length, 0))} sites en ${fmt(P.K.length)} ${P.K.length > 1 ? 'sociétés' : 'société'}, chacun là où livrer coûte le moins${P.K.length > 1 ? `, détenues par ${ENTERPRISES[T].name}` : ''}.${P.top >= 1 ? ` Le Trésor complète leurs caisses jusqu’à un mois de charges : ${fmt(P.top)}, selon ce qu’il a.` : ''}`, run: done(() => runChainPlan(T)) }); } }
+      O.push({ id: 'no', x: 'r', label: 'Les laisser séparées', when: 'Tout de suite', on: !O.some(o => o.on), text: 'Elles continuent au prix du marché.', run: done(() => null) }); return O;
+    },
+  },
+});

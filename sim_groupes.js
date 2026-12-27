@@ -32,7 +32,7 @@ const freeCashOf = x => !siteOfFirm(x) ? 0 : Math.max(0, x.cash - protectedCash(
 const groupCash = p => p.purse * PATRONS.purseUse + firmsOf(p).filter(x => x.whole).reduce((t, x) => t + freeCashOf(x), 0);
 const groupDebt = p => firmsOf(p).reduce((t, x) => t + Math.max(0, x.loan || 0), 0);
 // Deux sites d'un même groupe, tenu en entier, se vendent à prix coûtant (bourseMatch)
-const sameHouse = (e1, e2) => e1 === e2 || !!(e1 && e2 && e1.private && e2.private && e1.whole && e2.whole && e1.boss && e1.boss === e2.boss);
+const sameHouse = (e1, e2) => e1 === e2 || sameHolding(e1, e2) || !!(e1 && e2 && e1.private && e2.private && e1.whole && e2.whole && e1.boss && e1.boss === e2.boss);
 
 // ---------- Un patron naît : un héritier, un commerçant, un directeur qui se lance ; son argent sort de l'épargne, jamais de nulle part ----------
 const drawIn = (W, r) => { const L = Object.entries(W), tot = L.reduce((t, x) => t + x[1], 0); let v = r * tot; for (const [k, w] of L) { if (v < w) return k; v -= w; } return L[0][0]; };
@@ -438,8 +438,8 @@ function nationalise(id) {
   noteDeal(p, `${x.name} est nationalisée${v ? ` contre ${fmt(v)}` : ', sans indemnité'}. Les investisseurs se méfient.`); groupsRefresh(); return null;
 }
 // Son site passe à l'entreprise publique du métier, avec deux mois de paie ; sa concession s'éteint
-function toPublic(x, f) {
-  const wc = Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2, ent = enterpriseFor(f.type), b = blocOfFirm(x); delete f.firm; ent.cash += wc; ent.capital += wc; state.pendingCapital += wc; for (const g in x.unsold) { ent.unsold[g] = (ent.unsold[g] || 0) + x.unsold[g]; } x.unsold = {};
+function toPublic(x, f, own = null) { // own : achetée en entier, elle reste une société à part
+  const wc = Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2, ent = own ? state.enterprises[own] : enterpriseFor(f.type), b = blocOfFirm(x); delete f.firm; if (own) f.co = own; ent.cash += wc; ent.capital += wc; state.pendingCapital += wc; for (const g in x.unsold) { ent.unsold[g] = (ent.unsold[g] || 0) + x.unsold[g]; } x.unsold = {};
   if (f.grant) { state.grants = grants().filter(g => g.id !== f.grant); delete f.grant; } if (b) { b.status = 'over'; b.why = 'l’État tient le site'; } state.pacts = (state.pacts || []).filter(z => z.s !== 'firm:' + x.id);
 }
 const natMood = () => { const N = state.natHurt; return N && state.day - N.day < N.years * 365 ? N.k : 1; };

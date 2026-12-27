@@ -171,6 +171,8 @@ function setupUi() {
     }
     // Réserve stratégique : cible (semaines de consommation) et déblocage automatique d'un bien
     if (e.target.dataset.reserveTarget) { reserveGood(e.target.dataset.reserveTarget).target = clamp(Math.round(Number(e.target.value) || 0), 0, RESERVE.maxTargetWeeks); e.target.blur(); render(); return; }
+    if (e.target.dataset.holdOrder) { const d = e.target.dataset, v = e.target.value; if (v !== '') { const er = holdOrder(d.t, d.holdOrder, d.holdOrder === 'div' ? Number(v) : v); if (er) toast(er); } else { const D = state.enterprises[d.t].direct; if (D) delete D[d.holdOrder]; } e.target.blur(); render(); return; }
+    if (e.target.dataset.holdGoal) { const er = holdGoal(e.target.dataset.t, e.target.dataset.holdGoal, Number(e.target.value) || 0); toast(er || 'Cible partagée entre les filles'); e.target.blur(); render(); return; }
     if (e.target.dataset.holdParent) { const er = setParent(e.target.dataset.holdParent, e.target.value); if (er) toast(er); e.target.blur(); render(); return; }
     if (e.target.dataset.districtPriority) { const d = districtById(Number(e.target.dataset.districtPriority)); if (d) { d.priority = e.target.value; recordChoice('Districts', `priorité de ${d.name}`, DISTRICT_PRIORITY[d.priority]); } e.target.blur(); render(); return; }
     if (e.target.dataset.reserveAuto) { reserveGood(e.target.dataset.reserveAuto).auto = e.target.checked; e.target.blur(); render(); return; }

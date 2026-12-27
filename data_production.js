@@ -267,6 +267,8 @@ const RESTR = {
   stockMonths: 2,      // au-delà de deux mois de production en stock, l'entreprise produit pour rien
   inputShare: 0.6,     // des intrants au-delà de 60 % de ce qu'elle produit
   haulShare: 0.15,     // un transport au-delà de 15 %
+  hold: { q: { D: 1, T: 1 }, per: 3, half: 0.5, keep: 4 }, // une holding : un siège d'un diplômé, plus un technicien pour trois filles ; la règle de la moitié ; une fille tenue en entier garde quatre mois de charges, le reste monte au siège
+  plan: { main: 0.3, near: 1, wait: 182, every: 3, enough: 0.05 }, // le plan d'ensemble : la matière d'un métier pèse 30 % au moins de ses achats ; une même société réunit des centres voisins d'une case ; une société achetée attend six mois ; un plan par filière tous les trois ans
   pauseShare: 0.25,    // treize semaines d'arrêt sur un an : un quart de la paie
 };
 // L'ouverture du capital (docs/V4_CAPITAL.md, 22 novembre) : 100 000 actions, un prix annoncé, un mois d'annonce puis deux mois d'offres, et l'État choisit

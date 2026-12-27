@@ -177,6 +177,7 @@ function payDividends() {
   enterpriseInvest();
   firmsMonth();
   momentsMonth(); // les grands moments de chaque case (sim_space.js)
+  holdMonth(); // les holdings : siège, caisse commune, jugement des plans (sim_participations.js)
   groupsStep(); // les patrons et leurs groupes (sim_groupes.js)
   privateInvest();
 }
@@ -480,7 +481,7 @@ function bookFigures(key, B, day) {
   const e = state.enterprises[key], c = e.cum || emptyAccounts(), b = e.book || {};
   return { kind: 'ent', cash: e.cash || 0, advance: e.advance || 0, capital: e.capital || 0, dividends: e.dividends || 0,
     stock: Object.entries(e.unsold || {}).reduce((t, [g, q]) => t + stockWorth(e, g, q), 0), enRoute: 0, assets: entAssets(key),
-    flows: { sales: c.sales || 0, wages: c.wages || 0, inputs: c.inputs || 0, transport: c.transport || 0, wear: c.wear || 0, modern: b.modern || 0, tax: b.tax || 0 }, capexCum: b.capex || 0 };
+    flows: { sales: c.sales || 0, wages: c.wages || 0, inputs: c.inputs || 0, transport: c.transport || 0, wear: c.wear || 0, modern: b.modern || 0, tax: b.tax || 0, subs: b.subs || 0, hq: b.hq || 0 }, capexCum: b.capex || 0 };
 }
 // Ce qui se reporte d'un exercice à l'autre (ouverture du suivant)
 const bookCarry = (F, assets, dotations, reserves, day) => ({ cash: F.cash, advance: F.advance, capital: F.capital, dividends: F.dividends, stock: F.stock, enRoute: F.enRoute,
@@ -524,7 +525,7 @@ function closeBooks(year) {
       lines = [['Recettes du charroi', df('revenue')], ['Salaires des charretiers', -df('wages')], ['Droits de quai', -df('quay')]];
       sub = null;
     } else {
-      lines = [['Chiffre d’affaires', df('sales')], ['Variation des stocks de produits', F.stock - O.stock], ['Salaires', -df('wages')], ['Intrants', -df('inputs')], ['Transport', -df('transport')], ['Usure des outils', -df('wear')], ['Modernisation des sites', -df('modern')], ['Impôt sur les bénéfices', -df('tax')]];
+      lines = [['Chiffre d’affaires', df('sales')], ['Variation des stocks de produits', F.stock - O.stock], ['Salaires', -df('wages')], ['Intrants', -df('inputs')], ['Transport', -df('transport')], ['Usure des outils', -df('wear')], ['Modernisation des sites', -df('modern')], ['Impôt sur les bénéfices', -df('tax')], ...(df('subs') || df('hq') ? [['Reçu de ses filiales, moins ce qu’elle leur prête', df('subs')], ['Paie du siège', -df('hq')]] : [])];
       sub = null;
     }
     const ebe = lines.reduce((t, [, v]) => t + v, 0);

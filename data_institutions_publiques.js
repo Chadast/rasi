@@ -1216,7 +1216,7 @@ const MINISTRIES = {
     ['Entreprises publiques', [['Entreprises publiques', ['@fn:holdings']], ['Holdings', ['@fn:holdTree']]]],
     ['Participations', [['Participations', ['@fn:stakes']], ['Pactes de fournisseurs', ['@fn:pactPage']]]],
     ['Comptes annuels', [['Comptes annuels', ['@fn:accounts']]]],
-    ['Restructuration', [['Diagnostic et mesures', ['@fn:restr']], ['Sociétés de district', ['@fn:groupPage']]]],
+    ['Restructuration', [['Diagnostic et mesures', ['@fn:restr']], ['Plan d’ensemble', ['@fn:chainPlan']], ['Sociétés de district', ['@fn:groupPage']]]],
     ['Capital', [['Dividende et caisse', ['@fn:capitalPolicy']], ['Ouverture du capital', ['@fn:shares']]]],
     ['Friches', [['Friches', ['@fn:holdingsFriches']]]],
   ],
