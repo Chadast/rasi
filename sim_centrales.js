@@ -244,13 +244,13 @@ function centralCover() {
     const need = -e.cash;
     // Un chantier paie ses achats à l'arrivée, sur son propre financement (l'État, la caisse du district, la société) : jamais d'avance du Trésor
     const bz = k.startsWith('build:') ? centralSites().find(z => z.acct === k) : null, bp = bz && projectById(bz.project);
-    if (k === 'snt') { const T = state.snt; T.cash -= need; T.cum.parcBuys = (T.cum.parcBuys || 0) + need; e.cash = 0; continue; } // (le compte de résultat les prend quand ils servent : au parc, ou mangés)
+    if (k === 'snt') { const T = state.snt; T.cash -= need; txn(T, 'buy', -need, '', 0, 'centrale des charretiers'); T.cum.parcBuys = (T.cum.parcBuys || 0) + need; e.cash = 0; continue; } // (le compte de résultat les prend quand ils servent : au parc, ou mangés)
     if (k === 'stf' || k.startsWith('rail:') || k.startsWith('boat:')) { const A = transportOwner(k); if (A) { A.cash -= need; e.cash = 0; continue; } } // une compagnie de transport paie ses achats sur sa caisse // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
     if (houseCountry(k)) { const h = houseOf(houseCountry(k)); if (h) houseMoney(h, need); continue; } // une maison de commerce à découvert : son pays lui envoie de l'argent
     if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
     if (bp) { payProject(bp, need); siteSpent(bp, need); if (!selfBuilt(bp)) noteWorksSpend(need, bp.ministry); e.cash = 0; continue; }
     if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ce que ses achats ont dépassé de sa caisse (${fmt(need)}). L’avance se rembourse sur ses ventes.`);
-    e.cash = 0; e.advance = (e.advance || 0) + need; e.advanced = (e.advanced || 0) + need;
+    e.cash = 0; txn(e, 'advance', need, '', 0, 'Trésor'); e.advance = (e.advance || 0) + need; e.advanced = (e.advanced || 0) + need;
     state.pendingAdvances = (state.pendingAdvances || 0) + need; flow('inputAdvances', need);
   }
 }
@@ -473,7 +473,7 @@ function centralesWeek() {
     if (!(e.advance > 0)) continue;
     const month = C.sites.filter(z => z.acct === k).reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0);
     const repay = Math.min(e.advance, Math.max(0, e.cash - month * CENTRALES.keepMonths));
-    if (repay > 1e-6) { e.cash -= repay; e.advance -= repay; flow('advanceRepaid', repay); if (e.advance < 1) e.advance = 0; }
+    if (repay > 1e-6) { e.cash -= repay; txn(e, 'advback', -repay, '', 0, 'Trésor'); e.advance -= repay; flow('advanceRepaid', repay); if (e.advance < 1) e.advance = 0; }
   }
   warehousesGrowWeek();
   quaysGrowWeek();
@@ -521,7 +521,7 @@ function centralesDividend() {
     const month = C.sites.filter(z => z.acct === k).reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0);
     const pay = e.cash - Math.max(month, 1);
     if (pay < 1) continue;
-    e.cash -= pay; e.dividends = (e.dividends || 0) + pay; total += pay;
+    e.cash -= pay; txn(e, 'div', -pay, '', 0, 'Trésor'); e.dividends = (e.dividends || 0) + pay; total += pay;
     if (pay >= 100) addLog(`${e.name} : le surplus de ${fmt(Math.round(pay))} au-delà d’un mois d’achats remonte au Trésor.`);
   }
   return total;

@@ -55,21 +55,21 @@ function treasuryAdvances() {
   if (snd.cash < 0) {
     const adv = -snd.cash;
     if (!snd.advance) addLog(`Le Trésor fait une avance à la ${DISTRIBUTION.name}.`);
-    snd.cash = 0; snd.advance += adv; state.pendingAdvances = (state.pendingAdvances || 0) + adv;
+    snd.cash = 0; txn(snd, 'advance', adv, '', 0, 'Trésor'); snd.advance += adv; state.pendingAdvances = (state.pendingAdvances || 0) + adv;
   } else if (concOf() && snd.advance > 0 && snd.cash > concNeed() * CONC.cureMonths) {
-    const repay = Math.min(snd.advance, snd.cash - concNeed() * CONC.cureMonths); snd.cash -= repay; snd.advance -= repay; flow('advanceRepaid', repay);
+    const repay = Math.min(snd.advance, snd.cash - concNeed() * CONC.cureMonths); snd.cash -= repay; txn(snd, 'advback', -repay, '', 0, 'Trésor'); snd.advance -= repay; flow('advanceRepaid', repay);
   } else if (!concOf() && snd.advance > 0 && snd.cash > (snd.capital || DISTRIBUTION.capital) / 3) {
     const repay = Math.min(snd.advance, snd.cash - (snd.capital || DISTRIBUTION.capital) / 3);
-    snd.cash -= repay; snd.advance -= repay; flow('advanceRepaid', repay);
+    snd.cash -= repay; txn(snd, 'advback', -repay, '', 0, 'Trésor'); snd.advance -= repay; flow('advanceRepaid', repay);
   }
   const T = state.snt;
   if (T && T.cash < 0) {
     const adv = -T.cash;
     if (!T.advance) addLog(`Le Trésor fait une avance à la ${NATIONAL_TRANSPORT.name}.`);
-    T.cash = 0; T.advance += adv; state.pendingAdvances = (state.pendingAdvances || 0) + adv;
+    T.cash = 0; txn(T, 'advance', adv, '', 0, 'Trésor'); T.advance += adv; state.pendingAdvances = (state.pendingAdvances || 0) + adv;
   } else if (T && T.advance > 0 && T.cash > T.capital / 3) {
     const repay = Math.min(T.advance, T.cash - T.capital / 3);
-    T.cash -= repay; T.advance -= repay; flow('advanceRepaid', repay);
+    T.cash -= repay; txn(T, 'advback', -repay, '', 0, 'Trésor'); T.advance -= repay; flow('advanceRepaid', repay);
   }
   // Entreprises publiques de production (lot R10, partie 5) : plus d'avance automatique. Une entreprise en perte complète depuis 6 mois ouvre un
   // dossier (subventionner, réduire, reporter) ; la caisse ne paie que ce qu'elle a (chômage technique sinon). Une caisse qui passe sous zéro
@@ -83,7 +83,7 @@ function treasuryAdvances() {
       const keep = publicSites(t).reduce((s, f) => s + Object.entries(f.wanted).reduce((x, [q, n]) => x + n * payOf(state.enterprises[t], q), 0), 0) * ADVANCE.keepMonths;
       const repay = Math.min(ent.advance, Math.max(0, ent.cash - keep));
       if (repay > 0) {
-        ent.cash -= repay;
+        ent.cash -= repay; txn(ent, 'advback', -repay, '', 0, 'Trésor');
         ent.advance -= repay;
         flow('advanceRepaid', repay);
         if (ent.advance < 1) { ent.advance = 0; addLog(`Les ${ENTERPRISES[t].name} ont remboursé l’avance du Trésor.`); }
@@ -498,8 +498,42 @@ function initBooks() {
     B.base[key] = bookCarry(F, assets, dot, equity - F.capital - dot, state.day);
   }
 }
+// Les états financiers d'une société privée (27 décembre 2026, demande de l'auteur) : même calcul que pour une société publique. L'exercice en cours garde la photo de
+// son ouverture (x.fy) et les flux du livre de caisse par nature ; le bilan se lit sur ce qu'elle a et ce qu'elle doit ; le résultat est ce qui change ses fonds propres.
+const FIRM_PL = [['Ventes', ['sale', 'penaltiesIn']], ['Chantiers de ses clients', ['site']], ['Intrants et achats', ['inputs', 'buy', 'import']], ['Salaires', ['wages', 'idle', 'boss', 'hq', 'care']], ['Transport, quai et loyers', ['transport', 'cabotage', 'quay', 'tolls', 'demurrage', 'rent']],
+  ['Usure des outils', ['wear']], ['Pénalités', ['penalties']], ['Avec ses associés de consortium', ['shared']], ['Redevances et droits', ['royalty', 'rights']], ['Indemnité des terres', ['land']]];
+const FIRM_YEARS = 3; // exercices clos gardés
+const firmSiteNet = f => { const g = siteWorth(f); return g * Math.max(0.1, 1 - Math.max(0, state.day - (f.openDay || 0)) / 365 / ACCOUNTING.siteLifeYears); };
+const worksHeld = x => x.btp && !x.btp.shop ? btpHeld(x) : 0, worksBons = x => (x.bons || []).reduce((t, b) => t + b.v, 0), homeDebt = x => (x.home && !x.guest ? x.home.top || 0 : 0) + (x.mother || 0);
+function firmOpen(x) { // la photo d'ouverture : une partie antérieure, ou le 1er janvier
+  if (x.wage && !x.type) return { from: state.day, T: {}, cash: x.cash, loan: (x.loan || 0) + homeDebt(x), notes: notesOf(x) + worksBons(x), held: worksHeld(x), stock: firmStock(x), net: worksPlant(x), gross: worksPlant(x), parts: worksParts(x) };
+  const f = siteOfFirm(x), w = state.projects.filter(p => p.firmId === x.id && p.private && p.status === 'active').reduce((t, p) => t + (p.spent || 0), 0);
+  return { from: state.day, T: {}, cash: x.cash, loan: x.loan || 0, notes: notesOf(x), stock: firmStock(x), net: (f ? firmSiteNet(f) : 0) + w, gross: (f ? siteWorth(f) : 0) + w,
+    parts: liveFirms().reduce((t, z) => t + (z.sh || []).filter(h => h.k === 'f:' + x.id).reduce((s, h) => s + (h.cost || 0), 0), 0) };
+}
+// Les murs d'une entreprise de travaux : son hall ; ses parts : maisons, sociétés communes et concessions qu'elle a payées
+const worksPlant = x => (x.level || 0) > 0 && x.depotId ? (x.level || 1) * ATELIERS.levelCost : 0;
+const worksParts = a => founderClaims(a).reduce((t, c) => t + c.v, 0) + liveFirms().reduce((t, x) => t + (x.sh || []).filter(h => h.k === 'a:' + a.id).reduce((s, h) => s + (h.cost || 0), 0), 0);
+const firmStock = x => x.wage && !x.type ? worksSites(x).reduce((t, z) => t + Object.values(z.paidCost || {}).reduce((s, v) => s + v, 0), 0) + state.ships.filter(s => s.owner === 'works:' + x.id && s.status !== 'done').reduce((t, s) => t + s.qty * (s.unitCost || marketPrice(s.good)), 0) : Object.entries(x.unsold || {}).reduce((t, [g, q]) => t + stockWorth(x, g, q), 0);
+function firmStatement(x) {
+  const O = x.fy || (x.fy = firmOpen(x)), T = O.T, v = ks => ks.reduce((t, k) => t + (T[k] || 0), 0), W = !!x.wage && !x.type, f = W ? null : siteOfFirm(x), stock = firmStock(x), capex = -v(['capex']), parts = Math.max(0, O.parts - v(['put']));
+  const dotIn = f && O.net + capex < siteWorth(f) * 0.1 ? firmSiteNet(f) : 0, gross = O.gross + capex + (dotIn ? siteWorth(f) : 0), amort = f || W && gross > 0 ? Math.min(O.net + capex + dotIn, gross / ACCOUNTING.siteLifeYears * (state.day - O.from) / 365) : 0, net = Math.max(0, O.net + capex + dotIn - amort);
+  const lines = FIRM_PL.map(([l, ks]) => [l, v(ks)]); const held = W ? worksHeld(x) : 0; lines.splice(1, 0, [W ? 'Variation des matériaux en stock' : 'Variation du stock invendu', stock - O.stock]); if (W) lines.splice(1, 0, ['Payé d’avance, pas encore bâti', (O.held || 0) - held]);
+  const ebe = lines.reduce((t, [, a]) => t + a, 0), interest = v(['interest']), tax = v(['tax']), subs = v(['subs', 'rentIn']), paid = -v(['div', 'back']), capIn = v(['recap', 'sister']), loan = (x.loan || 0) + (W ? homeDebt(x) : 0), notes = notesOf(x) + (W ? worksBons(x) : 0);
+  const cash = Math.max(0, x.cash), over = Math.max(0, -x.cash), total = net + stock + parts + cash, equity = total - loan - notes - over - held, open = O.net + O.stock + O.parts + O.cash - O.loan - O.notes - (O.held || 0);
+  const result = equity - open - capIn - dotIn + paid, other = result - (ebe - amort + interest + tax + subs);
+  return { from: O.from, lines, ebe, amort, interest, tax, subs, other, result, paid, capIn, dotIn, capex, net, stock, parts, cash, total, loan, notes, held, over, open, equity, gross };
+}
+function firmsClose(year) {
+  const R = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v) : k === 'lines' ? v.map(([l, a]) => [l, Math.round(a)]) : v]));
+  for (const x of [...liveFirms(), ...worksHolders()]) {
+    const S = firmStatement(x); x.years = [{ year, ...R(S) }, ...(x.years || [])].slice(0, FIRM_YEARS);
+    x.fy = { from: state.day, T: {}, cash: x.cash, loan: S.loan, notes: S.notes, stock: S.stock, parts: S.parts, net: S.net, gross: S.gross, held: S.held };
+  }
+}
 // La clôture de l'exercice : compte de résultat de l'année et bilan au 31 décembre de chaque société publique
 function closeBooks(year) {
+  firmsClose(year);
   const B = state.books = state.books || { base: {}, carts: [] };
   B.carts = B.carts || [];
   const d0 = yearStartDay(year), d1 = yearStartDay(year + 1), list = [];
@@ -578,7 +612,7 @@ function unlockExpansionSlot(t, s) {
   const real = tenderCost(p);
   if (real > s.cost + 0.5) {
     const over = real - s.cost;
-    if (entLinked(t, 'capex') && over <= spendableCapital() && over <= entCapexLeft()) { stateBrings(t, over); ent.cash += over; ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
+    if (entLinked(t, 'capex') && over <= spendableCapital() && over <= entCapexLeft()) { stateBrings(t, over); ent.cash += over; txn(ent, 'recap', over, '', 0, 'Trésor'); ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
     else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor)' : over > entCapexLeft() ? ' (budget des agrandissements dépensé)' : ''}.`);
   }
   s.status = 'launched'; s.projectId = p.id; s.realCost = real;
@@ -618,7 +652,7 @@ function entOwnStep(t, f) {
   const p = state.projects[before];
   p.name += ' (sur ordre, par l’entreprise)';
   const real = tenderCost(p), needReal = Math.max(0, real - free), top = needReal <= room() + 1e-9 ? needReal : need;
-  if (top > 0) { stateBrings(t, top); ent.cash += top; ent.capital += top; state.pendingCapital += top; noteEntCap(t, 'topup', top); }
+  if (top > 0) { stateBrings(t, top); ent.cash += top; txn(ent, 'recap', top, '', 0, 'Trésor'); ent.capital += top; state.pendingCapital += top; noteEntCap(t, 'topup', top); }
   f.targetWhy = null;
   addLog(`${ENTERPRISES[t].name} : ${p.name}, financé sur sa caisse${top > 0 ? ` et par ${fmt(top)} de capital du Trésor` : ''} (${fmt(real)} environ).`);
 }
@@ -668,12 +702,13 @@ function publicEntities() {
   for (const t in state.enterprises) out['ent:' + t] = state.enterprises[t];
   return out;
 }
-const bookHolders = () => [...plHolders().map(x => x[1]), ...(state.firms || []).filter(x => !x.closed)];
+const worksHolders = () => [...btpAll(), ...ateliers().filter(z => z.local && !z.ei)]; // entreprises de travaux et ateliers du pays
+const bookHolders = () => [...plHolders().map(x => x[1]), ...(state.firms || []).filter(x => !x.closed), ...worksHolders()];
 const bookOf = (e, before = e.cash) => e.cashBook || (e.cashBook = { L: [], hist: [], at: before, sum: 0 });
 // À appeler juste après le mouvement de caisse
 function txn(e, k, v, g = '', q = 0, w = '') {
   if (!e || !(Math.abs(v) > 1e-9)) return;
-  const B = bookOf(e, e.cash - v); B.sum += v;
+  const B = bookOf(e, e.cash - v); B.sum += v; if (e.fy && e.fy.T) e.fy.T[k] = (e.fy.T[k] || 0) + v;
   for (let i = B.L.length - 1; i >= 0 && B.L[i][0] === state.day; i--) { const x = B.L[i]; if (x[1] === k && x[3] === g && x[5] === w) { x[2] += v; x[4] += q; return; } }
   B.L.push([state.day, k, v, g, q, w]);
 }
@@ -802,6 +837,7 @@ function ledgerMonth() {
       P.hist = [{ label, ...P.month, cash: e.cash }, ...(P.hist || [])].slice(0, 6);
       P.month = {}; P.stockStart = sv;
     } }
+  for (const a of worksHolders()) if (!a.fy) a.fy = firmOpen(a);
   // Le livre de caisse : le mois se ferme avec ses totaux par nature et sa caisse
   const label = dateOf(state.day - 8).toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
   for (const e of bookHolders()) {

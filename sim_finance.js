@@ -820,8 +820,10 @@ function ledgerWeek(a) {
   for (const r of [ledgerRow(L.months, d.getUTCFullYear() * 100 + d.getUTCMonth(), 24), ledgerRow(L.years, d.getUTCFullYear(), 40)]) {
     for (const k in I) if (I[k]) r.in[k] = (r.in[k] || 0) + I[k];
     for (const k in O) if (O[k]) r.out[k] = (r.out[k] || 0) + O[k];
-    r.borrowed += a.borrowed || 0; r.weeks++;
+    r.borrowed += a.borrowed || 0; r.weeks++; r.cash1 = state.treasury; if (r.cash0 === undefined) r.cash0 = r.weeks === 1 ? state.treasury - Object.values(I).reduce((t, v) => t + (v || 0), 0) + Object.values(O).reduce((t, v) => t + (v || 0), 0) - (a.borrowed || 0) : null;
   }
+  { const Y = L.years[0], V = voteNow(); if (Y.k === gameDate().getUTCFullYear()) { Y.spent = Object.fromEntries(budgetKeys().map(k => [k, Math.round(budgetSpent(k))])); // ce que chaque budget a dépensé, et ce qui était voté : gardé avec l'année (27 décembre 2026)
+    if (V) { const P = planOf(Y.k), B = P && P.budget; Y.vote = { by: Object.fromEntries(Object.entries(V.by).map(([m, x]) => [m, { opex: Math.round(x.opex || 0), capex: Math.round(x.capex || 0) }])), lines: Object.fromEntries(budgetKeys().map(k => [k, Math.round(budgetVoted(k) || 0)])), districts: V.districts || 0, reserve: V.reserve || 0, borrow: V.borrow || 0, envelope: V.envelope || 0, own: B ? Math.round(B.own || 0) : null, endowment: B ? Math.round(B.endowment || 0) : null }; } } }
   for (const m in MINISTRY_OPEX) noteMinistry(m, 'opex', opexRunning(m) / WEEKS_PER_MONTH);
   if (a.districtGrants > 0) noteMinistry('interior', 'grants', a.districtGrants);
 }

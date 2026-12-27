@@ -78,7 +78,7 @@ function watersMonth() {
   for (const w of waterCos()) {
     const up = w.open ? w.value * waterUp(w.open) / 12 : 0, v = Math.min(up, Math.max(0, w.cash - agencyLeft(w))); if (v > 0) { w.cash -= v; toHH('wages', v); w.paid.up += v; } w.upM = v; const was = w.cond; w.cond = worn(w.cond, up, v); if (was >= 0.8 && w.cond < 0.8) addLog(`${w.name} : l’entretien n’est plus payé, le réseau fuit. Les fièvres reviennent.`);
     w.lastFees = w.feesM || 0; w.feesM = 0; waterNew(w); if (gameDate().getUTCMonth() === 0) waterPrice(w); const free = w.cash - agencyLeft(w) - up * K.keep; w.lastDiv = 0; if (w.st !== 'run' || free < 50) continue;
-    const S = w.share, a = btpFirm(w.a), part = k => free * S[k] / Math.max(1e-9, S.firm + S.state + S.land); w.cash -= free; w.lastDiv = free; let st = part('state'); if (a) { a.cash += part('firm'); a.btp.sales += part('firm'); w.paid.firm += part('firm'); } else st += part('firm');
+    const S = w.share, a = btpFirm(w.a), part = k => free * S[k] / Math.max(1e-9, S.firm + S.state + S.land); w.cash -= free; w.lastDiv = free; let st = part('state'); if (a) { a.cash += part('firm'); txn(a, 'subs', part('firm'), '', 0, 'concession d’eau'); a.btp.sales += part('firm'); w.paid.firm += part('firm'); } else st += part('firm');
     if (S.land > 0) { const all = Object.values(w.d).reduce((t, n) => t + n, 0); for (const id in w.d) { const d = districtById(Number(id)), q = part('land') * w.d[id] / all; if (d) districtCredit(d, 'rents', q); else st += q; } w.paid.land += part('land'); } if (st > 0) { flow('dividends', st); w.paid.state += st; }
   }
   // Les conduites que l'État a bâties seul vieillissent aussi : il en paie l'entretien

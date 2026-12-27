@@ -890,7 +890,7 @@ function transportWeek() {
   T.cash -= wages; txn(T, 'wages', -wages, '', 0, 'charretiers'); T.week.wages += wages; T.cum.wages += wages;
   // Le personnel de ses parcs à charrettes (un dresseur, deux bouviers chacun), payé chaque semaine
   const parks = sntParks(), parkPay = parks.length * (CART_PARK.crew.Q * WAGES.Q + CART_PARK.crew.N * WAGES.N) / WEEKS_PER_MONTH;
-  if (parkPay > 0) { T.cash -= parkPay; T.week.wages += parkPay; T.cum.wages += parkPay; toHH('wages', parkPay); }
+  if (parkPay > 0) { T.cash -= parkPay; txn(T, 'wages', -parkPay, '', 0, 'parcs de charrettes'); T.week.wages += parkPay; T.cum.wages += parkPay; toHH('wages', parkPay); }
   toHH('wages', wages);
   // Lot V4-L2 : les bœufs mangent chaque semaine, au travail ou non : 1 sac de vivres par bœuf et par mois (la pâture est comprise), pris dans l'entrepôt le mieux garni et payé
   // (14 décembre 2026) : la Société achète elle-même les vivres de ses bœufs à la bourse (sntSpecs), payés à l'arrivée ; ils sortent de son stock à leur coût
@@ -1022,7 +1022,7 @@ function buyPrivateCarts(w, missing, line, keep) {
     if (n < 1) continue;
     const v = n * o.price, c = o.k.readyCost * n / o.k.ready;
     T.cash -= v; T.cartsBought += n; T.cum.carts += v; plAdd(T, 'capex', v);
-    o.a.cash += v; o.a.cum.sales += v; o.k.ready -= n; o.k.readyCost = Math.max(0, o.k.readyCost - c);
+    o.a.cash += v; txn(o.a, 'sale', v, '', 0, 'charrettes'); o.a.cum.sales += v; o.k.ready -= n; o.k.readyCost = Math.max(0, o.k.readyCost - c);
     got += n; line.privBought = (line.privBought || 0) + n;
     cartsWalk(depotById(o.k.depotId) || w, w, n, `${fmtP(n)} charrette${n > 1 ? 's' : ''} dressée${n > 1 ? 's' : ''} achetée${n > 1 ? 's' : ''} à ${o.a.name} (${fmt(v)}) partent pour ${w.name}`);
   }
@@ -1267,7 +1267,7 @@ function portHoldWeek() {
         const taken = Math.min(q, d.stock[g] || 0);
         if (taken > 0.01) {
           const pay = taken * marketPrice(g) * PORT_FEES.liquidateShare;
-          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); holdSink(P.depotId, pay, 'liquidations');
+          state.snd.cash -= pay; txn(state.snd, 'buy', -pay, g, taken, 'marchandises saisies au port'); sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); holdSink(P.depotId, pay, 'liquidations');
           z.paid[g] = Math.max(0, z.paid[g] - taken); z.paidCost[g] = (z.paidCost[g] || 0) * (z.paid[g] / q);
           state.portLiquidated = (state.portLiquidated || 0) + pay;
           addLog(`Au port de ${d.name.replace(/^Port (de )?/, '')}, ${cargo(g, taken)} laissés plus de ${fmt(PORT_FEES.liquidateWeeks)} semaines à ${z.name || 'une centrale'} sont saisis et vendus à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix du marché : ${fmt(pay)} reviennent au port, le propriétaire ne touche rien.`);
@@ -1381,7 +1381,7 @@ function unloadAt(P) {
 // Qui paie le transport d'un ordre sans contrat : un Atelier (ses livraisons), une centrale (sa caisse), sinon la Société de distribution
 function payOrderFee(o, fee) {
   const A = o.atelierPays ? ateliers().find(a => a.id === o.atelierPays) : null;
-  if (A) { A.cash -= fee; A.cum.transport = (A.cum.transport || 0) + fee; return; }
+  if (A) { A.cash -= fee; txn(A, 'transport', -fee, o.good || ''); A.cum.transport = (A.cum.transport || 0) + fee; return; }
   if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else if (o.project) haulBill(projectById(o.project), fee); else sndCarry(o.good, fee, NATIONAL_TRANSPORT.name);
 }
 // Une livraison à un chantier : son maître d'ouvrage la paie
@@ -1407,7 +1407,7 @@ const portersAllowed = (o, km) => { const c = o.contract ? (findContract(o.contr
 // Une pénalité de retard : le fautif paie l'acheteur (aucun paiement sans payeur ni receveur)
 function latePenalty(payer, buyer, amount, why) {
   if (!(amount > 1e-9) || !buyer) return 0;
-  if (payer === 'snt') { if (!state.snt) return 0; state.snt.cash -= amount; plAdd(state.snt, 'penalties', amount); }
+  if (payer === 'snt') { if (!state.snt) return 0; state.snt.cash -= amount; txn(state.snt, 'penalties', -amount); plAdd(state.snt, 'penalties', amount); }
   else if (payer === 'res') flow('reserveSales', -amount);
   else if (payer === 'snd') { state.snd.cash -= amount; txn(state.snd, 'penalties', -amount, '', 0, ''); bookAdd(state.snd, 'penalties', amount); }
   else if (payer) { payer.cash -= amount; txn(payer, 'penalties', -amount); plAdd(payer, 'penalties', amount); }

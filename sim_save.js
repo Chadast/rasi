@@ -431,6 +431,12 @@ function migrateOfficeObligations() {
   addLog('L’Office du logement emprunte désormais par obligations de dix ans. Ses anciens prêts et les crédits déjà signés par les familles ne changent pas.');
 }
 // 27 décembre 2026 : chaque part garde le jour où elle a été prise (les sorties de l'Épargne et du fonds en dépendent)
+// Version 128 (27 décembre 2026) : chaque société privée et chaque entreprise de travaux ouvre ses comptes de l'année au jour du chargement
+function migrateComptes() {
+  for (const x of liveFirms()) x.fy = firmOpen(x);
+  for (const a of worksHolders()) { delete a.cashBook; a.fy = firmOpen(a); }
+  addLog('Comptes : chaque société privée tient désormais un compte de résultat et un bilan, comme une société publique ; son exercice part d’aujourd’hui.');
+}
 function migrateParts() {
   for (const x of state.firms || []) for (const h of x.sh || []) if (h.since === undefined) h.since = state.day;
   addLog('Les parts des sociétés s’achètent désormais par un protocole, à partir de 5 %. À la fin d’une concession, l’État peut prolonger, vendre les droits ou entrer dans la société.');
@@ -558,7 +564,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 127; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 128; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -649,6 +655,7 @@ function applyState(s) {
   if (fromVersion < 125) migrateNomsEtCodes();
   if (fromVersion < 126) migrateOfficeObligations();
   if (fromVersion < 127) migrateParts();
+  if (fromVersion < 128) migrateComptes();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

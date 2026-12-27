@@ -188,7 +188,7 @@ function refugeesMonth() {
   const herd = refugeeHerd(), d = capitalDepot(), price = marketPrice('cattle') * REFUGEES.herdPrice; R.sold = R.sales = 0;
   if (herd >= 1 && d && state.snd) {
     const q = Math.floor(Math.min(herd * REFUGEES.sellMonth + 1, herd, Math.max(0, REFUGEES.sndHerd - (state.snd.stock.cattle || 0)), Math.max(0, state.snd.cash) / Math.max(1, price)));
-    if (q > 0) { const v = q * price, part = R.loose / herd; state.snd.cash -= v; state.snd.week.purchases += v; state.snd.cum.purchases += v; sndReceive('cattle', q, price); d.stock.cattle = (d.stock.cattle || 0) + q; gflow('cattle', 'indep', q); toHH('indep', v); R.loose -= q * part; R.kept -= q * (1 - part); R.sold = q; R.sales = v; }
+    if (q > 0) { const v = q * price, part = R.loose / herd; state.snd.cash -= v; txn(state.snd, 'buy', -v, 'cattle', q, 'réfugiés'); state.snd.week.purchases += v; state.snd.cum.purchases += v; sndReceive('cattle', q, price); d.stock.cattle = (d.stock.cattle || 0) + q; gflow('cattle', 'indep', q); toHH('indep', v); R.loose -= q * part; R.kept -= q * (1 - part); R.sold = q; R.sales = v; }
   }
   // Celles qui errent finissent par trouver un pré
   R.loose *= 1 - REFUGEES.tame;

@@ -56,8 +56,8 @@ function savingsIn(v) { const g = Object.values(state.groups).sort((a, b) => (b.
 function payHolder(k, v, income = true) {
   if (!v) return; const [w, id] = k.split(':');
   if (w === 'p') { const p = patronById(id); if (p) { p.purse += v; if (income) p.got = (p.got || 0) + v; return; } }
-  if (w === 'f') { const x = firmById(Number(id)); if (x && !x.closed) { x.cash += v; if (income) x.divIn = (x.divIn || 0) + v; return; } }
-  if (w === 'a') { const a = btpFirm(id); if (a) { a.cash += v; if (income) a.btp.divIn = (a.btp.divIn || 0) + v; return; } } // une entreprise de travaux, associée d'une société commune
+  if (w === 'f') { const x = firmById(Number(id)); if (x && !x.closed) { x.cash += v; txn(x, income ? 'subs' : 'put', v); if (income) x.divIn = (x.divIn || 0) + v; return; } }
+  if (w === 'a') { const a = btpFirm(id); if (a) { a.cash += v; txn(a, income ? 'subs' : 'put', v); if (income) a.btp.divIn = (a.btp.divIn || 0) + v; return; } } // une entreprise de travaux, associée d'une société commune
   if (w === 'ep') { state.debt.reserve += v; if (income) poolEarn('shares', v); return; }
   if (w === 'ag') { const a = agencyById(Number(id)); if (a) { a.cash += v; a.in.shares = (a.in.shares || 0) + v; return; } } // une société que l'Office a achetée
   if (w === 'e' && state.enterprises[id]) { state.enterprises[id].cash += v; return; } // une entreprise publique, associée d'un fournisseur
@@ -112,9 +112,9 @@ function fundSite(q, total, c, abroad) {
 // Il paie sa part : d'abord les caisses libres de ses sociétés tenues en entier (elles deviennent propriétaires), puis sa poche
 function takeOwn(p, v) {
   const sh = []; let left = v; const X = p.amb === 'conq' || p.amb === 'int' || p.amb === 'flux' ? firmsOf(p).filter(x => x.whole).sort((a, b) => freeCashOf(b) - freeCashOf(a)) : [];
-  for (const x of X) { const q = Math.min(left, freeCashOf(x)); if (q < 1) continue; x.cash -= q; left -= q; sh.push({ k: 'f:' + x.id, s: q / v }); if (left < 1e-9) break; }
+  for (const x of X) { const q = Math.min(left, freeCashOf(x)); if (q < 1) continue; x.cash -= q; txn(x, 'put', -q); left -= q; sh.push({ k: 'f:' + x.id, s: q / v }); if (left < 1e-9) break; }
   if (left > 1e-9) { const q = Math.min(left, Math.max(0, p.purse)); p.purse -= q; left -= q; if (q > 0) sh.push({ k: 'p:' + p.id, s: q / v }); }
-  if (left > 1) for (const x of firmsOf(p).filter(x => x.whole && !X.includes(x)).sort((a, b) => freeCashOf(b) - freeCashOf(a))) { const q = Math.min(left, freeCashOf(x)); if (q < 1) continue; x.cash -= q; left -= q; sh.push({ k: 'f:' + x.id, s: q / v }); if (left < 1e-9) break; } // sa poche ne suffit pas : les caisses comptées dans ce qu'il peut mettre (groupCash) paient le reste
+  if (left > 1) for (const x of firmsOf(p).filter(x => x.whole && !X.includes(x)).sort((a, b) => freeCashOf(b) - freeCashOf(a))) { const q = Math.min(left, freeCashOf(x)); if (q < 1) continue; x.cash -= q; txn(x, 'put', -q); left -= q; sh.push({ k: 'f:' + x.id, s: q / v }); if (left < 1e-9) break; } // sa poche ne suffit pas : les caisses comptées dans ce qu'il peut mettre (groupCash) paient le reste
   const got = v - left, tot = sh.reduce((t, h) => t + h.s, 0); return { got, sh: tot > 0 ? sh.map(h => ({ ...h, s: h.s / tot })) : [{ k: 'p:' + p.id, s: 1 }] };
 }
 function giveBack(sh, v) { for (const h of sh) payHolder(h.k, v * h.s, false); }
@@ -127,8 +127,8 @@ function stuckSites() {
     if (siteOfFirm(x)) continue; const q = state.projects.find(z => z.firmId === x.id && z.private && z.status === 'active' && z.type !== 'expand'); if (!q) { if (!state.projects.some(z => z.firmId === x.id && (z.status === 'active' || inTender(z))) && !x.facilityId && state.day - x.createdDay > 60) loseSite(x, null); continue; }
     if (q.working || q.btp) { x.stuck = 0; continue; } if (x.cash > 100) { x.stuck = (x.stuck || 0) + 0.5; if (x.stuck < 24) continue; }
     x.stuck = (x.stuck || 0) + 1; const left = Math.max(300, projectPlan(q).total * (1 - q.progress) * worksRatio() * 0.6 + (x.wagesMonth || 0)), p = patronById(x.boss);
-    if (p) { const v = Math.min(left, p.purse); if (v > 50) { p.purse -= v; x.cash += v; x.injected = (x.injected || 0) + v; } }
-    const more = left - Math.max(0, x.cash); if (more > 50 && !x.moreLoan && more <= epRoom(p) && x.loan + more < x.borrowed * 2 + 1) { state.debt.reserve -= more; x.cash += more; x.loan += more; x.borrowed += more; x.moreLoan = true; refreshLoanPayment(x); addLog(`${x.name} : son chantier coûte plus cher que prévu, l’épargne ajoute ${fmt(Math.round(more))}.`); }
+    if (p) { const v = Math.min(left, p.purse); if (v > 50) { p.purse -= v; x.cash += v; txn(x, 'recap', v, '', 0, 'son patron'); x.injected = (x.injected || 0) + v; } }
+    const more = left - Math.max(0, x.cash); if (more > 50 && !x.moreLoan && more <= epRoom(p) && x.loan + more < x.borrowed * 2 + 1) { state.debt.reserve -= more; x.cash += more; txn(x, 'loan', more, '', 0, 'Épargne populaire'); x.loan += more; x.borrowed += more; x.moreLoan = true; refreshLoanPayment(x); addLog(`${x.name} : son chantier coûte plus cher que prévu, l’épargne ajoute ${fmt(Math.round(more))}.`); }
     if (x.stuck >= PATRONS.stuckMonths) loseSite(x, q);
   }
 }
@@ -184,10 +184,10 @@ function patronLiving(p) {
 function sisters(p, F) {
   for (const x of F) {
     const need = (x.wagesMonth || 0) + (x.loanPayment || 0) - x.cash; if (!(need > 10) || !siteOfFirm(x)) continue; let left = need;
-    for (const s of F.filter(z => z !== x && z.whole && x.whole).sort((a, b) => freeCashOf(b) - freeCashOf(a))) { const v = Math.min(left, freeCashOf(s)); if (v < 1) continue; s.cash -= v; x.cash += v; left -= v; x.fromSis = (x.fromSis || 0) + v; s.toSis = (s.toSis || 0) + v; if (left < 1) break; }
-    if (left > 10 && (p.style === 'famille' || p.style === 'seul' && (x.lossMonths || 0) < 6)) { const v = Math.min(left, p.purse * 0.5); if (v > 1) { p.purse -= v; x.cash += v; x.injected = (x.injected || 0) + v; left -= v; } }
+    for (const s of F.filter(z => z !== x && z.whole && x.whole).sort((a, b) => freeCashOf(b) - freeCashOf(a))) { const v = Math.min(left, freeCashOf(s)); if (v < 1) continue; s.cash -= v; x.cash += v; txn(s, 'sister', -v, '', 0, x.name); txn(x, 'sister', v, '', 0, s.name); left -= v; x.fromSis = (x.fromSis || 0) + v; s.toSis = (s.toSis || 0) + v; if (left < 1) break; }
+    if (left > 10 && (p.style === 'famille' || p.style === 'seul' && (x.lossMonths || 0) < 6)) { const v = Math.min(left, p.purse * 0.5); if (v > 1) { p.purse -= v; x.cash += v; txn(x, 'recap', v, '', 0, 'son patron'); x.injected = (x.injected || 0) + v; left -= v; } }
     // Prendre dans une maison qui a d'autres propriétaires, sans rien leur dire : interdit, mais faisable. Le lésé peut porter plainte.
-    if (left > 200 && p.style !== 'siege') { const s = F.find(z => z !== x && !z.whole && freeCashOf(z) > left); if (s && makeRng(state.seed * 71 + state.day + x.id)() < PATRONS.abuse) { s.cash -= left; x.cash += left; const out = (s.sh || []).filter(h => h.k !== 'p:' + p.id && !(h.k.startsWith('f:') && (firmById(Number(h.k.slice(2))) || {}).boss === p.id)); if (out.length) groupWrong({ kind: 'caisse', p: p.id, x: s.id, y: x.id, v: Math.round(left * out.reduce((t, h) => t + h.s, 0)), who: out.sort((a, b) => b.s - a.s)[0].k }); } }
+    if (left > 200 && p.style !== 'siege') { const s = F.find(z => z !== x && !z.whole && freeCashOf(z) > left); if (s && makeRng(state.seed * 71 + state.day + x.id)() < PATRONS.abuse) { s.cash -= left; x.cash += left; txn(s, 'sister', -left, '', 0, x.name); txn(x, 'sister', left, '', 0, s.name); const out = (s.sh || []).filter(h => h.k !== 'p:' + p.id && !(h.k.startsWith('f:') && (firmById(Number(h.k.slice(2))) || {}).boss === p.id)); if (out.length) groupWrong({ kind: 'caisse', p: p.id, x: s.id, y: x.id, v: Math.round(left * out.reduce((t, h) => t + h.s, 0)), who: out.sort((a, b) => b.s - a.s)[0].k }); } }
   }
 }
 const groupWrong = w => { const J = state.groupCases = state.groupCases || { wrongs: [], open: [], past: [], next: 0, n: 1 }; J.wrongs.push({ ...w, day: state.day }); if (J.wrongs.length > 40) J.wrongs.shift(); };
@@ -253,7 +253,7 @@ function moveShare(x, from, to, s) { const a = x.sh.find(h => h.k === from); if 
 function buyShare(p, x, from, s, price) {
   const T = !p.country && ['conq', 'int', 'flux'].includes(p.amb) ? firmsOf(p).filter(z => z.whole && z !== x && freeCashOf(z) >= price * 0.4).sort((a, b) => freeCashOf(b) - freeCashOf(a))[0] : null; let paid = 0;
   if (T) { const own = Math.min(price, freeCashOf(T)), lend = Math.min(price - own, price * PATRONS.buyLoan, epRoom(p)); if (own + lend + Math.max(0, p.purse) < price - 0.5) return false;
-    if (lend > 0) { state.debt.reserve -= lend; T.cash += lend; T.loan = (T.loan || 0) + lend; T.borrowed = (T.borrowed || 0) + lend; T.repaid = false; refreshLoanPayment(T); } const gap = Math.max(0, price - own - lend); if (gap > 0) { p.purse -= gap; T.cash += gap; T.injected = (T.injected || 0) + gap; } T.cash -= price; paid = price; }
+    if (lend > 0) { state.debt.reserve -= lend; T.cash += lend; txn(T, 'loan', lend, '', 0, 'Épargne populaire'); T.loan = (T.loan || 0) + lend; T.borrowed = (T.borrowed || 0) + lend; T.repaid = false; refreshLoanPayment(T); } const gap = Math.max(0, price - own - lend); if (gap > 0) { p.purse -= gap; T.cash += gap; txn(T, 'recap', gap, '', 0, 'son patron'); T.injected = (T.injected || 0) + gap; } T.cash -= price; txn(T, 'capex', -price, '', 0, 'rachat'); paid = price; }
   else { if (p.purse < price) return false; p.purse -= price; paid = price; }
   payHolder(from, paid, false); if (from === 'ep') { const h = x.sh.find(z => z.k === 'ep'); if (h) { const g = paid - (h.cost || 0) * Math.min(1, s / h.s); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } }
   moveShare(x, from, T ? 'f:' + T.id : 'p:' + p.id, s); return true;
@@ -310,7 +310,7 @@ function loneMonth() {
     if (P.length && r() < L.pact) { // le plus gros rallie les autres, un par un, jusqu'à la moitié
       const keys = [P[0].k]; let t = P[0].s; for (const h of x.sh.filter(h => h !== P[0]).sort((a, b) => b.s - a.s)) { if (t > 0.5) break; if ((h.k === 'ep' || h.k === 'vc' || h.k === 'etat') && yearProfit(x) <= 0) continue; if (h.k === 'etat' && !x.stateYes) continue; keys.push(h.k); t += h.s; }
       if (t > 0.5) { const p = patronById(P[0].k.slice(2)); x.pact = { lead: p.id, keys, until: state.day + L.years * 365 }; x.leader = p.L; x.alone = 0; x.elected = null; noteDeal(p, `${p.L.name} dirige ${x.name}, avec l’accord de ${keys.slice(1).map(holderThe).join(' et ')}. L’alliance est inscrite au tribunal pour ${fmt(L.years)} ans.`); continue; } }
-    if (x.elected) { const pay = Math.min(WAGES.D, Math.max(0, x.cash)); x.cash -= pay; toHH('wages', pay); if (state.day >= x.elected.until) { if (yearProfit(x) > 0) { x.elected.until = state.day + 365; } else { const old = x.elected.name; x.elected = null; addLog(`${x.name} : ${old} n’est pas réélu, la société perd de l’argent.`); } } }
+    if (x.elected) { const pay = Math.min(WAGES.D, Math.max(0, x.cash)); x.cash -= pay; txn(x, 'boss', -pay, '', 0, 'directeur élu'); toHH('wages', pay); if (state.day >= x.elected.until) { if (yearProfit(x) > 0) { x.elected.until = state.day + 365; } else { const old = x.elected.name; x.elected = null; addLog(`${x.name} : ${old} n’est pas réélu, la société perd de l’argent.`); } } }
     if (!x.elected && x.alone >= L.vote && takeGrads(0, 1) > 0) { state.nextId++; const M = { ...makeLeader(false), age: 30 + Math.floor(r() * 20) }; x.leader = M; x.elected = { name: M.name, until: state.day + 365 }; noteDeal(null, `Personne n’a la majorité dans ${x.name} : ses propriétaires élisent ${M.name} pour un an.`); }
     if (!x.elected && x.alone >= L.court) { if (!x.trib) { x.trib = state.day; noteDeal(null, `${x.name} n’a plus personne pour décider depuis six mois : le tribunal nomme un administrateur et la met en vente.`); } sellWhole(x); }
   }
@@ -334,13 +334,13 @@ function tryDeal(p, x, from, s, hurry, why, max) { // un étranger au-delà de 5
 // Un groupe : l'administrateur ferme d'abord les mauvaises maisons, puis vend le reste, tel quel ou dans une société neuve sans dette.
 function holdingsOut(x) { // ce que la société possédait ailleurs : vendu à qui veut, sinon les parts passent à l'Épargne populaire, contre sa créance
   for (const z of liveFirms()) { const k = 'f:' + x.id, s = shareOfK(z, k); if (!(s > 0)) continue; const v = Math.max(0, firmWorth(z)) * s * 0.7, B = patrons().filter(p => !p.atelier && !p.country && !p.admin && p.id !== x.boss).map(p => ({ p, m: Math.min(buyerMax(p, z) * s, p.purse) })).sort((a, b) => b.m - a.m)[0];
-    if (B && B.m >= v && v > 0) { B.p.purse -= v; x.cash += v; moveShare(z, k, 'p:' + B.p.id, s); noteDeal(B.p, `${dealName(B.p)} reprend ${fmtP(s * 100)} % de ${z.name} à ${x.name}, en faillite, pour ${fmt(Math.round(v))}.`); }
+    if (B && B.m >= v && v > 0) { B.p.purse -= v; x.cash += v; txn(x, 'put', v, '', 0, 'parts vendues'); moveShare(z, k, 'p:' + B.p.id, s); noteDeal(B.p, `${dealName(B.p)} reprend ${fmtP(s * 100)} % de ${z.name} à ${x.name}, en faillite, pour ${fmt(Math.round(v))}.`); }
     else { const c = Math.min(x.loan || 0, v); moveShare(z, k, 'ep', s); const h = z.sh.find(q => q.k === 'ep'); h.cost = (h.cost || 0) + c; x.loan -= c; addLog(`${z.name} : l’Épargne populaire prend ${fmtP(s * 100)} % des parts, à la place d’un prêt que ${x.name} ne rendra pas.`); } }
 }
 // Démonter : une part des matériaux du bâtiment ressort, et se vend à la Société nationale, qui les revend aux chantiers
 function dismantle(f) {
   const tpl = PROJECTS[facilityTemplate(f.type)], d = depotById(f.depotId); let v = 0; if (!tpl || !d) return 0;
-  for (const [g, q0] of Object.entries(tpl.materials)) { if (GOODS[g].well || g === 'machines') continue; const price = marketPrice(g) * FRICHE.liquidationShare, q = Math.min(Math.floor(q0 * (1 + ((f.level || 1) - 1) * levelShare(f.type)) * PATRONS.salvage), Math.max(0, state.snd.cash) / Math.max(1e-9, price)); if (q < 0.5) continue; d.stock[g] = (d.stock[g] || 0) + q; sndReceive(g, q, price); state.snd.cash -= q * price; state.snd.week.purchases += q * price; state.snd.cum.purchases += q * price; v += q * price; }
+  for (const [g, q0] of Object.entries(tpl.materials)) { if (GOODS[g].well || g === 'machines') continue; const price = marketPrice(g) * FRICHE.liquidationShare, q = Math.min(Math.floor(q0 * (1 + ((f.level || 1) - 1) * levelShare(f.type)) * PATRONS.salvage), Math.max(0, state.snd.cash) / Math.max(1e-9, price)); if (q < 0.5) continue; d.stock[g] = (d.stock[g] || 0) + q; sndReceive(g, q, price); state.snd.cash -= q * price; txn(state.snd, 'buy', -q * price, g, q, 'matériaux d’une friche'); state.snd.week.purchases += q * price; state.snd.cum.purchases += q * price; v += q * price; }
   return v;
 }
 function endFriche(f) { // personne n'a voulu du site : ses éléments remboursent ce qui peut l'être
@@ -379,7 +379,7 @@ function epMonth() {
   if (epCallOpen() && !state.worksWait) { // les obligations d'abord, les parts ensuite : tant qu'une obligation attend son argent, elle n'entre nulle part ; sinon, elle entre au capital de sociétés qui gagnent : leur caisse grossit, elles peuvent grandir
     const room = () => Math.min(epBase() * PATRONS.ep.shares - epShares(), epCall() ? epCallRoom() : poolFree());
     for (const x of liveFirms().filter(x => siteOfFirm(x) && x.boss && yearProfit(x) > 0 && !(x.lossMonths > 0) && !shareOfK(x, 'ep') && !fullHouse(x) && !shareLotOf(x) && openTo(patronById(x.boss)) && simpleWorth(x) >= PATRONS.ep.minWorth).sort((a, b) => yearProfit(b) - yearProfit(a)).slice(0, 2)) {
-      const s = PATRONS.ep.stake, v = Math.round(Math.max(0, firmWorth(x)) * s / (1 - s)); if (v < PROG.minProject || v > room() || v > epRoom(patronById(x.boss))) continue; state.debt.reserve -= v; x.cash += v; for (const h of x.sh) h.s *= 1 - s; x.sh.push({ k: 'ep', s, cost: v, since: state.day }); noteDeal(patronById(x.boss), `L’Épargne populaire entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); epCallNote(x.name, 'grow', 'parts', v); }
+      const s = PATRONS.ep.stake, v = Math.round(Math.max(0, firmWorth(x)) * s / (1 - s)); if (v < PROG.minProject || v > room() || v > epRoom(patronById(x.boss))) continue; state.debt.reserve -= v; x.cash += v; txn(x, 'recap', v, '', 0, 'Épargne populaire'); for (const h of x.sh) h.s *= 1 - s; x.sh.push({ k: 'ep', s, cost: v, since: state.day }); noteDeal(patronById(x.boss), `L’Épargne populaire entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); epCallNote(x.name, 'grow', 'parts', v); }
   }
   const value = liveFirms().reduce((t, x) => t + shareOfK(x, 'ep') * Math.max(0, simpleWorth(x)), 0); if (value > base * PATRONS.ep.sharesMax) { const x = liveFirms().filter(z => shareOfK(z, 'ep') > 0).sort((a, b) => simpleWorth(b) * shareOfK(b, 'ep') - simpleWorth(a) * shareOfK(a, 'ep'))[0]; if (x) sellNote(x, shareOfK(x, 'ep') / 2, 'part', 0.95, 'ep'); }
   // Son siège et ses guichets : ouverts quand ses gains de l'an dernier les paient largement
@@ -392,11 +392,11 @@ function epWeek() { if (!(state.pool && state.pool.staffed)) return; const v = M
 // ---------- Les obligations d'un groupe : ce que l'Épargne ne met pas, les riches et les fonds le prêtent ----------
 function noteBuyers(not, x = null) { const out = []; if (x && x.btp) { const v = epWorksRoom(x); if (v >= 100) out.push({ k: 'ep', v }); } /* l'Épargne populaire prend les obligations des entreprises de travaux au même rang que la dette longue de l'État */ for (const p of patrons()) if (p.purse > 3000 && p.id !== not && !p.country) out.push({ k: 'p:' + p.id, v: p.purse * (p.amb === 'fin' ? 0.6 : 0.25) }); if (state.vc && state.vc.cash > 3000) out.push({ k: 'vc', v: state.vc.cash * 0.2 }); return out.sort((a, b) => b.v - a.v); }
 const noteRoom = (not, x) => noteBuyers(not, x).reduce((t, b) => t + b.v, 0);
-function issueNotes(x, v, not) { let left = v; for (const b of noteBuyers(not)) { const q = Math.min(left, b.v); if (q < 100 && q < left) continue; payHolder(b.k, -q, false); x.cash += q; left -= q; (x.notes = x.notes || []).push({ k: b.k, v: q, of: q, rate: PATRONS.notes.rate, end: state.day + PATRONS.notes.years * 365 }); if (left < 1) break; } return v - left; }
+function issueNotes(x, v, not) { let left = v; for (const b of noteBuyers(not)) { const q = Math.min(left, b.v); if (q < 100 && q < left) continue; payHolder(b.k, -q, false); x.cash += q; txn(x, 'loan', q, '', 0, 'obligations'); left -= q; (x.notes = x.notes || []).push({ k: b.k, v: q, of: q, rate: PATRONS.notes.rate, end: state.day + PATRONS.notes.years * 365 }); if (left < 1) break; } return v - left; }
 function notesMonth() {
   for (const x of [...liveFirms(), ...btpAll()]) for (const n of (x.notes || []).slice()) {
-    const i = n.v * n.rate / 12, held = x.btp ? btpHeld(x) : 0; if ((x.btp || siteOfFirm(x)) && x.cash - held > i) { x.cash -= i; payNote(n.k, i, true); if (x.btp) worksCost(x, i); n.late = 0; } else n.late = (n.late || 0) + 1;
-    if (state.day >= n.end - 365) { const q = Math.min(n.v, n.of / 12, Math.max(0, x.cash - (x.btp ? held : protectedCash(x)))); if (q > 0) { x.cash -= q; n.v -= q; payNote(n.k, q, false); } } if (n.v < 1) x.notes = x.notes.filter(z => z !== n);
+    const i = n.v * n.rate / 12, held = x.btp ? btpHeld(x) : 0; if ((x.btp || siteOfFirm(x)) && x.cash - held > i) { x.cash -= i; payNote(n.k, i, true); txn(x, 'interest', -i, '', 0, 'obligations'); if (x.btp) worksCost(x, i); n.late = 0; } else n.late = (n.late || 0) + 1;
+    if (state.day >= n.end - 365) { const q = Math.min(n.v, n.of / 12, Math.max(0, x.cash - (x.btp ? held : protectedCash(x)))); if (q > 0) { x.cash -= q; txn(x, 'repay', -q, '', 0, 'obligations'); n.v -= q; payNote(n.k, q, false); } } if (n.v < 1) x.notes = x.notes.filter(z => z !== n);
   }
 }
 // À la faillite, dans l'ordre : le prêt de l'Épargne, puis les obligations, puis les propriétaires
@@ -439,7 +439,7 @@ function nationalise(id) {
 }
 // Son site passe à l'entreprise publique du métier, avec deux mois de paie ; sa concession s'éteint
 function toPublic(x, f, own = null) { // own : achetée en entier, elle reste une société à part
-  const wc = Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2, ent = own ? state.enterprises[own] : enterpriseFor(f.type), b = blocOfFirm(x); delete f.firm; if (own) f.co = own; ent.cash += wc; ent.capital += wc; state.pendingCapital += wc; for (const g in x.unsold) { ent.unsold[g] = (ent.unsold[g] || 0) + x.unsold[g]; } x.unsold = {};
+  const wc = Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2, ent = own ? state.enterprises[own] : enterpriseFor(f.type), b = blocOfFirm(x); delete f.firm; if (own) f.co = own; ent.cash += wc; txn(ent, 'recap', wc, '', 0, 'Trésor'); ent.capital += wc; state.pendingCapital += wc; for (const g in x.unsold) { ent.unsold[g] = (ent.unsold[g] || 0) + x.unsold[g]; } x.unsold = {};
   if (f.grant) { state.grants = grants().filter(g => g.id !== f.grant); delete f.grant; } if (b) { b.status = 'over'; b.why = 'l’État tient le site'; } state.pacts = (state.pacts || []).filter(z => z.s !== 'firm:' + x.id);
 }
 const natMood = () => { const N = state.natHurt; return N && state.day - N.day < N.years * 365 ? N.k : 1; };
@@ -471,7 +471,7 @@ function fallThreat(x) {
 const fallNeed = x => Math.max(500, Math.round(((x.wagesMonth || 0) + (x.loanPayment || 0)) * PATRONS.fall.help - Math.max(0, x.cash)));
 function fallHelp(id, how) {
   const x = firmById(Number(id)); if (!x || x.closed) return 'Trop tard : elle a fermé.'; x.fallSeen = state.day; if (how === 'non') return null; if (how === 'take') return nationalise(id);
-  const v = fallNeed(x); if (v > tresRescueRoom()) { x.fallSeen = 0; return NO_CAPITAL; } tresRescue(v, 'Sauvetage d’une société'); state.pendingCapital += v; x.cash += v; x.unpaidMonths = 0;
+  const v = fallNeed(x); if (v > tresRescueRoom()) { x.fallSeen = 0; return NO_CAPITAL; } tresRescue(v, 'Sauvetage d’une société'); state.pendingCapital += v; x.cash += v; txn(x, 'recap', v, '', 0, 'Trésor'); x.unpaidMonths = 0;
   if (how === 'lend') { (x.notes = x.notes || []).push({ k: 'etat', v, of: v, rate: PATRONS.fall.rate, end: state.day + PATRONS.fall.years * 365 }); noteDeal(patronById(x.boss), `L’État prête ${fmt(v)} à ${x.name} pour la tenir debout.`); }
   else { const s = clamp(v / Math.max(v * 1.2, firmWorth(x)), 0.05, PATRONS.stake.max - etatPart(x)); for (const h of x.sh) h.s *= 1 - s; const h = x.sh.find(z => z.k === 'etat'); if (h) { h.s += s; h.cost = (h.cost || 0) + v; } else x.sh.push({ k: 'etat', s, cost: v, since: state.day }); groupsRefresh(); noteDeal(patronById(x.boss), `L’État entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); } return null;
 }

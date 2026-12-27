@@ -25,6 +25,7 @@ function cardModalHtml() {
   const html = kind === 'tech' && TECHS[id] ? techCardHtml(id) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, catalogInfo(id), true)
     : kind === 'wh' ? warehouseCardHtml(Number(id))
     : kind === 'firm' ? firmCardHtml(Number(id))
+    : kind === 'works' ? worksCardHtml(id)
     : kind === 'merchant' ? merchantCardHtml(Number(id))
     : kind === 'person' ? personPageHtml(ui.cardOpen.slice(7))
     : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)

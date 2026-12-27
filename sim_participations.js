@@ -169,7 +169,7 @@ function withdrawCash(t, v, force = false) {
   v = Math.min(Math.round(v), entFreeCash(t)); if (!(v >= 1)) return 'Rien à retirer : sa caisse ne garde que son mois de charges.';
   const debt = Math.min(v, Math.max(0, e.advance || 0)), rest = v - debt;
   if (!force && rest > 0 && e.cash - v < (entChargesMonth(t) || 0) * IDLE_CASH_MONTHS - 1) { const no = voiceBlocks(t, { kind: 'take', v }); if (no) return no; }
-  e.cash -= v;
+  e.cash -= v; txn(e, 'advback', -debt, '', 0, 'Trésor'); txn(e, 'div', -rest, '', 0, 'retrait du Trésor');
   if (debt > 0) { e.advance -= debt; flow('advanceRepaid', debt); }
   if (rest > 0) { e.dividends += rest; plAdd(e, 'dividends', rest); flow('dividends', shareOut(e, rest)); }
   (e.takes = e.takes || []).unshift({ day: state.day, v, debt }); e.takes.length = Math.min(e.takes.length, 20);
@@ -320,8 +320,8 @@ function takeOffer(op, i) {
   h.n += n; h.paid += v; h.since = h.since ?? state.day; if (op.kind === 'raise') S.total += n;
   o.taken = true; op.got = (op.got || 0) + v;
   if (op.kind === 'raise') {
-    e.cash += v; e.capital = (e.capital || 0) + v; plAdd(e, 'issue', v);
-    const pay = Math.min(e.advance || 0, v); if (pay > 0) { e.cash -= pay; e.advance -= pay; flow('advanceRepaid', pay); }
+    e.cash += v; txn(e, 'recap', v, '', 0, 'actions vendues'); e.capital = (e.capital || 0) + v; plAdd(e, 'issue', v);
+    const pay = Math.min(e.advance || 0, v); if (pay > 0) { e.cash -= pay; txn(e, 'advback', -pay, '', 0, 'Trésor'); e.advance -= pay; flow('advanceRepaid', pay); }
   } else { state.treasury += v; state.wk.shares = (state.wk.shares || 0) + v; }
   addLog(`${o.name} achète ${fmtP(o.p * 100)} % de ${ENTERPRISES[op.t].name} pour ${fmt(Math.round(v))}.`);
   return null;
@@ -497,12 +497,12 @@ function shareNo(x, to, s, from) {
   const A = sharesAfter(x, to, s, from); return A[0] && A[0][1] > 0.5 ? '' : 'Plus personne n’aurait la majorité.';
 }
 function shareTake(k, v) { // l'acheteur paie : son argent sort de sa caisse
-  const [w, id] = k.split(':'); if (w === 'etat') state.pendingCapital += v; else if (w === 'ep') state.debt.reserve -= v; else if (w === 'vc') state.vc.cash -= v; else if (w === 'f') firmById(Number(id)).cash -= v; else if (w === 'e') state.enterprises[id].cash -= v; else if (w === 'ag') { const a = agencyById(Number(id)); a.cash -= v; agencySpent(a, v); a.in.bought = (a.in.bought || 0) + v; } else patronById(id).purse -= v;
+  const [w, id] = k.split(':'); if (w === 'etat') state.pendingCapital += v; else if (w === 'ep') state.debt.reserve -= v; else if (w === 'vc') state.vc.cash -= v; else if (w === 'f' || w === 'e') { const z = w === 'f' ? firmById(Number(id)) : state.enterprises[id]; z.cash -= v; txn(z, 'put', -v); } else if (w === 'ag') { const a = agencyById(Number(id)); a.cash -= v; agencySpent(a, v); a.in.bought = (a.in.bought || 0) + v; } else patronById(id).purse -= v;
 }
 const planFor = P => P.loan ? 'pour rembourser son prêt' : `afin d’${P.name}`;
 const newSharePrice = (x, s) => Math.max(1, Math.round(Math.max(0, firmWorth(x)) * s / (1 - s))); // ce qu'il faut mettre pour tenir s, une fois l'argent dans la société
-function shareIssue(x, k, s, v) { shareTake(k, v); x.cash += v; for (const h of x.sh) { h.s *= 1 - s; } const h = x.sh.find(z => z.k === k); if (h) { h.s += s; h.cost = (h.cost || 0) + v; } else x.sh.push({ k, s, cost: v, since: state.day }); x.lotDay = state.day; groupsRefresh(); }
-const planGo = (x, P) => { if (P && P.loan) { const v = Math.min(x.loan || 0, freeCashOf(x)); if (v >= 1) { x.cash -= v; x.loan -= v; state.debt.reserve += v; if (x.loan < 0.5) x.repaid = true; refreshLoanPayment(x); } return; } if (P && P.f && firmById(x.id) && siteOfFirm(x) === P.f) queuePrivateFinance({ kind: 'expansion', type: x.type, facilityId: P.f.id, firmId: x.id }); };
+function shareIssue(x, k, s, v) { shareTake(k, v); x.cash += v; txn(x, 'recap', v, '', 0, 'parts neuves'); for (const h of x.sh) { h.s *= 1 - s; } const h = x.sh.find(z => z.k === k); if (h) { h.s += s; h.cost = (h.cost || 0) + v; } else x.sh.push({ k, s, cost: v, since: state.day }); x.lotDay = state.day; groupsRefresh(); }
+const planGo = (x, P) => { if (P && P.loan) { const v = Math.min(x.loan || 0, freeCashOf(x)); if (v >= 1) { x.cash -= v; txn(x, 'repay', -v, '', 0, 'Épargne populaire'); x.loan -= v; state.debt.reserve += v; if (x.loan < 0.5) x.repaid = true; refreshLoanPayment(x); } return; } if (P && P.f && firmById(x.id) && siteOfFirm(x) === P.f) queuePrivateFinance({ kind: 'expansion', type: x.type, facilityId: P.f.id, firmId: x.id }); };
 // L'État souscrit des parts nouvelles, hors séance
 function stateSubscribe(id, s) {
   const x = firmById(Number(id)), P = x && !x.closed ? growPlan(x) : null; if (!x || x.closed) return 'Cette société n’est plus là.'; if (!P) return `${x.name} n’a ni chantier ni prêt à payer : elle ne vend pas de parts nouvelles.`; if (x.boss && !openTo(patronById(x.boss))) return `${patronById(x.boss).L.name} ne veut pas d’associé.`;
@@ -525,7 +525,7 @@ const wholeCost = x => { const f = siteOfFirm(x); return Math.round(buyWhole(x) 
 // La société rachète ses propres parts : elles disparaissent, et celles des autres grossissent d'autant
 function buyBack(x, k, s = shareOfK(x, k)) {
   const L = PATRONS.stake.leave, v = Math.round(Math.max(0, firmWorth(x)) * s * L.price); if (!(s > 0) || s > 0.6 || v < 1 || !(yearProfit(x) > 0) || freeCashOf(x) < v * L.cash) return false; const h = x.sh.find(z => z.k === k); if (!h) return false;
-  if (k === 'ep') { const g = v - (h.cost || 0) * Math.min(1, s / h.s); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } x.cash -= v; payHolder(k, v, false); if (h.cost) h.cost *= 1 - Math.min(1, s / h.s); h.s -= s; x.sh = x.sh.filter(z => z.s > 1e-6); for (const z of x.sh) z.s /= 1 - s; groupsRefresh(); noteDeal(patronById(x.boss), `${x.name} rachète ${fmtP(s * 100)} % de ses parts à ${holderThe(k)}, pour ${fmt(v)}.`); return true;
+  if (k === 'ep') { const g = v - (h.cost || 0) * Math.min(1, s / h.s); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } x.cash -= v; txn(x, 'back', -v, '', 0, 'parts rachetées'); payHolder(k, v, false); if (h.cost) h.cost *= 1 - Math.min(1, s / h.s); h.s -= s; x.sh = x.sh.filter(z => z.s > 1e-6); for (const z of x.sh) z.s /= 1 - s; groupsRefresh(); noteDeal(patronById(x.boss), `${x.name} rachète ${fmtP(s * 100)} % de ses parts à ${holderThe(k)}, pour ${fmt(v)}.`); return true;
 }
 function exitsMonth() {
   const L = PATRONS.stake.leave; for (const x of liveFirms()) { if (!siteOfFirm(x) || (x.sh || []).length < 2) continue; for (const h of x.sh.slice()) { const old = (state.day - (h.since ?? state.day)) / 365; if (h.s > 0.5) continue;

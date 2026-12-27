@@ -24,7 +24,7 @@ function refundProject(p, amount) {
   if (p.private) { const firm = firmById(p.firmId) || state.snd; firm.cash += amount; txn(firm, 'capex', amount, '', 0, p.name); return; }
   if (p.entType) { const e = enterpriseFor(p.entType); e.cash += amount; txn(e, 'capex', amount, '', 0, p.name); bookAdd(e, 'capex', -amount); plAdd(e, 'capex', -amount); return; }
   if (p.ownerPay === 'snt') { state.snt.cash += amount; txn(state.snt, 'capex', amount, '', 0, p.name); plAdd(state.snt, 'capex', -amount); return; } // la Société des charrettes
-  if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash += amount; plAdd(a, 'capex', -amount); return; }
+  if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash += amount; txn(a, 'capex', amount, '', 0, 'rendu par un chantier'); plAdd(a, 'capex', -amount); return; }
   flow('stateBuys', -amount);
 }
 function payProject(p, cost) {
@@ -52,7 +52,7 @@ function payProject(p, cost) {
   } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; txn(e, 'capex', -cost, '', 0, p.name); bookAdd(e, 'capex', cost); plAdd(e, 'capex', cost); }
   else if (p.ownerPay === 'snd') { state.snd.cash -= cost; txn(state.snd, 'capex', -cost, '', 0, p.name); bookAdd(state.snd, 'capex', cost); plAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
   else if (p.ownerPay === 'snt') { state.snt.cash -= cost; txn(state.snt, 'capex', -cost, '', 0, p.name); state.snt.cum.parks = (state.snt.cum.parks || 0) + cost; plAdd(state.snt, 'capex', cost); } // son parc à charrettes : la Société des charrettes
-  else if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash -= cost; plAdd(a, 'capex', cost); } // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
+  else if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash -= cost; txn(a, 'capex', -cost, '', 0, p.name || ''); plAdd(a, 'capex', cost); } // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
   else flow('stateBuys', cost);
 }
 
@@ -153,7 +153,7 @@ function settlePrivateExpansionFinance(p) {
   const refundable = Math.max(0, firm.cash - otherCommitments); // l'argent emprunté et non dépensé est rendu aussitôt, sans toucher aux sommes réservées à ses autres chantiers
   const unusedCredit = Math.min(Math.max(0, F.creditRemaining || 0), Math.max(0, firm.loan || 0), refundable);
   if (unusedCredit > 0) {
-    firm.cash -= unusedCredit; firm.loan -= unusedCredit; firm.borrowed = Math.max(0, (firm.borrowed || 0) - unusedCredit);
+    firm.cash -= unusedCredit; txn(firm, 'repay', -unusedCredit, '', 0, 'Épargne populaire'); firm.loan -= unusedCredit; firm.borrowed = Math.max(0, (firm.borrowed || 0) - unusedCredit);
     state.debt.reserve += unusedCredit;
     refreshLoanPayment(firm);
     if (firm.loan < 1) { firm.loan = 0; firm.repaid = true; }
@@ -173,7 +173,8 @@ function newFirm(type, name, cash, loan, extra = {}) {
   { const all = new Set(liveFirms().map(x => x.name)), base = name; for (let n = 2; all.has(name); n++) name = `${base} ${n}`; } // jamais deux sociétés du même nom
   return { id: state.nextId++, type, name, private: true, cash, loan, borrowed: loan, createdDay: state.day, commissionedDay: null, loanStartDay: null,
     loanTermMonths: PRIVATE.loanTermMonths, loanPayment: privateMonthlyPayment(loan), loanMonthsPaid: 0, committedProjectCash: 0,
-    unsold: {}, week: emptyAccounts(), cum: emptyAccounts(), monthMargin: 0, wagesMonth, startDay: state.day, leader: makeLeader(false), ...extra };
+    unsold: {}, week: emptyAccounts(), cum: emptyAccounts(), monthMargin: 0, wagesMonth, startDay: state.day, leader: makeLeader(false),
+    fy: { from: state.day, T: {}, cash, loan, notes: 0, stock: 0, parts: 0, net: 0, gross: 0 }, ...extra };
 }
 // Décision de l'épargne sur les dossiers arrivés à échéance : versé, ou refusé avec sa raison (chaque semaine)
 function processPrivateFinanceQueue() {
@@ -464,7 +465,7 @@ function liquidateFirm(x, quiet = false) { // quiet : la fin d'une concession, p
       let left = take;
       for (const w of sndWarehouses()) { const k = Math.min(left, Math.max(0, w.stock.food || 0)); w.stock.food -= k; left -= k; if (left <= 1e-9) break; }
     } else {
-      state.snd.cash -= take * price; state.snd.week.purchases += take * price; state.snd.cum.purchases += take * price;
+      state.snd.cash -= take * price; txn(state.snd, 'buy', -take * price, g, take, x.name); state.snd.week.purchases += take * price; state.snd.cum.purchases += take * price;
       sndReceive(g, take, price);
     }
     x.unsold[g] -= take; x.cash += take * price; txn(x, 'sale', take * price, g, take, 'liquidation'); sold += take * price;
@@ -513,7 +514,7 @@ function takeOverPublic(f) {
   f.ruin = null; delete f.firm; f.wanted = { ...def.start };
   f.bookTakeover = { cost: price, day: state.day }; // comptes annuels : le prix payé par le Trésor, apporté à l'entreprise
   const ent = enterpriseFor(f.type);
-  stateBrings(f.type, capital + price, true); ent.cash += capital; ent.capital += capital; state.pendingCapital += capital;
+  stateBrings(f.type, capital + price, true); ent.cash += capital; txn(ent, 'recap', capital, '', 0, 'Trésor'); ent.capital += capital; state.pendingCapital += capital;
   addLog(`Reprise de la friche de ${name} ${atCell(f)} par les ${ENTERPRISES[f.type].name} : ${fmt(price)} aux créanciers, ${fmt(capital)} de fonds de roulement.`);
   return null;
 }
@@ -892,7 +893,7 @@ function placeOrder(client, product, qty, wantWeeks) {
   qty = win.n;
   const dep = win.price * ATELIERS.deposit[0];
   if (C && C.cash < dep) return null;
-  clientPay(client, dep); win.a.cash += dep;
+  clientPay(client, dep); win.a.cash += dep; txn(win.a, 'sale', dep, '', 0, 'commande');
   const P0 = prodDef(product), mat0 = Object.entries(P0.materials).reduce((t, [g, q]) => t + q * atelierMatPrice(win.a, g), 0);
   const o = { id: state.nextId++, client, product, qty, done: 0, price: win.price, paid: dep, dueDay: win.due, atelier: win.a.id, day: state.day, status: 'open', lateWeeks: 0, idx0: mat0, matShare: mat0 / Math.max(1e-9, atelierUnitCost(win.a, product)),
     bids: bids.map(b => ({ a: b.a.id, price: b.price, due: b.due })) };
@@ -901,7 +902,7 @@ function placeOrder(client, product, qty, wantWeeks) {
   return o;
 }
 // Une commande retirée : ce qui est livré reste, l'acompte du reste revient au client, qui commande de nouveau
-function orderCancel(o, a) { const left = Math.min(Math.max(0, a.cash - btpHeld(a)), Math.max(0, o.paid - o.price * o.done / o.qty)); if (left > 0) { a.cash -= left; clientReceive(o.client, left); } o.status = 'cancelled'; o.doneDay = state.day; }
+function orderCancel(o, a) { const left = Math.min(Math.max(0, a.cash - btpHeld(a)), Math.max(0, o.paid - o.price * o.done / o.qty)); if (left > 0) { a.cash -= left; txn(a, 'sale', -left, '', 0, 'rendu à un client'); clientReceive(o.client, left); } o.status = 'cancelled'; o.doneDay = state.day; }
 const ownOrder = (o, a) => { const p = orderProject(o.client); return !!(p && p.btp && (p.btp === a.id || a.ei && p.btp === a.ei)); }; // il travaille pour son propre marché : le retard se paie au client du marché
 function orderDrop(o, a) {
   orderCancel(o, a); (a.missed = a.missed || {})[o.client] = state.day + 365; const p = orderProject(o.client); if (p && p.btpMaker === a.id) delete p.btpMaker;
@@ -935,7 +936,7 @@ const parkCartPrice = (a, k) => (k.ready > 1e-9 ? k.readyCost / k.ready : market
 function atelierParkWeek(a, z, cash) {
   const k = atelierPark(a), d = depotById(a.depotId) || portDepot();
   if (!k) { atelierParkEntry(a); return; }
-  const pay = parkCrewMonth() / WEEKS_PER_MONTH; a.cash -= pay; a.cum.wages += pay; toHH('wages', pay); // son personnel, chaque semaine
+  const pay = parkCrewMonth() / WEEKS_PER_MONTH; a.cash -= pay; txn(a, 'wages', -pay, '', 0, 'parc de l’Agence'); a.cum.wages += pay; toHH('wages', pay); // son personnel, chaque semaine
   k.training = (k.training || []).filter(b => { if (b.readyDay > state.day) return true; k.ready += b.n; k.readyCost += b.cost + b.n * parkCrewPerCart(); return false; });
   const inTrain = k.training.reduce((t, b) => t + b.n, 0), build = Math.max(0, CART_PARK.slots - inTrain - Math.ceil(k.ready - 1e-9));
   const has = g => ownedBy(z, g), take = (g, q) => { const h = Math.max(1e-9, has(g)), c = (z.paidCost[g] || 0) * Math.min(q, h) / h, u = siteUse(z, g, q); const dd = depotById(z.depotId); if (dd) dd.stock[g] = Math.max(0, (dd.stock[g] || 0) - u); return c; };
@@ -1024,7 +1025,7 @@ function ateliersWeek() {
         o.started = false; o.work = 0; o.done++; deliverUnit(o);
         // Clause de révision : une commande de plus de 3 mois suit le prix de ses matières (planches, fer, outils) à chaque versement
         const idx = Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0), rev = o.dueDay - o.day > ATELIERS.indexAfterDays && o.idx0 > 0 ? 1 + (o.matShare || 0) * (idx / o.idx0 - 1) : 1;
-        const pay = k => { const v = o.price * ATELIERS.deposit[k] * rev; clientPay(o.client, v); a.cash += v; a.cum.sales += v; o.paid += v; };
+        const pay = k => { const v = o.price * ATELIERS.deposit[k] * rev; clientPay(o.client, v); a.cash += v; txn(a, 'sale', v, '', 0, 'commande'); a.cum.sales += v; o.paid += v; };
         if (o.done * 2 >= o.qty && !o.half) { o.half = true; pay(1); }
         if (o.done >= o.qty) { pay(2); o.status = 'done'; o.doneDay = state.day; a.slip = (a.slip || 0) * 0.7 + Math.max(0, (state.day - o.dueDay) / 7) * 0.3; addLog(`${a.name} a livré ${prodLabel(o.product, o.qty)} à ${orderClientName(o.client)}.`); }
       }
@@ -1032,7 +1033,7 @@ function ateliersWeek() {
       if (o.done < o.qty && !o.started && budget > 1e-9) for (const [g, q] of Object.entries(P.materials)) if (hasA(g) < q - 1e-9) a.stall[g] = (a.stall[g] || 0) + 1;
       // Retard : au-delà d'une semaine après la date promise, 2 % de la commande par semaine, payés au client
       // À 10 % du prix, il perd le marché : la commande est relancée chez un autre (décision de l'auteur, 25 décembre 2026)
-      if (o.status === 'open' && state.day > o.dueDay + 7 && !ownOrder(o, a)) { const before = o.fined ?? o.lateWeeks * ATELIERS.penaltyWeek * o.price, v = Math.min(o.price * ATELIERS.penaltyWeek, Math.max(0, o.price * ATELIERS.penaltyMax - before)); o.lateWeeks++; o.fined = before + v; a.cash -= v; a.cum.penalties += v; clientReceive(o.client, v); if (o.fined >= o.price * ATELIERS.penaltyMax - 1e-6) orderDrop(o, a); }
+      if (o.status === 'open' && state.day > o.dueDay + 7 && !ownOrder(o, a)) { const before = o.fined ?? o.lateWeeks * ATELIERS.penaltyWeek * o.price, v = Math.min(o.price * ATELIERS.penaltyWeek, Math.max(0, o.price * ATELIERS.penaltyMax - before)); o.lateWeeks++; o.fined = before + v; a.cash -= v; txn(a, 'penalties', -v); a.cum.penalties += v; clientReceive(o.client, v); if (o.fined >= o.price * ATELIERS.penaltyMax - 1e-6) orderDrop(o, a); }
     }
     // Les ouvriers, de façon réaliste (12 décembre 2026, demande de l'auteur) : on n'embauche que pour les commandes ; puis chacun selon son profil.
     // Bahari ne garde que le travail fait. Irin garde ses Q formés (la moitié d'un hall), qu'il ne retrouverait pas. Visiwani garde tout le monde
@@ -1050,8 +1051,8 @@ function ateliersWeek() {
     const idleQ = Math.max(0, a.staffQ - needQ), idleN = Math.max(0, a.staffN - needN), idlePay = a.profile === 'workers' ? ATELIERS.shortTimePay : 1;
     const wages = ((needQ + idleQ * idlePay) * WAGES.Q + (needN + idleN * idlePay) * WAGES.N) * a.wage / WEEKS_PER_MONTH;
     const overQ = Math.max(0, usedQ - atelierCapQ(a)), overPay = overQ / a.productivity * WAGES.Q * a.wage / WEEKS_PER_MONTH * (ATELIERS.overtime.pay - 1); // les heures supplémentaires : la part au-delà de la capacité, payée 1,5 fois
-    if (overPay > 0) { a.cash -= overPay; a.cum.wages += overPay; toHH('wages', overPay); }
-    a.cash -= wages; a.cum.wages += wages; toHH('wages', wages);
+    if (overPay > 0) { a.cash -= overPay; txn(a, 'wages', -overPay); a.cum.wages += overPay; toHH('wages', overPay); }
+    a.cash -= wages; txn(a, 'wages', -wages); a.cum.wages += wages; toHH('wages', wages);
     a.usedQ = usedQ; a.overtime = ot;
     a.ovPaid = (a.ovPaid || 0) + wages; a.ovWork = (a.ovWork || 0) + (usedQ * WAGES.Q + usedN * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity;
     // La direction, chaque mois : un niveau de plus quand le carnet dépasse 3 mois et que la caisse le permet (le chantier est payé aux
@@ -1105,7 +1106,7 @@ function localBirthMonth() {
 function localMonth(a, wages) {
   const K = ATELIERS.local, rate = privateRate(), reserve = wages * WEEKS_PER_MONTH * 2 + 800, give = v => { a.cash -= v; payHolder(a.lender, v, false); };
   if (a.loan > 0) {
-    const i = Math.min(a.loan * rate / 12, Math.max(0, a.cash)); if (i > 0) { a.cash -= i; payHolder(a.lender, i, a.lender !== 'ep'); if (a.lender === 'ep') poolEarn('firms', i); }
+    const i = Math.min(a.loan * rate / 12, Math.max(0, a.cash)); if (i > 0) { a.cash -= i; txn(a, 'interest', -i); payHolder(a.lender, i, a.lender !== 'ep'); if (a.lender === 'ep') poolEarn('firms', i); }
     const back = Math.min(a.loan, a.loan0 / K.loanMonths, Math.max(0, a.cash - reserve)); if (back > 0) { give(back); a.loan -= back; } if (a.loan < 1) { a.loan = 0; addLog(`${a.name} a remboursé son prêt.`); }
   }
   else if (a.cash > reserve * 3 + K.levelCost) { const v = (a.cash - reserve * 3 - K.levelCost) * 0.25, p = patronById(a.boss), q = engShare(a, v), w = v - q; a.cash -= w; if (p) { p.purse += w; p.got = (p.got || 0) + w; } }
@@ -1121,7 +1122,7 @@ function localClose(a) {
   z.paid = {}; z.paidCost = {}; z.specs = [];
   const O = state.orders.filter(o => o.atelier === a.id && o.status === 'open');
   for (const o of O) orderCancel(o, a);
-  const back = Math.min(Math.max(0, a.cash), a.loan || 0); if (back > 0) { a.cash -= back; payHolder(a.lender, back, false); a.loan -= back; }
+  const back = Math.min(Math.max(0, a.cash), a.loan || 0); if (back > 0) { a.cash -= back; txn(a, 'repay', -back); payHolder(a.lender, back, false); a.loan -= back; }
   if (a.loan > 0 && a.lender === 'ep') poolEarn('lost', a.loan);
   const p = patronById(a.boss); if (!a.local && a.cash) { if (a.cash > 0) { flow('goldOutPrivate', a.cash); extOut('houseProfit', a.cash); } else { flow('goldIn', -a.cash); extIn('investment', -a.cash); } a.cash = 0; } // un fondateur : le reste part chez sa maison mère, qui paie aussi ce qu'il doit encore
   if (a.cash > 0) { savingsIn(a.cash); a.cash = 0; } else if (a.cash < 0) { state.debt.reserve += a.cash; poolEarn('lost', -a.cash); a.cash = 0; } // ce qu'il devait encore, l'Épargne populaire l'a perdu
@@ -1143,7 +1144,7 @@ function sellClaims(a) {
   for (const c of founderClaims(a)) {
     if (a.cash - btpHeld(a) >= D.keep) break; const v = Math.floor(c.v * (1 - D.cut)); if (v < 100) continue;
     const p = poolRoom('sci') >= v ? null : c.l && patrons().filter(q => !q.atelier && !q.country && !q.admin && q.purse >= v * 1.5).sort((x, y) => y.purse - x.purse)[0]; if (p === undefined || !p && poolRoom('sci') < v) continue;
-    if (p) p.purse -= v; else state.debt.reserve -= v; a.cash += v; got += v; who.add(p ? p.L.name : 'l’Épargne populaire');
+    if (p) p.purse -= v; else state.debt.reserve -= v; a.cash += v; txn(a, 'put', v, '', 0, 'loyers et mensualités vendus'); got += v; who.add(p ? p.L.name : 'l’Épargne populaire');
     if (c.l) Object.assign(c.h, { k: p ? 'p:' + p.id : 'ep', got: 0, paid: v, bal: v, due: c.w * c.l.left + (c.l.owe || 0) * c.h.s });
     else Object.assign(c.b, { k: 'pool', id: 0, name: 'L’Épargne populaire', paid: v, bal: v, due: c.y * c.n });
   }
@@ -1153,8 +1154,8 @@ function sellClaims(a) {
 function founderMonth(a) {
   const D = ATELIERS.dry, free = () => a.cash - btpHeld(a);
   if (free() < D.low) sellClaims(a);
-  if (free() < 0) { const v = Math.round(Math.min(D.keep - free(), D.mother - (a.mother || 0))); if (v >= 500) { a.cash += v; a.mother = (a.mother || 0) + v; flow('goldIn', v); extIn('investment', v); addLog(`${a.name} n’avait plus d’argent : sa maison mère, ${MARKETS[a.id] ? MARKETS[a.id].name : a.origin}, lui avance ${fmt(v)}. ${D.mother - a.mother >= 500 ? `Elle peut encore avancer ${fmt(D.mother - a.mother)}.` : 'Elle n’avancera plus rien.'}`); pushEvent('atelier:' + a.id, 1, `${a.name} n’avait plus d’argent : sa maison mère lui avance ${fmt(v)}.`, goTo('industry', 'Ateliers et Chantiers', 'Fondateurs')); } }
-  else if (a.mother > 0 && free() > ATELIERS.capital) { const v = Math.min(a.mother, (free() - ATELIERS.capital) * D.back); a.cash -= v; a.mother -= v; flow('goldOutPrivate', v); extOut('houseProfit', v); }
+  if (free() < 0) { const v = Math.round(Math.min(D.keep - free(), D.mother - (a.mother || 0))); if (v >= 500) { a.cash += v; txn(a, 'loan', v, '', 0, 'sa maison mère'); a.mother = (a.mother || 0) + v; flow('goldIn', v); extIn('investment', v); addLog(`${a.name} n’avait plus d’argent : sa maison mère, ${MARKETS[a.id] ? MARKETS[a.id].name : a.origin}, lui avance ${fmt(v)}. ${D.mother - a.mother >= 500 ? `Elle peut encore avancer ${fmt(D.mother - a.mother)}.` : 'Elle n’avancera plus rien.'}`); pushEvent('atelier:' + a.id, 1, `${a.name} n’avait plus d’argent : sa maison mère lui avance ${fmt(v)}.`, goTo('industry', 'Ateliers et Chantiers', 'Fondateurs')); } }
+  else if (a.mother > 0 && free() > ATELIERS.capital) { const v = Math.min(a.mother, (free() - ATELIERS.capital) * D.back); a.cash -= v; txn(a, 'repay', -v, '', 0, 'sa maison mère'); a.mother -= v; flow('goldOutPrivate', v); extOut('houseProfit', v); }
   a.dry = free() < 0 ? (a.dry || 0) + 1 : 0;
   if (a.dry < fallMonths() || ateliers().filter(x => !x.local).length < 2) return true; // le dernier reste : le pays a besoin d'un Atelier
   founderClose(a); return false;
@@ -1166,7 +1167,7 @@ function founderClose(a) {
   for (const id of a.plants || []) { const f = facilityById(id); if (f && !f.ruin) f.ruin = { since: state.day, firmName: a.name }; }
   for (const p of state.projects) if (p.private && p.firmId === a.firmId && !['done', 'stopped'].includes(p.status)) { p.status = 'stopped'; for (const z in p.workers) p.workers[z] = 0; if (p.camp) p.camp.status = 'dismantled'; p.endDay = state.day; }
   const k = atelierPark(a), n = k ? Math.floor(k.ready + 1e-9) : 0, u = n > 0 ? k.readyCost / k.ready * 0.7 : 0, m = state.snt && u > 0 ? Math.min(n, Math.floor(Math.max(0, state.snt.cash) / u)) : 0;
-  if (m >= 1) { const v = m * u, d = depotById(k.depotId) || portDepot(); state.snt.cash -= v; state.snt.cartsBought += m; state.snt.cum.carts += v; plAdd(state.snt, 'capex', v); a.cash += v; cartsWalk(d, d, m, `${fmtP(m)} charrettes de ${a.name}, qui ferme, sont reprises pour ${fmt(v)}`); }
+  if (m >= 1) { const v = m * u, d = depotById(k.depotId) || portDepot(); state.snt.cash -= v; state.snt.cartsBought += m; state.snt.cum.carts += v; plAdd(state.snt, 'capex', v); a.cash += v; txn(a, 'sale', v, '', 0, 'charrettes'); cartsWalk(d, d, m, `${fmtP(m)} charrettes de ${a.name}, qui ferme, sont reprises pour ${fmt(v)}`); }
   if (k) state.cartParks = state.cartParks.filter(x => x !== k);
   worksDebtEnd(a); localClose(a); state.bankruptcies = (state.bankruptcies || 0) + 1;
   pushEvent('atelier:' + a.id, 1, `${a.name} a fait faillite. Ses chantiers reviennent à l’État, ses commandes à leurs clients.`, goTo('industry', 'Ateliers et Chantiers', 'Fondateurs'));

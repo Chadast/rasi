@@ -1170,7 +1170,7 @@ const MINISTRIES = {
     ['Comptes du Trésor', [['Les cinq comptes', ['@fn:tresPage']]]],
     ['Trésorerie', [['Trésorerie', ['@fn:finTreasury']]]],
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
-    ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
+    ['Budget', [['Année exécutée', ['@fn:finYear']], ['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
     ['Dette', [['Dette', ['@fn:finDebt']], ['Levées internationales', ['@fn:intlLevies']]]],
     ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Ordre des placements', ['@fn:poolRanks']], ['Compte de résultat', ['@fn:poolResult']], ['Obligations', ['@fn:poolBondsPage']], ['Crédits', ['@fn:poolCredits']], ['Participations', ['@fn:poolStakes']], ['Appel à projets', ['@fn:poolCall']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],

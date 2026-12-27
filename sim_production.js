@@ -264,7 +264,7 @@ function openFacility(p, type) {
   state.facilities.push(f);
   adoptStandards(f); // lot V4I-1 : les recherches du standard du pays, à pratique 1
   const comp = siteHa(type) * fxA('compensationPerHa'); // régime foncier (Intérieur) : indemnité aux cultivateurs, par hectare d'emprise
-  if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
+  if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; txn(x, 'land', -comp, '', 0, 'occupants des terres'); toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
     addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
   if (p.firmId) {
     const firm = firmById(p.firmId);
@@ -285,9 +285,9 @@ function openFacility(p, type) {
   if (co) { f.co = co; groupRefresh(co); }
   const capital = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) * ENTERPRISE.capitalMonths;
   stateBrings(key, capital + (p.entType ? 0 : p.spent || siteWorth(f)), true); // une société mixte : le site bâti par l'État se paie en actions
-  ent.cash += capital;
+  ent.cash += capital; txn(ent, 'recap', capital, '', 0, 'Trésor');
   ent.capital += capital;
-  if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= capital; agencySpent(agencyById(p.agency), capital); } else if (ent.works && worksOffice()) worksOffice().cash -= capital; else state.pendingCapital += capital;
+  if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= capital; agencySpent(agencyById(p.agency), capital); } else if (ent.works && worksOffice()) { worksOffice().cash -= capital; txn(worksOffice(), 'put', -capital, '', 0, facilityName(f)); } else state.pendingCapital += capital;
   addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[key].name} (capital versé par ${p.agency ? 'son agence' : ent.works ? 'l’Office de construction' : 'le Trésor'} : ${fmt(capital)}).`);
 }
 // Vocation d'un entrepôt (Transports › Entrepôts) : polyvalent ; collecte (il reçoit la production des sites, sans réserves) ;
