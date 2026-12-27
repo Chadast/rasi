@@ -74,6 +74,7 @@ const LIVING = {
   home: [5, 10, 20, 40, 70],                 // logement, par famille et par mois, aux mêmes niveaux ; suit le prix du bois, puis des briques
   equipYears: 3,                             // une famille qui monte s'équipe en trois ans
   services: [0, 2.7, 7.2, 18, 43.2],         // artisans, porteurs, marchandes : payés aux indépendants
+  roof: { none: 3, wood: 5 },                // en ville : sans logement, une famille ne vit pas au-dessus de 3 ; dans une maison en bois, pas au-dessus de 5 (Charles, 27 décembre 2026)
   prudence: 0.1,                             // un dixième du revenu reste de côté
   up: 0.1, down: 0.2, smooth: 0.25,          // par mois : on monte d'un dixième au plus ; l'épargne vide, on descend de deux dixièmes ; le revenu se lit sur un mois
   warm: 8,                                   // une sorte de famille qui apparaît prend son niveau d'après ses huit premières semaines

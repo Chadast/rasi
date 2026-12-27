@@ -2296,3 +2296,8 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 - **Une pièce par mission** (`missionNote`, appelée par `progressMissions`) : la réponse, sa raison (`missionWhy`), les offres rapportées. Vaut aussi pour le canal discret, un poste à l’étranger et l’envoyé d’un programme. Une contre-offre sur des gens qualifiés garde sa pièce (`staffAsk`).
 - **Ses offres** (`o.back`) n’ont plus de pièce à elles. « Discuter » (`o.talk`) ouvre la pièce de négociation. Classée, la pièce part ; l’offre reste aux Relations extérieures jusqu’à son terme.
 - **Un autre pays** (`missionElse`) : après un refus ou une contre-offre, les deux meilleurs, avec la mission déjà remplie.
+
+## Le toit et le niveau de vie, la valeur d’une jeune société (27 décembre 2026)
+
+- **Le toit** (`LIVING.roof`, `roofShares`, `roofDeal`, `roofLevel`, `sim_niveau.js`) : en ville, une famille sans logement ne vit pas au-dessus de 3, dans une maison en bois pas au-dessus de 5. Ceux qui vivent d’un salaire habitent en ville avant les cultivateurs ; les mieux payés se logent d’abord. Une sorte de famille mêle ses parts. `st.pays` : ce qu’elle peut payer ; `st.to` : ce que son toit permet. Au-dessus de son toit, elle descend de 0,2 par mois, et l’argent en trop s’épargne. La campagne n’a pas de limite.
+- **Une société de moins de douze mois** (`siteValue`, `sim_groupes.js`) vaut le prix de son site neuf, sa caisse et moins ses dettes. Ensuite : son bénéfice de l’année selon son métier, ou 60 % de ses murs.

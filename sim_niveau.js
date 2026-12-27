@@ -64,11 +64,25 @@ function familyTypes(k, x) {
   return out;
 }
 
+// ---------- Le toit (27 décembre 2026, décision de l'auteur) : en ville, une famille sans logement ou dans une maison en bois ne monte pas plus haut que son toit ----------
+// La part des habitants qui vivent dans un bourg, et là, en briques, en bois ou sans rien
+function roofShares() {
+  let all = 0, urban = 0, brick = 0, wood = 0; for (const c of state.cells) { if (!(c.pop > 0)) continue; all += c.pop; if (!urbanCell(c)) continue; const p = Math.min(c.pop, placesAt(c)), b = Math.min(p, (state.placesDurable || {})[idx(c.x, c.y)] || 0); urban += c.pop; brick += b; wood += p - b; }
+  return all > 0 ? { urban: urban / all, brick: brick / all, wood: wood / all, none: Math.max(0, urban - brick - wood) / all } : { urban: 0, brick: 0, wood: 0, none: 0 };
+}
+// Ceux qui vivent d'un salaire habitent en ville avant ceux qui vivent de leurs champs ; les mieux payés se logent d'abord. Pour chaque sorte de famille : la part en briques, en bois et sans toit
+function roofDeal(R, L, left) {
+  let town = R.urban; for (const f of L.slice().sort((a, b) => a.field - b.field)) { f.town = Math.min(1, town / Math.max(1e-9, f.share)); town = Math.max(0, town - f.share); }
+  for (const f of L) { let need = f.town; const take = k => { const v = Math.min(need, left[k] / Math.max(1e-9, f.share)); left[k] -= v * f.share; need -= v; return v; }; f.brick = take('brick'); f.wood = take('wood'); f.none = Math.max(0, need); }
+}
+const roofLevel = (L, f) => { const K = LIVING.roof; return f && f.none !== undefined ? L - f.wood * Math.max(0, L - K.wood) - f.none * Math.max(0, L - K.none) : L; };
+
 // ---------- La semaine ----------
 // Pour chaque sorte de famille : ce qu'elle gagne, le niveau qu'elle peut payer, le niveau où elle vit, et son panier. Rend, par groupe et en tout, l'argent et les quantités voulues
 function livingWeek(h, atHome, harvest) {
   const S = livingState(), W = livingPrices(), C = levelCosts(W), G = {}, T = { disposable: 0, needT: 0, kindT: 0, surplusT: 0, drawn: 0, remitted: 0, home: 0, services: 0, svc: { N: 0, Q: 0, T: 0 }, own: {}, planned: 0, qty: {} }, wk = 1 / WEEKS_PER_MONTH, foodKg = W.P.food;
   for (const k in BASKET) T.qty[k] = 0; S.cost = C.map(v => v * LIVING.familyUC); S.seen = {};
+  { const R = S.roof = roofShares(), F = Object.entries(S.fam).filter(([, s]) => s.n > 0).map(([id, s]) => { s.field = id.endsWith(':FF') ? 2 : id.endsWith(':WF') || id.endsWith(':one') ? 1 : 0; return s; }), all = F.reduce((t, s) => t + s.n * (s.uc || LIVING.familyUC), 0); for (const s of F) s.share = s.n * (s.uc || LIVING.familyUC) / Math.max(1e-9, all); roofDeal(R, F.sort((a, b) => (b.y || 0) - (a.y || 0)), { brick: R.brick, wood: R.wood }); }
   for (const k in h.groups) {
     const x0 = h.groups[k], x = x0.svcN > 0 ? { ...x0, salaried: Object.fromEntries(QS.map(q => [q, ((x0.salaried || {})[q] || 0) + (x0.svc[q] || 0)])), salariedN: x0.salariedN + x0.svcN, wages: x0.wages + (x0.urban || 0) } : x0, grp = state.groups[k], remit = k === 'contract' ? Math.max(0, x.income - x.tax - x.dtax) * IMMIGRATION.visiwani.remitShare : 0, disposable = Math.max(0, x.income - x.tax - x.dtax - remit), L = familyTypes(k, x), g = G[k] = { disposable, needT: 0, kindT: 0, food: 0, drawn: 0, planned: 0, uc: 0, needCost: 0 };
     T.remitted += remit; T.disposable += disposable; if (!L.length) { if (x.pop > 0) g.planned = 0; continue; }
@@ -81,8 +95,8 @@ function livingWeek(h, atHome, harvest) {
     for (const f of L) {
       const id = k + ':' + f.t, st = S.fam[id] = S.fam[id] || {}, uc = f.n * f.uc, inc = raw > 0 ? f.raw * scale : disposable / all, crop = f.f * plots * harvest; // tonnes de vivres de ses champs, par semaine
       const vital = f.uc * atHome * BASKET.food.q[0] / 1000 / WEEKS_PER_YEAR, eats = Math.min(crop, vital), y = (inc + eats * 1000 * foodKg) * WEEKS_PER_MONTH / f.uc;
-      st.y = st.y === undefined ? y : st.y + (y - st.y) * LIVING.smooth; st.to = levelFor(st.y * (1 - LIVING.prudence), C); if (st.L === undefined) { st.L = st.to; st.new = LIVING.warm; } else if (st.new > 0) { st.new--; st.L = st.to; } st.n = f.n; st.day = state.day; { const s = (k, v) => { st[k] = st[k] === undefined ? v : st[k] + (v - st[k]) * LIVING.smooth; }; s('inc', inc * WEEKS_PER_MONTH); s('kind', eats * 1000 * foodKg * WEEKS_PER_MONTH); } st.uc = f.uc; S.seen[id] = 1; if (st.L < 1) st.L = Math.max(st.L, Math.min(1, st.to)); // on ne reste pas affamé par habitude
-      if (st.to > st.L) st.L = Math.min(st.to, st.L + LIVING.up * wk);
+      st.y = st.y === undefined ? y : st.y + (y - st.y) * LIVING.smooth; st.pays = levelFor(st.y * (1 - LIVING.prudence), C); st.to = roofLevel(st.pays, st); if (st.L === undefined) { st.L = st.to; st.new = LIVING.warm; } else if (st.new > 0) { st.new--; st.L = st.to; } st.n = f.n; st.day = state.day; { const s = (k, v) => { st[k] = st[k] === undefined ? v : st[k] + (v - st[k]) * LIVING.smooth; }; s('inc', inc * WEEKS_PER_MONTH); s('kind', eats * 1000 * foodKg * WEEKS_PER_MONTH); } st.uc = f.uc; S.seen[id] = 1; if (st.L < 1) st.L = Math.max(st.L, Math.min(1, st.to)); // on ne reste pas affamé par habitude
+      if (st.to > st.L) st.L = Math.min(st.to, st.L + LIVING.up * wk); else if (st.pays > st.to + 1e-9 && st.L > st.to) st.L = Math.max(st.to, st.L - LIVING.down * wk); // l'argent suffirait, le toit manque
       // Son panier au niveau où elle vit ; l'argent de la semaine, puis son épargne ; sinon, le niveau que l'argent paie
       const have = inc + eats * 1000 * foodKg; let buy = Math.max(1, st.L), need = levelMoney(buy, W, f, atHome) * wk, draw = 0;
       if (need > have) { draw = Math.min(need - have, Math.max(0, grp.savings) * f.n / all / LIVING.reserveWeeks); if (have + draw < need - 1e-9) { buy = Math.min(buy, levelFor((have + draw) * WEEKS_PER_MONTH / f.uc, C)); need = Math.min(have + draw, levelMoney(buy, W, f, atHome) * wk); if (st.to < st.L) st.L = Math.max(st.to, st.L - LIVING.down * wk); } }
@@ -109,11 +123,11 @@ function livingNote(want, got) { const S = livingState(), r = 1 / WEEKS_PER_MONT
 // ---------- Ce que lisent les pages, le mécontentement et l'indice des prix ----------
 // L'indice des prix : ce que coûte le niveau 4 à une famille, au prix du jour
 const basketCost = () => { const W = livingPrices(); return levelMoney(4, W, { uc: LIVING.familyUC }); };
-const livingRows = () => { const by = {}; for (const [id, s] of Object.entries(livingState().fam)) { const t = id.split(':')[1]; if (!(s.n > 0)) continue; const o = by[t] = by[t] || { t, n: 0, L: 0, to: 0, inc: 0, kind: 0, uc: 0 }; o.n += s.n; o.kind += (s.kind || 0) * s.n; o.uc += (s.uc || LIVING.familyUC) * s.n; o.L += s.L * s.n; o.to += s.to * s.n; o.inc += s.inc * s.n; } return Object.keys(LIVING.types).filter(t => by[t]).map(t => { const o = by[t]; return { t, n: o.n, L: o.L / o.n, to: o.to / o.n, inc: o.inc / o.n, kind: o.kind / o.n, uc: o.uc / o.n }; }); };
+const livingRows = () => { const by = {}; for (const [id, s] of Object.entries(livingState().fam)) { const t = id.split(':')[1]; if (!(s.n > 0)) continue; const o = by[t] = by[t] || { t, n: 0, L: 0, to: 0, inc: 0, kind: 0, uc: 0 }; o.n += s.n; o.kind += (s.kind || 0) * s.n; o.uc += (s.uc || LIVING.familyUC) * s.n; o.L += s.L * s.n; o.to += s.to * s.n; o.pays = (o.pays || 0) + (s.pays ?? s.to) * s.n; o.inc += s.inc * s.n; } return Object.keys(LIVING.types).filter(t => by[t]).map(t => { const o = by[t]; return { t, n: o.n, L: o.L / o.n, to: o.to / o.n, pays: o.pays / o.n, inc: o.inc / o.n, kind: o.kind / o.n, uc: o.uc / o.n }; }); };
 // Le relevé des ménages pour les pages : pris avec les autres chiffres du mois (surveyHomes, sim_institut.js)
 function livingSnap() {
   const S = livingState(), H = S.hist || [], a = H[H.length - 13], W = livingPrices(), rows = livingRows();
-  return { rows, mean: livingMean(), what: livingWhatIf(), cost: basketCost(), was: a ? a.cost : null, before: a && a.all != null ? a.all : null, P: W.P, W: { cs: W.cs, sub: W.sub, home: W.home, P: W.P }, want: { ...S.want }, got: { ...S.got }, dist: [...(state.districts || []), null].map(d => { const x = districtLevel(d); return x && { name: d ? d.name : 'Hors des districts', pop: x.pop, L: x.L }; }).filter(Boolean).sort((p, q) => q.pop - p.pop) };
+  return { rows, roof: { ...roofShares(), pop: totalPopulation() }, mean: livingMean(), what: livingWhatIf(), cost: basketCost(), was: a ? a.cost : null, before: a && a.all != null ? a.all : null, P: W.P, W: { cs: W.cs, sub: W.sub, home: W.home, P: W.P }, want: { ...S.want }, got: { ...S.got }, dist: [...(state.districts || []), null].map(d => { const x = districtLevel(d); return x && { name: d ? d.name : 'Hors des districts', pop: x.pop, L: x.L }; }).filter(Boolean).sort((p, q) => q.pop - p.pop) };
 }
 function livingMean(k = null) { let p = 0, v = 0; for (const [id, s] of Object.entries(livingState().fam)) { if (k && !id.startsWith(k + ':') || !(s.n > 0)) continue; const w = s.n * (id.endsWith(':S') ? 1 : LIVING.familySize); p += w; v += s.L * w; } return p > 0 ? v / p : null; }
 // Chaque mois : le niveau de chaque groupe, gardé deux ans. Une baisse sur un an nourrit la colère

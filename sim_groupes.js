@@ -77,11 +77,13 @@ function patronPay(x, after) { const p = patronById(x.boss); if (!p || p.atelier
 // ---------- Ce que vaut une société, et à qui ----------
 const perOf = t => SHARES.per[t] || SHARES.per.other;
 const yearProfit = x => { const H = x.hist || []; return H.length ? H.reduce((t, v) => t + v, 0) / H.length * 12 : 0; };
+// Avant douze mois de comptes, une société vaut ce qu'elle a coûté, pas un bénéfice deviné sur deux mois (27 décembre 2026)
+const siteValue = x => { const f = siteOfFirm(x), w = f ? siteWorth(f) : 0; return (x.hist || []).length < 12 ? w : Math.max(w * PATRONS.walls, yearProfit(x) * (1 - state.corporateTaxRate) * perOf(x.type)); };
 function firmWorth(x) { // la société entière : ses bénéfices, ou ses murs si elle perd ; plus sa caisse, moins ses dettes
-  const f = siteOfFirm(x), y = yearProfit(x) * (1 - state.corporateTaxRate), walls = f ? siteWorth(f) * PATRONS.walls : 0, own = (state.firms || []).filter(z => !z.closed && z !== x).reduce((t, z) => { const s = shareOfK(z, 'f:' + x.id); return s > 0 && z.boss !== undefined ? t + s * Math.max(0, simpleWorth(z)) : t; }, 0);
-  return Math.max(walls, y * perOf(x.type)) + own + x.cash - (x.loan || 0) - notesOf(x);
+  const own = (state.firms || []).filter(z => !z.closed && z !== x).reduce((t, z) => { const s = shareOfK(z, 'f:' + x.id); return s > 0 && z.boss !== undefined ? t + s * Math.max(0, simpleWorth(z)) : t; }, 0);
+  return siteValue(x) + own + x.cash - (x.loan || 0) - notesOf(x);
 }
-const simpleWorth = x => { const f = siteOfFirm(x); return Math.max(f ? siteWorth(f) * PATRONS.walls : 0, yearProfit(x) * (1 - state.corporateTaxRate) * perOf(x.type)) + x.cash - (x.loan || 0) - notesOf(x); };
+const simpleWorth = x => siteValue(x) + x.cash - (x.loan || 0) - notesOf(x);
 const notesOf = x => (x.notes || []).reduce((t, n) => t + n.v, 0);
 // Les métiers qu'il a, ce qu'ils consomment, ce qu'ils vendent
 const tradesOf = p => [...new Set(firmsOf(p).map(x => x.type))];
