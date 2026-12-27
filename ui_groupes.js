@@ -149,13 +149,13 @@ function groupSheetHtml(id) {
   return html + '</div>';
 }
 // Économie › Secteur privé › Sociétés (26 décembre 2026) : quatre onglets. Les groupes ; les sociétés seules, rangées par métier ; les concessions ; les entreprises d'ingénierie
-const PV_TABS = { groups: 'Groupes', solo: 'Sociétés seules', conc: 'Concessions', eng: 'Entreprises d’ingénierie' };
+const PV_TABS = { groups: 'Groupes', solo: 'Sociétés seules', conc: 'Concessions', eng: 'Travaux et ingénierie' };
 const firmWant = x => { const f = siteOfFirm(x); return f ? Object.keys(FACILITIES[f.type].max).reduce((t, q) => t + maxOf(f, q), 0) : 0; }; // les postes du site, à effectif plein
 const STOP_SAY = { 'cheptel de départ demandé à la bourse': 'attend ses bêtes', 'attelage de la charrue': 'attend ses bœufs', 'prix sous le coût d’une tonne de plus': 'vendrait à perte', 'chômage technique': 'sans commande' };
 // Pourquoi des maisons ne tournent pas : la première cause de chacune, comptée
 const firmsStop = F => { const C = {}; for (const x of F) { const f = siteOfFirm(x); if (!f || f.lastOutput > 1e-9) continue; const w = ((f.blockers || [])[0] || (firmMen(x) ? 'rien à vendre' : 'sans ouvriers')).split(/ : | \(|, /)[0], k = STOP_SAY[w] || w; C[k] = (C[k] || 0) + 1; } return Object.entries(C).sort((a, b) => b[1] - a[1]); };
 function pvtFirmsHtml() {
-  const L = liveFirms(), P = patrons().map(p => ({ p, F: firmsOf(p) })).filter(z => z.F.length > 1), inG = new Set(P.flatMap(z => z.F)), conc = new Set(L.filter(x => grantOfFirm(x) || blocOfFirm(x))), solo = L.filter(x => !inG.has(x) && !conc.has(x)), eng = btpAll().filter(isEng), W = waterCos(), B = blocs().filter(b => blocLive(b));
+  const L = liveFirms(), P = patrons().map(p => ({ p, F: firmsOf(p) })).filter(z => z.F.length > 1), inG = new Set(P.flatMap(z => z.F)), conc = new Set(L.filter(x => grantOfFirm(x) || blocOfFirm(x))), solo = L.filter(x => !inG.has(x) && !conc.has(x)), eng = [...btpAll(), ...ateliers().filter(a => a.local && !a.ei)], W = waterCos(), B = blocs().filter(b => blocLive(b));
   const N = { groups: P.length, solo: solo.length, conc: grants().filter(g => g.status !== 'open' || g.country).length + B.filter(b => !b.grant).length + W.length, eng: eng.length }, tab = PV_TABS[ui.pvTab] ? ui.pvTab : 'groups', sum = (F, f) => F.reduce((t, x) => t + f(x), 0), res = x => x.lastProfit || 0;
   const tabs = `<div class="bil-tabs">${Object.entries(PV_TABS).map(([k, n]) => button('eco-set', `${n} <small>${fmt(N[k])}</small>`, `data-k="pvTab" data-v="${k}" class="${k === tab ? 'on' : ''}"`)).join('')}</div>`;
   const posts = F => `${fmtP(sum(F, firmMen))} <small>sur ${fmtP(sum(F, firmWant))}</small>`, tiles = F => finTile([['Sociétés', fmt(F.length)], ['Postes occupés', posts(F)], ['À l’arrêt', fmt(F.filter(x => { const f = siteOfFirm(x); return f && !(f.lastOutput > 1e-9); }).length)], ['Résultat du mois', fmtSigned(Math.round(sum(F, res))) || '0', sum(F, res) < 0 ? 'neg' : 'pos'], ['En caisse', eN(sum(F, x => x.cash))], ['Prêts à rembourser', eN(sum(F, x => Math.max(0, x.loan || 0)))]]);
@@ -185,10 +185,11 @@ function pvConc({ W, B, posts, res }) {
   return `<h3>Lots et mines</h3>${t}${w}<p class="sub">${goBtn('Ouvrir un lot', 'economy', 'Filières', 'Lots en concession')} · ${goBtn('Prix de l’eau', 'works', 'Eaux')}</p>`;
 }
 function pvEng({ eng }) {
-  if (!eng.length) return note('Aucune entreprise d’ingénierie n’est encore venue.');
-  const S = eng.map(a => ({ a, S: btpSites(a), B: a.btp })).sort((x, y) => y.S.length - x.S.length || y.B.sales - x.B.sales);
-  return finTile([['Entreprises', fmt(eng.length)], ['Chantiers en main', fmt(S.reduce((t, x) => t + x.S.length, 0))], ['Caisses d’ici', eN(eng.reduce((t, a) => t + a.cash, 0))], ['Reçu depuis le début', eN(S.reduce((t, x) => t + (x.B.sales || 0), 0))]])
-    + `<table class="grid even free lt" data-limit="14"><tr><th>Entreprise</th><th>Pays</th><th>Profil</th><th>Chantiers</th><th>À l’heure</th><th>Au plus, seule</th><th>Caisse d’ici</th><th>Reçu</th><th>Statut</th></tr>${S.map(({ a, S: K, B }) => `<tr><td><a href="#" class="lk" data-action="works-firm" data-go="1" data-id="${a.id}">${esc(a.name)}</a></td><td>${esc(a.origin)}</td><td>${kindInfo(a).name || '—'}</td><td>${K.length + viasOf(a).length ? fmt(K.length + viasOf(a).length) : '—'}</td><td>${B.done ? `${fmt(B.onTime)} sur ${fmt(B.done)}` : '—'}</td><td>${isFinite(btpMax(a)) ? eN(btpMax(a)) : 'libre'}</td><td>${eN(a.cash)}</td><td>${eN(B.sales || 0)}</td><td>${a.ei ? 'société du pays' : a.guest ? 'de passage' : 'installée'}</td></tr>`).join('')}</table>`;
+  if (!eng.length) return note('Aucune entreprise de travaux ou d’ingénierie ne travaille encore ici.');
+  // Celles du pays d'abord : travaux et ateliers nés ici, puis les étrangères
+  const ours = a => a.ei || a.local || homeBtp(a), kind = a => isEng(a) ? kindInfo(a).name || 'Ingénierie' : a.local ? 'Atelier' : 'Travaux', S = eng.map(a => { shopBook(a); return { a, S: homeBtp(a) ? btpLots(a) : btpSites(a), B: a.btp }; }).sort((x, y) => !!ours(y.a) - !!ours(x.a) || y.S.length - x.S.length || y.B.sales - x.B.sales);
+  return finTile([['Entreprises', fmt(eng.length)], ['Nées au pays', fmt(eng.filter(ours).length)], ['Chantiers en main', fmt(S.reduce((t, x) => t + x.S.length, 0))], ['Caisses d’ici', eN(eng.reduce((t, a) => t + a.cash, 0))], ['Reçu depuis le début', eN(S.reduce((t, x) => t + (x.B.sales || 0), 0))]])
+    + `<table class="grid even free lt" data-limit="14"><tr><th>Entreprise</th><th>Pays</th><th>Métier</th><th>Chantiers</th><th>À l’heure</th><th>Au plus, seule</th><th>Caisse d’ici</th><th>Reçu</th><th>Statut</th></tr>${S.map(({ a, S: K, B }) => `<tr><td><a href="#" class="lk" data-action="works-firm" data-go="1" data-id="${a.id}">${esc(a.name)}</a></td><td>${esc(a.origin)}</td><td>${kind(a)}</td><td>${K.length + viasOf(a).length ? fmt(K.length + viasOf(a).length) : '—'}</td><td>${B.done ? `${fmt(B.onTime)} sur ${fmt(B.done)}` : '—'}</td><td>${a.local && !a.ei ? '—' : isFinite(btpMax(a)) ? eN(btpMax(a)) : 'libre'}</td><td>${eN(a.cash)}</td><td>${eN(B.sales || 0)}</td><td>${ours(a) ? 'société du pays' : a.guest ? 'de passage' : 'installée'}</td></tr>`).join('')}</table>`;
 }
 // Les rachats et les fonds (page Créations et faillites)
 function dealsHtml() {
