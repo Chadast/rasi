@@ -119,6 +119,14 @@
 <script>
   // Un lien de connexion reçu par e-mail peut arriver ici : le jeu sait le lire
   if (/access_token=|error=|error_code=/.test(location.hash)) location.replace('index.html' + location.hash);
+  // Une mise à jour lancée depuis le jeu peut ramener ici : la partie gardée attend dans le jeu, on y retourne tout de suite
+  (async () => {
+    try {
+      if (!indexedDB.databases || !(await indexedDB.databases()).some(d => d.name === 'rasi-maj')) return;
+      const r = indexedDB.open('rasi-maj');
+      r.onsuccess = () => { try { const q = r.result.transaction('p').objectStore('p').getKey('partie'); q.onsuccess = () => { r.result.close(); if (q.result !== undefined) location.replace('index.html'); }; } catch (e) { r.result.close(); } };
+    } catch (e) { /* stockage indisponible : la page d'accueil reste */ }
+  })();
   const carte = document.getElementById('carte'), temps = document.getElementById('temps'), cap = document.querySelector('.cap'), cartouche = document.querySelector('.cartouche'), petit = matchMedia('(max-width: 1000px)');
   temps.querySelector('input').addEventListener('input', e => carte.style.setProperty('--p', e.target.value + '%'));
   const place = () => (petit.matches ? cartouche : cap).append(temps); // sur un petit écran, la réglette va sous le titre

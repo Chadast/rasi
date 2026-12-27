@@ -1,0 +1,3 @@
+{
+  "redirects": [{ "source": "/", "destination": "/accueil.html", "permanent": false }]
+}
