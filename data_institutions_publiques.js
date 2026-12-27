@@ -1191,7 +1191,7 @@ const MINISTRIES = {
     ['Produits', [['Produits', ['@fn:productsPage']]]],
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Imports et exports', [['Imports et exports', ['@fn:tradeBoard']]]],
-    ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
+    ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Qui importe', ['@fn:importers']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Réserve stratégique', [['Réserve stratégique', ['@fn:reserve']]]],
     ['Marché intérieur', [['Districts', ['@fn:districtsTrade']], ['Prix du pays', ['@fn:countryPrices']]]],
     ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']], ['Archive', ['@fn:contractArchive']]]],

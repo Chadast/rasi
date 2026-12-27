@@ -2404,3 +2404,12 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 - **Le chantier en préparation** (`bdDraft`, `ui.bdDraft`) : un projet au statut `draft`, ses cases dans `p.order`. Un clic ajoute une case (`bdAdd`), un second la regarde ; un bâtiment unique change de case. Changer de projet l'abandonne avec ses pistes (`bdDrop`).
 - **Pistes et routes** : `bdLegHtml` pour les deux ; `ui.bdPick` dit quel point le prochain clic place (`bdLegPoint`). Sans point choisi, un clic place l'arrivée de la route.
 - **Curseurs de Visiwani** (`visiwaniShare`) : celui qu'on tire prend à l'autre les places qui manquent, pendant qu'on le tire.
+
+## Importations : le monopole, les dérogations et les commandes de l'État (27 décembre 2026)
+
+Cette section l'emporte sur les lignes plus anciennes qui disent autrement (commande spéciale payée par la Société, réserve qui n'importe jamais).
+- **Monopole** : la Société de distribution importe pour tous, ou son concessionnaire. Les autres importent par dérogation (`state.derog`, `derogRoom`, `derogShut`, `setDerog`) : entreprises de travaux, maisons de commerce, compagnies de transport. Accordée, limitée à une valeur par mois, ou retirée. Le plafond d'une famille compte aussi ce qui entre par dérogation. `state.impBook` garde ce que chacun importe, au prix mondial (`impNote`). Page Commerce › Importations › Qui importe (`importersHtml`).
+- **Commande de l'État** : toujours payée par le Trésor (compte Investissement). Au débarquement, elle va à la réserve (`reserveOrder`, dans la limite de la place et du budget de la réserve) ou au marché : `stateReceive` la garde au port sur un site `etat`, `stateOffers` la vend au prix de la bourse, `stateSweep` rend l'argent au Trésor chaque semaine.
+- **Contrat d'achat signé avec un pays** : payé par la Société publique ; en concession, par le Trésor.
+- **Concessionnaire** : l'obligation de deux semaines de vivres est suspendue quand l'importation des vivres est fermée ou que le plafond du mois est atteint (`concFree`).
+- **Réserve** : elle n'a pas de caisse à elle ; `bourseShipSite` ignorait ses contrats faute de vendeur, corrigé.

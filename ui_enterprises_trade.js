@@ -424,7 +424,7 @@ function tradePolicyHtml() {
   return `<div class="fin2 wide"><div><table class="grid even"><tr><th>Famille</th><th title="${esc(TRADE_REGIME_TIP)}">Régime</th><th title="Valeur importée au plus par mois, au prix mondial.">Plafond</th><th>Importé ce mois</th><th>${goBtn('Douane', 'finance', 'Fiscalité et douanes')}</th><th title="Semaines de consommation du pays gardées au port.">Stock gardé</th><th>État</th></tr>${rows}</table></div>`
     + `<div><h3>${TRADE_FAMILIES[cur].name}</h3><table class="grid even"><tr><th>Bien</th><th>Importé par mois</th>${seen ? '<th>Le stock tient</th>' : ''}<th>Gardé au port</th></tr>${goods}</table></div></div>`;
 }
-const TRADE_REGIME_TIP = 'Sous licence : les sociétés et les commerçants demandent une licence.\nLibre : accordée d’office.\nPlafonné : une valeur au plus par mois, État compris.\nFermé : plus rien n’entre, sauf contrats signés et commandes spéciales.';
+const TRADE_REGIME_TIP = 'Sous licence : les sociétés et les commerçants demandent une licence.\nLibre : accordée d’office.\nPlafonné : une valeur au plus par mois, dérogations comprises.\nFermé : plus rien n’entre, sauf les contrats signés et ce que l’État commande.';
 // Ce que fait chaque vocation (vérifié dans whAccepts, takesOutput, outputDestination, merchantWarehouses et les sources des transports) :
 // la vocation décide de ce qui ENTRE dans l'entrepôt, pas de qui peut y PRENDRE
 const WAREHOUSE_VOCATION_HELP = {

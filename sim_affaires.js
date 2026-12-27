@@ -50,10 +50,10 @@ function affImport(g, qty, on = true, text = '') {
   qty = Math.ceil(qty);
   const G = GOODS[g], ok = qty > 0 && G.importPrice && !G.localOnly && !G.exportOnly && bestRoute(g);
   if (!ok) return null;
-  const q = importQuote(g, qty), snd = q.cost <= state.snd.cash;
-  return { id: 'imp:' + g, label: `Importer ${cargo(g, qty)}`, when: 'Tout de suite', cost: snd ? 0 : q.cost, on, why: snd ? '' : affPay(q.cost),
-    text: `Arrivée le ${shortDate(q.arriveDay)}. ${snd ? `La Société de distribution paie les ${fmt(Math.round(q.cost))}.` : 'Le Trésor paie : la caisse de la Société de distribution n’y suffit pas.'}${text ? ' ' + text : ''}`,
-    run: () => placeImport(g, qty, false, snd ? 'snd' : 'state') };
+  const q = importQuote(g, qty);
+  return { id: 'imp:' + g, label: `Importer ${cargo(g, qty)}`, when: 'Tout de suite', cost: q.cost, on, why: affPay(q.cost),
+    text: `Arrivée le ${shortDate(q.arriveDay)}. Le Trésor paie, puis revend au prix du marché.${text ? ' ' + text : ''}`,
+    run: () => placeImport(g, qty, false, 'state') };
 }
 // Des chantiers identiques sur les meilleures cases, les plus proches du port d'abord ; near : les cases à servir d'abord
 function affSites(type, n, near = null) {

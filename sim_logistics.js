@@ -1125,6 +1125,8 @@ function advanceShips() {
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
       else if (s.forTraders) tradersReceive(s, s.qty);
       else if (GOODS[s.good].fleet && fleetArrive(s, s.qty)) { /* une locomotive, un wagon ou un chaland de sa compagnie */ }
+      else if (s.forReserve && reserveStoreOf(s.good)) reserveReceive(s, s.qty);
+      else if (s.owner === 'state' && !GOODS[s.good].fleet && !GOODS[s.good].migrants) stateReceive(d, s.good, s.qty, s.unitCost || importParity(s.good));
       else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || importParity(s.good)); }
       s.status = 'done';
       recordSndDelay(s);
@@ -1247,7 +1249,7 @@ function portHoldWeek() {
   const H = state.portHold = state.portHold || {};
   const seen = new Set();
   for (const P of [...allPorts(), ...Object.values(state.posts || {})]) for (const z of centralSites()) {
-    if (z.depotId !== P.depotId || z.atelier) continue; // un Atelier du port garde ses matières dans son propre stock (pas de droit de stationnement)
+    if (z.depotId !== P.depotId || z.atelier || z.etat) continue; // l'État ne se paie pas à lui-même de droit de stationnement ; un Atelier du port garde ses matières dans son propre stock (pas de droit de stationnement)
     const acct = centralAcctOf(z), d = depotById(P.depotId);
     for (const g in z.paid) {
       const q = Math.max(0, z.paid[g] || 0), k = z.id + '|' + g;
@@ -1368,6 +1370,7 @@ function unloadAt(P) {
     else if (worksOwner(s.owner)) worksReceive(s, n, P); // à une entreprise de travaux : son stock au port, puis ses chantiers
     else if (houseCountry(s.owner)) houseReceive(s, n, P); // à une maison de commerce : ses charrettes la portent à son entrepôt
     else if (forRes) reserveReceive(s, n); // cargaison de la réserve stratégique : dans son entrepôt, à son prix d'achat
+    else if (s.owner === 'state') stateReceive(port, s.good, n, s.unitCost || importParity(s.good)); // une commande de l'État : au marché, à son compte
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
     if (s.qty <= 1e-6) {
       s.status = 'done';

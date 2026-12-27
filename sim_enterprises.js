@@ -150,6 +150,7 @@ function payDividends() {
   state.lastHousingMonth = state.housingMonth || null; state.housingMonth = null;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
   supplierSuppliesMonth(); // fourniture régulière du mois qui vient (contrats d'achat)
+  { const B = impBook(); B.last = B.m; B.m = {}; } // le registre des importateurs : un nouveau mois
   state.policyMonth = {};  // plafonds d'importation de la politique commerciale : un nouveau mois
   setTimeout(autoSave, 0); // sauvegarde automatique du mois, après la fin du tick
   loansMonth();          // mensualités des prêts bilatéraux, retards

@@ -281,7 +281,12 @@ function commerceSummary() {
 function specialOrderHtml() {
   if (!hqBuilt('commerce')) return `<h3>Commande spéciale</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}).</p>`;
   const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].noTrade);
-  return `<h3>Commande spéciale</h3><div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div><div id="spStock"></div><p class="quote" id="spQuote"></p>`;
+  const canRes = !!reserveStoreOf(ui.spGood) && reserveState().agency, dest = canRes && ui.spDest === 'reserve' ? 'reserve' : 'market';
+  const held = {}; for (const z of stateSites()) for (const g in z.paid) if (z.paid[g] > 0.05) { const h = held[g] = held[g] || { q: 0, c: 0 }; h.q += z.paid[g]; h.c += z.paidCost[g] || 0; }
+  const sea = {}; for (const s of state.ships) if (s.owner === 'state' && !commissionShip(s) && s.status !== 'done' && !GOODS[s.good].migrants && !GOODS[s.good].fleet) { const k = s.good + (s.forReserve ? '|r' : '|m'), o = sea[k] = sea[k] || { q: 0, d: s.arriveDay }; o.q += s.qty; o.d = Math.min(o.d, s.arriveDay); }
+  const rows = Object.entries(held).map(([g, h]) => `<tr><td>${GOODS[g].name}</td><td>${eQ(h.q)} ${GOODS[g].unit}</td><td>${fmt(h.c / h.q)}</td><td>en vente à ${fmt(statePrice(g))}</td></tr>`).join('') + Object.entries(sea).map(([k, o]) => { const [g, w] = k.split('|'); return `<tr><td>${GOODS[g].name}</td><td>${eQ(o.q)} ${GOODS[g].unit}</td><td>—</td><td>${o.d > state.day ? `en mer, le ${shortDate(o.d)}` : 'au port, à décharger'}${w === 'r' ? ', pour la réserve' : ''}</td></tr>`; }).join('');
+  const mine = rows ? `<h4>Les commandes de l’État</h4><table class="grid even" data-limit="8"><tr><th>Bien</th><th>Quantité</th><th title="Ce que l’unité a coûté, rendue au port.">Payé l’unité</th><th>Où elle en est</th></tr>${rows}</table>` : '';
+  return `<h3>Commande spéciale</h3><div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}"><select id="spDest"><option value="market"${dest === 'market' ? ' selected' : ''}>pour le marché</option><option value="reserve"${dest === 'reserve' ? ' selected' : ''}${canRes ? '' : ' disabled'}>pour la réserve${canRes ? '' : ' (pas d’entrepôt)'}</option></select>${button('special-order', 'Commander')}</div><div id="spStock"></div><p class="quote" id="spQuote"></p><p><small>Le Trésor paie, sur le compte Investissement. Pour le marché, il revend au prix de la bourse et l’argent lui revient.</small></p>${mine}`;
 }
 function updateQuotes() {
   const el = document.getElementById('spQuote');
@@ -291,7 +296,26 @@ function updateQuotes() {
   const qty = Math.floor(Number(ui.spQty));
   if (!(qty > 0)) { el.textContent = 'Quantité invalide.'; return; }
   const q = importQuote(ui.spGood, qty);
-  const short = q.cost > spendable();
-  const onCredit = !short && q.cost > state.treasury - state.pendingImports - state.pendingOther;
-  el.innerHTML = `${cargo(ui.spGood, qty)}${tonsNote(ui.spGood, qty)} · de ${ROUTES[q.route].name} : coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}, douane ${fmt(q.customs)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? `<br><span class="warn">${NO_MONEY}</span>` : onCredit ? '<br><small>Payé en partie à crédit sur l’épargne privée.</small>' : '');
+  const short = q.cost > spendableCapital();
+  el.innerHTML = `${cargo(ui.spGood, qty)}${tonsNote(ui.spGood, qty)} · de ${ROUTES[q.route].name} : coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}, douane ${fmt(q.customs)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? `<br><span class="warn">${NO_CAPITAL}</span>` : '');
+}
+// Commerce › Importations › Qui importe : le monopole, celui qui le tient, et les dérogations une à une (27 décembre 2026)
+const DEROG_TIP = 'Accordée : elle importe pour son usage.\nLimitée : une valeur au plus par mois, au prix mondial.\nRetirée : elle n’importe plus et achète au marché du pays. Ce qui est en mer arrive.';
+function importerList() {
+  const L = btpAll().map(a => ({ k: 'works:' + a.id, n: a.name, use: a.btp.shop ? 'son atelier' : 'ses chantiers', end: a.public ? 'avec l’Office' : a.guest || a.home ? 'à son départ' : 'à sa fermeture' }));
+  for (const h of houseList()) if (h.status === 'open') L.push({ k: houseKey(h.c), n: cap1(houseName(h.c)), use: 'vendre ici', end: 'à son départ' });
+  if (state.snt) L.push({ k: 'snt', n: NATIONAL_TRANSPORT.name, use: 'ses charrettes', end: 'jamais' });
+  if (state.stf) L.push({ k: 'stf', n: boatName(state.stf), use: 'ses chalands', end: 'jamais' });
+  for (const B of boats()) L.push({ k: 'boat:' + B.id, n: boatName(B), use: 'ses chalands', end: 'à son départ' });
+  for (const r of railLines()) L.push({ k: 'rail:' + r.id, n: r.name || 'Chemin de fer', use: 'ses locomotives et wagons', end: 'avec la ligne' });
+  return L;
+}
+function importersHtml() {
+  const B = impBook(), v = x => x >= 0.5 ? fmt(Math.round(x)) : '—', C = concOf(), free = C ? concFree() : '', L = importerList().sort((a, b) => (B.year[b.k] || 0) - (B.year[a.k] || 0)), D = L.reduce((t, x) => t + (B.year[x.k] || 0), 0);
+  const top = k => Object.entries(B.g[k] || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => GOODS[g].name.toLowerCase()).join(', ') || '—';
+  const line = x => { const S = derogOf(x.k), st = S ? S.st : 'on'; return `<tr><td>${x.n}</td><td>${x.use}</td><td>${top(x.k)}</td><td>${v(B.m[x.k])}</td><td>${v(B.year[x.k])}</td><td><select data-derog="${x.k}">${Object.entries(DEROG).map(([k, n]) => `<option value="${k}"${k === st ? ' selected' : ''}>${n}</option>`).join('')}</select>${st === 'cap' ? ` <input type="number" min="0" step="100" value="${Math.round(S.cap)}" data-derog-cap="${x.k}" class="small wide" title="valeur au plus par mois">` : ''}</td><td>${x.end}</td></tr>`; };
+  return finTile([['Le monopole d’État', C ? cap1(concName(C.who)) : 'Société publique'], [`La Société, en ${B.y}`, v(B.year.snd)], [`L’État lui-même, en ${B.y}`, v(B.year.state)], [`Par dérogation, en ${B.y}`, v(D)], ...(C ? [['Deux semaines de vivres', free ? 'suspendu' : C.foodLow ? 'pas tenu' : 'tenu', C.foodLow && !free ? 'neg' : '']] : [])])
+    + (free ? `<p><small>${cap1(free)} : ${concName(C.who)} n’a pas à tenir son stock.</small></p>` : '')
+    + `<table class="grid even imps" data-limit="12"><tr><th>Dérogation</th><th>Pour</th><th>Ses premiers biens</th><th title="Au prix mondial.">Ce mois</th><th title="Au prix mondial.">En ${B.y}</th><th title="${esc(DEROG_TIP)}">Elle est</th><th>Prend fin</th></tr>${L.map(line).join('')}</table>`
+    + `<p><small>La Société de distribution importe pour tous les autres : les entreprises et les commerçants passent par elle, avec une licence. ${goBtn('Licences', 'commerce', 'Importations', 'Licences d’importation')} · ${goBtn('Fermer ou plafonner un bien', 'commerce', 'Importations', 'Politique commerciale')}</small></p>`;
 }

@@ -545,7 +545,7 @@ function lineQuote(l, g, q) {
 }
 // Une entreprise d'ingénierie importe depuis son marché domestique, et de nulle part ailleurs. Une entreprise sans maison dehors, ou dont la route est fermée, prend le navire le moins cher d'un pays qui vend ce bien
 function supplyRoute(g, a = null) {
-  if (regimeOf(g) === 'closed' || state.importBlocked && state.importBlocked[g]) return null; let best = null; const l = lineOf(a);
+  if (regimeOf(g) === 'closed' || a && derogShut('works:' + a.id, g) || state.importBlocked && state.importBlocked[g]) return null; let best = null; const l = lineOf(a);
   const own = l && !guestShut(a) && (l.weeks || routeOpen(l.r)) ? { r: l.r, unit: lineQuote(l, g, 10).cost / 10, line: l, weeks: lineWeeks(l) } : null; if (own && !(l.place || []).includes(g)) return own;
   for (const r in ROUTES) { if (ROUTES[r].mode !== 'sea' || !sellsAt(r, g) || !routeOpen(r)) continue; const c = importQuote(g, 10, r).cost / 10; if (!best || c < best.unit) best = { r, unit: c }; }
   if (own) return best && own.unit > best.unit && a.home && a.home.cash > 20000 ? { ...own, unit: best.unit, gap: own.unit - best.unit } : own; // Irin place son fer : au prix du concurrent, sa maison paie la différence
@@ -575,7 +575,7 @@ function supplyWeek(a) {
   for (const g in need) {
     const left = need[g] * (1 + S.spare) - worksStock(a, g) - worksSea(a, g) - ((state.pacts || []).length ? pactShield(P, g) : 0) - (a.public ? officeShield(g) : 0); if (!(left > 0) || !(need[g] > worksStock(a, g) + worksSea(a, g) + 0.01) || state.ships.some(s => s.owner === 'works:' + a.id && s.good === g && state.day - s.orderDay < S.everyDays)) continue;
     const w = supplyAbroad(g, need[g], a); if (!w) continue; let q = Math.ceil(left); const cost = q * w.unit; if (cost < S.min && need[g] * w.unit < S.min * 0.4) continue;
-    if (cost > a.cash * S.cash) homeSend(a, Math.min(btpLine(a), cost / S.cash - Math.max(0, a.cash))); q = Math.min(q, Math.floor(Math.max(0, a.cash) * S.cash / w.unit)); if (q < 1) continue; worksImport(a, g, q, w.r, w.line, w.gap);
+    if (cost > a.cash * S.cash) homeSend(a, Math.min(btpLine(a), cost / S.cash - Math.max(0, a.cash))); q = Math.min(q, Math.floor(Math.max(0, a.cash) * S.cash / w.unit), Math.floor(derogRoom('works:' + a.id, g))); if (!(q >= 1)) continue; worksImport(a, g, q, w.r, w.line, w.gap);
   }
 }
 // Les deux branches d'une entreprise d'ingénierie partagent leur stock : l'atelier prend d'abord dans celui des chantiers, au même port. Rend ce qui lui manque encore, bien par bien
@@ -591,6 +591,7 @@ function shopShare(a) {
 function worksImport(a, g, q, r, line = null, gap = 0) {
   const Q = line ? lineQuote(line, g, q) : importQuote(g, q, r), P = state.port, per = IMPORT.shipCapacityT / GOODS[g].tons; worksSite(a, true);
   const gift = gap > 0 ? Math.min(gap * q, Math.max(0, a.home.cash)) : 0; if (gift > 0) { a.home.cash -= gift; a.home.gift = (a.home.gift || 0) + gift; a.cash += gift; txn(a, 'recap', gift, '', 0, 'sa maison'); flow('goldIn', gift); extIn('investment', gift); }
+  impNote('works:' + a.id, g, q); policyCount(g, q);
   a.cash -= Q.cost; txn(a, 'import', -Q.cost, '', 0, 'matériaux'); a.btp.supply = (a.btp.supply || 0) + Q.cost - gift; flow('customs', Q.customs); if (Q.customsLost > 0) { flow('customsLost', Q.customsLost); if (state.defense) state.defense.leak = (state.defense.leak || 0) + Q.customsLost; }
   flow('goldOutPrivate', Q.value + Q.freight); extOut('imports', Q.value + Q.freight); worldTrade(Q.route, g, -q); gflow(g, 'importPrivate', q);
   for (let left = q; left > 0.5; left -= per) state.ships.push({ id: state.nextId++, name: IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length], good: g, qty: Math.min(left, per), orderDay: state.day, arriveDay: Q.arriveDay, status: Q.orderWeeks > 0 ? 'order' : 'sea', orderUntil: state.day + Q.orderWeeks * 7, route: Q.route, owner: 'works:' + a.id, land: false, forDepot: null, portId: P.depotId, unitCost: (Q.cost - gift) / q });

@@ -632,11 +632,7 @@ const DOSSIER_TYPES = {
       return null;
     },
     accept(d) {
-      const g = d.data.good, err = placeImport(g, d.data.qty, false, 'state', null, null, null, { forReserve: true });
-      if (err) return err;
-      noteAnnualCapSpend('reserve', importQuote(g, d.data.qty).cost);
-      reserveGood(g).notFound = 0;
-      return null;
+      return reserveOrder(d.data.good, d.data.qty);
     },
   },
   // Le rail (12 décembre 2026) : le ministère propose une ligne quand plus de 200 t par mois passent entre deux cases sans ligne

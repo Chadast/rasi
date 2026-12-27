@@ -28,7 +28,8 @@ const agreementCut = (country, g) => { const a = activeAgreements().find(x => x.
 // Politique commerciale par famille de produits (Commerce, TRADE_FAMILIES) : sous licence (par défaut : l'État importe pour ses
 // besoins, les entreprises et les commerçants demandent une licence, décidée selon la règle des licences) ; libre (licences accordées
 // d'office) ; plafonné (toutes les importations automatiques de la famille dans la limite d'une valeur par mois, au prix mondial) ;
-// fermé (aucune importation automatique : ni l'État, ni licence). Les contrats d'achat signés et les commandes spéciales passent toujours.
+// fermé (aucune importation automatique : ni la Société, ni licence, ni dérogation). Les contrats d'achat signés et les commandes de l'État passent toujours.
+// Le plafond d'une famille compte aussi ce qui entre par dérogation (27 décembre 2026).
 const familyOf = g => Object.keys(TRADE_FAMILIES).find(f => TRADE_FAMILIES[f].goods.includes(g)) || null;
 const famPolicy = f => (state.tradePolicy || {})[f] || {};
 const policyOf = g => famPolicy(familyOf(g)); // la politique d'un bien : celle de sa famille
@@ -37,6 +38,22 @@ const customsGood = g => { const d = policyOf(g).duty; return d == null ? custom
 const famUsed = f => (state.policyMonth || {})[f] || 0; // valeur importée ce mois (prix mondial)
 const capLeft = g => regimeOf(g) === 'capped' ? Math.max(0, (policyOf(g).cap || 0) - famUsed(familyOf(g))) / GOODS[g].importPrice : Infinity; // en unités du bien
 const policyCount = (g, q) => { const f = familyOf(g); if (!f) return; const m = state.policyMonth = state.policyMonth || {}; m[f] = (m[f] || 0) + q * GOODS[g].importPrice; };
+// ---------- Le monopole et ses dérogations (27 décembre 2026, décision de l'auteur : « celui qui commande paie, celui qui interdit répond ») ----------
+// L'importation est un monopole d'État : la Société de distribution le tient, ou son concessionnaire. Les autres importent par dérogation : state.derog[qui] = { st: 'cap' | 'off', cap }, rien = accordée.
+// state.impBook : ce que chacun a importé, au prix mondial, ce mois (m), le mois dernier (last), cette année (year), et ses biens de l'année (g)
+const DEROG = { on: 'Accordée', cap: 'Limitée', off: 'Retirée' };
+const derogOf = k => (state.derog || {})[k] || null;
+const impBook = () => { const y = gameDate().getUTCFullYear(); let B = state.impBook; if (!B) B = state.impBook = { y, m: {}, last: {}, year: {}, g: {} }; if (B.y !== y) { B.y = y; B.year = {}; B.g = {}; } return B; };
+function impNote(k, g, q) { if (!GOODS[g] || GOODS[g].migrants || !(q > 0)) return; const B = impBook(), v = q * (GOODS[g].importPrice || 0); B.m[k] = (B.m[k] || 0) + v; B.year[k] = (B.year[k] || 0) + v; const G = B.g[k] = B.g[k] || {}; G[g] = (G[g] || 0) + v; }
+// Ce qu'un importateur sous dérogation peut encore faire entrer ce mois d'un bien (unités) : la dérogation, puis la politique commerciale de la famille
+const derogRoom = (k, g) => { const D = derogOf(k); if (regimeOf(g) === 'closed' || D && D.st === 'off') return 0; return Math.min(capLeft(g), D && D.st === 'cap' ? Math.max(0, (D.cap || 0) - (impBook().m[k] || 0)) / Math.max(1e-9, GOODS[g].importPrice || 0) : Infinity); };
+const derogShut = (k, g) => regimeOf(g) === 'closed' || !!derogOf(k) && derogOf(k).st === 'off';
+const derogKind = owner => owner === 'snt' || !!transportOwner(owner); // une compagnie de transport : son matériel
+function setDerog(k, field, raw) {
+  const D = { st: 'on', cap: 0, ...(derogOf(k) || {}) }, S = state.derog = state.derog || {};
+  if (field === 'st') { D.st = DEROG[raw] ? raw : 'on'; if (D.st === 'cap' && !(D.cap > 0)) D.cap = Math.max(100, roundTo(impBook().last[k] || impBook().m[k] || 0, 100)); } else D.cap = Math.max(0, Math.floor(Number(raw) || 0));
+  if (D.st === 'on') delete S[k]; else S[k] = D; return null;
+}
 // Les biens d'une famille qui s'importent
 const famImports = f => TRADE_FAMILIES[f].goods.filter(g => GOODS[g] && !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].localOnly && !GOODS[g].fleet);
 function setTradePolicy(f, field, raw) {
@@ -213,6 +230,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   if (!(qty > 0)) return 'Quantité invalide.';
   const g = GOODS[good];
   const standing = !!(extra && extra.supplierKey); // commande permanente d'un contrat d'achat régulier
+  if (derogKind(owner)) { const room = derogRoom(owner, good); if (room < qty) return room > 0 ? 'La dérogation de ce mois est épuisée.' : 'Sa dérogation d’importation est retirée.'; }
   const q = importQuote(good, qty, route, toPort, standing);
   if (owner === 'state' && q.cost > spendableCapital()) return NO_CAPITAL;
   // La Société de distribution n'importe que si sa trésorerie le permet : sinon, la pénurie s'affiche
@@ -224,6 +242,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
     const name = land ? `Caravane de ${R.name}` : IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length];
     state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: q.orderWeeks > 0 && !land ? 'order' : 'sea', orderUntil: state.day + q.orderWeeks * 7, route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });
   }
+  impNote(owner, good, qty);
   flow('customs', q.customs);
   if (q.customsLost > 0) { flow('customsLost', q.customsLost); if (state.defense) state.defense.leak = (state.defense.leak || 0) + q.customsLost; }
   if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
@@ -239,7 +258,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
     flow('goldOutPrivate', q.value + q.freight);
   }
   extOut('imports', q.value + q.freight); worldTrade(q.route, good, -qty);
-  const who = owner === 'private' ? 'Les commerçants importent' : extra && extra.license ? 'Importation sous licence de la Société de distribution' : (auto ? 'Importation automatique' : 'Commande spéciale') + (owner === 'snd' ? ' de la Société de distribution' : '');
+  const who = owner === 'private' ? 'Les commerçants importent' : extra && extra.license ? 'Importation sous licence de la Société de distribution' : (owner === 'state' ? extra && extra.forReserve ? 'L’État importe pour la réserve,' : 'L’État importe' : auto ? 'Importation automatique' : 'Commande spéciale') + (owner === 'snd' ? ' de la Société de distribution' : '');
   if (owner !== 'private') addLog(`${who} de ${R.name} : ${cargo(good, qty)} pour ${fmt(q.cost)} (douane ${fmt(q.customs)}), ${land ? 'par la frontière' : q.ships + ' navire' + (q.ships > 1 ? 's' : '') + (q.orderWeeks > 0 ? ` (commande en cours : ${fmt(q.orderWeeks)} semaines pour aller la passer)` : '')}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
   return null;
 }

@@ -30,6 +30,19 @@ function resSite() {
   z.depotId = d.id; z.x = d.x; z.y = d.y;
   return z;
 }
+// Les commandes de l'État (27 décembre 2026) : payées par le Trésor, vendues à la bourse au prix de la bourse depuis le port où elles arrivent ; l'argent des ventes revient au Trésor.
+// Un site de centrale (kind 'etat') par dépôt d'arrivée, un seul compte ('etat') vidé chaque semaine.
+const stateSites = () => centralSites().filter(z => z.etat);
+const statePrice = g => bourseAvgPrice(g) || marketPrice(g);
+function stateReceive(d, g, n, unit) { const z = centralSite(-95000000 - d.id, 'etat', 'etat', 'Commandes de l’État', d); z.etat = true; d.stock[g] = (d.stock[g] || 0) + n; z.paid[g] = (z.paid[g] || 0) + n; z.paidCost[g] = (z.paidCost[g] || 0) + n * unit; }
+function stateOffers(bourses, used, offers) {
+  for (const z of stateSites()) { const d = depotById(z.depotId); if (!d) continue; const bx = bourseOfCell(cellOf(z)); if (!bourses.has(bx.key)) bourses.set(bx.key, bx);
+    for (const g in z.paid) { const free = Math.min(Math.max(0, z.paid[g] || 0), Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g))); if (!(free > 0.01)) continue;
+      const price = statePrice(g), a = newAnnonce('offer', { actor: 'etat', site: z.id, good: g, flowMonthly: free * WEEKS_PER_MONTH, price, stockAvail: free, week: state.week });
+      a.res = Math.max(0, a.flowMonthly - (used.get(z.id + '|' + g + '|o') || 0)); a.b = bx; a.f = z; a.depot = d; (z.ask = z.ask || {})[g] = price; weekOfBourse(bx.B, g).offerQ += a.flowMonthly; offers.push(a); } }
+}
+// La caisse des commandes de l'État se vide chaque semaine au Trésor (recette en capital, comme la réserve)
+function stateSweep() { const e = (state.centrales || {}).accts && state.centrales.accts.etat; if (e && e.cash > 0) { flow('reserveSales', e.cash); e.cash = 0; } }
 const sellerOf = f => f.snd ? state.snd : f.res ? null : entOf(f);
 const fixedBid = f => f.acct && (f.kind === 'exp' || f.kind === 'reserve' || f.kind === 'house'); // un acheteur à prix fixe : la centrale d'export, la réserve, une maison de commerce
 // Sans la part que freeStock garde pour les chantiers du même dépôt (siteHold) : un chantier achète à la bourse, et depuis que la Société laisse sa marchandise au port, cette part lui interdisait de la vendre au chantier qui l'attendait (25 décembre 2026)
@@ -238,6 +251,7 @@ function fullRunCost(f, g) {
   return (Object.entries(staff).reduce((t, [q, n]) => t + n * payOf(e, q), 0) / out + Object.entries(inputsOf(def, f)).reduce((t, [i, per]) => t + per * Math.min(marketPrice(i), (f.lastPaid || {})[i] || Infinity), 0)) * BOURSE.fullRunMargin; // sa matière au prix qu'il la paie vraiment : le prix du pays compte le charroi des autres (une scierie à côté de sa forêt payait son bois 27, on le lui comptait 44)
 }
 function askBounds(f, g) {
+  if (f.etat) { const p = statePrice(g); return { floor: p, ceil: p }; } // l'État vend ses commandes au prix de la bourse
   if (f.house) { const p = housePrice(f.house, g); return { floor: p, ceil: p }; } // une maison de commerce fixe son prix elle-même (sim_maisons.js)
   if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); const low = cost * (1 + ((state.snd.clearance || {})[g] ? 0 : sndMargin() / 2)); return { floor: low, ceil: Math.max(low, sndTop(g)) }; } // la Société : jamais sous son coût rendu et la moitié de sa marge ; un stock qui dort part au coût
   const ceil = Infinity; // 13 décembre 2026 : le prix d'un vendeur n'est plus plafonné à la parité d'import ; l'acheteur prend le moins cher
@@ -461,6 +475,7 @@ function bourseWeek() {
     a.res = Math.max(0, flow - (used.get(z.id + '|' + g + '|o') || 0)); a.b = bx; a.f = z; a.depot = depotById(z.depotId);
     weekOfBourse(bx.B, g).offerQ += flow; offers.push(a);
   }
+  stateOffers(bourses, used, offers); // ce que l'État a commandé et met au marché
   houseOffers(bourses, used, offers); // les maisons de commerce : leur stock importé (sim_maisons.js)
   centralsPrepare(); centralDemands(bourses, used, demands);
   bourseAdvances(demandsByEnt);
@@ -564,7 +579,7 @@ function offtakeDiscount(fb) {
 }
 function bourseSign(o, dm, q, tc, scope, offtake = false) {
   const fbS = dm.site > 0 ? facilityById(dm.site) : null;
-  const B = dm.b.B, months = fbS && siteHasCat(fbS, 'mp') ? SUPPLY_RULES.mpMonths : fbS && siteHasCat(fbS, 'tenseProd') ? SUPPLY_RULES.tenseMonths : dm.f.house || o.f.house ? 1 : BOURSE.commitMonths; // une maison ne s'engage que pour un mois
+  const B = dm.b.B, months = fbS && siteHasCat(fbS, 'mp') ? SUPPLY_RULES.mpMonths : fbS && siteHasCat(fbS, 'tenseProd') ? SUPPLY_RULES.tenseMonths : dm.f.house || o.f.house || o.f.etat ? 1 : BOURSE.commitMonths; // une maison ne s'engage que pour un mois
   // contrats longs (options retenues)
   // La centrale d'export est un intermédiaire à prix fixe : le producteur reçoit le prix du contrat étranger moins sa marge et moins le transport (son prix maximal moins le transport), pas son prix de demande ;
   // la centrale paie le transport à part et ne garde que sa marge
@@ -594,11 +609,11 @@ function bourseShipSite(f) {
   f.bDay = state.day;
   const mine = activeContracts().filter(c => c.siteFrom === f.id && c.status !== 'done' && !(c.startDay > state.day)); // un contrat vendu à l'avance (S-2) ne livre qu'à partir de sa date
   if (!mine.length) return;
-  const ent = sellerOf(f), ds = depotById(f.depotId), O = f.snd || f.house ? null : siteOwn(f);
+  const ent = sellerOf(f), ds = depotById(f.depotId), O = f.snd || f.house || f.etat ? null : siteOwn(f);
   const late = c => FRESH_TO[c.good] && (siteById(c.siteTo) || {}).type === FRESH_TO[c.good] ? 1 : 0; // le lait et le poisson frais des villes partent avant ceux des ateliers
   for (const c of mine.sort((a, b) => late(a) - late(b) || a.id - b.id)) {
     const fb = siteById(c.siteTo);
-    if (!fb || !ent) continue;
+    if (!fb || !ent && !f.res) continue; // la réserve n'a pas de caisse à elle : le Trésor vend (27 décembre 2026 : ses ventes ne partaient jamais)
     const db = depotById(fb.depotId), g = c.good;
     const total = activeContracts().filter(x => x.siteTo === fb.id && x.good === g && x.status !== 'done').reduce((t, x) => t + x.flowMonthly, 0);
     const need = buyerWeekNeed(fb, g) * (total > 0 ? c.flowMonthly / total : 1);
@@ -606,7 +621,7 @@ function bourseShipSite(f) {
     const cap = lotUp(g, c.flowMonthly / (fb.kind === 'build' ? 1 : WEEKS_PER_MONTH) * BOURSE.weeklyCapFactor); // lot V4-B6 : un lot de chantier (un seul voyage de matériaux) part en une ou deux semaines, pas étalé sur le mois : sinon le dernier reste d'un chantier (0,05 caisse) le bloque des semaines
     const held = g === 'cattle' && f.herdOrder && !f.herdOrder.arrived ? f.herdOrder.qty : 0;
     // le contrat passe avant les envois ordinaires du même dépôt (vers les entrepôts des commerçants) : seuls les autres contrats sont déjà promis
-    const avail = f.res ? Math.max(0, Math.min((state.reserve.goods[g] || {}).qty || 0, freeSpace(ds) / GOODS[g].tons)) : f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : f.house ? Math.max(0, Math.min(f.paid[g] || 0, (ds.stock[g] || 0) - promisedFrom(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
+    const avail = f.res ? Math.max(0, Math.min((state.reserve.goods[g] || {}).qty || 0, freeSpace(ds) / GOODS[g].tons)) : f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : f.house || f.etat ? Math.max(0, Math.min(f.paid[g] || 0, (ds.stock[g] || 0) - promisedFrom(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
     const q = lotDown(g, Math.min(want, cap, avail)); // le vendeur expédie des lots entiers ; la fraction reste chez lui
     if (GOODS[g].perishable && (c.late || 0) + 1 >= BOURSE.lifeWeeks && q >= cap * 0.1 && q < want * 0.5 && q < cap * 0.5) { c.flowMonthly = q * WEEKS_PER_MONTH; c.late = 0; c.status = 'valid'; } // il livre, mais trop peu : le contrat est ramené à ce qu'il sort vraiment, au lieu de tomber (24 décembre 2026 : une pêcherie à moitié pourvue perdait son acheteur, donc ses pêcheurs)
     else if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) {
@@ -623,7 +638,7 @@ function bourseShipSite(f) {
       if (r.offer) r.offer.q = Math.max(0, r.offer.q - q);
       y.released += q; y.releasedValue += q * c.unitPrice; gflow(g, 'reserveOut', q);
       ds.stock[g] = (ds.stock[g] || 0) + q;
-    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else if (f.house) { f.paidCost[g] = Math.max(0, (f.paidCost[g] || 0) * (1 - q / f.paid[g])); f.paid[g] -= q; } else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); if (f.wk) { f.wk.sales += q * c.unitPrice; if (g === siteGood(f)) { f.wk.soldQ = (f.wk.soldQ || 0) + q; f.wk.soldV = (f.wk.soldV || 0) + q * ((c.ask ?? c.unitPrice) - (c.sellerPays ? c.transportCost || 0 : 0)); } if (fb.kind === 'build') f.wk.salesBuild += q * c.unitPrice; } } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée ; ses ventes de la semaine, dont aux chantiers (catégories)
+    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else if (f.house || f.etat) { f.paidCost[g] = Math.max(0, (f.paidCost[g] || 0) * (1 - q / f.paid[g])); f.paid[g] -= q; } else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); if (f.wk) { f.wk.sales += q * c.unitPrice; if (g === siteGood(f)) { f.wk.soldQ = (f.wk.soldQ || 0) + q; f.wk.soldV = (f.wk.soldV || 0) + q * ((c.ask ?? c.unitPrice) - (c.sellerPays ? c.transportCost || 0 : 0)); } if (fb.kind === 'build') f.wk.salesBuild += q * c.unitPrice; } } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée ; ses ventes de la semaine, dont aux chantiers (catégories)
     if (ds.id === db.id) { bourseArrive({ contract: c.id, siteTo: fb.id, good: g, qty: q, to: db.id }); continue; }
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: ds.id, to: db.id, project: null, facility: null, contract: c.id, siteTo: fb.id, blocked: null });
   }
@@ -631,7 +646,7 @@ function bourseShipSite(f) {
 // Après la boucle des sites : les établissements dont le contrat attend et qui n'ont pas produit cette semaine
 function bourseShipRest() {
   for (const f of state.facilities) if (f.bDay !== state.day && !f.ruin) bourseShipSite(f);
-  for (const z of centralSites()) if ((z.snd || z.res || z.house) && z.bDay !== state.day) bourseShipSite(z); // la Société, la réserve et les maisons de commerce : leurs contrats de la bourse
+  for (const z of centralSites()) if ((z.snd || z.res || z.house || z.etat) && z.bDay !== state.day) bourseShipSite(z); // la Société, la réserve et les maisons de commerce : leurs contrats de la bourse
 }
 // Une livraison de contrat est arrivée : l'acheteur paie le vendeur (prix du contrat), le transport à la Société de transport et la commission
 // à la caisse du district qui tient la bourse ; la marchandise est à lui

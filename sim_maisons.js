@@ -175,15 +175,16 @@ function housesWeek() {
 }
 function houseOrder(h, z, g) {
   const way = houseWay(h.c), a = houseAcct(h.c), d = depotById(h.depotId), line = (houseM(h.c).sells || {})[g];
-  if (h.noIn[g] || !way.open || !line || regimeOf(g) === 'closed') return;
+  if (h.noIn[g] || !way.open || !line || derogShut(houseKey(h.c), g)) return;
   const landed = houseLanded(h.c, g), price = clamp(landed * (1 + HOUSES.margin), landed * (1 + HOUSES.minMargin), Math.max(landed * (1 + HOUSES.minMargin), houseCeiling(g)));
   if (landed * (1 + HOUSES.minMargin) > houseCeiling(g)) return; // plus cher que la Société : elle ne trouverait personne
   const key = houseKey(h.c), sea = sumQty(state.ships, s => s.owner === key && s.good === g && s.status !== 'done');
   if (state.ships.some(s => s.owner === key && s.good === g && s.status !== 'done' && state.day - s.orderDay < 28)) return; // une commande par mois et par bien
   const want = houseOpening(h.c, g, price) * HOUSES.share * (1 + (way.weeks + 1) / WEEKS_PER_MONTH) - Math.max(0, z.paid[g] || 0) - sea;
   const room = Math.max(0, freeSpace(d) - state.ships.reduce((t, s) => t + (s.owner === key && s.status !== 'done' ? s.qty * GOODS[s.good].tons : 0), 0)) / GOODS[g].tons;
-  const q = Math.floor(Math.min(want, line[1], room, Math.max(0, a.cash - HOUSES.reserve) * HOUSES.perOrder / landed)); if (q < 1 || q * landed < HOUSES.minOrder) return;
+  const q = Math.floor(Math.min(want, line[1], room, Math.max(0, a.cash - HOUSES.reserve) * HOUSES.perOrder / landed, derogRoom(houseKey(h.c), g))); if (q < 1 || q * landed < HOUSES.minOrder) return;
   const P = state.port, value = q * houseValue(h.c, g), freight = q * way.freight * GOODS[g].tons, duty = (value + freight) * houseDuty(h.c, g), kept = duty * customsKept(P.depotId), cost = value + freight + kept;
+  impNote(key, g, q); policyCount(g, q);
   entCost(a, 'inputs', cost); flow('customs', kept); if (duty > kept) flow('customsLost', duty - kept); flow('goldOutPrivate', value + freight); extOut('imports', value + freight); worldTrade(h.c, g, -q); gflow(g, 'importPrivate', q);
   h.cur.in = (h.cur.in || 0) + cost; h.cur.state = (h.cur.state || 0) + kept;
   for (let left = q; left > 0.5;) { const n = Math.min(left, Math.floor(IMPORT.shipCapacityT / GOODS[g].tons)); left -= n; state.ships.push({ id: state.nextId++, name: IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length], good: g, qty: n, orderDay: state.day, arriveDay: state.day + way.weeks * 7, status: 'sea', orderUntil: state.day, route: baseOf(h.c), owner: key, land: false, forDepot: null, portId: P.depotId, unitCost: cost / q }); }
@@ -333,6 +334,8 @@ const concOf = () => state.conc && state.conc.on ? state.conc : null;
 const concLand = () => { const C = concOf(); return C && C.who.k === 'land' ? C.who.c : null; };
 const concName = w => w.k === 'land' ? `la maison ${affDe(MARKETS[w.c].name)}` : w.k === 'etat' ? 'l’État' : (p => p ? grpName(p) : 'un groupe disparu')(patronById(w.id));
 const concFood = () => weeklyUse('food') * CONC.foodWeeks;
+// L'obligation de stock est suspendue quand c'est le Gouverneur qui empêche d'importer (27 décembre 2026) : rend la raison, ou rien
+const concFree = () => { if (regimeOf('food') === 'closed') return 'l’importation des vivres est fermée'; if (regimeOf('food') === 'capped' && capLeft('food') < Math.max(1, concFood() - (state.snd.stock.food || 0))) return 'le plafond d’importation des vivres est atteint'; return ''; };
 // Un mois de ce que la Société achète et transporte
 function concNeed() { const H = ((state.snd.pl || {}).hist || []).slice(0, 3); return Math.max(2000, H.length ? H.reduce((t, x) => t + (x.cogs || 0) + (x.quay || 0) + (x.demurrage || 0) + (x.transport || 0) + (x.cabotage || 0), 0) / H.length : 0); }
 // Qui répondrait, avec quel argent et à quelles conditions
@@ -387,7 +390,7 @@ function concWeek() {
   const C = concOf(); if (!C) return;
   if (snd.cash < 0) for (const w of [C.who, ...C.mates]) { const v = Math.min(-snd.cash, concCan(w)); if (v > 0) concMoney(w, v); if (snd.cash >= -1e-9) break; }
   if (snd.cash < -0.5 && !C.fail) { C.fail = state.day; addLog(`${cap1(concName(C.who))} ne paie plus les factures de la Société de distribution.`); }
-  C.foodLow = (snd.stock.food || 0) + sumQty(state.ships, s => s.good === 'food' && s.owner === 'snd' && s.status !== 'done') < concFood() * 0.9 ? (C.foodLow || 0) + 1 : 0;
+  C.foodLow = !concFree() && (snd.stock.food || 0) + sumQty(state.ships, s => s.good === 'food' && s.owner === 'snd' && s.status !== 'done') < concFood() * 0.9 ? (C.foodLow || 0) + 1 : 0;
   if (concLand() && relationOf(concLand()) < CONC.relClose - 5) { concEnd(`notre brouille avec ${MARKETS[concLand()].name}`); return; }
   if (state.day >= C.end) concEnd('ses dix ans sont finis');
 }
@@ -417,7 +420,7 @@ Object.assign(AFFAIRS, {
     check() { return founded('commerce') && !state.conc && state.snd ? [{ prio: 60, v: 1, d: { c: fmt(Math.round(Math.max(0, state.snd.cash))) } }] : []; },
     title: () => 'Un repreneur pour la Société de distribution',
     open: ['la Société importe pour tout le pays, et c’est le Trésor qui remplit sa caisse. Il y reste {c}. Un autre peut le faire à notre place.', 'nous nourrissons la Société de distribution chaque fois qu’elle est à sec. Un concessionnaire peut s’en charger.'],
-    cause: () => `Un concessionnaire la gère ${fmt(CONC.years)} ans avec son argent. L’État reprend la caisse, garde les entrepôts et le stock, et ne verse plus rien. Le cahier des charges : ${fmt(CONC.foodWeeks)} semaines de vivres en stock, et une marge de ${fmt(CONC.marginMax * 100)} % au plus.`,
+    cause: () => `Un concessionnaire la gère ${fmt(CONC.years)} ans avec son argent. L’État reprend la caisse, garde les entrepôts et le stock, et ne verse plus rien. Le cahier des charges : ${fmt(CONC.foodWeeks)} semaines de vivres en stock, tant que vous n’en fermez ni n’en plafonnez l’importation, et une marge de ${fmt(CONC.marginMax * 100)} % au plus. Ce que l’État commande dehors, il le paie lui-même.`,
     after: () => [['Si vous la gardez', 'ses manques de caisse restent à payer, sur le compte Imprévu'], ['Plus tard', 'l’appel se lance aussi depuis la fiche de la Société, à la Veille']],
     options: () => [{ id: 'call', x: 'c', label: 'Chercher un concessionnaire', when: `Réponses dans ${fmt(CONC.askDays / 7)} semaines`, on: true, text: 'Vous comparerez les offres avant de signer.', run: concCall }, { id: 'keep', x: 'c', label: 'La garder', when: 'Tout de suite', on: false, text: 'Le bénéfice reste à l’État, les pertes aussi.', run: () => { state.conc = { told: true }; return null; } }],
   },
@@ -447,7 +450,7 @@ Object.assign(AFFAIRS, {
   },
   concFood: {
     subject: 'trade', ministry: 'commerce', sort: () => 'pros',
-    check() { const C = concOf(); return C && (C.foodLow || 0) >= CONC.foodLate ? [{ prio: 58, v: C.foodLow, d: { w: concName(C.who), n: fmt(C.foodLow) } }] : []; },
+    check() { const C = concOf(); return C && !concFree() && (C.foodLow || 0) >= CONC.foodLate ? [{ prio: 58, v: C.foodLow, d: { w: concName(C.who), n: fmt(C.foodLow) } }] : []; },
     title: () => 'Le cahier des charges n’est pas tenu',
     open: ['depuis {n} semaines, {w} n’a pas les vivres promis en stock.', '{w} devait garder deux semaines de vivres. Il ne les a pas, depuis {n} semaines.'],
     cause: () => 'Garder du grain immobilise son argent : il préfère les biens qui tournent vite.',

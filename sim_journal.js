@@ -51,6 +51,7 @@ const offerText = o => !o ? 'offre' : o.renewal ? 'renouvellement : ' + offerTex
 function describeAction(b) {
   const id = Number(b.dataset.id), p = projectById(id), d = state.dossiers.find(x => x.id === id), o = state.offers.find(x => x.id === id);
   switch (b.dataset.action) {
+    case 'reserve-import': return ['Commerce', `réserve stratégique : importer ${GOODS[b.dataset.good].name.toLowerCase()}`];
     case 'reserve-release': return ['Commerce', `réserve stratégique : déblocage à la main de ${GOODS[b.dataset.good].name.toLowerCase()}`];
     case 'prepare': return ['Chantiers', `préparer : ${PROJECTS[b.dataset.type].name}`];
     case 'launch': {
@@ -138,6 +139,7 @@ function describeInput(t) {
   if (ds.staffMode) return ['Économie', `effectif de ${facilityName(facilityById(Number(ds.staffMode)))} : ${v === 'fixed' ? 'fixe' : v === 'up' ? 'monte avec la demande' : 'automatique'}`];
   if (ds.staffMin) return ['Économie', `plancher d’effectif de ${facilityName(facilityById(Number(ds.staffMin)))} : ${v}`];
   if (ds.reserve) return ['Commerce', `réserve ${ofGood(ds.good)} à ${depotById(Number(ds.reserve)).name} : ${v}`];
+  if (ds.derog || ds.derogCap) { const x = importerList().find(y => y.k === (ds.derog || ds.derogCap)); return ['Commerce', `dérogation d’importation, ${x ? x.n : '—'} : ${ds.derog ? DEROG[v].toLowerCase() : `${fmt(Number(v) || 0)} par mois au plus`}`]; }
   if (ds.policyRegime) return ['Commerce', `politique commerciale, ${TRADE_FAMILIES[ds.policyRegime].name.toLowerCase()} : ${TRADE_POLICY.regimes[v] || v}`];
   if (ds.policyCap) return ['Commerce', `politique commerciale, ${TRADE_FAMILIES[ds.policyCap].name.toLowerCase()} : plafond de ${v} par mois`];
   if (ds.policyDuty) return ['Commerce', `politique commerciale, ${TRADE_FAMILIES[ds.policyDuty].name.toLowerCase()} : douane ${v === '' ? 'au taux général' : v + ' %'}`];

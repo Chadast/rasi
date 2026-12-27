@@ -108,7 +108,7 @@ function setupUi() {
   const drawer = document.getElementById('bureau');
   drawer.addEventListener('input', e => {
     payHint(e.target);
-    const k = { spGood: 'spGood', spQty: 'spQty' }[e.target.id];
+    const k = { spGood: 'spGood', spQty: 'spQty', spDest: 'spDest' }[e.target.id];
     if (k) { ui[k] = e.target.value; updateQuotes(); }
     if (e.target.type === 'range' && e.target.dataset.channel) { // le curseur se lit pendant qu'on le tire, et l'autre lui cède ses places
       const X = visiwaniShare(e.target.dataset.field, Number(e.target.value)), box = e.target.closest('.slides'), put = (f, v) => { const r = box.querySelector(`[data-field="${f}"]`); r.value = v; r.nextElementSibling.textContent = fmtP(v); }, left = X.max - X.n - X.q * IMMIGRATION.visiwani.qualPlaces, say = box.parentElement.querySelector('.slide-left') || drawer.querySelector('.slide-left');
@@ -209,6 +209,8 @@ function setupUi() {
       render();
       return;
     }
+    if (e.target.dataset.derog || e.target.dataset.derogCap) { const ds = e.target.dataset; setDerog(ds.derog || ds.derogCap, ds.derog ? 'st' : 'cap', e.target.value); e.target.blur(); render(); return; }
+    if (e.target.id === 'spGood') { ui.spGood = e.target.value; e.target.blur(); render(); return; } // la réserve n'a pas un entrepôt pour chaque bien
     if (e.target.dataset.whVocation || e.target.dataset.whGood) {
       const err = e.target.dataset.whVocation ? setWarehouseVocation(Number(e.target.dataset.whVocation), e.target.value)
         : setWarehouseVocation(Number(e.target.dataset.whGood), null, e.target.dataset.good, e.target.checked);

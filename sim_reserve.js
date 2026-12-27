@@ -48,6 +48,7 @@ function reserveOffer(g, qty, why, price = null) {
 
 // Chaque semaine, avant les commerçants : pertes de stockage, puis déblocage (rupture, famine) du bien
 function reserveReleaseWeek() {
+  stateSweep(); // les ventes des commandes de l'État reviennent au Trésor
   const R = reserveState();
   if (!R.agency) return;
   for (const g in R.goods) {
@@ -157,6 +158,14 @@ function reserveSpecs() {
     z.specs.push({ g: st.good, flowMonthly: r.bid.q * WEEKS_PER_MONTH, T: r.bid.q, kind: 'inputs' });
     z.bids[st.good] = r.bid.price;
   }
+}
+// L'État importe pour la réserve (bouton de la page, commande spéciale, dossier) : le Trésor paie, dans la limite de la place et du budget de la réserve. Rend une erreur, ou rien
+const reserveOrderMax = g => Math.max(0, Math.floor(reserveRoomQ(g) - sumQty(state.ships, s => s.good === g && s.forReserve && s.status !== 'done')));
+function reserveOrder(g, qty) {
+  qty = Math.floor(qty); if (!(qty > 0)) return 'Quantité invalide.'; if (!reserveState().agency) return 'Il faut d’abord l’agence de la réserve stratégique.'; if (!reserveStoreOf(g)) return `La réserve n’a pas d’entrepôt pour ce bien (${GOODS[g].name.toLowerCase()}).`;
+  if (GOODS[g].localOnly || !bestRoute(g)) return 'Aucun pays ne nous en vend.'; const room = reserveOrderMax(g); if (qty > room) return `Il reste de la place pour ${cargo(g, room)}.`;
+  const cost = importQuote(g, qty).cost, left = annualCapLeft('reserve'); if (cost > left) return `Il faut ${fmt(Math.round(cost))}, et il reste ${fmt(Math.round(Math.max(0, left)))} au budget de la réserve.`;
+  const err = placeImport(g, qty, false, 'state', null, null, null, { forReserve: true }); if (err) return err; noteAnnualCapSpend('reserve', cost); reserveGood(g).notFound = 0; return null;
 }
 // Cargaison importée pour la réserve (dossier accepté) : elle entre dans son entrepôt, à son prix d'achat
 function reserveReceive(s, n) {

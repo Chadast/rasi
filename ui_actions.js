@@ -189,7 +189,7 @@ function onAction(btn, ev) {
     case 'dossier-refuse': parapheurDecide('dossier', id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
-    case 'special-order': if (!hqBuilt('commerce')) { toast('Pas de commande spéciale tant que le Commerce n’a pas son siège.'); break; } toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
+    case 'special-order': if (!hqBuilt('commerce')) { toast('Pas de commande spéciale tant que le Commerce n’a pas son siège.'); break; } toast((ui.spDest === 'reserve' && reserveStoreOf(ui.spGood) ? reserveOrder(ui.spGood, Number(ui.spQty)) : placeImport(ui.spGood, Number(ui.spQty), false, 'state')) || 'Commande passée'); break;
     case 'folder-page': ui.pages[btn.dataset.key] = btn.dataset.title; saveUiPrefs(); break;
     case 'goto-folder': {
       // Ouvrir le dossier s'il est refermé, puis l'amener sous les yeux
@@ -298,6 +298,7 @@ function onAction(btn, ev) {
     case 'counter-close': ui.counter = null; break;
     case 'send-counter': { const o = state.offers.find(x => x.id === id); if (o) { const msg = counterOffer(id, readCounterForm(o)); toast(msg); if (o.pending || !state.offers.includes(o) || o.locked) ui.counter = null; } break; }
     case 'reserve-add': { const g = document.getElementById('reserveAddSel')?.value; if (g && RESERVE_GOODS.includes(g)) { reserveGood(g); toast(`${GOODS[g].name} ajouté à la réserve : réglez sa cible et bâtissez son entrepôt.`); } break; }
+    case 'reserve-import': { const g = btn.dataset.good, q = Math.floor(Number(document.getElementById('reserveRel_' + g)?.value) || 0), Q = q > 0 && bestRoute(g) ? importQuote(g, q) : null, err = reserveOrder(g, q); toast(err || `Commandé : ${cargo(g, q)} pour ${fmt(Math.round(Q.cost))}, arrivée le ${shortDate(Q.arriveDay)}.`); break; }
     case 'reserve-release': { const g = btn.dataset.good, q = Number(document.getElementById('reserveRel_' + g)?.value) || 0, err = reserveManualRelease(g, q); toast(err || `Débloqué : ${qtyLabel(g, q)} de ${GOODS[g].name.toLowerCase()}.`); break; }
     case 'recruit-diplomat': state.diplomats += 1; updateLabor(); addLog(`Les Relations extérieures recrutent un envoyé (${fmt(WAGES.D)} par mois).`); break;
     case 'end-contract': endContract(id); break;
