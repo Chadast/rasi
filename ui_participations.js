@@ -62,7 +62,7 @@ function stakesHtml() {
   const buy = liveFirms().filter(x => siteOfFirm(x) && etatPart(x) < PATRONS.stake.max - 0.005 && openTo(patronById(x.boss)) && !L.some(r => r.x === x)).sort((a, b) => yearProfit(b) - yearProfit(a)).slice(0, 8);
   const t = `<h3>Nos parts</h3>${L.length ? `<table class="grid even free" data-limit="12"><tr><th>Société</th><th>Notre part</th><th>Valeur</th><th>Payé</th><th>Dividendes touchés</th><th>Gain</th><th></th></tr>${L.map(r => `<tr><td>${firmLink(r.x)}</td><td>${hPct(r.H.s)}</td><td>${eN(r.v)}</td><td>${r.cost === undefined ? '—' : eN(r.cost)}</td><td>${r.got >= 0.5 ? eN(r.got) : '—'}</td><td>${r.cost === undefined ? '—' : hNeg(r.v + r.got - r.cost)}</td><td>${ownActs(r.x)}</td></tr>`).join('')}</table>` : '<p>L’État n’a de part dans aucune société privée.</p>'}`;
   const b = `<h3>Ouvertes à un associé</h3>${buy.length ? `<table class="grid even free one"><tr><th>Société</th><th>Bénéfice d’un an</th><th>Valeur</th><th></th></tr>${buy.map(x => `<tr><td>${firmLink(x)}</td><td>${hNeg(yearProfit(x))}</td><td>${eN(Math.max(0, firmWorth(x)))}</td><td>${button('state-buy', `Prendre ${fmt(PATRONS.stake.step * 100)} %`, `data-id="${x.id}" title="${eN(sellerMin(patronById(x.boss), x, 1) * PATRONS.stake.step)}, payés par le Trésor"`)}</td></tr>`).join('')}</table>` : '<p>Aucune société ne cherche d’associé aujourd’hui.</p>'}<p class="sub">L’État touche sa part des bénéfices et ne dirige pas. Il ne prend pas plus de ${fmtP(PATRONS.stake.max * 100)} % d’une société privée.</p>`;
-  return h + finSplit(t, b, 'half');
+  return h + finSplit(t, b, 'acc');
 }
 
 // ---------- La fiche d'une entreprise : son argent d'abord ----------

@@ -138,7 +138,7 @@ function projectSections(type, info) {
   if (eff.warehouse) rules.push(['Agrandissement', 'par niveaux, en briques, 1 ha de terre par niveau']);
   if (eff.office === 'borderPost') rules.push(['Limite', 'un seul poste par pays frontalier']);
   if (eff.reserveAgency) { const ok = b => b ? '✓' : '✗'; rules.push(['Conditions', `${ok(hqBuilt('commerce'))} bureau du commerce bâti ; ${ok(!reserveState().agency)} une seule agence ; sur un bourg officiel ou la capitale`]); }
-  const place = access && site ? [[cellName(site), access]] : null;
+  const place = access && site ? [[cityName(site), access]] : null;
   return { does, sentence: firstSentence(tpl.description), cost, place, run, rules };
 }
 // Timbre du bâtiment (direction artistique « timbres postaux », fait en code pour l'instant ; à refaire à la fin)
@@ -221,7 +221,7 @@ function projectCardHtml(type, info, full = false) {
   const name = again ? tpl.laterName : tpl.name;
   const F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
   const want = !again && MANDATE.find(s => mandateStep(s) !== 'done' && mandateParts(s).some(x => x.st !== 'done' && x.types.includes(type))), socle = want ? ` <span class="pc-tag">${want.id === 'research' && type !== 'hqResearch' ? 'au choix, pour la Commission' : 'exigé par la Commission'}</span>` : ''; // le quai en pierre vaut le quai en bois
-  const action = taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`);
+  const action = taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer ${atCell(here)}` : 'Préparer', `data-type="${type}"`);
   if (!full) {
     const [what, start] = projectWhat(type);
     return `<div class="pcard">${button('card-open', `<span class="pc-head">${stampHtml(type)}<b>${name}</b></span><span class="pc-por">${bureauName(catalogMinistry(tpl))}${socle}</span>`
@@ -268,7 +268,7 @@ function catalogInfo(type) {
     const near = byDistanceFrom(site, warehouses())[0];
     const err = siteError(tpl, site);
     const d = cartDays(cellOf(near), site), camp = homeDays(site) > CAMP.commuteMaxDays ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir';
-    access = err ? `<span class="warn">${err}</span>` : `${d < 0.05 ? `à côté de l’entrepôt ${cellName(cellOf(near))}` : `${formatTravel(d)} de charrette depuis ${cellName(cellOf(near))}`} ; ${camp}`;
+    access = err ? `<span class="warn">${err}</span>` : `${d < 0.05 ? `à côté de l’entrepôt, ${cityName(cellOf(near))}` : `${formatTravel(d)} de charrette depuis ${cityName(cellOf(near))}`} ; ${camp}`;
   }
   return { here, site, taken, est, mats, access };
 }
@@ -287,7 +287,7 @@ function catalogHtml() {
   const groups = mode === 'cat' ? Object.entries(PROJECT_CATS) : ministries.map(m => [m, bureauName(m)]);
   let html = `<div class="form">Parcourir ${button('catalog-mode', 'par type', `data-mode="cat" class="${mode === 'cat' ? 'active' : ''}"`)} ${button('catalog-mode', 'par ministère', `data-mode="ministry" class="${mode === 'ministry' ? 'active' : ''}"`)}
     · ${button('catalog-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${groups.map(([k, l]) => button('catalog-filter', l, `data-filter="${k}" class="${filter === k ? 'active' : ''}"`)).join(' ')}
-    · <label><input type="checkbox" data-catalog-here ${ui.catalogHere ? 'checked' : ''}> seulement la case ${selected && isLandCell(selected) ? `<b>${cellName(selected)}</b>` : 'choisie'}</label> ${button('catalog-pick', selected && isLandCell(selected) ? 'Changer de case' : 'Choisir sur la carte')}</div>`;
+    · <label><input type="checkbox" data-catalog-here ${ui.catalogHere ? 'checked' : ''}> seulement la case ${selected && isLandCell(selected) ? `<b>${cityName(selected)}</b>` : 'choisie'}</label> ${button('catalog-pick', selected && isLandCell(selected) ? 'Changer de case' : 'Choisir sur la carte')}</div>`;
   // Les lignes : une par famille (la production en trois), ou une par ministère
   const rows = [];
   if (mode === 'cat') {
@@ -370,7 +370,7 @@ function constructionHtml() {
     for (const p of live) {
       const i = order.indexOf(p);
       const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
-      const where = p.type === 'road' ? `${cellName(p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()))} → ${cellName(p.dest)}` : placeLabel(cellOf(p));
+      const where = p.type === 'road' ? `${cityName(p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()))} → ${cityName(p.dest)}` : placeLabel(cellOf(p));
       const block = p.status === 'active' && !p.working && p.blockers.length ? ' ' + blockStamp(p.blockers) : '';
       const why = p.status === 'queued' ? `démarre dès qu’une place se libère : rang n° ${fmt(++wait)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}`
         : p.status === 'planned' ? `entre dans la file le 1er janvier ${p.planYear}${plannedList.includes(p) ? `, n° ${fmt(plannedList.indexOf(p) + 1)} du programme` : ''}` : ''; // la raison de l'attente au survol
@@ -429,7 +429,7 @@ function privateProjectsHtml() {
     + `<p class="cahier-foot">${fmt(S.started)} lancés depuis la fondation · ${fmt(live.length)} en cours · ${fmt(S.done)} achevés.</p></div>`;
   // Les cinq derniers achevés, et la répartition des efforts par secteur, par case ou par propriétaire
   const by = ui.privBy || 'cat';
-  const key = p => by === 'cell' ? cellName(p) : by === 'owner' ? owner(p) : (PROJECT_CATS[(PROJECTS[p.type] || {}).cat] || 'autre');
+  const key = p => by === 'cell' ? cityName(p) : by === 'owner' ? owner(p) : (PROJECT_CATS[(PROJECTS[p.type] || {}).cat] || 'autre');
   const parts = {};
   for (const p of L) { const k = key(p); parts[k] = (parts[k] || 0) + projectPlan(p).total; }
   const tot = Object.values(parts).reduce((t, v) => t + v, 0) || 1;

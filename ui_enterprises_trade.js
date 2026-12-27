@@ -330,7 +330,7 @@ function sndSheetHtml() {
 // Les entrepôts d'un propriétaire, sur sa fiche : ce qu'ils reçoivent, leurs réserves, et l'agrandissement
 function warehouseTableHtml(L) {
   if (!L.length) return note('Aucun entrepôt : elle garde ses stocks au port.');
-  return `<table class="grid even free lt"><tr><th>Entrepôt</th><th>Rempli</th><th>Vocation</th><th>Biens et réserves</th><th>Bâtiment</th></tr>${L.map(w => `<tr><td>${esc(w.name)} <small>(${cellName(w)})</small></td><td class="${stockTons(w) > capacityOf(w) * 0.9 ? 'neg' : ''}">${eN(stockTons(w))} / ${eN(capacityOf(w))} t</td><td>${warehouseVocationCell(w)}</td><td>${warehouseSummary(w)}${whPrivate(w) ? '' : `<br>${button('card-open', 'Biens et réserves', `data-card="wh:${w.id}"`)}`}</td><td>${warehouseExpandCell(w)}</td></tr>`).join('')}</table>`;
+  return `<table class="grid even free lt"><tr><th>Entrepôt</th><th>Rempli</th><th>Vocation</th><th>Biens et réserves</th><th>Bâtiment</th></tr>${L.map(w => `<tr><td>${esc(w.name)}${codeBeside(w)}</td><td class="${stockTons(w) > capacityOf(w) * 0.9 ? 'neg' : ''}">${eN(stockTons(w))} / ${eN(capacityOf(w))} t</td><td>${warehouseVocationCell(w)}</td><td>${warehouseSummary(w)}${whPrivate(w) ? '' : `<br>${button('card-open', 'Biens et réserves', `data-card="wh:${w.id}"`)}`}</td><td>${warehouseExpandCell(w)}</td></tr>`).join('')}</table>`;
 }
 // Autorité portuaire : le dernier mois complet de son compte de résultat (sinon le mois en cours), et un cumul sur l'historique gardé
 const portPlLast = a => (a.pl && a.pl.hist && a.pl.hist[0]) || (a.pl && a.pl.month) || {};
@@ -339,7 +339,7 @@ function portAuthSheetHtml(depotId) {
   const P = allPorts().find(x => x.depotId === depotId), d = depotById(depotId);
   if (!P || !d) return `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>Port disparu</h2>${button('close', '✕', 'class="close" title="Fermer"')}</div>`;
   const a = centralState().accts['port:' + depotId] || { cash: 0, advance: 0 }, cost = portQuayCost(PORT_EXPAND.kind), use = P.quayUse || 0;
-  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>Autorité portuaire de ${d.name}</h2><span class="sub">Entreprise publique · ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} · ${cellName(d)}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>Autorité portuaire de ${d.name}</h2><span class="sub">Entreprise publique · ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} · ${cityName(d)}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
   html += kpis([
     ['Caisse', fmt(a.cash), a.cash < 0 ? 'neg' : ''], ['Avance du Trésor', fmt(a.advance || 0), a.advance > 0 ? 'neg' : ''],
     ['Quai utilisé', fmt(use * 100) + ' %', use >= PORT_EXPAND.growFill ? 'neg' : ''], ['Débit', fmt(quayCapacity(P)) + ' t / sem.'],
@@ -449,7 +449,7 @@ function warehouseCardHtml(id) {
   const cats = whCategories(), cat = cats.find(c => c.id === ui.whCat) || cats[0];
   const chosen = g => !pick || (w.goods || []).includes(g);
   const count = c => c.goods.filter(g => pick ? (w.goods || []).includes(g) : ((w.reserve || {})[g] || 0) > 0).length;
-  let html = `<div class="card wide wh-card">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="card-head"><b>Biens et réserves : ${w.name}</b> <small>(${cellName(w)}${P ? ', entrepôt du port d’arrivée' : ' · ' + WAREHOUSE_VOCATIONS[v].toLowerCase()})</small></div>`;
+  let html = `<div class="card wide wh-card">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="card-head"><b>Biens et réserves : ${w.name}</b> <small>(${w.name.includes(cellName(w)) ? 'entrepôt' : cellName(w)}${P ? ', entrepôt du port d’arrivée' : ' · ' + WAREHOUSE_VOCATIONS[v].toLowerCase()})</small></div>`;
   html += `<p><small>${P ? 'La Société de distribution garde en réserve les quantités fixées ici, dans son entrepôt (au port tant qu’elle n’en a aucun) ; le port n’est qu’une zone de transit.' : WAREHOUSE_VOCATION_HELP[v]} ${pick ? 'Cochez les biens que l’entrepôt reçoit et garde' : ''}${pick && reserves ? ' ; puis' : ''}${reserves ? `${pick ? '' : ' Fixez'} la réserve minimale de chaque bien (la Société nationale la remplit)` : ''}.</small></p>`;
   html += `<div class="wh-cats">${cats.map(c => button('wh-cat', `${c.name}${count(c) ? ` (${fmt(count(c))})` : ''}`, `data-cat="${c.id}" class="${c === cat ? 'active' : ''}"`)).join(' ')}</div>`;
   html += `<table class="grid"><tr><th>Bien</th>${pick ? '<th>Reçu et gardé</th>' : ''}${reserves ? '<th>Réserve</th>' : ''}<th>En stock</th></tr>`;

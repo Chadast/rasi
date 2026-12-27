@@ -2301,3 +2301,9 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 
 - **Le toit** (`LIVING.roof`, `roofShares`, `roofDeal`, `roofLevel`, `sim_niveau.js`) : en ville, une famille sans logement ne vit pas au-dessus de 3, dans une maison en bois pas au-dessus de 5. Ceux qui vivent d’un salaire habitent en ville avant les cultivateurs ; les mieux payés se logent d’abord. Une sorte de famille mêle ses parts. `st.pays` : ce qu’elle peut payer ; `st.to` : ce que son toit permet. Au-dessus de son toit, elle descend de 0,2 par mois, et l’argent en trop s’épargne. La campagne n’a pas de limite.
 - **Une société de moins de douze mois** (`siteValue`, `sim_groupes.js`) vaut le prix de son site neuf, sa caisse et moins ses dettes. Ensuite : son bénéfice de l’année selon son métier, ou 60 % de ses murs.
+
+## Le nom et le code d'une case, ensemble (27 décembre 2026, 20261488)
+
+- Une case nommée s'écrit toujours « Kilo (G17) » ; une case sans nom, « en G17 » (`placeLabel`, `cityName`, `dePlace(c, rang)`, `atCell`, `sim_core.js`). Le rang d'un deuxième entrepôt ou site vient avant le code : « Entrepôt d'Uzola 2 (F17) ».
+- Exceptions : la colonne qui écrit déjà le code à côté (`cityOnly`), et le nom d'une compagnie (`deOnly`).
+- `migrateNomsEtCodes` (version 125) met le code dans les noms d'entrepôts, de sociétés, de chantiers et de bourgs des parties antérieures.

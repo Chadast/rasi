@@ -121,7 +121,7 @@ function setupUi() {
       if (l) {
         const room = orderCap(p.type, cellAt(l.x, l.y)), want = Math.max(1, Math.floor(Number(e.target.value) || 1));
         l.qty = Math.min(want, Math.max(1, room.max));
-        if (want > l.qty) toast(`Quantité ramenée à ${fmt(l.qty)} : ${cellName(cellAt(l.x, l.y))} ne peut pas en recevoir plus.`);
+        if (want > l.qty) toast(`Quantité ramenée à ${fmt(l.qty)} : ${cityName(cellAt(l.x, l.y))} ne peut pas en recevoir plus.`);
       }
       e.target.blur(); render(); return;
     }

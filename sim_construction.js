@@ -175,7 +175,7 @@ function siteError(tpl, c, self = null) {
     if (!k) return 'Il faut une case de la frontière nord.';
     if (!tradeAccord(k)) return `Il faut d’abord un accord de commerce avec ${BORDER_COUNTRIES[k].name}.`;
     if (!at) return `Il faut d’abord un poste frontière (ou l’avant-poste nord) face à ${BORDER_COUNTRIES[k].name}.`;
-    if (at.x !== c.x || at.y !== c.y) return `Le poste juxtaposé se bâtit à côté de notre poste frontière, en ${cellName(at)}.`;
+    if (at.x !== c.x || at.y !== c.y) return `Le poste juxtaposé se bâtit à côté de notre poste frontière, ${atCell(at)}.`;
     if (postOf(k)) return `Il y a déjà un poste juxtaposé face à ${BORDER_COUNTRIES[k].name}.`;
   }
   if (tpl.effect && tpl.effect.office === 'borderPost') { // lot R13b : un seul poste frontière par pays frontalier, l'avant-poste nord tenant déjà le sien
@@ -216,8 +216,8 @@ function siteError(tpl, c, self = null) {
 // Les pays frontaliers qui ont déjà un poste (l'avant-poste nord, un poste bâti, ou un chantier de poste en cours) : pays → lieu
 function borderPostCountries(self = null) {
   const out = {};
-  if (state.border) { const d = depotById(state.border.depotId); if (d) out[borderCountryOf(d)] = `l’avant-poste ${cellName(d)}`; }
-  for (const o of state.offices) if (o.type === 'borderPost') out[borderCountryOf(o)] = `le poste ${cellName(o)}`;
+  if (state.border) { const d = depotById(state.border.depotId); if (d) out[borderCountryOf(d)] = `l’avant-poste ${dePlace(cellOf(d))}`; }
+  for (const o of state.offices) if (o.type === 'borderPost') out[borderCountryOf(o)] = `le poste ${dePlace(cellOf(o))}`;
   for (const p of state.projects) if (p !== self && p.type === 'borderPost' && ['active', 'queued', 'planned'].includes(p.status) && p.x !== undefined && p.x !== null) { const k = borderCountryOf(p); if (!out[k]) out[k] = `le chantier ${cellName(p)}`; }
   return out;
 }
@@ -283,7 +283,7 @@ function launchOrder(p) {
   if (publicWork(p) && p.type !== 'road' && units.length > 1) { p.batchT = Math.round(orderTotals(p).cost); p.batch = 'b' + state.nextId++; } // des ouvrages pareils commandés ensemble font un seul marché, jamais découpé (sim_btp.js)
   const failed = {}, tmpl = JSON.stringify(p); // le brouillon d'origine, avant tout lancement
   const roads = p.type === 'road' ? [] : orderRoads(p); // leurs pistes partent d'abord, chacune au premier chantier de sa case
-  const fail = (c, why) => { const k = `${cellName(c)} : ${String(why).replace(/\.$/, '')}`; failed[k] = (failed[k] || 0) + 1; };
+  const fail = (c, why) => { const k = `${cityName(c)} : ${String(why).replace(/\.$/, '')}`; failed[k] = (failed[k] || 0) + 1; };
   let done = 0, used = false;
   for (const l of units) {
     const c = cellAt(l.x, l.y);
@@ -469,7 +469,7 @@ function launchProject(p, promote = false) {
     }
   }
   estimateEta(p, d);
-  const msg = `Lancement du chantier en ${cellName(site)}${p.camp ? ', avec camp d’ouvriers' : ''}.`;
+  const msg = `Lancement du chantier ${atCell(site)}${p.camp ? ', avec camp d’ouvriers' : ''}.`;
   p.history.unshift({ day: state.day, msg });
   addLog(`${p.name} : ${msg}`);
   return null;
@@ -807,27 +807,27 @@ function completeProject(p) {
   if (p.type === 'expand' && p.facilityId && !p.private && !p.entType) { const f = facilityById(p.facilityId); if (f && !f.firm) stateBrings(entKeyOf(f), p.spent || 0, true); } // travaux payés par l'État dans une société mixte : des actions
   if (p.private && p.type === 'expand' && p.privateFunding) settlePrivateExpansionFinance(p); // les fonds non dépensés se libèrent, le crédit inutilisé retourne à l'épargne
   if (tpl && tpl.effect && tpl.effect.reserveAgency) { reserveState().agency = true; addLog('Agence de la réserve stratégique ouverte : la réserve peut acheter dès qu’un entrepôt de réserve est bâti pour un bien (Commerce › Stocks de l’État › Réserve stratégique).'); }
-  if (tpl && tpl.effect && tpl.effect.reserveStore) { const g = tpl.effect.reserveStore; reserveState().stores.push({ good: g, x: p.x, y: p.y, depotId: p.depotId }); reserveGood(g); addLog(`Entrepôt de réserve ouvert en ${cellName(cellAt(p.x, p.y))} : ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit} de ${GOODS[g].name.toLowerCase()} (${fmt(WAREHOUSE.capacityT)} t), réservé à l’État.`); }
+  if (tpl && tpl.effect && tpl.effect.reserveStore) { const g = tpl.effect.reserveStore; reserveState().stores.push({ good: g, x: p.x, y: p.y, depotId: p.depotId }); reserveGood(g); addLog(`Entrepôt de réserve ouvert ${atCell(cellAt(p.x, p.y))} : ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit} de ${GOODS[g].name.toLowerCase()} (${fmt(WAREHOUSE.capacityT)} t), réservé à l’État.`); }
   if (tpl && tpl.effect && tpl.effect.office && p.district) districtOpenOffice(p); // lot B : le service du district s'ouvre, son personnel est embauché
   else if (tpl && tpl.effect && tpl.effect.office) {
     const o = { type: tpl.effect.office, x: p.x, y: p.y }, dd = TRANSFERRED_OFFICES.includes(o.type) ? districtOf(cellAt(p.x, p.y)) : null;
     state.offices.push(o);
-    if (dd) { districtTakeOffice(dd, o); districtStaffRecount(); addLog(`${dd.name} : reçoit de l’État ${districtTakenText([o])} à ${cellName(o)}, chantier de l’État fini sur son territoire.`); } // lot BV4-11
+    if (dd) { districtTakeOffice(dd, o); districtStaffRecount(); addLog(`${dd.name} : reçoit de l’État ${districtTakenText([o])} à ${cityName(o)}, chantier de l’État fini sur son territoire.`); } // lot BV4-11
     if (SCHOOL.level[o.type]) { schoolFill(); updateLabor(); } // ses premières classes ouvrent
     computeCoverage();
   }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); for (const z in MARKET.zones) m[z] = (m[z] || 0) + (tpl.effect.market[z] || 0); botOpen(p, m); addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques de vivres, ${fmt(m.homes)} de la maison et ${fmt(m.depots)} dépôts.`); }
   if (tpl && tpl.effect && tpl.effect.office === 'borderPost') {
     const d = depotById(p.depotId), k = borderCountryOf(p);
-    if (d && !d.warehouse) d.name = `Poste frontière ${cellName(d)}`;
-    addLog(`Poste frontière ${cellName(p)} ouvert, face à ${BORDER_COUNTRIES[k].name} : une section de l’armée et une brigade des Douanes s’y affectent. Il n’ouvre aucune route.`);
+    if (d && !d.warehouse) d.name = `Poste frontière ${dePlace(cellOf(d))}`;
+    addLog(`Poste frontière ${dePlace(cellOf(p))} ouvert, face à ${BORDER_COUNTRIES[k].name} : une section de l’armée et une brigade des Douanes s’y affectent. Il n’ouvre aucune route.`);
   }
   // L'avant-poste nord est aussi le poste frontière : les routes de terre (Agba, Aarin, Miji) s'ouvrent, son dépôt devient un entrepôt
   if (tpl && tpl.effect && tpl.effect.office === 'outpost' && !state.border) {
     const d = depotById(p.depotId);
     d.warehouse = true;
     d.reserve = d.reserve || {};
-    d.name = `Poste frontière ${cellName(d)}`;
+    d.name = `Poste frontière ${dePlace(cellOf(d))}`;
     d.capacity = WAREHOUSE.borderCapacityT;
     d.carts = d.carts || 0;
     state.border = { depotId: d.id };
@@ -836,7 +836,7 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.post) { // le poste juxtaposé : son dépôt devient l'entrepôt de transit (100 t par niveau), le stock de personne
     const d = depotById(p.depotId), k = borderCountryOf(p);
     d.warehouse = true; d.reserve = d.reserve || {}; d.owner = 'border'; d.capacity = POSTS.transitTPerLevel; d.level = 1; d.carts = d.carts || 0;
-    d.name = `Poste juxtaposé ${cellName(d)} (${BORDER_COUNTRIES[k].name})`;
+    d.name = `Poste juxtaposé ${dePlace(cellOf(d))} (${BORDER_COUNTRIES[k].name})`;
     (state.posts = state.posts || {})[k] = { depotId: d.id, level: 1, tWeek: 0, heads: 0, jam: 0 };
     addLog(`${d.name} ouvert : la route de terre d’${BORDER_COUNTRIES[k].name} est ouverte (${fmt(POSTS.tPerLevel)} t par semaine, ${fmt(POSTS.transitTPerLevel)} t d’entrepôt de transit).`);
   }
@@ -869,9 +869,9 @@ function completeProject(p) {
     if (p.warehouseOwner && !d.owner) d.owner = p.warehouseOwner; // l'entrepôt bâti par une centrale de ville est le sien
     assignWarehouseOwner(d); // lot V4E
     const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
-    if (d.id !== state.port.depotId) d.name = `Entrepôt ${dePlace(cellAt(d.x, d.y))}${others ? ' ' + (others + 1) : ''}`;
+    if (d.id !== state.port.depotId) d.name = `Entrepôt ${dePlace(cellAt(d.x, d.y), others ? ' ' + (others + 1) : '')}`;
     d.capacity = d.capacity || WAREHOUSE.capacityT;
-    if (tpl.effect.riverPort) { d.riverPort = true; d.name = `Port fluvial ${cellName(d)}`; riverCompany(); addLog(`${d.name} ouvert : son autorité loue le quai à tous les bateliers, au même tarif.`); }
+    if (tpl.effect.riverPort) { d.riverPort = true; d.name = `Port fluvial ${dePlace(cellOf(d))}`; riverCompany(); addLog(`${d.name} ouvert : son autorité loue le quai à tous les bateliers, au même tarif.`); }
     // Une première flotte, prise au port s'il en a assez ; le reste s'affecte ou s'achète au Commerce
     const port = portDepot();
     const moved = d.id === port.id ? 0 : Math.min(2, Math.max(0, (port.carts || 0) - 4));
@@ -882,7 +882,7 @@ function completeProject(p) {
   if (p.agency) agencyDone(p);
   if (p.type === 'segment') finishSegment(p);
   if (p.type === 'railLine') openRailLine(p);
-  if (p.type === 'atelierSite') { const a = firmById(p.firmId); if (a) { (a.sites = a.sites || []).push({ depotId: p.depotId, level: 1, river: cellAt(p.x, p.y).terrain === 'river' }); a.buildingSite = null; addLog(`${a.name} ouvre un nouvel Atelier en ${cellName(cellAt(p.x, p.y))}.`); } }
+  if (p.type === 'atelierSite') { const a = firmById(p.firmId); if (a) { (a.sites = a.sites || []).push({ depotId: p.depotId, level: 1, river: cellAt(p.x, p.y).terrain === 'river' }); a.buildingSite = null; addLog(`${a.name} ouvre un nouvel Atelier ${atCell(cellAt(p.x, p.y))}.`); } }
   if (p.type === 'atelierLevel') { const a = firmById(p.firmId); if (a) { a.level++; a.building = null; addLog(`${a.name} ouvre un hall de plus (niveau ${fmt(a.level)}).`); } } // 12 décembre 2026 : la ligne ouvre, ses gares et sa compagnie
   // Le camp d'un chantier privé est démonté par la société elle-même : ce n'est pas un dossier de l'État
   if (p.camp && selfBuilt(p)) p.camp.status = 'dismantled';
@@ -908,7 +908,7 @@ function buildQuay(p, kind) {
   if (P) {
     if (kind === 'wild') P.wild = portWild(P) + 1;
     setQuays(P, portQuays(P) + 1);
-    if (P === state.port && d.name === PORT.name) d.name = `${PORT.builtName} ${cellName(d)}`;
+    if (P === state.port && d.name === PORT.name) d.name = `${PORT.builtName} ${dePlace(cellOf(d))}`;
     addLog(`${d.name} : quai ${what} achevé, ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} (${fmt(P.unloadTPerWeek)} t par semaine à quai, entrepôt de ${fmt(capacityOf(d))} t).`);
     return;
   }
@@ -928,12 +928,13 @@ function foundTown(p) {
   const c = cellAt(p.x, p.y);
   const atLanding = c.x === state.landing.x && c.y === state.landing.y;
   const n = townsAt(c).length;
-  const name = (atLanding ? 'Bourg du débarquement' : c.hamlet ? `Bourg de ${cellName(c)} (ancien hameau)` : `Bourg de ${cellName(c)}`) + (n ? ` (${n + 1})` : '');
+  const name = (atLanding ? 'Bourg du débarquement' : c.hamlet ? `Bourg ${affDe(cityName(c))} (ancien hameau)` : `Bourg ${affDe(cityName(c))}`) + (n ? ` (${n + 1})` : '');
   const wasHamlet = !!c.hamlet;
   c.hamlet = false;
   state.towns.push({ x: c.x, y: c.y, name, housing: TOWN.housing, day: state.day, ...(p.pipes ? { pipes: { ...p.pipes } } : {}) });
   addLog(`${name} : ${wasHamlet ? 'le hameau devient officiel. ' : ''}${fmt(TOWN.housing)} lots tracés : les ménages y bâtiront leurs places.`);
 }
+const townsText = c => { const n = townsAt(c).length; return n > 1 ? `${fmt(n)} bourgs` : 'bourg'; };
 const townAt = c => state.towns.find(t => t.x === c.x && t.y === c.y);
 // Un projet du socle est « fait » quand un projet de ce type est achevé
 const foundationDone = type => state.projects.some(p => p.type === type && p.status === 'done');
@@ -954,7 +955,7 @@ function decideCamp(p, keep) {
       addLog(`Le camp du chantier « ${p.name} » est laissé : ${fmtP(settlers)} ouvriers s’installent au ${town.name.charAt(0).toLowerCase() + town.name.slice(1)}.`);
     } else {
       c.hamlet = true;
-      addLog(`Le camp du chantier « ${p.name} » reste habité : hameau non officiel de ${fmtP(settlers)} habitants en ${cellName(c)}.`);
+      addLog(`Le camp du chantier « ${p.name} » reste habité : hameau non officiel de ${fmtP(settlers)} habitants ${atCell(c)}.`);
     }
   } else {
     p.camp.status = 'dismantled';

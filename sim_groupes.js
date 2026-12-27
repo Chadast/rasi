@@ -297,7 +297,7 @@ function carve(p, L) { // tout est à lui : personne n'est payé, les parts chan
   const own = new Set(L.map(x => 'f:' + x.id)), y = L.slice().sort((a, b) => simpleWorth(b) - simpleWorth(a))[0], me = 'p:' + p.id; if (!L.every(x => x.whole) || y.sh.some(h => h.k.startsWith('f:') && !own.has(h.k) && liveFirms().some(z => own.has('f:' + z.id) && shareOfK(firmById(Number(h.k.slice(2))), 'f:' + z.id) > 0))) return null;
   y.sh = y.sh.some(h => own.has(h.k)) ? [{ k: me, s: 1 }] : y.sh; for (const x of L) if (x !== y) x.sh = [{ k: 'f:' + y.id, s: 1 }];
   for (const z of firmsOf(p)) if (!L.includes(z)) for (const h of z.sh) if (own.has(h.k)) h.k = me; // ce que ces maisons tenaient ailleurs reste au groupe
-  const names = L.map(x => x.name), base = `Compagnie ${dePlace(cellOf(siteOfFirm(y)))}`; let name = base; for (let n = 2; liveFirms().some(z => z.name === name); n++) name = `${base} ${n}`; y.was = y.name; y.name = name; groupsRefresh();
+  const names = L.map(x => x.name), base = `Compagnie ${deOnly(cellOf(siteOfFirm(y)))}`; let name = base; for (let n = 2; liveFirms().some(z => z.name === name); n++) name = `${base} ${n}`; y.was = y.name; y.name = name; groupsRefresh();
   noteDeal(p, `${grpName(p)} découpe : ${names.slice(0, 4).join(', ')} passent dans une société nouvelle, ${name}, inscrite au tribunal et mise en vente.`); return y;
 }
 // ---------- Personne n'a la majorité ni un tiers : une alliance, sinon un directeur élu, sinon le tribunal ----------
@@ -345,7 +345,7 @@ function dismantle(f) {
 function endFriche(f) { // personne n'a voulu du site : ses éléments remboursent ce qui peut l'être
   const x = (state.firms || []).find(z => z.id === f.ruin.firm) || null, v = dismantle(f); let left = v;
   if (x && x.lostLoan > 0) { const q = Math.min(left, x.lostLoan); state.debt.reserve += q; poolEarn('recovered', q); x.lostLoan -= q; x.recovered = (x.recovered || 0) + q; left -= q; } if (left > 0) { if (x) payShares({ ...x, whole: true }, left); else { state.debt.reserve += left; poolEarn('recovered', left); } }
-  addLog(`${facilityName(f)} de ${f.ruin.firmName} en ${cellName(f)} : pas de preneur en ${fmt(FRICHE.decayMonths)} mois, le bâtiment est démonté${v >= 1 ? ` et ses matériaux rapportent ${fmt(Math.round(v))}` : ''}.`);
+  addLog(`${facilityName(f)} de ${f.ruin.firmName} ${atCell(f)} : pas de preneur en ${fmt(FRICHE.decayMonths)} mois, le bâtiment est démonté${v >= 1 ? ` et ses matériaux rapportent ${fmt(Math.round(v))}` : ''}.`);
 }
 // Le défaut d'une maison d'un groupe : l'administrateur prend la main
 function groupDefault(x) {

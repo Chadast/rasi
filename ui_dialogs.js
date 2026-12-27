@@ -69,9 +69,9 @@ function drawDistrictWizard() {
   const c = cellAt(d.x, d.y), first = (state.districts || []).indexOf(d) === 0, size = fmt(districtTerritory(d).size);
   const names = districtNameChoices(d), chiefs = districtChiefCandidates(d), P = districtFirstGrantParts(d), v = P.inv + P.op;
   let html = wizStrip(DISTRICT_STEPS, w.step);
-  if (w.step === 0) html += `<h4>${first ? 'Le premier district de Rasi' : `Un district naît autour de ${isCapital(c) ? 'la capitale' : cellName(c)}`}</h4>` + wizLetter([
+  if (w.step === 0) html += `<h4>${first ? 'Le premier district de Rasi' : `Un district naît autour de ${isCapital(c) ? 'la capitale' : cityName(c)}`}</h4>` + wizLetter([
     first ? `Rasi ouvre aujourd’hui son premier district : un premier pas vers un pays qui se gouverne lui-même. Autour de la capitale, sur ${size} cases jusqu’au fleuve, une administration locale tiendra désormais l’état civil, la police, les dispensaires, les marchés et les pistes.`
-      : `${isCapital(c) ? 'La capitale' : cellName(c)} vient de passer ${fmt(DISTRICT.minPop)} habitants. Un district naît autour d’elle : ${size} cases, jusqu’au fleuve. Il tiendra l’état civil, la police, les dispensaires, les marchés et les pistes de son territoire.`,
+      : `${isCapital(c) ? 'La capitale' : cityName(c)} vient de passer ${fmt(DISTRICT.minPop)} habitants. Un district naît autour d’elle : ${size} cases, jusqu’au fleuve. Il tiendra l’état civil, la police, les dispensaires, les marchés et les pistes de son territoire.`,
     'Le district lève ses propres impôts et présente chaque année son budget, au 1er septembre. Le Trésor l’aide à démarrer : c’est la dotation de premier établissement.',
     first ? `Les suivants naîtront de la même façon, chaque fois qu’une ville passera ${fmt(DISTRICT.minPop)} habitants.` : `Rasi compte désormais ${fmt(state.districts.length)} districts.`,
     'Il vous revient de lui donner un nom, un chef et de quoi commencer.'], 'Votre secrétaire');
@@ -277,7 +277,7 @@ function objCardHtml(pl, o) {
   const L = o.desk === 'commission' ? null : ministerOf(o.desk), S = pl.steps[o.id] || [], ck = s => `<button data-action="plan-step" data-id="${o.id}" data-key="${esc(s.key)}" class="ck${s.keep ? ' on' : ''}" title="${s.keep ? 'Retirer' : 'Reprendre'}"></button>`;
   const step = s => { if (s.kind === 'existing') { const p = projectById(s.projectId); return `<li><span>${esc(s.text)}${p ? `<small>${statusText(p)}</small>` : ''}</span></li>`; }
     if (s.kind !== 'project') return `<li class="${s.keep ? '' : 'off'}">${ck(s)}<span>${esc(s.text)}<small>${esc(s.where)}</small></span></li>`;
-    return `<li class="${s.keep ? '' : 'off'}">${ck(s)}<span><b>${esc(s.name)}</b>, ${esc(cityName(cellAt(s.x, s.y)))} <small>${cellName(cellAt(s.x, s.y))}, ${fmt(Math.round(s.cost))}, ${fmt(Math.ceil(s.minWeeks))} semaines au moins</small><small>${s.cut && !s.keep ? 'Écarté par vos orientations de septembre : cochez pour le reprendre.' : matsText(s.materials)}</small></span></li>`; };
+    return `<li class="${s.keep ? '' : 'off'}">${ck(s)}<span><b>${esc(s.name)}</b>, ${esc(cityOnly(cellAt(s.x, s.y)))} <small>${cellName(cellAt(s.x, s.y))}, ${fmt(Math.round(s.cost))}, ${fmt(Math.ceil(s.minWeeks))} semaines au moins</small><small>${s.cut && !s.keep ? 'Écarté par vos orientations de septembre : cochez pour le reprendre.' : matsText(s.materials)}</small></span></li>`; };
   return `<h3>${esc(objTitle(o))}</h3><p>${o.desk === 'commission' ? 'La Commission' : L ? `${esc(L.name)}, ${bureauName(o.desk)}` : deskTitle(o.desk)}</p><div class="obj-nums"><div><small>Aujourd’hui</small><b>${objNum(o, objValue(o))}</b></div><div><small>Au 31 décembre</small><b>${objDef(o).sense === 'done' ? 'fait' : `${objDef(o).sense === 'max' ? 'au plus' : 'au moins'} ${objNum(o, o.target)}`}</b></div></div>${o.why ? `<p class="why">${esc(bCap(o.why))}.</p>` : ''}
     <h4>La marche à suivre</h4>${!o.keep ? '<p>Objectif retiré.</p>' : S.length ? `<ul class="obj-steps">${S.slice(0, 5).map(step).join('')}</ul>` : '<p>Rien à bâtir : il dépend de la marche courante du pays.</p>'}`;
 }
@@ -304,7 +304,7 @@ function planProgramHtml(pl) {
 // Fiche d'un chantier prévu au programme
 const plannedLine = p => {
   const P = planOf(p.planYear), o = P && P.objectives.find(x => x.id === p.objectiveId);
-  return `<p><span class="stamp blue">Prévu pour ${p.planYear}</span> au programme${o ? ` (objectif : ${objTitle(o).toLowerCase()})` : ''} : il entre dans la file des Travaux publics le 1er janvier ${p.planYear}. Emplacement : <b>${cellName(p)}</b> ${button('pick-site', 'Changer de lieu…', `data-id="${p.id}"`)} ${button('cancel-project', 'Retirer du programme', `data-id="${p.id}"`)}</p>`;
+  return `<p><span class="stamp blue">Prévu pour ${p.planYear}</span> au programme${o ? ` (objectif : ${objTitle(o).toLowerCase()})` : ''} : il entre dans la file des Travaux publics le 1er janvier ${p.planYear}. Emplacement : <b>${cityName(p)}</b> ${button('pick-site', 'Changer de lieu…', `data-id="${p.id}"`)} ${button('cancel-project', 'Retirer du programme', `data-id="${p.id}"`)}</p>`;
 };
 // Bilan d'une année du programme (1er janvier) : objectifs atteints ou manqués et pourquoi ; budget prévu en octobre face à l'exécuté
 function planReviewHtml(rep) {
@@ -366,9 +366,9 @@ function accountDetailHtml(x, y) {
 function residenceHtml() {
   const { target, why } = residenceTargets(), M = state.movesMonth || {}, Lm = state.movesLast || {};
   const rows = state.cells.map((c, i) => ({ c, i, pop: c.pop || 0, t: target[i] || 0, w: why[i] || { sites: 0, indep: 0 } })).filter(r => r.pop >= 1 || r.t >= 1).sort((a, b) => b.pop - a.pop || b.t - a.t), top = rows.filter(r => r.pop >= 1), big = top.slice(0, 1).reduce((t, r) => t + r.pop, 0), T = totalPopulation(), town = top.filter(r => isCapital(r.c) || townsAt(r.c).length).reduce((t, r) => t + r.pop, 0), mv = Object.values(Lm).reduce((t, v) => t + Math.max(0, v), 0);
-  const kind = c => isCapital(c) ? 'capitale' : townsAt(c).length ? townsAt(c).map(t => esc(t.name)).join(', ') : c.hamlet ? 'hameau' : canDwell(c) ? 'campement' : '—';
+  const kind = c => isCapital(c) ? 'capitale' : townsAt(c).length ? townsText(c) : c.hamlet ? 'hameau' : canDwell(c) ? 'campement' : '—';
   return finTile([['Cases habitées', fmt(top.length)], ['Vivent en ville', T ? `${fmtP(town / T * 100)} %` : '—'], ['Dans la plus grande', T ? `${fmtP(big / T * 100)} %` : '—'], ['Ont déménagé le mois dernier', fmtP(mv)]])
-    + `<table class="grid even free" data-limit="17"><tr><th>Case</th><th>Lieu</th><th>Habitants</th><th>Vivent des sites voisins</th><th>Vivent de la terre</th><th>Vont y venir ou en partir</th><th>Ce mois</th><th>Mois dernier</th></tr>${rows.map(r => `<tr><td>${cellName(r.c)}</td><td>${kind(r.c)}</td><td>${fmtP(r.pop)}</td><td>${r.w.sites >= 1 ? fmtP(r.w.sites) : '—'}</td><td>${r.w.indep >= 1 ? fmtP(r.w.indep) : '—'}</td><td>${Math.abs(r.t - r.pop) >= 1 ? fmtSigned(Math.round(r.t - r.pop)) : '—'}</td><td>${M[r.i] ? fmtSigned(M[r.i]) : '—'}</td><td>${Lm[r.i] ? fmtSigned(Lm[r.i]) : '—'}</td></tr>`).join('')}</table><p class="sub">Un ouvrier s’installe avec sa famille près de son site, un cultivateur près de sa terre. Les autres restent où ils sont.</p>`;
+    + `<table class="grid even free" data-limit="17"><tr><th>Case</th><th>Ce qu’il y a</th><th>Habitants</th><th>Vivent des sites voisins</th><th>Vivent de la terre</th><th>Vont y venir ou en partir</th><th>Ce mois</th><th>Mois dernier</th></tr>${rows.map(r => `<tr><td>${cityName(r.c)}</td><td>${kind(r.c)}</td><td>${fmtP(r.pop)}</td><td>${r.w.sites >= 1 ? fmtP(r.w.sites) : '—'}</td><td>${r.w.indep >= 1 ? fmtP(r.w.indep) : '—'}</td><td>${Math.abs(r.t - r.pop) >= 1 ? fmtSigned(Math.round(r.t - r.pop)) : '—'}</td><td>${M[r.i] ? fmtSigned(M[r.i]) : '—'}</td><td>${Lm[r.i] ? fmtSigned(Lm[r.i]) : '—'}</td></tr>`).join('')}</table><p class="sub">Un ouvrier s’installe avec sa famille près de son site, un cultivateur près de sa terre. Les autres restent où ils sont.</p>`;
 }
 function render() {
   renderDistrictDialog();

@@ -225,14 +225,14 @@ function computeAlerts() {
   for (const x of state.firms) if (!x.closed && (x.lossMonths || 0) >= ALERTS.lossMonths) add('loss:' + x.id, 1, `${x.name} : ${fmt(x.lossMonths)} mois de pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)}).`, goTo('economy', 'Secteur privé'), { id: 'loss', noun: `sociétés en pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)} mois)`, name: `${x.name} (${fmt(x.lossMonths)})` });
   for (const f of friches()) {
     const left = FRICHE.decayMonths - (state.day - f.ruin.since) / 30.44;
-    if (left < ALERTS.fricheRuinMonths) add('ruin:' + f.id, 1, `Friche de ${f.ruin.firmName} en ${cellName(f)} : en ruine dans ${fmt(Math.max(0, left))} mois sans repreneur.`, goTo('holdings', 'Friches'), { id: 'ruin', noun: 'friches bientôt en ruine sans repreneur', name: `${f.ruin.firmName} (${fmt(Math.max(0, left))} mois)` });
+    if (left < ALERTS.fricheRuinMonths) add('ruin:' + f.id, 1, `Friche de ${f.ruin.firmName} ${atCell(f)} : en ruine dans ${fmt(Math.max(0, left))} mois sans repreneur.`, goTo('holdings', 'Friches'), { id: 'ruin', noun: 'friches bientôt en ruine sans repreneur', name: `${f.ruin.firmName} (${fmt(Math.max(0, left))} mois)` });
   }
   // Pêche : bancs surpêchés (À surveiller) ou effondrés (Urgent)
   for (const c of state.cells) {
     if (!c.fish) continue;
     const st = fishStatus(c), F = c.fish;
     if (!st || st === 'healthy') continue;
-    add('fish:' + c.x + ',' + c.y, st === 'collapsed' ? 0 : 1, `Banc de poisson de ${cellName(c)} ${FISHING.statusNames[st]} : ${fmt(F.stock)} t sur ${fmt(F.K)} (la pêche rend ${fmt(fishYield(c) * 100)} %), prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables.`, goTo('agriculture', 'Pêcheries'), { id: 'fish', noun: 'bancs de poisson surpêchés ou effondrés', name: cellName(c) });
+    add('fish:' + c.x + ',' + c.y, st === 'collapsed' ? 0 : 1, `Banc de poisson ${affDe(cityName(c))} ${FISHING.statusNames[st]} : ${fmt(F.stock)} t sur ${fmt(F.K)} (la pêche rend ${fmt(fishYield(c) * 100)} %), prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables.`, goTo('agriculture', 'Pêcheries'), { id: 'fish', noun: 'bancs de poisson surpêchés ou effondrés', name: cellName(c) });
   }
   // Finances
   const spend = monthlyExpenses();

@@ -98,8 +98,8 @@ function objTitle(o) {
     case 'exports': return `Exportations ${ofGood(a)} par mois`;
     case 'relation': return `Relation avec ${MARKETS[a].name}`;
     case 'tech': return `Amélioration au point : ${TECHS[a].name}`;
-    case 'study': { const [x, y] = String(a).split(',').map(Number); return `Étude détaillée de ${cellName(cellAt(x, y))}`; }
-    case 'building': { const b = buildingParts(a); return `${PROJECTS[b.type].name}${b.at ? ' en ' + cellName(cellAt(b.x, b.y)) : ''}`; }
+    case 'study': { const [x, y] = String(a).split(',').map(Number); return `Étude détaillée ${affDe(cityName(cellAt(x, y)))}`; }
+    case 'building': { const b = buildingParts(a); return `${PROJECTS[b.type].name}${b.at ? ' ' + atCell(cellAt(b.x, b.y)) : ''}`; }
     case 'mandate': return MANDATE.find(s => s.id === a).want;
   }
   return objDef(o).name;
@@ -372,7 +372,7 @@ function objSteps(o, taken) {
     case 'relation': out.push(actionStep('rel:' + a, `Une mission auprès de ${MARKETS[a].name}, et des livraisons tenues`, 'Relations extérieures › Missions')); break;
     case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} » : lancé le 1er janvier avec 1 équipe, rythme normal${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Arbres')); break;
     case 'prospect': out.push(actionStep('prospect', 'Une mission de géologues dans une région de plus', 'Mines › Prospection')); break;
-    case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée de ${cellName(cellAt(x, y))}`, 'Mines › Prospection')); break; }
+    case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée ${affDe(cityName(cellAt(x, y)))}`, 'Mines › Prospection')); break; }
     case 'building': {
       const b = buildingParts(a), here = p => !b.at || (p.x === b.x && p.y === b.y);
       const busy = state.projects.find(p => p.type === b.type && here(p) && ['active', 'queued', 'planned'].includes(p.status));
@@ -442,11 +442,11 @@ function programOrder(pl) {
 // cumul et place sous le plafond estimé
 function programRows(pl) {
   const carry = carryOver(), cap = nextCapEstimate(), rows = [];
-  for (const x of carry.filter(x => x.started)) rows.push({ kind: 'carry', key: 'c:' + x.p.id, p: x.p, name: x.p.name, cost: x.carry, fixed: true, ministry: x.p.ministry, where: x.p.type === 'road' ? 'piste' : cellName(x.p) });
+  for (const x of carry.filter(x => x.started)) rows.push({ kind: 'carry', key: 'c:' + x.p.id, p: x.p, name: x.p.name, cost: x.carry, fixed: true, ministry: x.p.ministry, where: x.p.type === 'road' ? 'piste' : cityName(x.p) });
   for (const k of pl.order || []) {
-    if (k.startsWith('c:')) { const x = carry.find(y => 'c:' + y.p.id === k); if (x) rows.push({ kind: 'carry', key: k, p: x.p, name: x.p.name, cost: x.carry, ministry: x.p.ministry, where: x.p.type === 'road' ? 'piste' : cellName(x.p) }); continue; }
+    if (k.startsWith('c:')) { const x = carry.find(y => 'c:' + y.p.id === k); if (x) rows.push({ kind: 'carry', key: k, p: x.p, name: x.p.name, cost: x.carry, ministry: x.p.ministry, where: x.p.type === 'road' ? 'piste' : cityName(x.p) }); continue; }
     const [, oid, ...rest] = k.split(':'), sk = rest.join(':'), o = pl.objectives.find(y => y.id === Number(oid)), s = o && (pl.steps[o.id] || []).find(y => y.key === sk);
-    if (s && s.keep) rows.push({ kind: 'step', key: k, o, s, name: s.name, cost: s.cost, ministry: s.ministry, where: cellName(cellAt(s.x, s.y)) });
+    if (s && s.keep) rows.push({ kind: 'step', key: k, o, s, name: s.name, cost: s.cost, ministry: s.ministry, where: cityName(cellAt(s.x, s.y)) });
   }
   let cum = 0;
   const paid = pl.session ? sessionPaid(pl, rows) : null;

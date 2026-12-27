@@ -166,8 +166,8 @@ function housingWeek() {
       if (!short.length && afford) durable = true;
       else if (afford) {
         for (const [g, q] of short) buyMaterials(x.c, g, 0, 0, plan * q);
-        rec.durableShort = `places en briques en ${cellName(x.c)} : ${short.map(([g]) => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))} à portée`).join(', ')} ; bâti en bois en attendant`;
-      } else rec.durableShort = rec.durableShort || `places en briques en ${cellName(x.c)} : poste logement des ménages insuffisant ; bâti en bois`;
+        rec.durableShort = `places en briques ${atCell(x.c)} : ${short.map(([g]) => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))} à portée`).join(', ')} ; bâti en bois en attendant`;
+      } else rec.durableShort = rec.durableShort || `places en briques ${atCell(x.c)} : poste logement des ménages insuffisant ; bâti en bois`;
     }
     const recipe = durable ? brickHome() : H.perPlace, unit = costOf(recipe);
     let n = Math.min(plan, Math.floor(budget / Math.max(1e-9, unit)));
@@ -176,7 +176,7 @@ function housingWeek() {
     // Des places qu'on ne peut pas bâtir faute de matériaux à portée : la demande reste, c'est le signal des marchands (et de la Société nationale)
     if (n < nWanted) for (const [g, q] of Object.entries(recipe)) buyMaterials(x.c, g, 0, 0, (nWanted - n) * q);
     if (n <= 0) {
-      rec.why = rec.why || (budget < unit ? 'poste logement des ménages insuffisant' : `matériaux à portée insuffisants en ${cellName(x.c)} (${Object.keys(recipe).map(g => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))}`).join(', ')})`);
+      rec.why = rec.why || (budget < unit ? 'poste logement des ménages insuffisant' : `matériaux à portée insuffisants ${atCell(x.c)} (${Object.keys(recipe).map(g => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))}`).join(', ')})`);
       continue;
     }
     for (const [g, q] of Object.entries(recipe)) {

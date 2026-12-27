@@ -329,7 +329,7 @@ function enterpriseInvest() {
     if (!p) continue;
     p.entType = t;
     p.name += ' (sur ses bénéfices)';
-    addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site en ${cellName(p)}, emplacement choisi par l’entreprise (près d’un entrepôt, avec des habitants à côté), financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
+    addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site ${atCell(p)}, emplacement choisi par l’entreprise (près d’un entrepôt, avec des habitants à côté), financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
       : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ)${fxS('entDoctrine') === 'mixte' ? ', choisi par l’entreprise (doctrine mixte)' : ''}.`);
   }
 }

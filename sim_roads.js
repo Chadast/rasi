@@ -41,9 +41,9 @@ function roadPoints() {
   const add = (c, name) => { if (!c) return; const p = pts.find(p => p.x === c.x && p.y === c.y); if (p) p.more = (p.more || 0) + 1; else pts.push({ x: c.x, y: c.y, name }); }; // une case, un point : sa piste sert tout ce qui s'y trouve
   for (const w of warehouses()) add(cellOf(w), w.name);
   for (const t of state.towns) add(cellAt(t.x, t.y), t.name);
-  for (const p of state.projects.filter(p => p.type === 'outpost' && p.status !== 'draft')) add(cellAt(p.x, p.y), `Avant-poste ${cellName(p)}`);
+  for (const p of state.projects.filter(p => p.type === 'outpost' && p.status !== 'draft')) add(cellAt(p.x, p.y), `Avant-poste ${dePlace(cellOf(p))}`);
   add(cellAt(state.landing.x, state.landing.y), 'Capitale');
-  for (const c of state.cells.filter(c => c.hamlet)) add(c, `Hameau ${cellName(c)}`);
+  for (const c of state.cells.filter(c => c.hamlet)) add(c, `Hameau ${dePlace(c)}`);
   for (const s of state.stages || []) add(cellAt(s.x, s.y), `Étape n° ${s.n} (${cellName(s)})`);
   for (const f of state.facilities.filter(f => !f.ruin)) add(cellOf(f), facilityName(f));
   for (const p of state.projects.filter(p => p.type !== 'road' && p.type !== 'segment' && ['active', 'queued'].includes(p.status))) add(cellAt(p.x, p.y), `Chantier : ${p.name}`);
@@ -126,7 +126,7 @@ function roadHeadFor(c) { // la case de voie (ou l'entrepôt) d'où partir : la 
 }
 function orderRoadAdd(p, l) {
   if (orderRoadAt(p, l)) return null; const c = cellAt(l.x, l.y), from = roadHeadFor(c); if (!from) return 'Une piste mène déjà ici.';
-  const r = createProject('road'); r.forOrder = p.id; r.name = `Piste vers ${cellName(c)}`; r.from = { x: from.x, y: from.y }; r.dest = { x: c.x, y: c.y }; planRoad(r);
+  const r = createProject('road'); r.forOrder = p.id; r.name = `Piste vers ${cityName(c)}`; r.from = { x: from.x, y: from.y }; r.dest = { x: c.x, y: c.y }; planRoad(r);
   if (!r.plan.length) { state.projects = state.projects.filter(x => x !== r); return 'Aucun tracé possible jusqu’à cette case.'; } return null;
 }
 // Une case changée ou retirée emporte sa piste
@@ -232,7 +232,7 @@ function launchRoad(p) {
   p.status = 'active';
   p.startDay = state.day;
   updateRoad(p);
-  const msg = `Lancement ${p.work ? `des travaux (${ROAD_WORKS[p.work].toLowerCase()})` : `de la ${p.paved ? 'route empierrée' : 'piste'}`} de ${cellName(from)} à ${cellName(p.dest)} : ${fmt(p.plan.reduce((s, x) => s + x.km, 0))} km en ${n} segments.`;
+  const msg = `Lancement ${p.work ? `des travaux (${ROAD_WORKS[p.work].toLowerCase()})` : `de la ${p.paved ? 'route empierrée' : 'piste'}`} de ${cityName(from)} à ${cityName(p.dest)} : ${fmt(p.plan.reduce((s, x) => s + x.km, 0))} km en ${n} segments.`;
   p.history.unshift({ day: state.day, msg });
   addLog(`${p.name} : ${msg}`);
   return null;
@@ -282,7 +282,7 @@ function updateRoad(r) {
     r.endDay = r.eta = state.day;
     const from = r.from ? cellAt(r.from.x, r.from.y) : cellOf(portDepot());
     const after = cartDays(from, cellAt(r.dest.x, r.dest.y));
-    const msg = `${r.work ? `Travaux finis (${ROAD_WORKS[r.work].toLowerCase()})` : `${r.paved ? 'Route empierrée' : 'Piste'} achevée`}. En charrette, de ${cellName(from)} à ${cellName(r.dest)} : ${formatTravel(r.travelBefore)} avant, ${formatTravel(after)} maintenant, et ${fmt(cartLoad(from, cellAt(r.dest.x, r.dest.y)))} t par charrette.`;
+    const msg = `${r.work ? `Travaux finis (${ROAD_WORKS[r.work].toLowerCase()})` : `${r.paved ? 'Route empierrée' : 'Piste'} achevée`}. En charrette, de ${cityName(from)} à ${cityName(r.dest)} : ${formatTravel(r.travelBefore)} avant, ${formatTravel(after)} maintenant, et ${fmt(cartLoad(from, cellAt(r.dest.x, r.dest.y)))} t par charrette.`;
     r.history.unshift({ day: state.day, msg });
     addLog(`${r.name} : ${msg}`);
     return;

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · Le nom et le code d'une case s'écrivent ensemble partout, « Kayamba (F14) » : entrepôts, ports, sites, sociétés, chantiers, pistes, parapheur ; les noms déjà donnés prennent leur code. Les listes de lieux disent « 5 bourgs » au lieu de les nommer un par un.
 - 27/12/2026 · En ville, le logement borne le niveau de vie : 3 au plus sans toit, 5 dans une maison en bois, sans limite en briques ; et une société de moins d’un an vaut ce qu’elle a coûté, et non un bénéfice deviné sur deux mois.
 - 27/12/2026 · Chaque mission rend sa réponse au parapheur, en une seule pièce : accord, contre-offre ou refus, la raison, l’offre à signer ou à discuter, et deux autres pays à qui demander la même chose.
 - 27/12/2026 · Le menu Partie mène à la page d’accueil ; la partie en cours est gardée, et « Reprendre ma partie » la rouvre au même endroit.

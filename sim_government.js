@@ -249,7 +249,7 @@ function updateDistricts() {
     const got = districtTakeStateServices(d); // lot BV4-11 : à sa naissance, le district reçoit les services de l'État sur son territoire
     state.namingDistrict = state.namingDistrict || d.id; // un à la fois : le joueur nomme le district et son chef (fenêtre ; la partie se met en pause)
     const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
-    addLog(`${d.name} : ${launch ? 'la capitale est un district dès le lancement' : `${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district`} (${fmt(districtTerritory(d).size)} cases, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
+    addLog(`${d.name} : ${launch ? 'la capitale est un district dès le lancement' : `${cityName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district`} (${fmt(districtTerritory(d).size)} cases, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
     if (got.length) addLog(`${d.name} : reçoit de l’État ${districtTakenText(got)} de son territoire ; ils sont désormais à la charge de sa caisse.`);
   }
 }
@@ -474,8 +474,8 @@ const REC_GEN = {
     const out = [];
     for (const a of housingAlerts()) out.push({ key: a.key, prio: 65, title: 'Logements pleins', text: a.text, go: a.go });
     const bare = state.cells.filter(c => c.pop >= 50 && (c.coverage || 0) < 0.5).sort((a, b) => b.pop - a.pop);
-    if (bare.length) out.push({ key: 'cover:' + bare[0].x + ':' + bare[0].y, prio: 50, title: `Administrer ${cellName(bare[0])}`,
-      text: `${fmtP(bare[0].pop)} habitants vivent en ${cellName(bare[0])} hors de la présence de l’État (couverture ${fmt((bare[0].coverage || 0) * 100)} %) : ils ne paient pas l’impôt. Un poste de police y porterait l’administration.${bare.length > 1 ? ` ${fmt(bare.length - 1)} autre${bare.length > 2 ? 's' : ''} case${bare.length > 2 ? 's' : ''} dans ce cas.` : ''}`, go: goTo('construction') });
+    if (bare.length) out.push({ key: 'cover:' + bare[0].x + ':' + bare[0].y, prio: 50, title: `Administrer ${cityName(bare[0])}`,
+      text: `${fmtP(bare[0].pop)} habitants vivent ${atCell(bare[0])} hors de la présence de l’État (couverture ${fmt((bare[0].coverage || 0) * 100)} %) : ils ne paient pas l’impôt. Un poste de police y porterait l’administration.${bare.length > 1 ? ` ${fmt(bare.length - 1)} autre${bare.length > 2 ? 's' : ''} case${bare.length > 2 ? 's' : ''} dans ce cas.` : ''}`, go: goTo('construction') });
     return out;
   },
   health: () => {
@@ -651,7 +651,7 @@ const DOSSIER_TYPES = {
       if (!best) return null;
       const S = railSpec(best.a, best.b), cost = Object.entries(S.materials).reduce((t, [g, q]) => t + q * importParity(g), 0) + S.labor.N.monthMen * WAGES.N + S.labor.Q.monthMen * WAGES.Q;
       return {
-        title: `Chemin de fer ${cellName(cellAt(best.a.x, best.a.y))} – ${cellName(cellAt(best.b.x, best.b.y))}`,
+        title: `Chemin de fer ${cityName(cellAt(best.a.x, best.a.y))} – ${cityName(cellAt(best.b.x, best.b.y))}`,
         text: `${fmt(best.t)} t ont circulé le mois dernier entre ces deux cases. Une ligne de ${fmt(S.km)} km (${S.path.length} gares${S.pass ? ', double locomotive au col' : ''}) les porterait bien moins cher que les charrettes.`,
         cost: cost + RAIL.capital, delay: 'un chantier de plusieurs mois',
         effect: `Chantier : ${fmt(S.materials.rails)} t de rails (Irin), ${fmt(S.materials.sawnWood)} t de planches, ${fmt(S.materials.limestone)} t de calcaire, ${fmtP(S.labor.N.monthMen)} mois-hommes ; puis une compagnie au capital de ${fmt(RAIL.capital)}.`,
@@ -661,7 +661,7 @@ const DOSSIER_TYPES = {
     },
     accept: d => {
       const S = railSpec(d.data.a, d.data.b);
-      const p = newProjectRecord({ type: 'railLine', name: `Chemin de fer ${placeName(cellAt(d.data.a.x, d.data.a.y))} – ${placeName(cellAt(d.data.b.x, d.data.b.y))}`, ministry: 'transport',
+      const p = newProjectRecord({ type: 'railLine', name: `Chemin de fer ${cityName(cellAt(d.data.a.x, d.data.a.y))} – ${cityName(cellAt(d.data.b.x, d.data.b.y))}`, ministry: 'transport',
         x: d.data.a.x, y: d.data.a.y, path: S.path, km: S.km, pass: S.pass, materials: S.materials, labor: S.labor });
       state.projects.push(p);
       const err = launchProject(p);
@@ -687,17 +687,17 @@ const DOSSIER_TYPES = {
       const km = R.plan.reduce((t, x) => t + x.km, 0), cost = R.plan.reduce((t, x) => t + Object.entries(x.materials).reduce((u, [g, q]) => u + q * marketPrice(g), 0) + Object.entries(x.labor).reduce((u, [q, l]) => u + l.monthMen * WAGES[q], 0), 0);
       const kind = paved ? 'une route empierrée' : 'une piste', who = e.labels.slice(0, 3).join(', ') + (e.labels.length > 3 ? ` et ${fmtP(e.labels.length - 3)} autres` : '');
       return {
-        title: `${paved ? 'Route empierrée' : 'Piste'} vers ${cellName(dest)} pour les machines`,
-        text: `${who} attend${e.labels.length > 1 ? 'ent' : ''} une machine dont la pièce la plus lourde pèse ${fmt(e.piece)} t ; en ${cellName(dest)}, une charrette ne porte que ${fmt(cellHeavyCap(dest))} t. Les chantiers refusés ne se retentent qu'au bout de 6 mois.`,
+        title: `${paved ? 'Route empierrée' : 'Piste'} vers ${cityName(dest)} pour les machines`,
+        text: `${who} attend${e.labels.length > 1 ? 'ent' : ''} une machine dont la pièce la plus lourde pèse ${fmt(e.piece)} t ; ${atCell(dest)}, une charrette ne porte que ${fmt(cellHeavyCap(dest))} t. Les chantiers refusés ne se retentent qu'au bout de 6 mois.`,
         cost, delay: `un chantier de ${fmt(km)} km`,
-        effect: `Tracer ${kind} de ${fmt(km)} km depuis ${cellName(from)} (${R.plan.length} segment${R.plan.length > 1 ? 's' : ''}) : une charrette y portera ${fmt(paved ? CART_SURFACE.paved.load : CART_SURFACE.track.load)} t.`,
+        effect: `Tracer ${kind} de ${fmt(km)} km depuis ${cityName(from)} (${R.plan.length} segment${R.plan.length > 1 ? 's' : ''}) : une charrette y portera ${fmt(paved ? CART_SURFACE.paved.load : CART_SURFACE.track.load)} t.`,
         refusal: 'Ces sites gardent leur vieille technique.',
         groups: {}, noPenalty: true, data: { from: R.from, dest: R.dest, paved },
       };
     },
     accept(d) {
       const tpl = PROJECTS.road, dest = cellAt(d.data.dest.x, d.data.dest.y);
-      const p = newProjectRecord({ type: 'road', name: `${d.data.paved ? 'Route empierrée' : 'Piste'} vers ${cellName(dest)}`, ministry: tpl.ministry, x: d.data.from.x, y: d.data.from.y, from: d.data.from, dest: d.data.dest, paved: d.data.paved, segments: [], plan: [], route: [] });
+      const p = newProjectRecord({ type: 'road', name: `${d.data.paved ? 'Route empierrée' : 'Piste'} vers ${cityName(dest)}`, ministry: tpl.ministry, x: d.data.from.x, y: d.data.from.y, from: d.data.from, dest: d.data.dest, paved: d.data.paved, segments: [], plan: [], route: [] });
       planRoad(p);
       state.projects.push(p);
       const err = launchProject(p);
@@ -753,8 +753,8 @@ const DOSSIER_TYPES = {
       const c = state.cells.find(x => x.hamlet && x.coverage <= 0.5 && !districtOf(x) && !state.offices.some(o => o.x === x.x && o.y === x.y)); // lot BV4-11 : pas sur un territoire de district
       if (!c) return null;
       return {
-        title: `Hameau non administré en ${cellName(c)}`,
-        text: `${fmtP(c.pop)} habitant${c.pop >= 2 ? 's vivent' : ' vit'} en ${cellName(c)}, hors de toute administration.`,
+        title: `Hameau non administré ${atCell(c)}`,
+        text: `${fmtP(c.pop)} habitant${c.pop >= 2 ? 's vivent' : ' vit'} ${atCell(c)}, hors de toute administration.`,
         cost: 500, delay: 'immédiat',
         effect: `Ouvrir un poste de police (${fmt(OFFICE_TYPES.police.opexMonth)} par mois) : couverture pleine dans un rayon de ${fmt(OFFICE_TYPES.police.fullKm)} km.`,
         refusal: 'Le hameau vit comme si l’État n’existait pas ; ses habitants s’en détournent.',

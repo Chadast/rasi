@@ -23,7 +23,7 @@ function setWard(o, k, on) {
   const L = wardsOf(o); if (on === L.includes(k)) return null;
   o.wards = on ? [...L, k] : L.filter(x => x !== k);
   updateLabor(); wardCover();
-  addLog(`Hôpital de ${placeName(cellAt(o.x, o.y))} : le service ${WARDS[k].of} ${on ? 'ouvre' : 'ferme'}.`);
+  addLog(`Hôpital de ${cityName(cellAt(o.x, o.y))} : le service ${WARDS[k].of} ${on ? 'ouvre' : 'ferme'}.`);
   return null;
 }
 // La part des malades d'une case qu'un service peut prendre : à portée (pleine à 10 km, nulle à 30), dans la limite de ses places. Un service fermé ici envoie ses malades à l'hôpital

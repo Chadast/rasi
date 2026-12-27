@@ -47,7 +47,7 @@ const isWorkshop = def => !!def.crew;
 const crewsOf = (def, staff) => Math.min(...Object.keys(def.crew).map(q => (staff[q] || 0) / def.crew[q]));
 const siteOutputMonth = (def, staff = def.start) => isWorkshop(def) ? def.crewOutputMonth * crewsOf(def, staff) : def.perWorkerMonth * (staff.N || 0);
 const facilitiesAt = c => state.facilities.filter(f => f.x === c.x && f.y === c.y);
-const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLowerCase() : FACILITIES[f.type].name} ${dePlace(cellAt(f.x, f.y))}${siteRank(f)}`; // « Pêcherie d’Uzola », « Pêcherie d’Uzola 2 »
+const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLowerCase() : FACILITIES[f.type].name} ${dePlace(cellAt(f.x, f.y), siteRank(f))}`; // « Pêcherie d’Uzola (E16) », « Pêcherie d’Uzola 2 (E16) »
 // Le rang d'un site parmi ceux du même métier sur la même case, du plus ancien au plus récent ; le premier n'en porte pas
 const siteRank = f => { let n = 1; for (const x of state.facilities) if (x !== f && x.type === f.type && x.x === f.x && x.y === f.y && x.id < f.id) n++; return n > 1 ? ' ' + n : ''; };
 // Postes d'un site selon son niveau d'agrandissement
@@ -260,7 +260,7 @@ function openFacility(p, type) {
   for (const q of staffKeys(def)) f.workers[q] = 0;
   // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
   const shared = state.facilities.some(o => o.depotId === d.id);
-  if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
+  if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${dePlace(cellOf(f))}` : facilityName(f);
   state.facilities.push(f);
   adoptStandards(f); // lot V4I-1 : les recherches du standard du pays, à pratique 1
   const comp = siteHa(type) * fxA('compensationPerHa'); // régime foncier (Intérieur) : indemnité aux cultivateurs, par hectare d'emprise
@@ -270,14 +270,14 @@ function openFacility(p, type) {
     const firm = firmById(p.firmId);
     f.firm = firm.firmId || firm.id;
     if (MINE_ORE[type]) grantOpen(f, firm, p.grant);
-    if (firm.profile) { (firm.plants = firm.plants || []).push(f.id); addLog(`${firm.name} ouvre ${FACILITIES[type].name.toLowerCase()} en ${cellName(f)}, intégrée à sa chaîne.`); return; } // une usine d'un conglomérat (12 décembre 2026)
+    if (firm.profile) { (firm.plants = firm.plants || []).push(f.id); addLog(`${firm.name} ouvre ${FACILITIES[type].name.toLowerCase()} ${atCell(f)}, intégrée à sa chaîne.`); return; } // une usine d'un conglomérat (12 décembre 2026)
     firm.facilityId = f.id;
     // Mise en service : les échéances du prêt et le décompte des mois de pertes commencent. Un ranch attend son cheptel : sa période de grâce
     // ne commence qu'à l'arrivée des bêtes (receiveStartHerd), pas à la fin du chantier
     if (def.special === 'ranch') { firm.commissionedDay = null; firm.loanStartDay = null; firm.awaitHerd = true; }
     else { firm.commissionedDay = state.day; firm.loanStartDay = state.day; firm.loanPayment = privateMonthlyPayment(firm.loan); }
     firm.lossMonths = 0; firm.monthMargin = 0;
-    addLog(`${firm.name} ouvre son site en ${cellName(f)}, sur un prêt de l’épargne de ${fmt(firm.loan)}.`);
+    addLog(`${firm.name} ouvre son site ${atCell(f)}, sur un prêt de l’épargne de ${fmt(firm.loan)}.`);
     return;
   }
   // L'entreprise publique du thème reçoit du Trésor son fonds de roulement : trois mois de salaires du site
@@ -670,7 +670,7 @@ function produce() {
         if (f.fullWeeks >= TECH_IDLE_WEEKS) { f.techIdle = true; f.idleWhy = 'stock'; addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans place pour sa production (stock du site plein), les ouvriers passent au chômage technique (non payés, postes gardés).`); }
       } else f.fullWeeks = 0;
       // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
-      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / (SPACE.forestTPerHa * tk.forestT) * (forestRuleHeld(cf) ? fxM('forestDepletion') : 1); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
+      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / (SPACE.forestTPerHa * tk.forestT) * (forestRuleHeld(cf) ? fxM('forestDepletion') : 1); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt ${affDe(cityName(cf))} est entièrement coupée : la case est défrichée.`); } }
       if (MINE_ORE[f.type] && out > 0) { const was = depositLeft(cf); cf.mined = (cf.mined || 0) + out * GOODS[og].tons; if (was > 0 && depositLeft(cf) <= 1e-6) { addLog(`Le gisement ${dePlace(cf)} est épuisé.`); pushEvent('spent:' + idx(cf.x, cf.y), 2, `Le gisement ${dePlace(cf)} est épuisé : ses mines n’ont plus rien à tirer.`, goTo('mines', 'Mines et carrières')); } }
       if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); F.wk = (F.wk || 0) + out * GOODS.fish.tons; }
     }

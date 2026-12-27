@@ -620,7 +620,7 @@ function districtOpenOffice(p) {
   districtHire(o);
   computeCoverage();
   const [got, all] = officePosts(o);
-  if (d) addLog(`${d.name} : ${SERVICE_NAME[type]} ouvert à ${cellName(o)}, ${fmt(got)} postes pourvus sur ${fmt(all)}.`);
+  if (d) addLog(`${d.name} : ${SERVICE_NAME[type]} ouvert à ${cityName(o)}, ${fmt(got)} postes pourvus sur ${fmt(all)}.`);
 }
 // Lot C : le bureau de l'état civil où s'installe le cadastre : celui qui l'abrite déjà, sinon le plus peuplé du territoire (de l'État, ou d'un district et ouvert)
 function districtCadastreHost(d) {
@@ -670,10 +670,10 @@ function districtBuildServices(d) {
   if (districtProjects(d).some(p => ((PROJECTS[p.type] || {}).effect || {}).office)) return;
   const next = districtServiceNeeds(d)[0];
   if (!next) { S.waitSince = null; return; }
-  const label = `${SERVICE_NAME[next.type]} à ${cellName(next.c)}`, tpl = PROJECTS[next.type] || null;
+  const label = `${SERVICE_NAME[next.type]} à ${cityName(next.c)}`, tpl = PROJECTS[next.type] || null;
   const wait = (kind, need, have, why) => { S.wait = { type: next.type, label, kind, need, have, why: why || null }; S.waitSince = S.waitSince || state.day; };
   const closed = districtOffices(d).find(o => !o.open && SERVICE_ORDER.indexOf(o.type) <= SERVICE_ORDER.indexOf(next.type)); // V4A-0 : un service fermé plus loin dans l'ordre ne bloque pas celui qui le précède
-  if (closed) { wait('closed', 0, 0, `${SERVICE_NAME[closed.type]} de ${cellName(closed)} fermé : il rouvre d’abord`); return; }
+  if (closed) { wait('closed', 0, 0, `${SERVICE_NAME[closed.type]} ${affDe(cityName(closed))} fermé : il rouvre d’abord`); return; }
   const stop = districtStop(d);
   if (stop) { wait('stop', 0, 0, stop); return; }
   const rev = districtIncome(d), needRev = (districtLoanPay(d) + districtRoadCost(d) + districtServicesCost(d) + serviceCost(next.type)) * DISTRICT.serviceMargin;
@@ -686,7 +686,7 @@ function districtBuildServices(d) {
     districtHire(o); districtStaffRecount();
     const [got, all] = officePosts(o);
     S.waitSince = null;
-    addLog(`${d.name} : ${districtCadastreOffices(d).length > 1 ? 'un bureau de plus du cadastre' : 'cadastre ouvert'} dans l’état civil de ${cellName(o)}, ${fmt(got)} postes pourvus sur ${fmt(all)}.`);
+    addLog(`${d.name} : ${districtCadastreOffices(d).length > 1 ? 'un bureau de plus du cadastre' : 'cadastre ouvert'} dans l’état civil ${affDe(cityName(o))}, ${fmt(got)} postes pourvus sur ${fmt(all)}.`);
     return;
   }
   const p = newProjectRecord({ type: next.type, name: tpl.name, ministry: tpl.ministry, x: next.c.x, y: next.c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
@@ -701,7 +701,7 @@ function districtBuildServices(d) {
 // Fermeture : le dernier service ouvert ferme, son personnel part ; il n'a plus d'effet ni de coût
 function districtCloseOffice(d, o, why) {
   o.open = false; o.staff = {}; o.closedDay = state.day;
-  addLog(`${d.name} : ${SERVICE_NAME[o.type]} de ${cellName(o)} fermé faute de recettes (${why}).`);
+  addLog(`${d.name} : ${SERVICE_NAME[o.type]} ${affDe(cityName(o))} fermé faute de recettes (${why}).`);
 }
 // Soin : 20 kg de savon par mois, pris dans les entrepôts les plus proches du port comme ceux des dispensaires de l'État, payés au vendeur sur la caisse
 function districtSoap(d, o) {
@@ -746,7 +746,7 @@ function districtServicesMonth(d) {
     if (districtIncome(d) >= (districtLoanPay(d) + run) * DISTRICT.serviceMargin && d.cash - districtReserve(d) >= run * 1.5) {
       shut.open = true; shut.staff = {}; shut.paid = state.day; shut.soap = true;
       districtHire(shut); districtStaffRecount();
-      addLog(`${d.name} : ${SERVICE_NAME[shut.type]} de ${cellName(shut)} rouvert, les recettes le permettent de nouveau.`);
+      addLog(`${d.name} : ${SERVICE_NAME[shut.type]} ${affDe(cityName(shut))} rouvert, les recettes le permettent de nouveau.`);
     }
   }
 }
@@ -765,7 +765,7 @@ function districtServicesProgram(d) {
     const plan = projectPlan(q);
     at += 1 + Math.ceil(plan.minWeeks / WEEKS_PER_MONTH);
     const months = clamp(12 - (at - monthsToJan), 0, 12);
-    items.push({ market: `${SERVICE_NAME[n.type]} à ${cellName(n.c)}`, type: n.type, n: 1, unit: plan.total, haul: plan.haul });
+    items.push({ market: `${SERVICE_NAME[n.type]} à ${cityName(n.c)}`, type: n.type, n: 1, unit: plan.total, haul: plan.haul });
     cost += plan.total; run12 += serviceCost(n.type) * months;
   }
   return { items, cost, run12, runMonth };
@@ -785,7 +785,7 @@ function districtTownProgram(d, growth = 1) {
   let cost = 0;
   for (const c of districtFullCells(d, growth)) {
     const unit = projectPlan({ type: 'town', district: true, status: 'draft', x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 });
-    items.push({ market: `bourg de ${cellName(c)}`, type: 'town', n: 1, unit: unit.total, haul: unit.haul });
+    items.push({ market: `bourg ${affDe(cityName(c))}`, type: 'town', n: 1, unit: unit.total, haul: unit.haul });
     cost += unit.total;
   }
   return { items, cost };
@@ -796,12 +796,12 @@ function districtAskGrant(d, c, need, have, haul = 0) {
   const T = d.town, amount = Math.ceil(need - have), per = Math.ceil(amount / DISTRICT.grantInstalments);
   const id = state.nextId++;
   state.dossiers.push({ id, type: 'districtGrant', ministry: 'interior', day: state.day, until: 0, cost: amount, noPenalty: true, groups: {}, data: { districtId: d.id, x: c.x, y: c.y, amount },
-    title: `Demande de dotation : bourg de ${cellName(c)} (${d.name})`,
-    text: `${d.name} a une case pleine à ${cellName(c)} (${fmt(c.pop)} habitants pour ${fmt(lotsAt(c))} lots) et veut y tracer un bourg, « Premier urbanisme ». Le devis, avec la marge de sécurité, est de ${fmt(need)}${haul > 0 ? `, dont ${fmt(haul)} de charrettes : une route le ferait baisser` : ''} ; sa caisse libre n’en a que ${fmt(have)}. Il demande le manque, ${fmt(amount)}.`,
+    title: `Demande de dotation : bourg ${affDe(cityName(c))} (${d.name})`,
+    text: `${d.name} a une case pleine à ${cityName(c)}, ${fmt(c.pop)} habitants pour ${fmt(lotsAt(c))} lots, et veut y tracer un bourg, « Premier urbanisme ». Le devis, avec la marge de sécurité, est de ${fmt(need)}${haul > 0 ? `, dont ${fmt(haul)} de charrettes : une route le ferait baisser` : ''} ; sa caisse libre n’en a que ${fmt(have)}. Il demande le manque, ${fmt(amount)}.`,
     effect: `Accorder : le Trésor verse ${fmt(amount)} à la caisse du district en ${fmt(DISTRICT.grantInstalments)} fois (environ ${fmt(per)} à chaque changement de mois) ; le chantier part dès que la caisse couvre le devis. Refuser : le district attend d’avoir l’argent et ne redemande pas avant ${fmt(Math.round(DISTRICT.askRefusedDays / 30.44))} mois.`,
     delay: `${fmt(DISTRICT.grantInstalments)} mois`, refusal: 'Le district attend son argent ; les habitants restent mal logés.', acceptLabel: 'Accorder', refuseLabel: 'Refuser' });
   T.ask = { dossier: id, day: state.day, amount };
-  addLog(`Dossier du ministère ${duMinistere('interior')} : demande de dotation ${ofPlace(d.name)} pour un bourg à ${cellName(c)} (${fmt(amount)}).`);
+  addLog(`Dossier du ministère ${duMinistere('interior')} : demande de dotation ${ofPlace(d.name)} pour un bourg à ${cityName(c)} (${fmt(amount)}).`);
 }
 // Le Gouverneur décide (appelé par decideDossier) : accorder = six versements ; refuser = pas de nouvelle demande avant 6 mois
 function decideDistrictGrant(dos, accept) {
@@ -836,7 +836,7 @@ function districtTownMonth(d) {
     if (open) { state.dossiers = state.dossiers.filter(x => x !== open); T.ask = null; }
     return;
   }
-  const tpl = PROJECTS.town, label = `bourg de ${cellName(c)}`;
+  const tpl = PROJECTS.town, label = `bourg ${affDe(cityName(c))}`;
   const p = newProjectRecord({ type: 'town', name: tpl.name, ministry: tpl.ministry, x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
   const stop = districtStop(d);
   if (stop) { T.wait = { label, kind: 'stop', why: stop }; T.since = T.since || state.day; return; }
@@ -985,7 +985,7 @@ function districtAlerts() {
   }
   for (const d of state.districts || []) { // lot B : un service fermé faute de recettes
     const shut = districtOffices(d).filter(o => !o.open);
-    if (shut.length) out.push({ key: 'dsvc:' + d.id, level: 2, text: `${d.name} a fermé ${shut.length > 1 ? fmt(shut.length) + ' services' : 'un service'} faute de recettes : ${shut.map(o => `${SERVICE_NAME[o.type]} de ${cellName(o)}`).join(', ')}.`, go: goTo('districts'),
+    if (shut.length) out.push({ key: 'dsvc:' + d.id, level: 2, text: `${d.name} a fermé ${shut.length > 1 ? fmt(shut.length) + ' services' : 'un service'} faute de recettes : ${shut.map(o => `${SERVICE_NAME[o.type]} ${affDe(cityName(o))}`).join(', ')}.`, go: goTo('districts'),
       grp: { id: 'dsvc', noun: 'districts qui ont fermé un service faute de recettes', name: d.name } });
   }
   return out;

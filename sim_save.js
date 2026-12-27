@@ -400,11 +400,29 @@ function migrateParcsCharrettes() {
 function migrateNomsDeLieux() {
   namePlaces();
   const cellOfCode = (l, n) => cellAt('ABCDEFGHIJKLMNOPQRST'.indexOf(l), Number(n) - 1);
-  const rename = (name, own) => String(name || '').replace(/ ([A-T])(\d{1,2})(?=$| \d| \()/g, (all, l, n) => { const c = cellOfCode(l, n); return c && isLandCell(c) && (!own || c === own) ? ' ' + dePlace(c) : all; });
+  const rename = (name, own) => String(name || '').replace(/ ([A-T])(\d{1,2})( \d+)?(?=$| \()/g, (all, l, n, k) => { const c = cellOfCode(l, n); return c && isLandCell(c) && (!own || c === own) ? ' ' + dePlace(c, k || '') : all; });
   let n = 0;
   for (const d of state.depots || []) { const v = rename(d.name, cellAt(d.x, d.y)); if (v !== d.name) { d.name = v; n++; } }
   for (const x of state.firms || []) { const v = rename(x.name); if (v !== x.name) { x.name = v; n++; } }
   addLog(`Les cases habitées ou bâties reçoivent un nom de lieu${n ? ` ; ${fmt(n)} entrepôts, ports et sociétés prennent le nom du leur` : ''}.`);
+}
+// 27 décembre 2026 : le nom et le code d'une case s'écrivent ensemble ; les noms déjà donnés reçoivent leur code, « Entrepôt d’Uzola 2 (E16) »
+function migrateNomsEtCodes() {
+  const cells = state.cells.filter(c => c.place).sort((a, b) => b.place.length - a.place.length); if (!cells.length) return;
+  const byPlace = Object.fromEntries(cells.map(c => [c.place, c])), re = new RegExp(`((?:d’|de |vers |[:–] )(${cells.map(c => c.place).join('|')})(?: \\d+)?)(?= [(–]|, |$)(?! \\([A-T]\\d)`, 'g');
+  const add = n => String(n || '').replace(re, (all, x, pl) => `${x} (${cellName(byPlace[pl])})`);
+  const code = n => String(n || '').replace(/ ([A-T])(\d{1,2})( \d+)?(?= \((?:niveau|\d|\+))/g, (all, l, y, k) => { const c = cellAt('ABCDEFGHIJKLMNOPQRST'.indexOf(l), Number(y) - 1); return c && isLandCell(c) ? ' ' + dePlace(c, k || '') : all; });
+  const bare = o => { const m = /^(.*[^ ]) ([A-T]\d{1,2})( \(.*)?$/.exec(o.name || ''), c = m && o.x !== undefined ? cellAt(o.x, o.y) : null; return c && isLandCell(c) && cellName(c) === m[2] ? `${m[1]} ${dePlace(c)}${m[3] || ''}` : o.name; };
+  const bare2 = t => { const c = cellAt(t.x, t.y), m = /^Bourg de ([A-T]\d{1,2})(.*)$/.exec(t.name || ''); return m && c && c.place && cellName(c) === m[1] ? `Bourg ${dePlace(c)}${m[2]}` : t.name; };
+  let n = 0; const put = (o, v) => { if (v !== o.name) { o.name = v; n++; } };
+  for (const d of state.depots || []) { put(d, bare(d)); put(d, add(d.name)); }
+  for (const x of state.firms || []) if (!/^Compagnie /.test(x.name)) put(x, add(x.name));
+  for (const p of state.projects || []) put(p, add(code(p.name)));
+  // les bourgs, et ce qui les désigne par leur nom
+  const T = {}; for (const t of state.towns || []) { const v = bare2(t); if (v !== t.name) { T[t.name] = v; t.name = v; n++; } }
+  for (const p of state.projects || []) { if (T[p.linkTown]) p.linkTown = T[p.linkTown]; for (const [a, b] of Object.entries(T)) if (p.name && p.name.endsWith(' : ' + a)) p.name = p.name.slice(0, -a.length) + b; }
+  for (const a of agencies()) for (const it of Array.isArray(a.items) ? a.items : []) if (T[it.link]) it.link = T[it.link];
+  if (n) addLog(`Le nom et le code d’une case s’écrivent désormais ensemble : ${fmt(n)} entrepôts, sociétés et chantiers prennent leur code.`);
 }
 function migrateNomsAteliers() {
   for (const a of state.ateliers || []) { const F = ATELIERS.founders.find(x => x.id === a.id); if (!F || a.name === F.name) continue; const old = a.name; a.name = F.name; const z = (state.centrales && state.centrales.sites || []).find(s => s.atelier === a.id); if (z) z.name = F.name; addLog(`${old} prend le nom de ${F.name}.`); }
@@ -529,7 +547,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 124; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 125; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -617,6 +635,7 @@ function applyState(s) {
   migrateDefenseR13b();
   migrateTechKeys();
   if (fromVersion < 124) migrateOffice();
+  if (fromVersion < 125) migrateNomsEtCodes();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

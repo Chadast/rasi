@@ -752,7 +752,7 @@ function jvTry() {
   const b = out.sort((x, y) => y.v - x.v)[0]; if (!b) return false; const names = affList(b.jv.map(id => btpFirm(id).name)), what = FACILITIES[b.type].name.toLowerCase();
   if (CONCESSION.types.includes(b.type) && !fxS('concessionAuto', false)) { // un gisement : il faut l'accord du ministère
     const N = MINE_ORE[b.type] ? grantAsk(b.type, b.c) : 0, m = siteMinistry(b.type);
-    state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0, title: `Demande de concession : ${what} en ${cellName(b.c)}${N ? `, ${fmt(N)} niveaux` : ''}`,
+    state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0, title: `Demande de concession : ${what} ${atCell(b.c)}${N ? `, ${fmt(N)} niveaux` : ''}`,
       text: `${names} ${b.jv.length > 1 ? 'veulent' : 'veut'} ouvrir ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}, tenue par quelqu’un du métier, pour servir d’abord ${b.jv.length > 1 ? 'leurs' : 'ses'} chantiers.`, effect: N ? `Elle pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans, et verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor.` : `Une ${what} privée ${dePlace(b.c)}.`,
       cost: 0, delay: 'chantier privé, sans file des Travaux publics', refusal: `Les entreprises attendent ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander.`, acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type: b.type, x: b.c.x, y: b.c.y, n: N, jv: b.jv } });
     addLog(`${names} ${b.jv.length > 1 ? 'demandent' : 'demande'} une concession pour ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}.`); return true;

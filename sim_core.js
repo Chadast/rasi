@@ -31,8 +31,13 @@ function placeName(c) {
   for (let i = 2; used.has(n); i++) n = pick(S.start) + pick(S.end) + ' ' + ['', '', 'II', 'III', 'IV', 'V'][Math.min(i, 5)];
   return (c.place = n);
 }
-const dePlace = c => { const n = placeName(c); return /^[AEIOUÉÈÊ]/.test(n) ? `d’${n}` : `de ${n}`; }; // « de Kilo », « d’Oyora »
-const placeLabel = c => c && c.place ? `${c.place} (${cellName(c)})` : c ? cellName(c) : '';      // « Kilo (G17) », ou le code seul
+// Le nom et le code vont toujours ensemble (27 décembre 2026, demande de l'auteur) : « d’Uzola 2 (E16) » ; rang : le numéro d'un deuxième entrepôt ou site sur la même case
+const dePlace = (c, rank = '') => { const n = placeName(c); return `${/^[AEIOUÉÈÊ]/.test(n) ? 'd’' : 'de '}${n}${rank} (${cellName(c)})`; };
+const deOnly = c => { const n = placeName(c); return /^[AEIOUÉÈÊ]/.test(n) ? `d’${n}` : `de ${n}`; };   // sans le code : un nom de compagnie
+const placeOf = c => c ? c.place || (cellAt(c.x, c.y) || {}).place || '' : '';
+const atCell = c => placeOf(c) ? `à ${placeOf(c)} (${cellName(c)})` : 'en ' + cellName(c);             // « à Kilo (G17) », ou « en G17 »
+const codeBeside = o => (o.name || '').includes(`(${cellName(o)})`) ? '' : ` <small>${cellName(o)}</small>`; // le code à côté d'un nom qui ne le porte pas
+const placeLabel = c => placeOf(c) ? `${placeOf(c)} (${cellName(c)})` : c ? cellName(c) : '';      // « Kilo (G17) », ou le code seul
 // Chaque semaine : les cases où quelqu'un s'est installé reçoivent leur nom
 function namePlaces() {
   const at = new Set();

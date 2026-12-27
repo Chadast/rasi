@@ -47,9 +47,9 @@ function defenseNeeds() {
   }
   // Lot R13b : un poste frontière de plus par pays frontalier, avec sa garnison et sa brigade des Douanes
   for (const o of state.offices) if (o.type === 'borderPost') {
-    const country = borderCountryOf(o), nm = `${cellName(o)} (face à ${BORDER_COUNTRIES[country].name})`;
+    const country = borderCountryOf(o), nm = `${cityName(o)}, face à ${BORDER_COUNTRIES[country].name}`;
     add({ key: `customs:post:${country}`, corps: 'customs', kind: 'post', rankId: 'customsBorder', x: o.x, y: o.y, country, label: `Douane du poste frontière ${nm}` });
-    posts.push({ key: `troops:post:${country}`, x: o.x, y: o.y, country, at: `${cellName(o)}, face à ${BORDER_COUNTRIES[country].name}` });
+    posts.push({ key: `troops:post:${country}`, x: o.x, y: o.y, country, at: `${cityName(o)}, face à ${BORDER_COUNTRIES[country].name}` });
   }
   armyNeeds(add, posts);
   gendarmeNeeds(add);
@@ -61,14 +61,14 @@ function defenseNeeds() {
   if (fxA('fishQuota') > 0) {
     const cells = fishedCells().slice().sort(byYX);
     const cands = [...allPorts().map(P => depotById(P.depotId)).filter(Boolean).map(d => ({ x: d.x, y: d.y, name: d.name })),
-      ...cells.map(c => ({ x: c.x, y: c.y, name: `la plage de ${cellName(c)}` }))];
+      ...cells.map(c => ({ x: c.x, y: c.y, name: `la plage ${affDe(cityName(c))}` }))];
     for (const b of coverBases(cells, cands, DEFENSE.corps.fishing.reach)) add({ key: `fishing:${b.x},${b.y}`, corps: 'fishing', kind: 'fishBase', rankId: 'fishing', x: b.x, y: b.y, cells: b.cells, staff: { Q: 1, N: DEFENSE.corps.fishing.staff.N + Math.floor(state.facilities.filter(f => f.type === 'fishery' && !f.ruin && b.cells.includes(defenseCellKey(f))).length / DEFENSE.fisheriesPerGuard) }, label: `Gardes-pêche de ${b.name}` });
   }
   if (chosenOption('agriculture', 'forets') !== 'libre') {
     const seen = new Set(), cells = [];
     for (const f of state.facilities) if (f.type === 'logging' && !f.ruin) { const c = cellOf(f); if (!seen.has(c)) { seen.add(c); cells.push(c); } }
     cells.sort(byYX);
-    for (const b of coverBases(cells, cells.map(c => ({ x: c.x, y: c.y, name: cellName(c) })), DEFENSE.corps.forest.reach)) add({ key: `forest:${b.x},${b.y}`, corps: 'forest', kind: 'forestPost', rankId: 'forest', x: b.x, y: b.y, cells: b.cells, staff: { Q: 1, N: DEFENSE.corps.forest.staff.N + Math.floor(cells.filter(c => b.cells.includes(defenseCellKey(c))).reduce((t, c) => t + forestHa(c), 0) / DEFENSE.forestHaPerGuard) }, label: `Gardes forestiers de ${b.name}` });
+    for (const b of coverBases(cells, cells.map(c => ({ x: c.x, y: c.y, name: cityName(c) })), DEFENSE.corps.forest.reach)) add({ key: `forest:${b.x},${b.y}`, corps: 'forest', kind: 'forestPost', rankId: 'forest', x: b.x, y: b.y, cells: b.cells, staff: { Q: 1, N: DEFENSE.corps.forest.staff.N + Math.floor(cells.filter(c => b.cells.includes(defenseCellKey(c))).reduce((t, c) => t + forestHa(c), 0) / DEFENSE.forestHaPerGuard) }, label: `Gardes forestiers de ${b.name}` });
   }
   return out;
 }

@@ -165,7 +165,7 @@ function ensureMarket(c, shops = MARKET.townShops, depots = 0, homes = 0) {
   return state.markets[k] = state.markets[k] || { key: k, x: c.x, y: c.y, shops, homes, depots, shopQueue: [], homeQueue: [], depotQueue: [], unservedWeek: 0, unservedMonth: 0, unservedHist: [], salesWeek: 0, tradeWeek: {}, tradeHist: [], supplyWeek: {}, supplyHist: [] };
 }
 const marketCell = m => cellAt(m.x, m.y);
-const marketName = m => isCapital(marketCell(m)) ? 'marché de la capitale' : `marché de ${(townsAt(marketCell(m))[0] || { name: cellName(marketCell(m)) }).name}`;
+const marketName = m => isCapital(marketCell(m)) ? 'marché de la capitale' : `marché ${affDe(cityName(marketCell(m)))}`;
 const merchantsAt = m => (state.merchants || []).filter(x => x.market === m.key);
 const placesUsedShops = m => merchantsAt(m).reduce((t, x) => t + (x.shops || 0), 0);
 const placesUsedDepots = m => merchantsAt(m).reduce((t, x) => t + (x.depots || 0), 0);

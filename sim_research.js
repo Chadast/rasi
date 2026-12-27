@@ -529,12 +529,12 @@ function projectDeliveryError(p) {
   const c = cellAt(p.x, p.y), k = c && Object.keys(projectMachines(p)).filter(x => !machineDeliverable(x, c)).sort((a, b) => machineOf(b).piece - machineOf(a).piece)[0];
   if (!k) return null;
   const t = machineOf(k).piece;
-  return `${machineOf(k).name[0].toUpperCase() + machineOf(k).name.slice(1)} (« ${TECHS[k].name} ») a une pièce de ${fmt(t)} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut ${t > CART_SURFACE.track.load ? 'une route empierrée' : 'une piste'}${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
+  return `${machineOf(k).name[0].toUpperCase() + machineOf(k).name.slice(1)} (« ${TECHS[k].name} ») a une pièce de ${fmt(t)} t : ${cityName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut ${t > CART_SURFACE.track.load ? 'une route empierrée' : 'une piste'}${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
 }
 function deliveryError(f, k) {
   const c = cellOf(f), t = machineOf(k) && machineOf(k).piece;
   if (!t || !c || machineDeliverable(k, c)) return null;
-  return `L’équipement de « ${TECHS[k].name} » a une pièce de ${fmt(t)} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut une route empierrée${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
+  return `L’équipement de « ${TECHS[k].name} » a une pièce de ${fmt(t)} t : ${cityName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut une route empierrée${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
 }
 // Un chantier refusé faute de pouvoir recevoir sa machine (13 décembre 2026, décision de l'auteur) : le site ne retente qu'au bout de 6 mois,
 // et le besoin remonte au ministère des Transports (noteDeliveryNeed), qui propose la piste ou la route (dossier machineRoad)

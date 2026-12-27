@@ -358,7 +358,7 @@ function onMapClick(c) {
     if (room.max < 1) return toast(room.err || 'Rien ne peut se bâtir ici.');
     const at = L.findIndex(l => l.x === c.x && l.y === c.y);
     if (pick.line === 'new') { // une case de plus : la même case ne fait qu'une ligne
-      if (at >= 0) return toast(`${cellName(c)} est déjà dans la liste.`);
+      if (at >= 0) return toast(`${cityName(c)} est déjà dans la liste.`);
       L.push({ x: c.x, y: c.y, qty: 1 });
     } else {
       const i = Math.min(Number(pick.line) || 0, L.length - 1);

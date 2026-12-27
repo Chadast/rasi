@@ -395,7 +395,7 @@ function staffAdjustMonth() {
     for (const [q, k] of Object.entries(U)) { if (n2 > n) free[q] -= (n2 - n) * k; f.wanted[q] = n2 * k; }
     const after = adjStaff(f);
     done.push({ id: f.id, name: f.firm ? siteOwnerName(f) : `${siteOwnerName(f)} ${dePlace(cellAt(f.x, f.y))}` /* une société privée porte déjà le nom du lieu */, before, after, cover, target: target * size, famine });
-    addLog(`${siteOwnerName(f)} ${cellName(f)} : effectif voulu ${fmtP(target * size)}, effectif ${fmtP(before)} → ${fmtP(after)}${n2 > n ? (famine ? ' ; famine : les fermes embauchent' : ' ; la demande attendue dépasse la production') : ' ; la production dépasse la demande attendue'}.`);
+    addLog(`${siteOwnerName(f)}, ${cityName(f)} : effectif voulu ${fmtP(target * size)}, effectif ${fmtP(before)} → ${fmtP(after)}${n2 > n ? (famine ? ' ; famine : les fermes embauchent' : ' ; la demande attendue dépasse la production') : ' ; la production dépasse la demande attendue'}.`);
   }
   state.staffAdj = { day: state.day, list: done };
   if (done.length) {

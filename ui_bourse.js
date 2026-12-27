@@ -7,7 +7,7 @@ Object.defineProperty(MINISTRIES, 'exchange', { get: () => [['État des marchés
 const exName = x => x.d ? x.name.replace(/^District/, 'Marché') : 'Marché hors district';
 const exPrice = v => fmt(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10);
 const exLast = () => { const X = exchange(); return X.hist[0] || X.now; };
-const bourseSiteName = id => { const z = id < 0 ? siteById(id) : null; if (z) return `${z.name} (${cellName(cellOf(z))})`; const f = byId(state.facilities, id); return f ? `${siteLabel(f)} (${cellName(f)})` : 'établissement disparu'; };
+const bourseSiteName = id => { const z = id < 0 ? siteById(id) : null; if (z) return z.name.includes(cellName(z)) ? z.name : `${z.name} (${cellName(z)})`; const f = byId(state.facilities, id); return f ? siteLabel(f).includes(cellName(f)) ? siteLabel(f) : `${siteLabel(f)}, ${cityName(f)}` : 'établissement disparu'; };
 // ---------- L'état des marchés ----------
 function exchangeStateHtml() {
   const L = bourseList(), X = exchange(), N = exLast(); if (!L.length) return '<h3>État des marchés</h3>' + note('Aucun marché : celui de la capitale s’ouvre avec son district.');

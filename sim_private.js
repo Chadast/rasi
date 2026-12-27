@@ -270,7 +270,7 @@ function processPrivateFinanceQueue() {
           const name = f.ruin.firmName;
           state.firms.push(firm); f.ruin = null; f.firm = firm.id; f.wanted = { ...def.start };
           result = 'funded'; q.amount = price + cash; reason = `friche reprise (${fmt(price)} aux créanciers) et fonds de roulement versé (${fmt(cash)})`;
-          groupsRefresh(); addLog(`${F.p.L.name} reprend la friche de ${name} en ${cellName(f)} : ${fmt(price)} aux créanciers, ${fmt(cash)} de fonds de roulement, dont ${fmt(Math.round(own.got))} de sa poche.`);
+          groupsRefresh(); addLog(`${F.p.L.name} reprend la friche de ${name} ${atCell(f)} : ${fmt(price)} aux créanciers, ${fmt(cash)} de fonds de roulement, dont ${fmt(Math.round(own.got))} de sa poche.`);
         } else { if (alone) retire(F.p); reason = 'réserve privée insuffisante'; }
       } else reason = 'friche déjà reprise ou disparue';
     }
@@ -478,9 +478,9 @@ function liquidateFirm(x, quiet = false) { // quiet : la fin d'une concession, p
   payRank(x);
   if (quiet) { if (x.cash > 0) { toHH('profits', x.cash, 'compensation'); x.cash = 0; } if (f) f.ruin = { since: state.day, firmName: x.name }; addLog(`${x.name} : sa concession prend fin.`); return; }
   if (f) f.ruin = { since: state.day, firmName: x.name, firm: x.id };
-  if (f) pushEvent('friche:' + f.id, 1, `Nouvelle friche : ${x.name} a fait faillite en ${cellName(f)} (reprise, démolition ou abandon).`, goTo('holdings', 'Friches'));
+  if (f) pushEvent('friche:' + f.id, 1, `Nouvelle friche : ${x.name} a fait faillite ${atCell(f)} (reprise, démolition ou abandon).`, goTo('holdings', 'Friches'));
   state.bankruptcies = (state.bankruptcies || 0) + 1;
-  addLog(`Faillite de ${x.name} : cessation de paiements (${fmt(fallMonths())} mois sans pouvoir payer). Les ouvriers retournent au marché du travail ; stocks rachetés ${fmt(sold)} ; ${fmt(back)} remboursés à l’épargne, ${fmt(x.lostLoan)} perdus. Le site devient une friche${f ? ` en ${cellName(f)}` : ''} : reprise, démolition ou abandon (Économie).`);
+  addLog(`Faillite de ${x.name} : cessation de paiements (${fmt(fallMonths())} mois sans pouvoir payer). Les ouvriers retournent au marché du travail ; stocks rachetés ${fmt(sold)} ; ${fmt(back)} remboursés à l’épargne, ${fmt(x.lostLoan)} perdus. Le site devient une friche${f ? ` ${atCell(f)}` : ''} : reprise, démolition ou abandon (Économie).`);
 }
 const friches = () => state.facilities.filter(f => f.ruin);
 // Coût de construction d'origine d'un site, et prix de reprise d'une friche
@@ -514,7 +514,7 @@ function takeOverPublic(f) {
   f.bookTakeover = { cost: price, day: state.day }; // comptes annuels : le prix payé par le Trésor, apporté à l'entreprise
   const ent = enterpriseFor(f.type);
   stateBrings(f.type, capital + price, true); ent.cash += capital; ent.capital += capital; state.pendingCapital += capital;
-  addLog(`Reprise de la friche de ${name} en ${cellName(f)} par les ${ENTERPRISES[f.type].name} : ${fmt(price)} aux créanciers, ${fmt(capital)} de fonds de roulement.`);
+  addLog(`Reprise de la friche de ${name} ${atCell(f)} par les ${ENTERPRISES[f.type].name} : ${fmt(price)} aux créanciers, ${fmt(capital)} de fonds de roulement.`);
   return null;
 }
 // Démolition : une petite équipe locale, payée par le Trésor ; la case est libre tout de suite
@@ -523,7 +523,7 @@ function demolish(f) {
   if (FRICHE.demolishCost > spendableCapital()) return NO_CAPITAL;
   state.pendingOther += FRICHE.demolishCost;
   removeFacility(f);
-  addLog(`Friche de ${f.ruin.firmName} en ${cellName(f)} démolie (${fmt(FRICHE.demolishCost)}) : la case est libre.`);
+  addLog(`Friche de ${f.ruin.firmName} ${atCell(f)} démolie (${fmt(FRICHE.demolishCost)}) : la case est libre.`);
   return null;
 }
 
@@ -576,7 +576,7 @@ function demolishBuilding(kind, id, force = false) {
   const to = byDistanceFrom(d, warehouses().filter(w => w !== d))[0];
   if (to) to.carts = (to.carts || 0) + (d.carts || 0);
   d.carts = 0; d.warehouse = false; d.reserve = {}; delete d.level; delete d.annexes;
-  d.name = `Dépôt ${cellName(d)} (${P ? 'port' : 'entrepôt'} démoli)`;
+  d.name = `Dépôt ${dePlace(cellOf(d))} (${P ? 'port' : 'entrepôt'} démoli)`;
   d.demolished = true; // chaque semaine, ce dont ses chantiers et sites n'ont pas besoin part aux entrepôts voisins (evacuate)
   addLog(`${name} démoli (${fmt(DEMOLITION.cost)})${to ? ` : ses charrettes rejoignent ${to.name}` : ''}${P ? `, les navires attendus vont à ${portDepot().name}` : ''} ; son stock (${fmt(stockTons(d))} t) part aux entrepôts voisins à mesure qu’ils ont de la place, sauf ce qu’attendent les chantiers et les sites de la case.`);
   return null;
@@ -744,12 +744,12 @@ function privateInvest() {
     if (CONCESSION.types.includes(type) && !fxS('concessionAuto', false)) { // titres privés : la concession est accordée d'office
       const m = siteMinistry(type), N = MINE_ORE[type] ? grantAsk(type, site) : 0;
       state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0,
-        title: `Demande de concession : ${FACILITIES[type].name.toLowerCase()} en ${cellName(site)}${N ? `, ${fmt(N)} niveaux` : ''}`,
-        text: N ? `Un investisseur privé demande ${fmt(N)} niveaux du gisement ${dePlace(site)}, qui en porte ${fmt(depositSize(site).levels)} et garde ${tonsText(depositLeft(site))}. Il bâtirait sa mine avec l’argent de l’épargne privée.` : `Un investisseur privé demande à exploiter ${type === 'palm' ? 'la palmeraie naturelle' : type === 'fishery' ? 'le rivage et le poisson' : 'la forêt'} de la case ${cellName(site)}. Il emprunterait à l’épargne privée pour bâtir et embaucher lui-même.`,
-        effect: N ? `Sa mine pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans. Il verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor. ${fmt(depositFree(site) - N)} niveaux restent à l’État.` : `Une ${FACILITIES[type].name.toLowerCase()} privée en ${cellName(site)}, à côté des sites publics ; ${type === 'palm' ? 'les palmiers de la case sont partagés' : type === 'fishery' ? 'le stock de poisson de la case est partagé' : 'la forêt de la case recule plus vite'}.`,
+        title: `Demande de concession : ${FACILITIES[type].name.toLowerCase()} ${atCell(site)}${N ? `, ${fmt(N)} niveaux` : ''}`,
+        text: N ? `Un investisseur privé demande ${fmt(N)} niveaux du gisement ${dePlace(site)}, qui en porte ${fmt(depositSize(site).levels)} et garde ${tonsText(depositLeft(site))}. Il bâtirait sa mine avec l’argent de l’épargne privée.` : `Un investisseur privé demande à exploiter ${type === 'palm' ? 'la palmeraie naturelle' : type === 'fishery' ? 'le rivage et le poisson' : 'la forêt'} de la case ${cityName(site)}. Il emprunterait à l’épargne privée pour bâtir et embaucher lui-même.`,
+        effect: N ? `Sa mine pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans. Il verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor. ${fmt(depositFree(site) - N)} niveaux restent à l’État.` : `Une ${FACILITIES[type].name.toLowerCase()} privée ${atCell(site)}, à côté des sites publics ; ${type === 'palm' ? 'les palmiers de la case sont partagés' : type === 'fishery' ? 'le stock de poisson de la case est partagé' : 'la forêt de la case recule plus vite'}.`,
         cost: 0, delay: 'chantier privé, sans file des Travaux publics', refusal: `L’investisseur attend ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander.`,
         acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type, x: site.x, y: site.y, n: N } });
-      addLog(`${bureauName(m)} : un investisseur demande une concession (${FACILITIES[type].name.toLowerCase()} en ${cellName(site)}).`);
+      addLog(`${bureauName(m)} : un investisseur demande une concession (${FACILITIES[type].name.toLowerCase()} ${atCell(site)}).`);
       continue;
     }
     startPrivateSite(type, site, MINE_ORE[type] ? grantNew(type, site, grantAsk(type, site)) : null);
@@ -1098,8 +1098,8 @@ function localBirthMonth() {
   state.ateliers.push({ id, local: true, name: `Atelier ${last}${A.some(a => a.name === `Atelier ${last}`) ? ' ' + num : ''}`, origin: 'Rasi', from: parent.name, profile: 'local', margin: K.margin, wage: 1, productivity: K.productivity, siteId: -71000000 - num,
     firmId: state.nextId++, week: emptyAccounts(), unsold: {}, mat: {}, sites: [], plants: [], stall: {}, stallMonths: {}, costMonths: {}, consMonth: {}, lostLoc: {}, born: state.day, monthIdx: Math.floor(state.day / 30.44), cash: own + need, capital: own, loan: need, loan0: need, lender: rich ? 'p:' + rich.id : 'ep', level: 1, depotId: d.id, staffQ: 1, staffN: 0, keptQ: 1, keptN: 0, idleWeeks: 0, months: [], cum: { sales: 0, wages: 0, inputs: 0, penalties: 0 } });
   parent.keptQ = Math.max(0, (parent.keptQ || 0) - 1); state.atelierTight = 0; const a = state.ateliers[state.ateliers.length - 1]; a.boss = p.id; a.whole = true;
-  addLog(`${L.name}, ouvrier qualifié de ${parent.name}, part à son compte en ${cellName(d)} : ${a.name} fera des charrues, des outils de ferme et des carrosses. ${rich ? `${rich.L.name} lui avance` : 'L’Épargne populaire lui prête'} ${fmt(need)}.`);
-  pushEvent('atelier:' + id, 1, `${a.name} ouvre en ${cellName(d)} : un ouvrier de ${parent.name} part à son compte.`, goTo('industry', 'Ateliers et Chantiers', 'Fondateurs'));
+  addLog(`${L.name}, ouvrier qualifié de ${parent.name}, part à son compte ${atCell(d)} : ${a.name} fera des charrues, des outils de ferme et des carrosses. ${rich ? `${rich.L.name} lui avance` : 'L’Épargne populaire lui prête'} ${fmt(need)}.`);
+  pushEvent('atelier:' + id, 1, `${a.name} ouvre ${atCell(d)} : un ouvrier de ${parent.name} part à son compte.`, goTo('industry', 'Ateliers et Chantiers', 'Fondateurs'));
 }
 // Le mois d'un atelier local : intérêts, remboursement, ce que le patron se verse ; rend false s'il a fermé
 function localMonth(a, wages) {
@@ -1189,7 +1189,7 @@ function atelierDirection(a, wages) {
     const f = facilityById(id); if (!f || f.ruin) { a.plants = a.plants.filter(x => x !== id); continue; }
     const def = FACILITIES[f.type], uc = plantUnitCost(f) * (1 + (ATELIERS.internalMargin[a.profile] || 0)); // chez Bahari, la filiale doit aussi gagner ses 5 %
     f.overMonths = marketPrice(def.output) < uc ? (f.overMonths || 0) + 1 : 0;
-    if (f.overMonths >= 6) { f.ruin = { since: state.day, firmName: a.name }; a.plants = a.plants.filter(x => x !== id); addLog(`${a.name} ferme ${def.name.toLowerCase()} en ${cellName(f)} : six mois plus chère que le marché.`); }
+    if (f.overMonths >= 6) { f.ruin = { since: state.day, firmName: a.name }; a.plants = a.plants.filter(x => x !== id); addLog(`${a.name} ferme ${def.name.toLowerCase()} ${atCell(f)} : six mois plus chère que le marché.`); }
   }
   const reserve = wages * WEEKS_PER_MONTH * 3, live = id => { const p = id && projectById(id); return p && p.status !== 'done' && p.status !== 'stopped'; };
   // Livrabilité et capacité : un nouvel Atelier
@@ -1198,7 +1198,7 @@ function atelierDirection(a, wages) {
     if ((wantRiver || full) && a.cash - btpHeld(a) > ATELIERS.levelCost + reserve) {
       const cap = capitalDepot(), rp = wantRiver ? state.depots.filter(d => d.riverPort).sort((x, y) => Math.hypot(x.x - cap.x, x.y - cap.y) - Math.hypot(y.x - cap.x, y.y - cap.y))[0] : depotById(a.depotId);
       const pay = a.profile === 'margin' ? 2 * ATELIERS.levelCost < atelierBacklogWeeks(a) * atelierCapQ(a) * 50 : true; // Bahari : seulement s'il se rembourse vite
-      if (rp && pay) { const p = atelierChantier(a, 'atelierSite', cellAt(rp.x, rp.y), true); if (p) { a.buildingSite = p.id; a.lostLoc.barge = 0; addLog(`${a.name} lance un nouvel Atelier en ${cellName(rp)}${wantRiver ? ' : il perdait les chalands faute de cale au bord du fleuve' : ' : son carnet déborde'}.`); } }
+      if (rp && pay) { const p = atelierChantier(a, 'atelierSite', cellAt(rp.x, rp.y), true); if (p) { a.buildingSite = p.id; a.lostLoc.barge = 0; addLog(`${a.name} lance un nouvel Atelier ${atCell(rp)}${wantRiver ? ' : il perdait les chalands faute de cale au bord du fleuve' : ' : son carnet déborde'}.`); } }
     }
   }
   // Usines d'intrants : par matière, la consommation du mois, les ruptures et l'écart de prix
@@ -1220,7 +1220,7 @@ function atelierDirection(a, wages) {
     const cost = chain.reduce((t, ty) => { const tp = PROJECTS[facilityTemplate(ty)]; return t + Object.entries(tp.materials).reduce((s, [m, q]) => s + q * marketPrice(m), 0) + Object.entries(tp.labor).reduce((s, [q, l]) => s + l.monthMen * WAGES[q], 0); }, 0);
     if (a.cash - btpHeld(a) < cost + reserve) continue;
     const made = chain.map(ty => atelierChantier(a, ty, c, false)).filter(Boolean);
-    if (made.length) addLog(`${a.name} bâtit ${chain.map(ty => FACILITIES[ty].name.toLowerCase()).join(' et ')} en ${cellName(c)} (${why === 'ruptures' ? 'pour ne plus manquer de' : 'pour payer moins cher'} ${GOODS[g].name.toLowerCase()}).`);
+    if (made.length) addLog(`${a.name} bâtit ${chain.map(ty => FACILITIES[ty].name.toLowerCase()).join(' et ')} ${atCell(c)} (${why === 'ruptures' ? 'pour ne plus manquer de' : 'pour payer moins cher'} ${GOODS[g].name.toLowerCase()}).`);
   }
 }
 

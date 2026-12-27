@@ -13,7 +13,7 @@ function roadSheetHtml(p) {
   let html = `
     <div class="bureau-head">
       ${button('back', '← Chantiers')}
-      <h2>${p.name}</h2><span class="sub">Porteur : ${bureauName(p.ministry)} · maître d’œuvre : Travaux publics · montage public · ${cellName(port)} → ${cellName(dest)} · ${statusText(p)}</span>
+      <h2>${p.name}</h2><span class="sub">Porteur : ${bureauName(p.ministry)} · maître d’œuvre : Travaux publics · montage public · ${cityName(port)} → ${cityName(dest)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body order-cols suivi">${roadCardHtml(p.name)}<div class="order-side"><div class="order-box"><h4>Avancement</h4>`;
@@ -31,7 +31,7 @@ function roadSheetHtml(p) {
   if (draft) {
     html += `<p>${PROJECTS.road.description}</p>`;
     const pts = roadPoints();
-    const sel = (key, cur) => `<select data-road="${key}" data-id="${p.id}">${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${q.name}${q.more ? ` et ${fmt(q.more)} autre${q.more > 1 ? 's' : ''}` : ''} (${cellName(q)})</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
+    const sel = (key, cur) => `<select data-road="${key}" data-id="${p.id}">${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${q.name}${q.name.includes(`(${cellName(q)})`) ? '' : ` (${cellName(q)})`}${q.more ? ` et ${fmt(q.more)} autre${q.more > 1 ? 's' : ''}` : ''}</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cityName(cur)}</option>`}</select>`;
     html += `<div class="form">De ${sel('from', p.from || cellOf(portDepot()))} à ${sel('dest', p.dest)} · revêtement <select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste (charrettes 20 km/j, 1 t)</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée (27 km/j, 1,5 t, calcaire et cantonniers)</option></select> ${button('pick-road-start', 'Départ sur la carte…', `data-id="${p.id}"`)} ${button('pick-road-end', 'Arrivée sur la carte…', `data-id="${p.id}"`)}</div>`;
     html += note('Le départ et l’arrivée se choisissent dans les listes (capitale, ports et entrepôts, bourgs, hameaux, étapes, sites, chantiers, avant-poste) ou n’importe où à terre sur la carte. Une route empierrée se paie en calcaire et en cantonniers ; sans entretien, elle redevient piste.');
     if (!segs.length) html += `<p class="warn">${roadWhy(p)}</p>`;
@@ -41,13 +41,13 @@ function roadSheetHtml(p) {
   segs.forEach((s, i) => {
     const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
     const camp = !s.camp ? '—' : { active: `${fmtP(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];
-    html += `<div class="order-site"><div class="order-site-top"><b>Segment ${i + 1}</b><span>${cellName(a)} → ${cellName(b)} · ${fmt(s.km)} km${s.crossings ? ` · ${fmt(s.crossings)} gué${s.crossings > 1 ? 's' : ''}` : ''}</span>${planned ? '' : `<span class="order-btns">${button('open-project', 'Fiche', `data-id="${s.id}"`)}</span>`}</div>`
+    html += `<div class="order-site"><div class="order-site-top"><b>Segment ${i + 1}</b><span>${cityName(a)} → ${cityName(b)} · ${fmt(s.km)} km${s.crossings ? ` · ${fmt(s.crossings)} gué${s.crossings > 1 ? 's' : ''}` : ''}</span>${planned ? '' : `<span class="order-btns">${button('open-project', 'Fiche', `data-id="${s.id}"`)}</span>`}</div>`
       + cardRows([['Travail', `${fmt(s.labor.N.monthMen)} mois-homme N · ${fmt(s.labor.Q.monthMen)} mois-homme Q`], ['Matériaux', Object.keys(s.materials).filter(m => s.materials[m]).map(m => cargo(m, s.materials[m])).join(' · ')]]
         .concat(planned ? [] : [['État', `${statusText(s)} · ${fmt(s.progress * 100)} %${s.status === 'queued' ? '' : ` · ETA ${etaText(s)}`}`], ['Camp', camp]])) + '</div>';
   });
   if (!draft) {
     const pending = segs.filter(s => s.camp && s.camp.status === 'pending');
-    for (const s of pending) html += `<p>Camp du segment ${s.index + 1} (étape en ${cellName(s)}) : ${button('camp-remove', 'Démonter', `data-id="${s.id}"`)} ${button('camp-keep', 'Laisser (hameau)', `data-id="${s.id}"`)}</p>`;
+    for (const s of pending) html += `<p>Camp du segment ${s.index + 1} (étape ${atCell(s)}) : ${button('camp-remove', 'Démonter', `data-id="${s.id}"`)} ${button('camp-keep', 'Laisser (hameau)', `data-id="${s.id}"`)}</p>`;
   }
 
   html += '</div><div class="order-box order-tot"><h4>Coûts</h4><table>';
@@ -89,7 +89,7 @@ function orderSheetHtml(p) {
   lines.forEach((l, i) => {
     const c = cellAt(l.x, l.y), room = orderCap(p.type, c), pl = planAt(p, c), camp = (() => { const x = p.x, y = p.y; p.x = c.x; p.y = c.y; const r = needsCamp(p); p.x = x; p.y = y; return r; })();
     const qty = single || room.max <= 1 ? '1' : `<input type="number" class="small" min="1" max="${room.max}" step="1" value="${l.qty}" data-order-qty="1" data-id="${p.id}" data-line="${i}">`;
-    html += `<div class="order-site"><div class="order-site-top"><b>${cellName(c)}</b><span>${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}</span><span class="order-btns">${button('pick-site', 'Changer', `data-id="${p.id}" data-line="${i}" title="Choisir une autre case sur la carte"`)}${lines.length > 1 ? button('order-remove', 'Retirer', `data-id="${p.id}" data-line="${i}"`) : ''}</span></div>`
+    html += `<div class="order-site"><div class="order-site-top"><b>${cityName(c)}</b><span>${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}</span><span class="order-btns">${button('pick-site', 'Changer', `data-id="${p.id}" data-line="${i}" title="Choisir une autre case sur la carte"`)}${lines.length > 1 ? button('order-remove', 'Retirer', `data-id="${p.id}" data-line="${i}"`) : ''}</span></div>`
       + cardRows([['Accès', `${formatTravel(homeDays(c))} depuis les logements ; ${camp ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'}`],
         ['Possible', room.err ? `<span class="warn">${room.err}</span>` : `jusqu’à ${fmt(room.max)}`], ['Quantité', `${qty} · coût ${fmt(pl.total * (single ? 1 : l.qty))}`]]) + (publicWork(p) ? orderRoadHtml(p, l, i, i === 0 ? tot : null) : '') + '</div>';
   });
@@ -112,12 +112,12 @@ function orderRoadHtml(p, l, i, tot) {
   const c = cellAt(l.x, l.y), r = orderRoadAt(p, l), from = r ? cellAt(r.from.x, r.from.y) : roadHeadFor(c);
   if (!r && !from) return cardRows([['Piste', 'elle mène déjà ici']]);
   const R = tot ? roadAdvice({ ...tot.materials, ...Object.fromEntries(Object.entries(tot.camp).map(([g, q]) => [g, q + (tot.materials[g] || 0)])) }, c) : null, haul = R ? [['Transport des matériaux', `${fmt(Math.round(R.now))} aujourd’hui, ${fmt(Math.round(R.after))} avec une piste`]] : [];
-  if (!r) return cardRows([['Piste', `<span class="warn">aucune</span>, la voie la plus proche est en ${cellName(from)} ${button('order-road', 'La tracer', `data-id="${p.id}" data-line="${i}"`)}`], ...haul]);
+  if (!r) return cardRows([['Piste', `<span class="warn">aucune</span>, la voie la plus proche est ${atCell(from)} ${button('order-road', 'La tracer', `data-id="${p.id}" data-line="${i}"`)}`], ...haul]);
   const km = r.plan.reduce((t, s) => t + s.km, 0), P = projectPlan(r), via = r.via || [];
-  return `<div class="order-track">${cardRows([['Piste', `de ${cellName(from)} à ${cellName(c)}, ${fmt(Math.round(km))} km, ${fmt(Math.round(P.total))} ${button('order-road-off', 'Retirer', `data-id="${r.id}"`)}`],
-    ['Départ', `${cellName(from)} ${button('pick-road-start', 'Changer sur la carte', `data-id="${r.id}"`)}`],
+  return `<div class="order-track">${cardRows([['Piste', `de ${cityName(from)} à ${cityName(c)}, ${fmt(Math.round(km))} km, ${fmt(Math.round(P.total))} ${button('order-road-off', 'Retirer', `data-id="${r.id}"`)}`],
+    ['Départ', `${cityName(from)} ${button('pick-road-start', 'Changer sur la carte', `data-id="${r.id}"`)}`],
     ['Passe par', `${via.map((v, k) => `${cellName(cellAt(v.x, v.y))} ${button('road-via-remove', '✕', `data-id="${r.id}" data-line="${k}" title="Retirer cette case"`)}`).join(' ')}${via.length ? ' ' : 'le chemin le plus rapide '}${button('pick-road-via', 'Ajouter une case', `data-id="${r.id}" data-line="new"`)}`],
-    ['Voie', `<select data-road="paved" data-id="${r.id}"><option value="0" ${r.paved ? '' : 'selected'}>piste</option><option value="1" ${r.paved ? 'selected' : ''}>route empierrée</option></select>`], ...haul])}<p class="pc-sent"><small>Bâtie la première, en ${fmt(r.plan.length)} segment${r.plan.length > 1 ? 's' : ''}, de ${cellName(from)} vers ${cellName(c)}. Le bâtiment démarre quand elle arrive.</small></p></div>`;
+    ['Voie', `<select data-road="paved" data-id="${r.id}"><option value="0" ${r.paved ? '' : 'selected'}>piste</option><option value="1" ${r.paved ? 'selected' : ''}>route empierrée</option></select>`], ...haul])}<p class="pc-sent"><small>Bâtie la première, en ${fmt(r.plan.length)} segment${r.plan.length > 1 ? 's' : ''}, de ${cityName(from)} vers ${cityName(c)}. Le bâtiment démarre quand elle arrive.</small></p></div>`;
 }
 // La carte de la piste (colonne de gauche du bon de commande et de la fiche de suivi)
 function roadCardHtml(name) {
@@ -143,7 +143,7 @@ function roadOrderHtml(p) {
   const plan = projectPlan(p), segs = p.plan, km = segs.reduce((s, x) => s + x.km, 0);
   const pts = roadPoints();
   // Une liste de cases, par leur seul code
-  const sel = (key, cur, line) => `<select data-road="${key}" data-id="${p.id}"${line !== undefined ? ` data-line="${line}"` : ''}>${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${cellName(q)}</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
+  const sel = (key, cur, line) => `<select data-road="${key}" data-id="${p.id}"${line !== undefined ? ` data-line="${line}"` : ''}>${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${cityName(q)}</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cityName(cur)}</option>`}</select>`;
   let html = `
     <div class="bureau-head">
       ${button('back', '← Chantiers')}
@@ -159,12 +159,12 @@ function roadOrderHtml(p) {
   html += `<div class="pc-row"><span>${via.length ? '' : 'Par'}</span><span>${button('pick-road-via', 'Ajouter une case relais', `data-id="${p.id}" data-line="new"`)}</span></div>`;
   html += `<div class="pc-row"><span>À</span><span class="road-pick">${sel('dest', dest)}${button('pick-road-end', 'Sur la carte', `data-id="${p.id}"`)}</span></div>`;
   html += `<div class="pc-row"><span>Revêtement</span><span><select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée</option></select></span></div>`;
-  html += cardRows([['Aujourd’hui', `${formatTravel(cartDays(port, dest))} de charrette de ${cellName(port)} à ${cellName(dest)}`]]);
+  html += cardRows([['Aujourd’hui', `${formatTravel(cartDays(port, dest))} de charrette de ${cityName(port)} à ${cityName(dest)}`]]);
   html += '<p class="pc-sent"><small>Le tracé va de case en case : du départ aux cases relais, dans l’ordre, puis à l’arrivée.</small></p>';
   if (!segs.length) html += `<p class="warn">${roadWhy(p)}</p>`;
   segs.forEach((s, i) => {
     const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
-    html += `<div class="order-site"><div class="order-site-top"><b>Segment ${i + 1}</b><span>${cellName(a)} → ${cellName(b)} · ${fmt(s.km)} km${s.crossings ? ` · ${fmt(s.crossings)} gué${s.crossings > 1 ? 's' : ''}` : ''}</span></div>`
+    html += `<div class="order-site"><div class="order-site-top"><b>Segment ${i + 1}</b><span>${cityName(a)} → ${cityName(b)} · ${fmt(s.km)} km${s.crossings ? ` · ${fmt(s.crossings)} gué${s.crossings > 1 ? 's' : ''}` : ''}</span></div>`
       + cardRows([['Travail', `${fmt(s.labor.N.monthMen)} mois-homme N · ${fmt(s.labor.Q.monthMen)} mois-homme Q`], ['Matériaux', Object.keys(s.materials).filter(m => s.materials[m]).map(m => cargo(m, s.materials[m])).join(' · ')], ['Camp', 'il avance avec le front']]) + '</div>';
   });
   html += '</div>';

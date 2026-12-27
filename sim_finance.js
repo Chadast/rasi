@@ -892,7 +892,7 @@ function ensureMoneyState() {
       p.depotId = d.id;
     }
     d.warehouse = true; d.reserve = d.reserve || {}; d.carts = d.carts || 0;
-    if (d.name === 'Plage de débarquement') d.name = `Quai sauvage ${cellName(d)}`;
+    if (d.name === 'Plage de débarquement') d.name = `Quai sauvage ${dePlace(cellOf(d))}`;
     state.extraPorts = state.extraPorts || [];
     state.extraPorts.push({ depotId: d.id, level: 'jetty', unloadTPerWeek: e.jetty, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: false, jetty: true });
   }
@@ -900,7 +900,7 @@ function ensureMoneyState() {
   const restoreWarehouse = (d, p) => {
     p.whRestored = true;
     const n = warehouses().filter(w => w.x === d.x && w.y === d.y && !isPortDepot(w)).length;
-    state.depots.push({ id: state.nextId++, name: `Entrepôt ${dePlace(cellAt(d.x, d.y))}${n ? ' ' + (n + 1) : ''}`, x: d.x, y: d.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0 });
+    state.depots.push({ id: state.nextId++, name: `Entrepôt ${dePlace(cellAt(d.x, d.y), n ? ' ' + (n + 1) : '')}`, x: d.x, y: d.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0 });
   };
   const whProjects = d => state.projects.filter(x => x.status === 'done' && !x.whRestored && x.depotId === d.id && ((PROJECTS[x.type] || {}).effect || {}).warehouse);
   for (const P of allPorts()) {

@@ -7,14 +7,14 @@
 function archiveProjectsHtml(doneList) {
   if (!doneList.length) return '';
   return '<h3>Archive des chantiers</h3><table class="grid"><tr><th>Projet</th><th>Porteur</th><th>Lieu</th><th>Achevé le</th><th>Coût engagé</th></tr>'
-    + [...doneList].sort((a, b) => (b.endDay || 0) - (a.endDay || 0)).map(p => `<tr><td><a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a></td><td>${ownerName(p)}</td><td>${p.type === 'road' ? cellName(p.dest) : cellName(p)}</td><td>${p.endDay ? shortDate(p.endDay) : '—'}</td><td>${fmt(p.type === 'road' ? p.segments.reduce((t, x) => t + (projectById(x) || { spent: 0 }).spent, 0) : p.spent)}</td></tr>`).join('') + '</table>';
+    + [...doneList].sort((a, b) => (b.endDay || 0) - (a.endDay || 0)).map(p => `<tr><td><a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a></td><td>${ownerName(p)}</td><td>${p.type === 'road' ? cityName(p.dest) : cityName(p)}</td><td>${p.endDay ? shortDate(p.endDay) : '—'}</td><td>${fmt(p.type === 'road' ? p.segments.reduce((t, x) => t + (projectById(x) || { spent: 0 }).spent, 0) : p.spent)}</td></tr>`).join('') + '</table>';
 }
 function projectList(list, withArchive = true) {
   const done = list.filter(p => p.status === 'done');
   if (withArchive && done.length) return projectList(list.filter(p => p.status !== 'done'), false) + archiveProjectsHtml(done);
   if (!list.length) return note('Aucun chantier en cours.');
   return '<ul class="list">' + list.map(p => `<li>
-      <a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a> · ${statusText(p)}${p.status !== 'draft' ? ' · ' + cellName(p) : ''}
+      <a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a> · ${statusText(p)}${p.status !== 'draft' ? ' · ' + cityName(p) : ''}
       ${p.status === 'draft' ? '' : bar(p.progress)}
       ${p.status === 'active' ? `ETA : ${etaText(p)}` : ''}
       ${p.status === 'active' && !p.working && p.blockers.length ? ' ' + blockStamp(p.blockers) : ''}

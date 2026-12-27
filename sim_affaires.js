@@ -42,7 +42,7 @@ const affN = (g, q) => q < 0.5 ? 'presque rien' : qtyLabel(g, q >= 10 ? Math.rou
 const affList = L => L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1] : L[0] || '';
 const affDe = n => (/^[AEIOUÉ]/.test(n) ? 'd’' : 'de ') + n; // « d’Agba », « de Bahari »
 const affWhat = g => GOODS[g].name.toLowerCase();
-const cityName = c => c.place || cellName(c);
+const cityName = c => placeLabel(c), cityOnly = c => placeOf(c) || cellName(c); // « Kilo (G17) » ; le nom seul quand le code est écrit à côté
 
 // ---------- Les leviers : chacun rend un choix { id, label, when, cost, month, text, on, why, run } ----------
 const affPay = cost => cost > spendableCapital() ? 'Le Trésor ne peut pas payer.' : '';

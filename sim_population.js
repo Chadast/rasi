@@ -40,7 +40,7 @@ const feverPlaces = () => {
   for (const c of state.cells) if (c.pop >= HEALTH.town.from && !c.hamlet && (isCapital(c) || townsAt(c).length)) out.set('t' + idx(c.x, c.y), { c, n: c.pop, kind: 'bourg', town: true });
   return [...out.values()];
 };
-const feverWhere = x => x.town && isCapital(x.c) ? 'la capitale' : `le ${x.kind} de ${cellName(x.c)}`;
+const feverWhere = x => x.town && isCapital(x.c) ? 'la capitale' : `le ${x.kind} ${affDe(cityName(x.c))}`;
 // Le risque d'un lieu par mois : soins, savon, conduites (pour un bourg, la part de ses lots raccordée)
 function feverRisk(x) {
   const H = HEALTH, T = H.town, base = x.town ? Math.min(T.max, T.risk + T.per1000 * x.n / 1000) : H.feverRiskMonth;
@@ -456,7 +456,7 @@ function refugeesWeek() {
       R.logged[year] = true;
       const post = postCell('aarin');
       if (year <= 1867) {
-        addLog(`Aarin : des familles passent la frontière au nord, et le grain y renchérit${post ? ` ; le poste de ${cellName(post)} les voit passer` : ' ; sans poste face à Aarin, on ne sait que ce que disent les caravanes'}.`);
+        addLog(`Aarin : des familles passent la frontière au nord, et le grain y renchérit${post ? ` ; le poste ${affDe(cityName(post))} les voit passer` : ' ; sans poste face à Aarin, on ne sait que ce que disent les caravanes'}.`);
         pushEvent('refugees:' + year, 1, 'Des familles d’Aarin passent la frontière nord : un filet de réfugiés, et des incidents à la frontière.', goTo('interior', 'Réfugiés', 'Leurs lieux de vie'));
       } else {
         addLog(`Aarin : la guerre chasse ${fmtP(plan[year])} personnes cette année ; elles passent la frontière nord, avec ou sans poste.`);
@@ -611,7 +611,7 @@ function residenceWeek() {
   const m = gameDate().getUTCMonth();
   if (state.movesM !== undefined && state.movesM !== m) {
     const L = state.movesMonth || {}, ins = Object.entries(L).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]), n = ins.reduce((t, [, v]) => t + v, 0);
-    if (n >= 1) addLog(`Ce mois-ci, ${fmtP(n)} habitants ont déménagé pour vivre près de leur travail : ${ins.slice(0, 3).map(([i, v]) => `+${fmtP(v)} en ${cellName(state.cells[i])}`).join(', ')}.`);
+    if (n >= 1) addLog(`Ce mois-ci, ${fmtP(n)} habitants ont déménagé pour vivre près de leur travail : ${ins.slice(0, 3).map(([i, v]) => `+${fmtP(v)} ${atCell(state.cells[i])}`).join(', ')}.`);
     state.movesLast = L; state.movesMonth = {};
   }
   state.movesM = m;
