@@ -1465,7 +1465,7 @@ Conception de l'auteur du 23 novembre (`V4_CAPITAL.md`, branche `refonte`) : le 
 ## Épargne commune et levées (22 décembre 2026)
 Code : `sim_epargne.js` ; valeurs : `POOL` ; pages : Finances › Épargne populaire et Finances › Dette. L'épargne des habitants (`state.debt.reserve`) est un seul lot que l'État, les sociétés et les districts empruntent.
 - **Réserve de sécurité** (`poolFloor`) : 1, 3 ou 6 mois de revenu des habitants (`safetyMonths`, loi de finances), remplie peu à peu ; ce qui dépasse est à prêter (`poolFree`).
-- **Part de l'État** (`poolStateRoom`) : une levée prend au plus 50, 35 ou 20 % de ce qui reste à prêter (`poolStateShare`, loi de finances). La caisse d'investissement ne puise plus dans l'épargne.
+- **Part de l'État** (`poolStateRoom`) : il emprunte comme les autres, dans la limite du rang « obligations longues » et de 20 % de ce que possède l'Épargne (27 décembre 2026, 20261490). La caisse d'investissement ne puise plus dans l'épargne.
 - **Levée** (`launchLevy`, `leviesWeek`, `closeLevy`) : un montant, une durée, un taux ; souscrite pendant quatre semaines par l'épargne, les entreprises, les sociétés et les pays. Chaque obligation garde ses porteurs (`b.h`) et leur verse intérêts et capital (`payBond`) ; la part de l'épargne fait son bénéfice (`poolEarn`, voir « Finances, refonte du 23 décembre 2026 »). Un déficit ne se comble que par des bons d'un an, dans la limite de `shortRoom`.
 - Pièces : `levy` (une fois par trimestre : le programme d'emprunt voté et les échéances proches), `levyshort` (levée non couverte). Migration 87 (`migratePool`).
 
@@ -2315,3 +2315,14 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 - **Même case, transport nul** (`transportGoods`, `sim_logistics.js`) : ni charrette, ni prix, ni attente ; la marchandise change de dépôt dans la semaine. À revoir avec la géographie des cases.
 - **Effectif des sites publics en État entrepreneur** (`staffMode`) : sans réglage du joueur, « up » : le site embauche quand la demande monte et ne renvoie personne ; ses contremaîtres suivent ses N. « fixed » et « auto » restent au choix.
 - **Contremaîtres d'un site automatique ou privé** (`foremenWanted`) : le nombre qui laisse le plus au site, et non plus un par un.
+
+## L'Épargne place par ordre de sûreté ; les obligations et les sociétés communes de l'Office (27 décembre 2026, 20261490)
+
+- **Ordre des placements** (`POOL.ranks`, `poolPlaced`, `poolRoom`) : court terme 20 % de ce qu'elle possède, maisons livrées et marchés en concession 30 %, obligations longues 25 % (État, Office, districts, entreprises de travaux), prêts aux sociétés 20 %, participations 15 %. Un même emprunteur : 10 % ; l'État ou l'Office : 20 %. Un petit emprunteur passe toujours jusqu'à 15 000. Page Finances › Épargne populaire › Ordre des placements.
+- **Obligations de l'Office** (`PROG.bond`, `officeBond`, `bondsMonth`) : dix ans, coupons chaque mois, capital à l'échéance (sur sa caisse, sinon par une nouvelle émission). Taux de 8,5 % plus une prime de 0,5, 1 ou 2 points selon ce qu'il reçoit face à ce qu'il doit (`officeCover`). Prêteurs : l'Épargne, puis des groupes riches et le fonds des techniciens. Les anciens prêts à 5 % ne changent pas.
+- **Les refaire** (`officeSwap`, pièce du même nom, une fois par an) : obligations de trois ans et plus, si ses revenus paient tout ce qu'il doit ; 6 % plus la prime, dix ans de plus, mêmes prêteurs.
+- **Les familles** paient 10 % sur vingt ans, environ 14 par mois et par maison ; du bois à la brique aussi. Chaque crédit garde son taux (`l.r`).
+- **Société commune à quatre** (`sciFour`, `PROG.sci`) : le district apporte la terre (5 %), une entreprise d'ici bâtit au prix de revient et laisse sa marge en parts (5 %), un financeur avance 20 à 60 % (un patron, sinon une entreprise d'ingénierie), l'Office met le reste. Un bourg neuf sur deux au plus. Nom : « SCI Briques B1 Uzola (F17) lot 1 ».
+- **Parts de maisons livrées** (`sciMonth`) : trois par mois au plus, vendues par les entreprises de travaux ; l'Épargne paie pour un rendement de 8 %, un patron 8,5 %, l'Office 9 %. L'Office ne vend jamais ses parts.
+- **Réserve de transformation** (`o.trans`) : 10 % de ses rentrées, d'abord pour refaire le bois en briques.
+- Page Intérieur › Office du logement › Actifs et dettes (`officeAssetsHtml`). Migration 126.

@@ -424,6 +424,12 @@ function migrateNomsEtCodes() {
   for (const a of agencies()) for (const it of Array.isArray(a.items) ? a.items : []) if (T[it.link]) it.link = T[it.link];
   if (n) addLog(`Le nom et le code d’une case s’écrivent désormais ensemble : ${fmt(n)} entrepôts, sociétés et chantiers prennent leur code.`);
 }
+// 27 décembre 2026 : l'Office emprunte par obligations ; chaque crédit de maison garde le taux auquel il a été signé, et les sociétés communes prennent un nom
+function migrateOfficeObligations() {
+  const o = housingOffice(); if (!o) return; for (const l of o.leases || []) if (!l.r) l.r = l.jv ? 0.08 : l.renew ? 0.07 : 0.06; const n = {};
+  for (const L of o.lots || []) if (!L.name) { const k = idx(L.x, L.y); n[k] = (n[k] || 0) + 1; L.name = `SCI Briques B${n[k]} ${cityName(cellAt(L.x, L.y))} lot 1`; }
+  addLog('L’Office du logement emprunte désormais par obligations de dix ans. Ses anciens prêts et les crédits déjà signés par les familles ne changent pas.');
+}
 function migrateNomsAteliers() {
   for (const a of state.ateliers || []) { const F = ATELIERS.founders.find(x => x.id === a.id); if (!F || a.name === F.name) continue; const old = a.name; a.name = F.name; const z = (state.centrales && state.centrales.sites || []).find(s => s.atelier === a.id); if (z) z.name = F.name; addLog(`${old} prend le nom de ${F.name}.`); }
 }
@@ -547,7 +553,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 125; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 126; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -636,6 +642,7 @@ function applyState(s) {
   migrateTechKeys();
   if (fromVersion < 124) migrateOffice();
   if (fromVersion < 125) migrateNomsEtCodes();
+  if (fromVersion < 126) migrateOfficeObligations();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

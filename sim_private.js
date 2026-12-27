@@ -129,7 +129,7 @@ function fundPrivateProjectOverrun(p, amount) {
   if (!firm || !(amount > 0) || !F) return 0;
   const own = Math.min(amount, Math.max(0, firm.cash - protectedCash(firm)));
   const wanted = amount - own;
-  const credit = Math.min(wanted, poolFree());
+  const credit = Math.min(wanted, poolRoom('firms'));
   if (credit + 1e-7 < wanted) addLog(`${firm.name} : le dépassement du chantier va au-delà de la provision de ${fmt(PRIVATE.expansionOverrunShare * 100)} % ; les fonds disponibles ne couvrent qu’une partie du complément.`);
   if (credit > 0) {
     state.debt.reserve -= credit;
@@ -209,7 +209,7 @@ function processPrivateFinanceQueue() {
         else if (state.debt.reserve - total * (1 - (q.jv ? BTP.jv.own : PATRONS.ownShare)) >= floor) {
           // Le patron met sa part ; l'Épargne prête le reste, dans la limite de ce qu'elle met dans un même groupe ; au-delà, le groupe émet des obligations
           const F = q.jv ? jvFund(q, total) : fundSite(q, total, site), alone = F && !firmsOf(F.p).length, quit = () => { if (alone) retire(F.p); };
-          const rest = F ? total - F.own - (F.vc || 0) - (F.jv ? F.jv.reduce((t, z) => t + z.v, 0) : 0) : 0, lend = F ? Math.min(rest, epRoom(F.p)) : 0, notes = rest - lend;
+          const rest = F ? total - F.own - (F.vc || 0) - (F.jv ? F.jv.reduce((t, z) => t + z.v, 0) : 0) : 0, lend = F ? Math.min(rest, epRoom(F.p), poolRoom('firms')) : 0, notes = rest - lend;
           if (!F || notes > 1 && noteRoom(F.p.id) < notes || state.debt.reserve - lend < floor) { state.projects = state.projects.filter(x => x !== p); if (F) quit(); q.status = 'refused'; reason = F ? 'le groupe doit déjà beaucoup, et personne n’achète ses obligations' : q.jv ? 'les associés n’ont pas de quoi mettre leur part' : 'aucun investisseur n’a de quoi mettre sa part'; }
           else {
           const own = F.vc ? { got: F.vc, sh: [{ k: 'p:' + F.p.id, s: 1 - PATRONS.vc.stake }, { k: 'vc', s: PATRONS.vc.stake }] } : F.jv ? jvPay(F) : takeOwn(F.p, F.own); if (F.vc) state.vc.cash -= F.vc;
@@ -236,7 +236,7 @@ function processPrivateFinanceQueue() {
             state.projects = state.projects.filter(y => y !== p);
             state.log = (state.log || []).filter(e => !String(e.msg || '').startsWith(`${p.name} : Lancement du chantier`));
             deferred = true;
-          } else if (credit <= 1e-9 || state.debt.reserve - credit >= floor && credit <= epRoom(patronById(firm.boss)) + 1) {
+          } else if (credit <= 1e-9 || state.debt.reserve - credit >= floor && credit <= Math.min(epRoom(patronById(firm.boss)), poolRoom('firms')) + 1) {
             if (credit > 0) {
               state.debt.reserve -= credit; spend(credit);
               firm.cash += credit; txn(firm, 'loan', credit, '', 0, 'Épargne populaire'); firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
@@ -1132,8 +1132,8 @@ function localClose(a) {
 // ---------- Un fondateur sans argent (25 décembre 2026) ----------
 // Ce qu'on lui doit : les maisons et les marchés qu'il a bâtis à ses frais, remboursés sur des années. v : ce que cela vaut aujourd'hui
 function founderClaims(a) {
-  const o = housingOffice(), R = PROG.renew.rate / 52, L = [];
-  for (const l of o ? o.leases : []) if (l.by && l.by.k === 'a:' + a.id && l.left > 0) { const w = l.week * l.by.s; L.push({ l, w, v: w * (1 - Math.pow(1 + R, -l.left)) / R + (l.owe || 0) * l.by.s }); }
+  const o = housingOffice(), L = [];
+  for (const l of o ? o.leases : []) if (l.left > 0) for (const h of stakesOf(l)) if (h.k === 'a:' + a.id) { const w = l.week * h.s; L.push({ l, h, w, v: leaseWorth(l) * h.s + (l.owe || 0) * h.s }); }
   for (const m of Object.values(state.markets || {})) for (const b of m.bot || []) if (b.k === 'btp' && b.id === a.id && botLive(b)) { const n = (b.until - state.day) / 365, y = botYear(m, b.type); L.push({ b, y, n, v: y * annuity(n, DISTRICT.bot.yield) }); }
   return L.sort((x, y) => x.v - y.v);
 }
@@ -1142,9 +1142,9 @@ function sellClaims(a) {
   const D = ATELIERS.dry; let got = 0; const who = new Set();
   for (const c of founderClaims(a)) {
     if (a.cash - btpHeld(a) >= D.keep) break; const v = Math.floor(c.v * (1 - D.cut)); if (v < 100) continue;
-    const p = poolFree() >= v ? null : c.l && patrons().filter(q => !q.atelier && !q.country && !q.admin && q.purse >= v * 1.5).sort((x, y) => y.purse - x.purse)[0]; if (p === undefined || !p && poolFree() < v) continue;
-    if (p) p.purse -= v; else state.debt.reserve -= v; a.cash += v; if (a.btp) a.btp.sales += v; got += v; who.add(p ? p.L.name : 'l’Épargne populaire');
-    if (c.l) c.l.by = { k: p ? 'p:' + p.id : 'ep', s: c.l.by.s, got: 0, paid: v, bal: v, due: c.w * c.l.left + (c.l.owe || 0) * c.l.by.s };
+    const p = poolRoom('sci') >= v ? null : c.l && patrons().filter(q => !q.atelier && !q.country && !q.admin && q.purse >= v * 1.5).sort((x, y) => y.purse - x.purse)[0]; if (p === undefined || !p && poolRoom('sci') < v) continue;
+    if (p) p.purse -= v; else state.debt.reserve -= v; a.cash += v; got += v; who.add(p ? p.L.name : 'l’Épargne populaire');
+    if (c.l) Object.assign(c.h, { k: p ? 'p:' + p.id : 'ep', got: 0, paid: v, bal: v, due: c.w * c.l.left + (c.l.owe || 0) * c.h.s });
     else Object.assign(c.b, { k: 'pool', id: 0, name: 'L’Épargne populaire', paid: v, bal: v, due: c.y * c.n });
   }
   if (got > 0) addLog(`${a.name} manque d’argent : ${[...who].join(' et ')} lui rachète${who.size > 1 ? 'nt' : ''} pour ${fmt(got)} les mensualités et les loyers qu’on lui doit.`);

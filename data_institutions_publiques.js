@@ -1012,7 +1012,15 @@ const DEBT = {
 const POOL = {
   months: 3,              // réserve de sécurité : mois de revenu des habitants, jamais prêtés (loi sur les finances)
   rampMonths: 24,         // une partie antérieure la remplit en deux ans
-  stateShare: 0.5,        // ce qu'une levée ou un bon de l'État peut prendre de ce qui reste à prêter, réserve à part (loi)
+  // L'ordre des placements, du plus sûr au plus risqué (Charles, 27 décembre 2026) : la part de ce que possède l'Épargne que chaque rang ne dépasse pas. Personne n'a de droit de tirage
+  ranks: {
+    short: { max: 0.2, name: 'Court terme, un an au plus', safe: 'l’argent revient vite' },
+    sci: { max: 0.3, name: 'Maisons livrées et marchés en concession', safe: 'des familles et des marchands paient chaque mois' },
+    long: { max: 0.25, name: 'Obligations longues', safe: 'des comptes en ordre, et une prime selon le risque' },
+    firms: { max: 0.2, name: 'Prêts aux sociétés', safe: 'leurs murs en garantie' },
+    shares: { max: 0.15, name: 'Participations', safe: 'seulement des sociétés qui gagnent' },
+  },
+  one: 0.1, big: 0.2, least: 15000, // sur un même emprunteur ; l'État ou l'Office du logement ; un petit emprunteur passe toujours jusqu'à cette somme
   levyDays: 30,           // un mois de souscription
   longSpread: 0.005,      // une levée de plus de 5 ans : un demi-point de plus
   idleShare: 0.4,         // part de l'argent qui dort qu'une entreprise ou une société place dans une levée
@@ -1164,7 +1172,7 @@ const MINISTRIES = {
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
     ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
     ['Dette', [['Dette', ['@fn:finDebt']], ['Levées internationales', ['@fn:intlLevies']]]],
-    ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Obligations', ['@fn:poolBondsPage']], ['Crédits', ['@fn:poolCredits']], ['Participations', ['@fn:poolStakes']], ['Appel à projets', ['@fn:poolCall']], ['Engagements', ['@fn:poolDebts']]]],
+    ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Ordre des placements', ['@fn:poolRanks']], ['Compte de résultat', ['@fn:poolResult']], ['Obligations', ['@fn:poolBondsPage']], ['Crédits', ['@fn:poolCredits']], ['Participations', ['@fn:poolStakes']], ['Appel à projets', ['@fn:poolCall']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],
     ['Fonction publique', [['Personnel des ministères', ['@fn:civilService']]]],
   ],
@@ -1224,7 +1232,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', ['@fn:intSummary']]]],
     ['Population et statistiques', [['Groupes', ['@fn:popGroups']], ['Démographie', ['@fn:demography']], ['Répartition des habitants', ['@fn:residence']]]],
     ['Logement', [['Logement', ['@fn:housingStats']]]],
-    ['Office du logement', [['Programme de l’année', ['@fn:officePlan']], ['Calendrier et fournisseurs', ['@fn:officeCal']], ['Maisons et comptes', ['@fn:housingOffice']]]],
+    ['Office du logement', [['Programme de l’année', ['@fn:officePlan']], ['Calendrier et fournisseurs', ['@fn:officeCal']], ['Actifs et dettes', ['@fn:officeAssets']], ['Maisons et comptes', ['@fn:housingOffice']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Camps', ['@fn:camps']]]],
     ['Police', [['Les faits et les agents', ['@fn:policePage']], ['Affaire par affaire', ['@fn:policeCases']]]],
     ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']]]],

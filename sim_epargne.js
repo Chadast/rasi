@@ -15,20 +15,27 @@ const poolFree = () => Math.max(0, state.debt.reserve - poolFloor()); // ce qui 
 const bondShare = (b, who) => b.h ? b.h.filter(x => x.w === who).reduce((t, x) => t + x.s, 0) : who === 'pool' ? 1 : 0;
 const poolBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * bondShare(b, 'pool'), 0);
 const foreignBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * (b.h || []).filter(x => x.w.startsWith('ext:')).reduce((s, x) => s + x.s, 0), 0);
-const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0) + (state.ateliers || []).filter(a => a.lender === 'ep').reduce((t, a) => t + Math.max(0, a.loan || 0), 0) + btpAll().reduce((t, a) => t + epPaper(a), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0), office: ((housingOffice() || {}).loans || []).reduce((t, l) => t + l.bal, 0), ents: Object.values(state.enterprises).reduce((t, e) => t + epOwes(e), 0) + epOwes(state.snd || {}) });
+const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0) + (state.ateliers || []).filter(a => a.lender === 'ep').reduce((t, a) => t + Math.max(0, a.loan || 0), 0) + btpAll().reduce((t, a) => t + epPaper(a), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0), office: ((housingOffice() || {}).loans || []).reduce((t, l) => t + l.bal, 0) + officeBondsOf('ep'), ents: Object.values(state.enterprises).reduce((t, e) => t + epOwes(e), 0) + epOwes(state.snd || {}) });
 const epOwes = e => (e.epLoans || []).reduce((t, l) => t + l.bal, 0); // ce qu'une entreprise publique doit à l'Épargne
 const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + L.office + L.ents + epShares() + poolBots() + poolLeases(); };
 const poolOwed = () => Object.values(state.groups).reduce((t, g) => t + (g.savings || 0), 0) + (state.merchants || []).reduce((t, x) => t + (x.savings || 0), 0);
-// Ce que l'État peut demander au lot aujourd'hui : sa part (loi) de ce qui reste à prêter ; le reste attend les sociétés et les districts
-const poolStateShare = () => POOL.stateShare; // l'Épargne ne met jamais plus de cette part dans une levée de l'État ; ce n'est plus un choix de loi (Charles, 27 décembre 2026)
+// Ce que l'État peut demander au lot aujourd'hui : il emprunte comme les autres
+// L'Épargne n'est pas dirigée par l'État : elle protège l'argent des épargnants. Elle place par rang de sûreté, chaque rang et chaque emprunteur ont un plafond ; sans bon placement, l'argent reste en caisse
+function poolPlaced() {
+  const L = poolLoans(), S = state.debt.bonds.filter(b => b.kind === 'crédit de trésorerie').reduce((t, b) => t + b.principal * bondShare(b, 'pool'), 0), bons = btpAll().reduce((t, a) => t + (a.bons || []).reduce((s, b) => s + b.v * b.h.filter(h => h.k === 'ep').reduce((x, h) => x + h.s, 0), 0), 0), notes = btpAll().reduce((t, a) => t + epPaper(a), 0) - bons;
+  return { short: S + bons, sci: poolLeases() + poolBots(), long: poolBonds() - S + notes + L.districts + L.office, firms: L.firms - bons - notes + L.ents + L.traders, shares: epShares() };
+}
+const poolTop = k => POOL.ranks[k].max * poolAssets();
+// Ce qu'elle peut encore mettre dans un rang ; on : ce que cet emprunteur lui doit déjà ; big : l'État ou l'Office du logement
+const poolRoom = (k, on = null, big = false) => Math.max(0, Math.min(poolFree(), Math.max(poolTop(k), POOL.least) - poolPlaced()[k], on === null ? Infinity : Math.max((big ? POOL.big : POOL.one) * poolAssets(), POOL.least) - on));
 // La règle d'emprunt : ce que l'État a déjà levé cette année, et ce que la loi lui laisse
 const levyYear = () => { const y = gameDate().getUTCFullYear(); return (state.levies || []).filter(l => dateOf(l.day).getUTCFullYear() === y).reduce((t, l) => t + (l.status === 'open' ? l.amount : l.got || 0), 0); };
 const levyRoom = () => { const k = fxS('borrowCap', 0); return k ? Math.max(0, k * gdpYear() - levyYear()) : Infinity; };
 const levyNo = (use, amount = 0) => fxS('buildOnly', false) && (use === 'refund' || use.startsWith('debt:')) ? 'La loi : l’État n’emprunte que pour bâtir.' : amount > levyRoom() + 1 ? `La loi plafonne les levées à ${fmt(fxS('borrowCap', 0) * 100)} % du PIB par an : il reste ${fmt(Math.round(levyRoom()))}.` : '';
-const poolStateRoom = () => poolStateShare() * poolFree();
+const poolStateRoom = () => poolRoom('long', poolBonds(), true);
 // Les bons à un an : au plus quelques mois de dépenses courantes
 const shortDebt = () => state.debt.bonds.filter(b => b.kind === 'crédit de trésorerie').reduce((t, b) => t + b.principal, 0);
-const shortRoom = () => Math.min(poolStateRoom(), Math.max(0, fxS('creditCapMonths', DEBT.creditCapMonths) * monthlyExpenses() - shortDebt()));
+const shortRoom = () => Math.min(poolRoom('short', poolBonds(), true), Math.max(0, fxS('creditCapMonths', DEBT.creditCapMonths) * monthlyExpenses() - shortDebt()));
 
 // ---------- Les comptes de l'épargne populaire (23 décembre 2026) : elle se lit comme une banque ----------
 // Bilan : à l'actif la caisse et les prêts, au passif les dépôts et les fonds propres (ce qui n'est à aucun épargnant ; ils paient les prêts perdus).
@@ -133,12 +140,12 @@ const callThemeText = t => t.k === 'homes' ? `des maisons (${fmtP(t.n)} personne
 const callTheme = type => { const c = epCall(); return !!c && !!FACILITIES[type] && c.themes.some(t => t.k === 'good' && FACILITIES[type].output === t.g); };
 // Chaque mois, l'Office rend ce qu'il doit, sur ce que paient les familles
 function officeRepay() {
-  const o = housingOffice(), K = PATRONS.ep.office; if (!o || !(o.loans || []).length) return;
+  const o = housingOffice(), K = PATRONS.ep.office; if (!o) return; bondsMonth(o); sciMonth(o); const late = (o.bonds || []).reduce((t, b) => t + (b.late || 0), 0); if (!(o.loans || []).length) { o.lateDue = late < 1 ? 0 : late; return; }
   for (const l of o.loans) {
     const i = l.bal * K.rate / 12 + (l.late || 0), age = (state.day - l.day) / 30.44, n = K.years * 12 - K.grace, pay = age > K.grace ? Math.max(0, privateMonthlyPayment(l.of, K.rate, n) - l.bal * K.rate / 12) : 0;
     const a = Math.min(i, Math.max(0, o.cash)); o.cash -= a; state.debt.reserve += a; poolEarn('office', a); l.late = i - a; const b = Math.min(l.bal, pay, Math.max(0, o.cash)); o.cash -= b; state.debt.reserve += b; l.bal -= b; o.paidBack = (o.paidBack || 0) + a + b;
   }
-  o.loans = o.loans.filter(l => l.bal > 0.5); o.lateDue = o.loans.reduce((t, l) => t + (l.late || 0), 0); if (o.lateDue < 1) o.lateDue = 0;
+  o.loans = o.loans.filter(l => l.bal > 0.5); o.lateDue = o.loans.reduce((t, l) => t + (l.late || 0), 0) + late; if (o.lateDue < 1) o.lateDue = 0;
 }
 
 // Un paiement de l'État sur une obligation, rendu à chacun de ses prêteurs
@@ -242,7 +249,7 @@ Object.assign(AFFAIRS, {
     check() { const L = (state.levies || []).filter(l => l.status === 'closed' && !l.settled && !/^(agency|debt):/.test(l.use) && state.day - l.closes < 60 && l.got < l.amount * 0.9)[0]; return L ? [{ key: 'levyshort:' + L.id, prio: 80, v: Math.round(L.amount - L.got), d: { a: fmt(L.amount), g: fmt(Math.round(L.got)) } }] : []; },
     title: () => 'La levée n’a pas fait le plein',
     open: ['nous demandions {a}, nous avons reçu {g}.', 'la levée s’est arrêtée à {g}, sur {a} demandés.'],
-    cause: () => `L’épargne commune ne prête plus sous sa réserve de sécurité, et une levée ne prend pas plus de ${fmt(poolStateShare() * 100)} % de ce qui reste à prêter.`,
+    cause: () => `L’épargne commune ne prête plus sous sa réserve de sécurité, et ne met pas plus de ${fmt(POOL.big * 100)} % de ce qu’elle possède chez l’État.`,
     after: () => [['Avec ce que nous avons', 'les chantiers du bas de la liste attendront']],
     options(a) { const L = state.levies.find(l => 'levyshort:' + l.id === a.key); if (!L) return []; const rate = L.rate + 0.01, left = L.amount - L.got; return [{ id: 'again', x: 'k', label: `Relancer le reste à ${fmt(rate * 100)} %`, when: `Dans ${fmt(Math.round(POOL.levyDays / 7))} semaines`, on: levyCapacity('local', rate) > left * 0.3, text: `${fmt(Math.round(left))} de plus, un point plus cher. Un meilleur taux attire les sociétés, pas l’épargne des habitants.`, run: () => { L.settled = true; return launchLevy(left, L.years, L.use, { rate }); } }]; },
   },

@@ -37,17 +37,22 @@ const PROG = {
     water: { iron: 18, N: 13.5, Q: 1.5 },  // par km : 18 t de fonte (tuyau de 100 mm)
     sewer: { bricks: 65, N: 15, Q: 1.5 } }, // par km : 65 000 briques (la moitié du grand collecteur)
   // Le logement : un lot de dix maisons de briques (cinquante places), en crédit-bail sur vingt ans à 6 %
-  house: { places: 50, homes: 10, N: 3, Q: 1, years: 20, rate: 0.06 },
+  house: { places: 50, homes: 10, N: 3, Q: 1, years: 20, rate: 0.1 }, // 10 % sur vingt ans, soit environ 14 par mois et par maison (Charles, 27 décembre 2026)
+  // Les obligations de l'Office (Charles, 27 décembre 2026) : dix ans, des coupons, le capital à l'échéance ; rate et la prime ; après swapAge ans et avec ses propres revenus, il les refait à swap et la prime
+  // prime : selon ce qu'il reçoit face à ce qu'il doit (une fois et demie, une fois, moins) ; trans : la part de ses rentrées gardée pour la prochaine transformation des maisons
+  bond: { years: 10, rate: 0.085, swapAge: 3, swap: 0.06, prime: [0.005, 0.01, 0.02], cover: [1.5, 1], trans: 0.1, buy: 3 },
   // Les places en bois passent à la brique (24 décembre 2026, décision de l'auteur) : la famille prend un crédit, une entreprise fait le travail. L'Office paie s'il a l'argent (appel d'offres) ;
   // sinon un groupe avance tout, ou le reste (société commune avec l'Office), et se rembourse sur les mensualités
-  renew: { years: 10, rate: 0.07, live: 4, share: 0.5, jv: 0.2 }, // crédit ; projets à la fois ; part de ce qui reste du poste logement que les familles peuvent engager ; part de l'Office au moins dans une société commune
+  renew: { years: 20, rate: 0.1, live: 4, share: 0.5, jv: 0.2 }, // crédit ; projets à la fois ; part de ce qui reste du poste logement que les familles peuvent engager ; part de l'Office au moins dans une société commune
   // Les compagnies des eaux (sim_eaux.js) : cap, le prix plafonné par famille et par mois ; rate, ce que l'argent demande par an (irinRate chez Irin) ; life, la durée d'un réseau en années ; up, upAge, upMax : l'entretien d'un an, en part de la valeur, et ce qu'il gagne avec l'âge ;
   // land, la part du district ; third, ce que l'État peut mettre ; every, les jours entre deux offres ; live, les chantiers à la fois ; leak, mend : ce que le réseau perd en un mois sans entretien, et reprend quand il est payé ; keep, les mois d'entretien gardés en caisse
   eaux: { cap: 3, caps: [2, 3, 4], rate: 0.08, irinRate: 0.06, life: 30, up: 0.015, upAge: 0.001, upMax: 0.04, land: 0.1, third: 1 / 3, every: 120, live: 6, leak: 0.05, mend: 0.02, keep: 3 },
   // Le programme annuel de l'Office (décision de l'auteur, 25 décembre 2026) : en janvier il compte les besoins des villes et annonce ses financements ; levy, sa part de ce que l'État peut emprunter à l'Épargne ;
   // le vide se remplit en sociétés communes « bourg et logements » avec une entreprise d'ingénierie : rate par an sur l'argent avancé, aucune marge ; land, la part du district qui apporte la terre ;
   // max, min : la part de l'entreprise ; blocks, per : lots de dix maisons par bourg, et par chantier ; live : bourgs en chantier par entreprise ; families : la part d'un bourg ordinaire laissée aux familles
-  plan: { levy: 0.3, land: 0.1, rate: 0.08, years: 20, max: 0.9, min: 0.2, blocks: 12, per: 4, live: 6, families: 0.4, sign: 2, min0: 50, pay: 0.5 },
+  // sci : une société commune à quatre, l'Office, le district (land), un financeur et une entreprise d'ici (exec) ; yield : ce que demande qui rachète des parts de maisons livrées ; sell : ventes par mois
+  sci: { land: 0.05, exec: 0.05, max: 0.6, yield: { ep: 0.08, ag: 0.09, p: 0.085 }, sell: 3 },
+  plan: { land: 0.1, rate: 0.1, years: 20, max: 0.9, min: 0.2, blocks: 12, per: 4, live: 6, families: 0.4, sign: 2, min0: 50, pay: 0.5 },
   plant: { ha: 400, N: 0.25, tools: 0.02, years: 25 }, // reboiser : hectares par case, travail et outils par hectare, années avant la première coupe
   townDrains: { iron: 9, bricks: 40 },     // un bourg neuf : 9 t de fonte pour l'eau et les branchements, 40 000 briques pour l'évacuation des rues
   regions: { front: 'Front de mer', barre: 'Zone de barre', ouest: 'Plaine ouest', est: 'Plaine est', plateau: 'Plateau nord', monts: 'Montagnes' },

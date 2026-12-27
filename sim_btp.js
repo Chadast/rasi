@@ -635,9 +635,9 @@ function btpMonth(a) {
 // Ensemble, elles fondent des sociétés communes de matériaux, tenues par quelqu'un du métier, et bâtissent des entrepôts près de leurs chantiers.
 const payNote = (k, v, income) => { if (k !== 'ep') { payHolder(k, v, income); return; } state.debt.reserve += v; if (income) poolEarn('firms', v); };
 const worksCost = (a, v) => { a.btp.interest = (a.btp.interest || 0) + v; a.btp.gain = (a.btp.gain || 0) - v; };
-// Ce que l'Épargne populaire a prêté à une entreprise de travaux, et ce qu'elle peut encore y mettre : jamais plus que dans un autre groupe, et sur la part que la loi ne garde pas à l'État
+// Ce que l'Épargne populaire a prêté à une entreprise de travaux, et ce qu'elle peut encore y mettre : jamais plus que dans un autre groupe, et dans le rang des obligations longues
 const epPaper = a => (a.notes || []).filter(n => n.k === 'ep').reduce((t, n) => t + n.v, 0) + (a.bons || []).reduce((t, b) => t + b.v * b.h.filter(h => h.k === 'ep').reduce((s, h) => s + h.s, 0), 0);
-const epWorksRoom = a => Math.max(0, Math.min(poolFree() * (1 - poolStateShare()), Math.max(PATRONS.epFirst, epBase() * PATRONS.epGroup) - epPaper(a) - (a.sh || []).filter(h => h.k === 'ep').reduce((t, h) => t + (h.cost || 0), 0)));
+const epWorksRoom = a => Math.max(0, Math.min(poolRoom('long'), Math.max(PATRONS.epFirst, epBase() * PATRONS.epGroup) - epPaper(a) - (a.sh || []).filter(h => h.k === 'ep').reduce((t, h) => t + (h.cost || 0), 0)));
 // Les prêteurs se partagent un titre selon ce que chacun peut mettre, comme pour une levée de l'État
 function paperSplit(a, v) { const L = noteBuyers(a.boss, a).slice(0, BTP.bons.holders), all = L.reduce((t, b) => t + b.v, 0), got = Math.min(v, all); return got < 100 ? { got: 0, h: [] } : { got, h: L.map(b => ({ k: b.k, s: b.v / all })) }; }
 
@@ -712,7 +712,7 @@ function worksCapitalMonth() {
   state.worksWait = false; if (!worksOpen()) return;
   for (const a of btpAll()) { worksDividends(a); const miss = (a.btp.miss || 0) * 1.1; a.btp.miss = 0;
     if (miss < BTP.capital.min) { let v = (btpFree(a) - BTP.capital.rich) * 0.5; for (const n of (a.notes || []).slice()) { if (v < 100) break; const q = Math.min(v, n.v); a.cash -= q; n.v -= q; v -= q; payNote(n.k, q, false); if (n.v < 1) a.notes = a.notes.filter(z => z !== n); } continue; } // riche et sans besoin : elle rend ses obligations avant l'heure
-    const cap = Math.min(miss, noteCap(a)), got = worksNotes(a, cap, 'pour prendre plus de chantiers'); if (cap - got >= BTP.capital.min && poolFree() * (1 - poolStateShare()) < cap - got) state.worksWait = true; a.btp.more = miss - got; }
+    const cap = Math.min(miss, noteCap(a)), got = worksNotes(a, cap, 'pour prendre plus de chantiers'); if (cap - got >= BTP.capital.min && poolRoom('long') < cap - got) state.worksWait = true; a.btp.more = miss - got; }
   for (const a of btpAll()) { if (a.btp.more >= BTP.capital.min) openCapital(a, a.btp.more); delete a.btp.more; }
   if (!(state.jvNext > state.day)) { state.jvNext = state.day + 30; if (jvTry()) state.jvNext = state.day + BTP.jv.every; }
   storesSync(); if (!(state.storeNext > state.day)) { state.storeNext = state.day + 30; if (storeTry()) state.storeNext = state.day + BTP.store.every; }

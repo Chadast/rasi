@@ -236,7 +236,7 @@ function botOffer(m, type, p, quote) {
   if (x && state.debt.reserve >= vx) { const o = out('m', { id: x.id, name: x.name }, vx, B.yield); if (o) return o; }
   // Une entreprise de travaux : elle avance tout le chantier, au coût réel, avec sa marge
   if (worksOpen()) { const P0 = projectPlan(p), plan = { ...P0, total: P0.total * worksRatio(), base: P0.total }, R = projectRegion(p), L = btpAll().filter(a => a.cash - btpHeld(a) >= plan.total * B.btpKeep).map(a => btpBid(a, p, plan, R, 1, 0)).filter(Boolean).sort((a, b) => a.price - b.price)[0], o = L && out('btp', { id: L.a.id, name: L.a.name, plan, R }, L.price, B.yield); if (o) return o; }
-  return poolFree() >= least ? out('pool', { id: 0, name: 'L’Épargne populaire' }, least, B.poolYield) : null;
+  return poolRoom('sci') >= least ? out('pool', { id: 0, name: 'L’Épargne populaire' }, least, B.poolYield) : null;
 }
 // Le loyer de la semaine d'un commerçant, zone par zone : la part des places en concession va à ceux qui les ont payées ; rend ce qui revient au district
 function botRent(m, x) {
@@ -259,7 +259,7 @@ function botMonth() {
   for (const m of Object.values(state.markets || {})) for (const b of (m.bot || []).slice()) {
     if (b.from === null) { const p = projectById(b.p), d = p && districtById(p.district);
       if (b.k === 'pool' && p && d && p.status === 'active' && !p.btp && !districtCanPay(p)) { // le chantier coûte plus que prévu : l'Épargne complète, et garde les places plus longtemps
-        const v = Math.min(poolFree(), Math.max(projectPlan(p).total * 0.3, b.paid * 0.2)), n = botYears(b.paid + v, botYear(m, b.type), DISTRICT.bot.poolYield); if (v > 0 && n) { state.debt.reserve -= v; d.cash += v; districtBook(d, 'bot', v); b.paid += v; b.bal += v; b.years = n; b.due = botYear(m, b.type) * n; addLog(`${marketName(m)} : l’Épargne populaire ajoute ${fmt(Math.round(v))} pour finir le chantier.`); }
+        const v = Math.min(poolRoom('sci'), Math.max(projectPlan(p).total * 0.3, b.paid * 0.2)), n = botYears(b.paid + v, botYear(m, b.type), DISTRICT.bot.poolYield); if (v > 0 && n) { state.debt.reserve -= v; d.cash += v; districtBook(d, 'bot', v); b.paid += v; b.bal += v; b.years = n; b.due = botYear(m, b.type) * n; addLog(`${marketName(m)} : l’Épargne populaire ajoute ${fmt(Math.round(v))} pour finir le chantier.`); }
       }
       if (b.k === 'btp' && p && p.status !== 'done' && p.btp !== b.id || !p) { if (b.k === 'pool' && b.bal > 0) { poolBook().lost += b.bal; b.bal = 0; } m.bot = m.bot.filter(y => y !== b); } }
     else if (!botLive(b) && b.k === 'pool' && b.bal > 0) { poolBook().lost += b.bal; b.bal = 0; }
@@ -517,7 +517,7 @@ function districtLoansWeek() {
     d.loanTry = key;
     if (districtStop(d)) continue;
     const rel = releaseState(), floor = poolFloor();
-    const room = Math.min(PRIVATE.releaseShare * rel.base - rel.spent, PRIVATE.releaseYearShare * projectedYearReserve(rel) - rel.ySpent, state.debt.reserve - floor);
+    const room = Math.min(PRIVATE.releaseShare * rel.base - rel.spent, PRIVATE.releaseYearShare * projectedYearReserve(rel) - rel.ySpent, state.debt.reserve - floor, poolRoom('long'));
     const unit = privateMonthlyPayment(1, bondRate(), 12 * DISTRICT.loanYears);
     const maxPrincipal = Math.max(0, DISTRICT.loanShare * districtRev12(d) - districtLoanPay(d)) / unit;
     const amount = Math.floor(Math.min(b.loanLeft, room, maxPrincipal));
