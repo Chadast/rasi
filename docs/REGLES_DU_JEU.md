@@ -1481,7 +1481,7 @@ Code : `sim_session.js` ; valeurs : `SESSION` ; écran : première page « Arbit
 Valeurs : `COAL` (`data_production.js`) ; code : `coalWeek`, `inputsOf` (`sim_production.js`), `stoveFuel` (`sim_households.js`), `railCoal` (`sim_logistics.js`).
 - **Bien** `coal` (22 la tonne au prix mondial) et **mine** `coalMine` (ministère des Mines, sur un gisement confirmé du plateau, 6 t par ouvrier et par mois). Bahari et Agba en vendent ; les autres pays en achètent selon leur profil (`FOREIGN_PROFILE`).
 - **Équivalences** à chaleur égale : 0,9 t de charbon minéral pour 1 t de charbon de bois, 0,47 t pour 1 t de bois.
-- **Ateliers** (forge, briqueterie, savonnerie) : ils changent quand le charbon coûte 10 % de moins, après avoir payé leur grille (une caisse d'outils par niveau) ; ils reviennent au bois s'il manque quatre semaines ou coûte 25 % de plus. Le bas fourneau reste au charbon de bois : le soufre gâte le fer.
+- **Ateliers** : voir « Charbon au palier 5, prix des machines » (27 décembre 2026) ; le prix ne décide plus.
 - **Train** : il brûle le moins cher des deux.
 - **Maisons** : quand le charbon chauffe pour moins cher que le bois, les familles qualifiées achètent un poêle (une caisse d'outils pour cinq personnes), puis du charbon chez les marchands de matériaux.
 
@@ -2379,3 +2379,8 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 
 - `jvSecond` (sim_btp.js), appelé par `jvTry` : pour chaque matériau de `BTP.jv.goods` qui a déjà une société commune, on relève ce que les chantiers de ses associés ont demandé en un an, case par case, et ce que la charrette coûte depuis l'usine la plus proche (`landCost`). La meilleure case est celle qui épargne le plus de transport. Le site s'ouvre si l'épargne du mois dépasse `buildCost / BTP.jv.payback / 12`, si la case sert au moins `BTP.jv.use` d'une production, et si le site y gagne sa vie (`newSiteViability`). Une carrière ou une mine demande toujours un gisement confirmé, donc une prospection.
 - Mêmes associés, même montage que la première fois ; la demande de concession dit combien ils paient en trop.
+
+## Charbon au palier 5, prix des machines (27 décembre 2026)
+
+- **Charbon** (`coalWeek`, `siteStage`, `COAL.swap`, `COAL.stage`) : dès qu'un site porte une amélioration de stade 5 ou plus, il commande sa grille et son premier mois de charbon (`f.coalFirst`, demandé à la bourse) ; il change de feu quand les deux sont là, quel que soit le prix. Quatre semaines sans charbon : il revient à l'ancien combustible pour un an. Le fumage du poisson reste au bois. Si l'importation est fermée et qu'aucune mine n'en sort, une ligne au journal le dit une fois par an.
+- **Machines** (`MACHINE_CLASSES`) : ×2 pour presse, manège et voie, ×3 pour la grosse mécanique, ×5 pour la vapeur, aux prix d'août 1873 ; attelage, levage et bateau inchangés. Une commande signée avant garde sa recette (`o.recipe`, `ordDef`).

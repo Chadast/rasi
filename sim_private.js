@@ -801,6 +801,7 @@ const atelierRiver = a => { const d = depotById(a.depotId); return (d && (d.rive
 const atelierHalls = a => a.level + (a.sites || []).reduce((t, s) => t + s.level, 0);
 const atelierBigHall = a => Math.max(a.level, ...(a.sites || []).map(s => s.level)) >= 3;
 // Un atelier local fait d'abord le simple : charrues, outils de ferme, carrosses ; au troisième niveau, les treuils, les presses et les manèges
+const ordDef = o => o.recipe ? { ...prodDef(o.product), ...o.recipe } : prodDef(o.product); // une commande signée avant la hausse du 27 décembre 2026 garde sa recette
 const localMakes = (a, k) => k === 'carriage' || k.startsWith('m:') && (a.level >= ATELIERS.local.laterLevel ? ATELIERS.local.later : ATELIERS.local.first).includes((machineOf(k.slice(2)) || {}).cls);
 const canMake = (a, k) => (!a.local || localMakes(a, k)) && (k !== 'barge' || atelierRiver(a)) && !(prodDef(k) && prodDef(k).piece > 1.5 && !prodDef(k).bySea && !atelierBigHall(a)); // un bateau se construit sur la plage, pas dans un hall
 const prodLabel = (k, n) => k && k.startsWith('m:') ? `${fmtP(n)} × ${prodDef(k).name}` : `${fmtP(n)} ${prodDef(k).name}${n > 1 ? 's' : ''}`;
@@ -866,7 +867,7 @@ function atelierMatWait(a, k) {
   }
   return w;
 }
-const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * prodDef(o.product).Q, 0) / Math.max(1e-9, atelierCapQ(a));
+const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * ordDef(o).Q, 0) / Math.max(1e-9, atelierCapQ(a));
 const orderClient = c => c === 'stf' ? state.stf : c && c.startsWith && c.startsWith('boat:') ? transportOwner(c) : c === 'snt' ? state.snt : c === 'snd' ? state.snd : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
 // Un chantier est client par son propriétaire (État, district, société, entreprise publique) : il paie comme ses matériaux (payProject)
 const orderProject = c => c && c.startsWith && c.startsWith('proj:') ? projectById(+c.slice(5)) : null;
@@ -979,7 +980,7 @@ function ateliersWeek() {
     const z = atelierSite(a), d0 = depotById(a.depotId);
     if (d0 && z.depotId !== d0.id) { z.depotId = d0.id; z.x = d0.x; z.y = d0.y; }
     const need = {}; let room = atelierCapQ(a) * 4;
-    for (const o of orderQueue(a)) { const P = prodDef(o.product), n = Math.max(0, Math.min(o.qty - o.done - (o.started ? 1 : 0), Math.floor(room / P.Q))); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
+    for (const o of orderQueue(a)) { const P = ordDef(o), n = Math.max(0, Math.min(o.qty - o.done - (o.started ? 1 : 0), Math.floor(room / P.Q))); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
     a.needMonth = a.needMonth || {}; for (const [g, q] of Object.entries(need)) a.needMonth[g] = (a.needMonth[g] || 0) + q / 4; // ce que son carnet demande, semaine après semaine
     const onWay = g => sumQty(state.transports, t => t.atelierMat === a.id && t.good === g) + sumQty(state.inTransit, t => t.atelierMat === a.id && t.good === g);
     for (const id of a.plants || []) { const f = facilityById(id); if (!f || f.ruin) continue; const g = FACILITIES[f.type].output; if (!(need[g] > 0)) continue;
@@ -1007,7 +1008,7 @@ function ateliersWeek() {
     let budget = atelierCapQ(a) * (1 + ot), usedQ = 0, usedN = 0;
     const hallQ = (a.local ? atelierCapQ(a) : ATELIERS.levelQ * a.productivity) * (1 + ot);
     for (const o of orderQueue(a).slice(0, 2 * atelierHalls(a))) {
-      const P = prodDef(o.product); let orderQ = hallQ; // une commande n'occupe jamais plus d'un hall
+      const P = ordDef(o); let orderQ = hallQ; // une commande n'occupe jamais plus d'un hall
       const z = atelierSite(a), hasA = g => Math.max(0, z.paid[g] || 0) + Math.max(0, z.out[g] || 0);
       // Une unité commencée avance chaque semaine (les grosses machines prennent plusieurs semaines) ; ses matières s'achètent au démarrage
       while (o.done < o.qty && budget > 1e-9 && orderQ > 1e-9) {

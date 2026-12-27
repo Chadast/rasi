@@ -581,7 +581,7 @@ function supplyWeek(a) {
 // Les deux branches d'une entreprise d'ingénierie partagent leur stock : l'atelier prend d'abord dans celui des chantiers, au même port. Rend ce qui lui manque encore, bien par bien
 function shopShare(a) {
   const out = {}; if (a.guest || a.local || a.btp.shop) return out; const z = atelierSite(a), W = worksSites(a).find(x => x.depotId === z.depotId), need = {}; let room = atelierCapQ(a) * 4;
-  for (const o of orderQueue(a)) { const P = prodDef(o.product), n = Math.max(0, Math.min(o.qty - o.done - (o.started ? 1 : 0), Math.floor(room / P.Q))); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
+  for (const o of orderQueue(a)) { const P = ordDef(o), n = Math.max(0, Math.min(o.qty - o.done - (o.started ? 1 : 0), Math.floor(room / P.Q))); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
   for (const g in need) {
     if (!worksGood(g)) continue; let miss = need[g] - ownedBy(z, g) - contractIncoming(z, g) - sumQty(state.transports, t => t.atelierMat === a.id && t.good === g) - sumQty(state.inTransit, t => t.atelierMat === a.id && t.good === g); if (!(miss > 1e-6)) continue;
     const d = W && depotById(W.depotId), have = W ? Math.min(Math.max(0, W.paid[g] || 0), Math.max(0, d ? (d.stock[g] || 0) - promisedFrom(d, g) : 0)) : 0, q = Math.min(miss, have); if (q > 1e-6) { const c = (W.paidCost[g] || 0) * q / W.paid[g]; W.paid[g] -= q; W.paidCost[g] = Math.max(0, (W.paidCost[g] || 0) - c); z.paid[g] = (z.paid[g] || 0) + q; z.paidCost[g] = (z.paidCost[g] || 0) + c; miss -= q; }

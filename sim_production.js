@@ -23,25 +23,29 @@ function inputsOf(def, f) {
 }
 // Le charbon minéral se trouve-t-il ? Une mine du pays, ou un pays voisin qui en vend
 const coalAround = () => localOutput('coal') > 0 || Object.keys(MARKETS).some(c => ((MARKETS[c].sells || {}).coal || [])[1] > 0 && ROUTES[c] && routeOpen(c));
+// Le palier d'un site : le plus haut stade des améliorations posées chez lui
+const siteStage = f => Object.keys(f.techs || {}).reduce((n, k) => Math.max(n, (TECHS[k] || {}).stage || 1), 1);
 // Un combustible face au charbon : prix du charbon à chaleur égale ÷ prix de l'ancien
 const coalRatio = old => marketPrice('coal') * COAL.per[old] / Math.max(1e-9, marketPrice(old));
 function coalWeek() {
-  const ok = coalAround();
+  const ok = coalAround(); let wait = 0;
   for (const f of state.facilities) {
     const old = COAL.swap[f.type]; if (!old || f.ruin) continue;
     const d = depotById(f.depotId);
     if (f.coal) {
       f.coalMiss = d && inputStock(f, 'coal', d) < 1e-6 && (f.noInputWeeks || 0) > 0 ? (f.coalMiss || 0) + 1 : 0;
-      if (f.coalMiss >= COAL.missWeeks || coalRatio(old) > COAL.backAt) { if (f.coalMiss >= COAL.missWeeks) f.coalNo = state.day + COAL.retryDays; f.coal = false; f.coalMiss = 0; addLog(`${facilityName(f)} revient au ${GOODS[old].name.toLowerCase()} : le charbon minéral ${coalRatio(old) > COAL.backAt ? 'coûte trop cher' : 'manque'}.`); }
+      if (f.coalMiss >= COAL.missWeeks) { f.coalNo = state.day + COAL.retryDays; f.coal = false; f.coalMiss = 0; addLog(`${facilityName(f)} revient au ${GOODS[old].name.toLowerCase()} : le charbon minéral manque.`); }
       continue;
     }
-    // Il faut un mois de charbon dans le pays, et un an d'attente après une panne (26 décembre 2026 : sans charbon à acheter, une briqueterie s'arrêtait quatre semaines sur huit)
-    const want = ok && !(f.coalNo > state.day) && physicalStock('coal') >= siteOutputMonth(FACILITIES[f.type]) * (inputsBase(FACILITIES[f.type])[old] || 0) * COAL.per[old] && coalRatio(old) < COAL.switchAt; if (!want) { delete f.hearth; continue; }
-    if (f.grate >= (f.level || 1)) { f.coal = true; continue; }
+    // Au palier 5, il commande sa grille et son premier mois de charbon ; il change de feu quand les deux sont là, et attend un an après une panne
+    const month = siteOutputMonth(FACILITIES[f.type], f.wanted) * (inputsBase(FACILITIES[f.type])[old] || 0) * COAL.per[old], want = ok && !(f.coalNo > state.day) && month > 0 && siteStage(f) >= COAL.stage; if (!want) { delete f.hearth; delete f.coalFirst; continue; }
+    f.coalFirst = month; wait++; if (!d || inputStock(f, 'coal', d) < month * 0.8) { f.hearth = Math.max(0, (f.level || 1) - (f.grate || 0)); continue; }
+    if (f.grate >= (f.level || 1)) { f.coal = true; delete f.coalFirst; continue; }
     f.hearth = Math.max(1, (f.level || 1) - (f.grate || 0)); // sa grille : les caisses d'outils à recevoir (siteSpecs)
     const ent = entOf(f);
-    if (d && ent && inputStock(f, 'tools', d) >= f.hearth) { d.stock.tools -= f.hearth; useInput(f, ent, 'tools', f.hearth, 'wear', d); f.grate = f.level || 1; delete f.hearth; f.coal = true; addLog(`${facilityName(f)} passe au charbon minéral : à chaleur égale, il coûte moins cher que le ${GOODS[old].name.toLowerCase()}.`); }
+    if (d && ent && inputStock(f, 'tools', d) >= f.hearth) { d.stock.tools -= f.hearth; useInput(f, ent, 'tools', f.hearth, 'wear', d); f.grate = f.level || 1; delete f.hearth; delete f.coalFirst; f.coal = true; addLog(`${facilityName(f)} passe du ${GOODS[old].name.toLowerCase()} au charbon minéral : son métier est au palier ${COAL.stage}.`); }
   }
+  if (wait && !(localOutput('coal') > 0) && regimeOf('coal') === 'closed' && !(state.coalSaid > state.day)) { state.coalSaid = state.day + 365; addLog(`${fmtP(wait)} site${wait > 1 ? 's' : ''} au palier ${COAL.stage} attend${wait > 1 ? 'ent' : ''} du charbon minéral pour changer de feu : aucune mine n’en sort, et son importation est fermée (Commerce, politique commerciale).`); }
 }
 const isWorkshop = def => !!def.crew;
 const crewsOf = (def, staff) => Math.min(...Object.keys(def.crew).map(q => (staff[q] || 0) / def.crew[q]));

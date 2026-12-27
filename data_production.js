@@ -377,7 +377,8 @@ const FACILITIES = {
 // Le charbon minéral à la place du bois (22 décembre 2026). per : tonnes de charbon minéral pour une tonne de l'ancien combustible, à chaleur égale.
 // swap : les ateliers qui peuvent changer, et le combustible qu'ils quittent (le bas fourneau, non : le soufre du charbon gâte le fer). Un atelier change si le charbon
 // coûte 10 % de moins, une fois sa grille payée (une caisse d'outils par niveau) ; il revient au bois si le charbon manque 4 semaines ou coûte 25 % de plus
-const COAL = { per: { charcoal: 0.9, rawWood: 0.47 }, swap: { toolworks: 'charcoal', brickworks: 'rawWood', limeKiln: 'rawWood', cementWorks: 'rawWood', soapworks: 'charcoal' }, switchAt: 0.9, backAt: 1.25, missWeeks: 4, retryDays: 365,
+// 27 décembre 2026 (décision de l'auteur) : au palier 5 de son métier, un site passe au charbon minéral, quel que soit son prix ; il n'en revient que si le charbon manque.
+const COAL = { per: { charcoal: 0.9, rawWood: 0.47 }, swap: { toolworks: 'charcoal', bloomery: 'charcoal', soapworks: 'charcoal', brickworks: 'rawWood', limeKiln: 'rawWood', cementWorks: 'rawWood', pottery: 'rawWood', saltworks: 'rawWood', oilMill: 'rawWood' }, stage: 5, missWeeks: 4, retryDays: 365,
   stoveTools: 1, stovePeople: 5, stoveBudget: 0.05 }; // un poêle : une caisse, pour cinq personnes ; les familles qui en veulent y mettent 5 % de leur budget de bois
 const PRIVATE_TYPE_LIST = PRIVATE.types === 'all' ? Object.keys(FACILITIES) : PRIVATE.types.slice();
 // Tampon des sites primaires (forêts, carrières, mines, argile) : un parc de stockage sur le site, de 3 mois de production à

@@ -157,6 +157,7 @@ function demandSpecsRaw(f) {
       const flow = ok ? siteToolWearMonth(f, crew) : wk;
       if (flow > 0 || f.hearth) out.push({ g: 'tools', flowMonthly: flow + (f.hearth || 0), T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks + (f.hearth || 0), kind: 'wear' });
     }
+    if (f.coalFirst > 0) out.push({ g: 'coal', flowMonthly: f.coalFirst, T: f.coalFirst, kind: 'inputs' }); // son premier mois de charbon minéral, avant de changer de feu
     out.push(...siteEquipNeeds(f)); // lot V4I-1 : vivres et renouvellement des bœufs de la charrue
   }
   c.map.set(f, out);

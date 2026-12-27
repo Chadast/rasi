@@ -437,6 +437,12 @@ function migrateComptes() {
   for (const a of worksHolders()) { delete a.cashBook; a.fy = firmOpen(a); }
   addLog('Comptes : chaque société privée tient désormais un compte de résultat et un bilan, comme une société publique ; son exercice part d’aujourd’hui.');
 }
+// Version 129 (27 décembre 2026) : les machines coûtent plus cher ; une commande déjà signée garde son prix et sa recette
+function migrateMachines() {
+  const old = { press: { iron: 1.5, tools: 3, Q: 8 }, manege: { iron: 1, tools: 4, Q: 8 }, track: { iron: 2.5, tools: 3, Q: 4 }, heavy: { iron: 3, tools: 5, Q: 16 }, steam: { iron: 8, tools: 10, Q: 40 } };
+  for (const o of state.orders || []) { if (o.status !== 'open' || !o.product || !o.product.startsWith('m:')) continue; const m = machineOf(o.product.slice(2)), z = m && old[m.cls]; if (!z) continue; const f = MACHINES[o.product.slice(2)][3] || 1; o.recipe = { materials: { ...m.materials, iron: z.iron * f, tools: z.tools * f }, Q: (z.Q + 2 * MACHINE_CLASSES[m.cls].T) * f }; }
+  addLog('Machines : presses, manèges et voies coûtent deux fois plus cher, la grosse mécanique trois fois, la vapeur cinq fois, surtout en fer et en outils. Les commandes déjà signées gardent leur prix. Au palier 5 de son métier, un site à feu passe désormais au charbon minéral et n’en revient que s’il manque.');
+}
 function migrateParts() {
   for (const x of state.firms || []) for (const h of x.sh || []) if (h.since === undefined) h.since = state.day;
   addLog('Les parts des sociétés s’achètent désormais par un protocole, à partir de 5 %. À la fin d’une concession, l’État peut prolonger, vendre les droits ou entrer dans la société.');
@@ -564,7 +570,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 128; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 129; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -656,6 +662,7 @@ function applyState(s) {
   if (fromVersion < 126) migrateOfficeObligations();
   if (fromVersion < 127) migrateParts();
   if (fromVersion < 128) migrateComptes();
+  if (fromVersion < 129) migrateMachines();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

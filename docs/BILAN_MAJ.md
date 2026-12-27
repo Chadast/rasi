@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · Au palier 5 de son métier, un site à feu (forge, bas fourneau, savonnerie, briqueterie, four à chaux, cimenterie, poterie, saline, huilerie) passe au charbon minéral et n’en revient que s’il manque ; les machines coûtent plus cher : presses, manèges et voies deux fois, grosse mécanique trois fois, vapeur cinq fois, surtout en fer et en outils.
 - 27/12/2026 · Quand les chantiers s’éloignent d’une usine commune, ses associés ouvrent un deuxième site : il faut que le transport payé en trop dépasse le prix du site étalé sur cinq ans, et que le nouveau site gagne sa vie.
 - 27/12/2026 · Chaque société privée et chaque entreprise de travaux a son compte de résultat et son bilan, année par année ; les flux d’une caisse se lisent en pyramide, mois par mois (sorties à gauche, entrées à droite, une couleur par nature, le détail au clic) ; tous les flux des entreprises ont un nom ; et Finances › Budget s’ouvre sur « Année exécutée » : d’où vient l’argent, où il va, ce que chaque ministère a fait de son vote.
 - 27/12/2026 · Les pays voisins bâtissent leurs maisons et achètent leurs briques, ont un vrai chômage, et placent leur épargne : ce qu’ils ne placent pas chez eux peut venir chez nous.

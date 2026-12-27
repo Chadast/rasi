@@ -375,14 +375,15 @@ const equipGood = k => MACHINE_TECHS.includes(k) ? 'machines' : 'tools';
 // 13 décembre 2026 (décision de l'auteur) : une machine s'use physiquement, pas en valeur : une durée de vie (life, en années ; au-delà, elle est
 // usée et l'amélioration ne donne plus que la moitié de son effet jusqu'à son remplacement) et un entretien par an (upkeep : caisses d'outils,
 // tonnes de planches) ; sans entretien, elle vieillit deux fois plus vite
+// 27 décembre 2026 (décision de l'auteur) : les machines coûtaient trop peu. Presse, manège et voie valent deux fois plus, la grosse mécanique trois, la vapeur cinq, surtout en fer et en outils ; attelage, levage et bateau ne changent pas.
 const MACHINE_CLASSES = {
   light:  { life: 8, upkeep: { tools: 0.5, sawnWood: 0.05 }, name: 'attelage léger', iron: 0.3, sawnWood: 0.5, rawWood: 0, tools: 2, Q: 3, N: 0, T: 0, weight: 0.8, piece: 0.2 },
   lift:   { life: 15, upkeep: { tools: 0.5, sawnWood: 0.1 }, name: 'levage', iron: 0.6, sawnWood: 1, rawWood: 0, tools: 2, Q: 4, N: 0, T: 0, weight: 1.6, piece: 0.4 },
-  press:  { life: 15, upkeep: { tools: 0.75, sawnWood: 0.1 }, name: 'presse et cuves', iron: 1.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 8, N: 0, T: 0, weight: 2.5, piece: 0.8 },
-  manege: { life: 12, upkeep: { tools: 1, sawnWood: 0.2 }, name: 'manège', iron: 1, sawnWood: 2, rawWood: 0, tools: 4, Q: 8, N: 4, T: 0, weight: 3, piece: 0.8 },
-  track:  { life: 10, upkeep: { tools: 0.75, sawnWood: 0.1 }, name: 'voie et wagonnets', iron: 2.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 4, N: 6, T: 0, weight: 3.5, piece: 0.3 },
-  heavy:  { life: 20, upkeep: { tools: 1.25, sawnWood: 0.2 }, name: 'grosse mécanique', iron: 3, sawnWood: 2, rawWood: 0, tools: 5, Q: 16, N: 8, T: 0, weight: 5, piece: 1.5 },
-  steam:  { life: 25, upkeep: { tools: 2.5, sawnWood: 0.3 }, name: 'vapeur', iron: 8, sawnWood: 3, rawWood: 0, tools: 10, Q: 40, N: 0, T: 4, weight: 11, piece: 4 },
+  press:  { life: 15, upkeep: { tools: 0.75, sawnWood: 0.1 }, name: 'presse et cuves', iron: 4, sawnWood: 1, rawWood: 0, tools: 9, Q: 11, N: 0, T: 0, weight: 5, piece: 0.8 },
+  manege: { life: 12, upkeep: { tools: 1, sawnWood: 0.2 }, name: 'manège', iron: 3.5, sawnWood: 2, rawWood: 0, tools: 12, Q: 12, N: 4, T: 0, weight: 5.5, piece: 0.8 },
+  track:  { life: 10, upkeep: { tools: 0.75, sawnWood: 0.1 }, name: 'voie et wagonnets', iron: 6.5, sawnWood: 1, rawWood: 0, tools: 8, Q: 5, N: 6, T: 0, weight: 7.5, piece: 0.3 },
+  heavy:  { life: 20, upkeep: { tools: 1.25, sawnWood: 0.2 }, name: 'grosse mécanique', iron: 15, sawnWood: 2, rawWood: 0, tools: 25, Q: 29, N: 8, T: 0, weight: 17, piece: 1.5 },
+  steam:  { life: 25, upkeep: { tools: 2.5, sawnWood: 0.3 }, name: 'vapeur', iron: 70, sawnWood: 3, rawWood: 0, tools: 80, Q: 90, N: 0, T: 4, weight: 60, piece: 4 },
   boat:   { life: 8, upkeep: { tools: 0.25, sawnWood: 0.05 }, name: 'bateau', iron: 0.05, sawnWood: 0.5, rawWood: 3, tools: 1, Q: 3, N: 4, T: 0, weight: 3.5, piece: 3.5, bySea: true },
 };
 const MACHINES = {
@@ -477,6 +478,8 @@ const RESEARCH_LINKS = [
   { from: 'MIN-04', to: 'OUT-01', blocking: false, object: 'outils métalliques' },
   { from: 'OUT-01', to: 'MIN-04', blocking: false, object: 'fer, fonte et acier' },
 ];
+// Au palier 5 d'un métier à feu, le site passe au charbon minéral (coalWeek) : la carte le dit
+for (const k in TECHS) if (TECHS[k].stage === COAL.stage && COAL.swap[TECHS[k].type]) TECHS[k].description += ' Le site qui la pose passe ensuite au charbon minéral.';
 // Conditions propres à une amélioration, en plus des prérequis et du stade d'avant : `ok` se lit dans l'état de la partie
 const TECH_NEEDS = {
   plough: { text: 'un ranch en service dans le pays (des bœufs)', ok: () => state.facilities.some(f => f.type === 'ranch' && !f.ruin && f.herd > 0) },
