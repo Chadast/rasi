@@ -2288,3 +2288,11 @@ Valeurs : `BTP.office` (`data_construction.js`). Code : fin de `sim_locales.js`,
 - Une case n’a pas de détail à l’intérieur : sa piste sert tout ce qui s’y trouve. `planRoad` ne trace rien entre deux cases déjà reliées (`p.linked`, `roadWhy`), sauf case relais ou route empierrée.
 - Un tracé ne bâtit que ce qui manque (`cutRoad`, `cutRun`) et repasse par les voies qui existent (`shortestPath`, `reuse`). Deux pistes commandées sur les mêmes cases : la seconde perd ce que la première a bâti (`roadsTidy`, `updateRoad`).
 - Travaux publics › Routes : un trajet compris tout entier dans un autre n’a pas sa ligne (`roadLinks`).
+
+## Le retour des missions (27 décembre 2026)
+
+Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBack`.
+
+- **Une pièce par mission** (`missionNote`, appelée par `progressMissions`) : la réponse, sa raison (`missionWhy`), les offres rapportées. Vaut aussi pour le canal discret, un poste à l’étranger et l’envoyé d’un programme. Une contre-offre sur des gens qualifiés garde sa pièce (`staffAsk`).
+- **Ses offres** (`o.back`) n’ont plus de pièce à elles. « Discuter » (`o.talk`) ouvre la pièce de négociation. Classée, la pièce part ; l’offre reste aux Relations extérieures jusqu’à son terme.
+- **Un autre pays** (`missionElse`) : après un refus ou une contre-offre, les deux meilleurs, avec la mission déjà remplie.

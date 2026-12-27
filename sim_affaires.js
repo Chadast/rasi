@@ -548,7 +548,7 @@ function affBuildPiece(a) {
   }
   let options = []; try { options = [...K.options(a), ...affLaws(a)].filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
   for (const o of options) if (!o.why && o.cost > 0 && !o.build) o.why = affPay(o.cost);
-  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: (K.byes || AFF_BYE[sort])[a.pick[1] % (K.byes || AFF_BYE[sort]).length], options, foot: K.foot || '', none: K.none || '', with: K.with || null, sign: K.sign ? K.sign(a) : '', by: K.by || '', band: K.band || '', head: K.head || '', act: K.act || '', afterTitle: K.afterTitle || '', table: K.table ? K.table(a) : null, empty: K.empty || '', sum: K.sum ? K.sum(a) : null };
+  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: (K.byes || AFF_BYE[sort])[a.pick[1] % (K.byes || AFF_BYE[sort]).length], options, foot: K.foot || '', none: typeof K.none === 'function' ? K.none(a) : K.none || '', with: K.with || null, sign: K.sign ? K.sign(a) : '', by: K.by || '', band: K.band || '', head: K.head || '', act: K.act || '', afterTitle: K.afterTitle || '', table: K.table ? K.table(a) : null, empty: K.empty || '', sum: K.sum ? K.sum(a) : null };
   affMemo = { stamp, a, out };
   return out;
 }
@@ -559,7 +559,7 @@ function affDecide(key, what, ids = []) {
   if (key === 'brief') { A.brief = null; return []; }
   const a = A.open.find(x => x.key === key);
   if (!a) return ['Cette pièce n’est plus là.'];
-  const B = affBuildPiece(a), errs = [], done = [], pros = B.sort === 'pros';
+  const K = AFFAIRS[a.kind], B = affBuildPiece(a), errs = [], done = [], pros = B.sort === 'pros';
   if (what === 'order') {
     for (const o of B.options.filter(o => ids.includes(o.id))) { const e = o.why || o.run(); if (typeof e === 'string') errs.push(`${o.label} : ${e}`); else done.push(o.label); }
     affMemo = null;
@@ -567,6 +567,7 @@ function affDecide(key, what, ids = []) {
   }
   { const m = affMinistry(a); if (B.sort === 'urgent' || pros) changeLoyalty(m, what === 'order' ? LOYALTY.follow : what === 'later' ? -LOYALTY.postpone / 2 : -LOYALTY.filed, what === 'order' ? 'vous avez suivi une de ses notes' : what === 'later' ? 'une de ses notes attend' : 'vous avez classé une de ses notes'); }
   A.open = A.open.filter(x => x !== a);
+  if (K.closed) K.closed(a, what);
   A.last[a.key] = { v: a.v, day: a.day };
   A.quiet[a.key] = state.day + (what === 'later' ? AFF.quietLater : pros ? AFF.quietPros : what === 'order' ? AFF.quietOrder : AFF.quietFiled);
   if (what !== 'later') affArchive({ no: (P.seen['aff:' + a.key] || {}).no, ministry: affMinistry(a), subject: B.title, text: B.text.join(' ') + ' ' + B.cause, day: a.day }, done, affWatch(a));

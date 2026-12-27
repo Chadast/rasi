@@ -87,7 +87,7 @@ function progressMissions() {
     m.spent += m.weekly;
     if (state.day < m.endDay) continue;
     m.done = true;
-    const offers = m.mandate && m.mandate.kind !== 'explore' ? negotiate(m.country, m.mandate) : makeOffers(m.country);
+    const asked = m.mandate && m.mandate.kind !== 'explore', offers = asked ? negotiate(m.country, m.mandate) : makeOffers(m.country); missionNote(m, offers, asked ? ((state.reports || [])[0] || {}).text : '');
     archive('missions', m, `${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} rapportée${offers.length > 1 ? 's' : ''}`);
     if (m.canal) canalBack(m);
     if (m.ag) { const A = agencyById(m.ag); for (const o of offers) { o.ag = m.ag; if (A && o.kind === 'buyer') { o.notice = 4 + 6 * A.rounds.length; o.months = Math.max(36, o.months); } /* il attend que la chaîne soit bâtie, et signe pour trois ans */ } addLog(`${A ? A.name : 'Programme'} : retour de l’envoyé, ${MARKETS[m.country].name} ${offers.length ? 'fait une offre. Elle attend votre signature.' : 'ne signe pas.'}`); continue; }
@@ -129,7 +129,7 @@ function makeOffers(country) {
 }
 const mandateText = m => m && m.kind === 'staff' ? `engager ${staffWho(m.q, m.n)} à ${fmt(Math.round(m.pay * 100))} % de notre salaire, pour ${fmt(m.years)} an${m.years > 1 ? 's' : ''}` : m && m.kind === 'coop' ? 'des professeurs pour nos écoles' : m && m.kind === 'study' ? 'étude de marché' : m && m.kind === 'transit' ? 'accord de transit vers Irin' : m && m.kind === 'agreement' ? 'négocier un accord commercial' : m && m.kind === 'credit' ? `obtenir un crédit de ${fmt(m.amount)}` : !m || m.kind === 'explore' ? 'prospection libre'
   : m.kind === 'sell' ? `vendre ${cargo(m.good, m.monthly)} par mois à ${fmt(m.price)} l’unité`
-  : `acheter ${m.monthly ? `${cargo(m.good, m.monthly)} par mois de ` : ''}${GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * GOODS[m.good].importPrice)}`;
+  : `acheter ${m.monthly ? `${cargo(m.good, m.monthly)} par mois` : GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * GOODS[m.good].importPrice)}`;
 // Mission avec mandat : le pays répond à notre proposition. Il accepte, fait une contre-offre (volume, prix),
 // ou refuse en disant pourquoi ; l'envoyé peut aussi rapporter une autre offre trouvée sur place.
 function negotiate(country, M) {

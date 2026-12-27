@@ -147,7 +147,7 @@ function paraList() {
     add('dos:' + d.id, 'dossier', d.id, paraDossierGenre(d), d.ministry, d.day, d.title, hidden);
   }
   for (const l of licPending()) add('lic:' + l.id, 'license', l.id, 'license', 'commerce', l.day, `${l.name} : ${cargo(l.good, l.qty)} à importer`, false);
-  for (const o of state.offers || []) if (!o.pending && o.expiresDay > state.day) add('off:' + o.id, 'offer', o.id, o.renewal ? 'renewal' : 'country', 'foreign', o.day || state.day, paraUp(offerText(o)), false);
+  for (const o of state.offers || []) if (!o.pending && o.expiresDay > state.day && (!o.back || o.talk)) add('off:' + o.id, 'offer', o.id, o.renewal ? 'renewal' : 'country', 'foreign', o.day || state.day, paraUp(offerText(o)), false);
   // Les affaires (sim_affaires.js) remplacent les recommandations et les alertes : une pièce par situation vraie aujourd'hui
   const A = affState();
   for (const a of A.open) { const sort = affSort(a), K = AFFAIRS[a.kind]; add('aff:' + a.key, 'aff', a.key, 'affair', affMinistry(a), a.day, K.title(a), false, (sort === 'urgent' ? -12 : 20) + (100 - Math.min(100, a.prio)) / 100); Object.assign(out[out.length - 1], { sort, subj: K.subject, urgent: sort === 'urgent' }); }

@@ -296,7 +296,7 @@ Object.assign(AFFAIRS, {
     cause: () => 'Leur employeur paie le salaire ordinaire. Ce que le contrat promet en plus part de notre caisse, chaque mois.',
     after: a => [[`Sans réponse le ${a.d.day}`, 'l’offre tombe']],
     options(a) { const o = staffAsks().find(x => 'staffAsk:' + x.id === a.key); if (!o) return []; const opt = (id, n, on) => ({ id, x: 's', on, label: `Engager ${staffWho(o.q, n)}`, when: `Ils arrivent dans ${fmt(STAFF.weeks)} semaines`, cost: staffTrip(o.c, n), month: staffExtra({ ...o, n }), text: 'Le voyage se paie à la signature.', run: () => staffSign(o, n) });
-      return [opt('all', o.n, true), ...(o.n > 1 ? [opt('half', Math.ceil(o.n / 2), false)] : []), { id: 'no', x: 's', label: 'Refuser', when: 'Tout de suite', cost: 0, text: 'Un autre envoyé pourra négocier ailleurs.', run: () => { state.staffAsks = staffAsks().filter(x => x !== o); return null; } }]; },
+      return [opt('all', o.n, true), ...(o.n > 1 ? [opt('half', Math.ceil(o.n / 2), false)] : []), { id: 'no', x: 's', label: 'Refuser', when: 'Tout de suite', cost: 0, text: 'Un autre envoyé pourra négocier ailleurs.', run: () => { state.staffAsks = staffAsks().filter(x => x !== o); return null; } }, ...missionElse(o.c, { kind: 'staff', q: o.q, n: o.want, years: o.years })]; },
   },
   staffEnd: {
     subject: 'cabinet', ministry: 'foreign', sort: () => 'pros',
@@ -306,5 +306,60 @@ Object.assign(AFFAIRS, {
     cause: () => 'S’ils partent, leurs postes restent vides jusqu’à ce que nos écoles les remplacent.',
     after: a => [[`Le ${a.d.day}`, 'ils rentrent chez eux']],
     options(a) { const s = staffList().find(x => x.id === Number(a.key.split(':')[1])); return s ? [{ id: 'again', x: 'n', on: true, label: 'Renouveler', when: `Le ${shortDate(s.end)}`, cost: 0, month: staffExtra(s), text: `Encore ${fmt(s.years)} an${s.years > 1 ? 's' : ''}, à la même paie.`, run: () => { s.next = true; return null; } }, { id: 'stop', x: 'n', label: 'Les laisser partir', when: `Le ${shortDate(s.end)}`, cost: 0, text: 'Nos propres gens prennent la suite.', run: () => { s.told = true; return null; } }] : []; },
+  },
+});
+// ================= Une pièce par mission (27 décembre 2026, demande de l'auteur) : la réponse, sa raison, et un autre pays si celle-ci ne suffit pas =================
+// state.missionBack : { id, c, mandate, text, offers (numéros), day, via } ; elle part quand elle est signée ou classée, ou quand ses offres expirent. Ses offres n'ont pas de pièce à elles, sauf si on veut les discuter (o.talk)
+const missionBacks = () => state.missionBack || [];
+const backOffers = b => b.offers.map(id => state.offers.find(o => o.id === id)).filter(o => o && !o.pending && !o.talk);
+const backMain = b => { const M = b.mandate || {}; return backOffers(b).find(o => M.kind === 'sell' ? o.kind === 'buyer' && o.good === M.good : M.kind === 'buy' ? o.kind === 'supplier' && o.good === M.good : M.kind === 'credit' ? o.kind === 'loan' : o.kind === M.kind) || null; };
+function missionNote(m, offers, text) {
+  const M = m.mandate || { kind: 'explore' }; if (M.kind === 'staff' && staffAsks().some(o => o.c === m.country && o.q === M.q && o.day === state.day)) return; // la contre-offre a déjà sa pièce
+  (state.missionBack = missionBacks()).push({ id: m.id, c: m.country, mandate: M, text: text || '', offers: offers.map(o => o.id), day: state.day, via: m.canal ? 'canal' : m.post ? 'post' : m.ag ? 'ag' : '', ag: m.ag || 0 }); for (const o of offers) o.back = m.id;
+}
+// Pourquoi il a dit non, ou moins que demandé
+function missionWhy(b) {
+  const c = b.c, M = b.mandate, T = MARKETS[c], rel = Math.round(relationOf(c)), o = backMain(b), cold = `La confiance manque : relation à ${fmt(rel)} sur 100.`;
+  if (M.kind === 'sell') return o ? o.counter ? `${T.name} compare avec son autre fournisseur : au-dessus de ce prix ou de ce volume, il s’adresse à lui.` : '' : (T.sells || {})[M.good] ? `${T.name} en fait chez lui, et en vend.` : `${T.name} n’en manque pas aujourd’hui.`;
+  if (M.kind === 'buy') return o ? o.counter ? 'C’est ce que ce bien lui coûte à produire, ou tout ce qu’il peut en céder.' : '' : (T.buys || {})[M.good] ? `${T.name} en achète lui-même dehors.` : `${T.name} n’en fait pas assez pour en vendre.`;
+  if (M.kind === 'credit') { if (o) return ''; const L = LENDERS[c], R = L && loanRoom(c); return !L ? 'Il n’a pas d’épargne à placer dehors.' : R && R.lenderCeiling < (L.minAmount || 1) ? R.outstanding > 0 ? `Il nous a déjà prêté ${fmt(Math.round(R.outstanding))} : il n’ira pas plus loin avant d’être remboursé.` : 'Il n’a plus rien à placer dehors cette année.' : cold; }
+  if (M.kind === 'agreement' || M.kind === 'transit') return o ? '' : M.kind === 'transit' ? '' : cold;
+  return '';
+}
+// Un autre pays à qui demander la même chose : les deux meilleurs, avec la mission toute prête
+function missionElse(c, M) {
+  const free = x => x !== c && MISSIONS[x] && routeOpen(x) && !state.missions.some(m => m.country === x && (m.mandate || {}).kind === M.kind && (m.mandate || {}).good === M.good), all = Object.keys(MISSIONS).filter(free), out = [];
+  const put = (x, v, mandate, text) => out.push({ c: x, v, mandate, text });
+  if (M.kind === 'sell') for (const x of all) { if (!(MARKETS[x].buys || {})[M.good] || agreementLine(x, M.good, 'buy')) continue; const p = exportPrice(M.good, x), L = partnerLimits({ kind: 'buyer', country: x, good: M.good }), q = Math.max(1, Math.min(M.monthly, Math.floor(L.maxVol))); put(x, Math.min(L.maxPrice, p) * q, { kind: 'sell', good: M.good, monthly: q, price: Math.round(p) }, `Il paie d’ordinaire ${fmt(Math.round(p))} l’unité, et en prendrait ${affQ(M.good, q)} par mois.`); }
+  else if (M.kind === 'buy') for (const x of all) { if (!(MARKETS[x].sells || {})[M.good]) continue; const f = missionFactor({ country: x, good: M.good, kind: 'buy' }), L = partnerLimits({ kind: 'supplier', country: x, good: M.good }), q = Math.max(1, Math.min(M.monthly || Infinity, Math.floor(L.maxVol))), land = GOODS[M.good].importPrice * f + ROUTES[x].freightPerTon * GOODS[M.good].tons; put(x, -land, { kind: 'buy', good: M.good, monthly: q, price: f }, `Rendu ici, environ ${fmt(Math.round(land))} l’unité avant douane, jusqu’à ${affQ(M.good, q)} par mois.`); }
+  else if (M.kind === 'credit') for (const x of all) { const L = LENDERS[x]; if (!L || relationOf(x) < 20) continue; const R = loanRoom(x), top = Math.floor(R ? Math.min(R.ceiling, M.amount || Infinity) : Math.min(L.max, M.amount || Infinity)); if (top < (L.minAmount || 1)) continue; put(x, relationOf(x) - L.rate * 400, { kind: 'credit', amount: M.amount || top }, `Il prêterait jusqu’à ${fmt(Math.round(R ? Math.min(R.ceiling, L.max) : L.max))}, autour de ${fmt(Math.round(L.rate * 1000) / 10)} % ; relation à ${fmt(Math.round(relationOf(x)))} sur 100.`); }
+  else if (M.kind === 'agreement') for (const x of all) { if (x === 'far' || activeAgreements().some(a => a.country === x)) continue; put(x, relationOf(x), { kind: 'agreement' }, `Relation à ${fmt(Math.round(relationOf(x)))} sur 100.`); }
+  else if (M.kind === 'transit') for (const x of TRANSIT.via) { if (x !== c && MISSIONS[x]) put(x, relationOf(x), { kind: 'transit' }, `Relation à ${fmt(Math.round(relationOf(x)))} sur 100.`); }
+  else if (M.kind === 'staff') for (const p of staffPlaces(M.q, M.n)) { if (p.c === c || p.miss) continue; put(p.c, -p.cost, { kind: 'staff', q: M.q, n: Math.max(1, p.k), pay: p.pay, years: M.years }, `Il en laisserait partir ${fmtP(p.k)}, à ${fmt(Math.round(p.pay * 100))} % de notre salaire.`); }
+  const why = !hqBuilt('foreign') ? 'Il faut d’abord le Bureau des relations extérieures.' : freeDiplomats() > 0 ? '' : 'Aucun envoyé n’est libre.';
+  return out.sort((a, b) => b.v - a.v).slice(0, 2).map(x => ({ id: 'else:' + x.c, x: 'envoy', label: `Demander ${x.c === 'far' ? 'au marché lointain' : `à ${MARKETS[x.c].name}`}`, when: `Réponse dans ${mWait(x.c)}`, cost: Math.round((MISSIONS[x.c].cost[0] + MISSIONS[x.c].cost[1]) / 200) * 100, on: false, why, text: x.text, run: () => launchMission(x.c, x.mandate) }));
+}
+const offerSign = o => o.kind === 'buyer' ? `Vendre ${cargo(o.good, Math.round(o.monthly))} par mois, à ${fmt(Math.round(o.price * 10) / 10)}` : o.kind === 'supplier' ? `Acheter ${cargo(o.good, Math.round(o.monthly || 1))} par mois, à ${fmt(Math.round(o.factor * GOODS[o.good].importPrice * 10) / 10)}` : o.kind === 'loan' ? `Signer le prêt : ${fmt(o.amount)}` : o.kind === 'transit' ? `Signer le transit : ${fmt(Math.round(o.fee * 1000) / 10)} %` : 'Signer l’accord';
+const offerLine = o => o.kind === 'loan' ? `${fmt(Math.round(o.rate * 1000) / 10)} % l’an sur ${fmt(o.years)} ans, ${fmt(Math.round(o.monthly))} par mois. Garantie : ${guaranteeText(o.guarantee)}.` : o.kind === 'agreement' ? `Pour ${fmt(o.years)} ans : ${agreementText(o)}.` : o.kind === 'transit' ? `Sur la valeur de ce qui passe, pour ${fmt(o.years)} ans.` : `Pour ${fmt(o.months)} mois${o.condition ? `, avec une clause : ${o.condition}` : ''}. ${o.kind === 'buyer' ? (n => n.cover >= 1 ? 'Nous en produisons assez.' : n.prod < 0.5 ? 'Nous n’en produisons presque pas aujourd’hui.' : `Nous n’en sortons que ${affQ(o.good, n.prod)} par mois.`)(contractNeeds(o.good, o.monthly)) : `Sur notre marché : ${fmt(Math.round(marketPrice(o.good) * 10) / 10)}.`}`;
+Object.assign(AFFAIRS, {
+  missionBack: {
+    subject: 'trade', ministry: 'foreign', with: 'commerce', sort: () => 'diplo', band: 'Retour de mission',
+    check() { const L = state.missionBack = missionBacks().filter(b => state.day - b.day < DIPLOMACY.offerValidWeeks * 7 && (!b.offers.length ? state.day - b.day < 90 : backOffers(b).length)); return L.map(b => ({ key: 'missionBack:' + b.id, prio: 66, v: b.offers.length, d: { c: MARKETS[b.c].name, m: mandateText(b.mandate), w: b.via === 'canal' ? 'la maison de commerce' : b.via === 'post' ? 'notre poste' : b.via === 'ag' ? `l’envoyé du programme « ${(agencyById(b.ag) || { name: 'Programme' }).name} »` : 'notre envoyé' } })); },
+    of: a => missionBacks().find(b => 'missionBack:' + b.id === a.key),
+    title(a) {
+      const b = this.of(a), n = a.d.c; if (!b) return n; const M = b.mandate, o = backMain(b), g = M.good ? ' : ' + GOODS[M.good].name.toLowerCase() : '';
+      if (M.kind === 'explore') return b.offers.length ? `${n} propose ${b.offers.length > 1 ? `${fmt(b.offers.length)} affaires` : 'une affaire'}` : `${n} n’a rien à proposer`; if (M.kind === 'study') return `${n} : l’étude de marché`; if (M.kind === 'coop' || M.kind === 'staff') return `${n} répond`;
+      if (M.kind === 'credit') return o ? `${n} propose un prêt` : `${n} refuse de prêter`; if (M.kind === 'agreement') return o ? `${n} propose un accord` : `${n} refuse l’accord`; if (M.kind === 'transit') return o ? `${n} ouvre ses routes` : `${n} refuse le passage`;
+      return !o ? `${n} refuse${g}` : o.counter ? `${n} fait une contre-offre${g}` : `${n} accepte${g}`;
+    },
+    openOf(a) { const b = this.of(a), M = b ? b.mandate : {}; return M.kind === 'explore' || M.kind === 'study' ? '{w} rapporte ce que {c} avait à dire.' : '{w} portait notre demande à {c} : {m}. Voici sa réponse.'; }, open: ['{w} revient de {c}.'],
+    cause(a) { const b = this.of(a); if (!b) return ''; const L = backOffers(b), main = backMain(b), more = L.filter(o => o !== main); return [b.text ? b.text.charAt(0).toUpperCase() + b.text.slice(1) : L.length ? '' : 'Rien à signer cette fois.', missionWhy(b), b.mandate.kind !== 'explore' && more.length ? `Sur place, une autre affaire s’est présentée : ${offerText(more[0])}.` : ''].filter(Boolean).join(' '); },
+    after(a) { const b = this.of(a), L = b ? backOffers(b) : []; return L.length ? [['Sans réponse', `l’offre tombe le ${shortDate(Math.min(...L.map(o => o.expiresDay)))}`], ['Si vous classez', 'elle reste jusque-là aux Relations extérieures, page Offres']] : [['Aujourd’hui', 'rien ne change : l’envoyé est de nouveau libre']]; },
+    options(a) {
+      const b = this.of(a); if (!b) return []; const L = backOffers(b), main = backMain(b), done = main && !main.counter;
+      return [...L.flatMap(o => [{ id: 'sign:' + o.id, x: 'o' + o.id, label: offerSign(o), when: 'Tout de suite', on: o === main && !o.counter && !!o.good, text: offerLine(o), run: () => acceptOffer(o.id) }, { id: 'talk:' + o.id, x: 'o' + o.id, label: o.good ? `Discuter, ${GOODS[o.good].name.toLowerCase()}` : 'Discuter les termes', when: 'Une pièce s’ouvre', on: false, text: `${o.kind === 'loan' ? 'Montant, taux, durée' : o.good ? 'Prix, volume, durée' : 'Durée'} : vous envoyez vos conditions, il répond.`, run: () => { o.talk = true; return null; } }]), ...(done || b.via === 'ag' ? [] : missionElse(b.c, b.mandate))];
+    },
+    none: a => { const K = AFFAIRS.missionBack, b = K.of(a); return b && !backOffers(b).length && !missionElse(b.c, b.mandate).length ? 'Rien à signer. L’envoyé est de nouveau libre.' : ''; },
+    closed(a, what) { if (what !== 'later') state.missionBack = missionBacks().filter(b => 'missionBack:' + b.id !== a.key); },
   },
 });
