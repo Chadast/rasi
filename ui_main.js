@@ -138,6 +138,7 @@ function setupUi() {
       render();
       return;
     }
+    if (e.target.dataset.stake) { const k = e.target.dataset.stake; ui.stake = { ...(ui.stake || {}), [k]: k === 'how' ? e.target.value : Number(e.target.value) }; render(); return; } // le protocole d'achat ou de vente de parts
     if (e.target.dataset.bloc) { const k = e.target.dataset.bloc, v = e.target.type === 'checkbox' ? e.target.checked : ['n', 'royalty', 'years'].includes(k) ? Number(e.target.value) : e.target.value; ui.bloc = { ...(ui.bloc || {}), [k]: v, ...(k === 'type' ? { at: null } : {}) }; render(); return; } // le lot à concéder
     if (e.target.dataset.grat) { ui.grAt = e.target.value; render(); return; } // le gisement à mettre en concession
     if (e.target.dataset.mission) {

@@ -359,14 +359,12 @@ const AFFAIRS = {
   },
   grantEnd: {
     subject: 'land', ministry: 'mines', sort: () => 'pros',
-    check() { return grants().filter(g => g.status === 'run' && g.end - state.day < GRANT.warnDays && !g.asked).map(g => ({ key: `grantEnd:${g.id}:${g.end}`, prio: 60, v: g.n, d: { n: fmt(g.n), c: cityName(cellAt(g.x, g.y)), who: grantHolder(g), day: shortDate(g.end) } })); },
+    check() { return grants().filter(g => g.status === 'run' && g.end && g.end - state.day < GRANT.warnDays && !g.asked).map(g => ({ key: `grantEnd:${g.id}:${g.end}`, prio: 60, v: g.n, d: { n: fmt(g.n), c: cityName(cellAt(g.x, g.y)), who: grantHolder(g), day: shortDate(g.end) } })); },
     title: a => `La concession de ${a.d.c} prend fin`,
     open: ['la concession de {c} s’arrête le {day}. {who} y tient {n} niveaux.', '{who} demande ce que nous ferons de {c} après le {day}.'],
-    cause: () => 'À la fin d’une concession, les niveaux reviennent à l’État. Il peut aussi les laisser à la société, aux mêmes conditions.',
+    cause: () => 'À la fin d’une concession, les niveaux reviennent à l’État. Il peut aussi les laisser à la société, les lui vendre, ou y entrer.',
     after: () => [['Sans réponse', 'elle court un an de plus']],
-    options(a) { const g = grantById(Number(a.key.split(':')[1])), f = g && state.facilities.find(f => f.grant === g.id && !f.ruin); return g ? [
-      { id: 'renew', x: 'g', on: true, label: `La prolonger de ${fmt(GRANT.years)} ans`, when: 'À la fin', cost: 0, text: g.royalty ? `${fmt(g.royalty * 100)} % de ses ventes continuent d’aller au Trésor.` : 'Elle continue de ne rien verser au Trésor.', run: () => { g.end += Math.round(GRANT.years * 365.25); g.asked = false; return null; } },
-      f && { id: 'take', x: 'g', label: 'Reprendre la mine', when: `Le ${shortDate(g.end)}`, cost: 0, text: `L’État paiera ses installations (environ ${fmt(Math.round(takeoverPrice(f)))}) et le fonds de roulement. La mine rejoint les ${ENTERPRISES[f.type].name}.`, run: () => { g.asked = true; g.take = true; return null; } }].filter(Boolean) : []; },
+    options: a => rightsOptions(Number(a.key.split(':')[1])), // sim_participations.js
   },
   prices: {
     subject: 'trade', ministry: 'commerce', with: 'finance', sort: () => 'pros',

@@ -197,7 +197,7 @@ function grantsWeek() {
     if (g.status === 'open' && state.day - g.day > GRANT.offerDays) drop('personne n’en a voulu en un an');
     else if (g.status === 'start' && !busy && state.day - g.day > GRANT.startDays) drop('la mine n’a jamais ouvert');
     else if (g.status === 'run' && !busy) drop('la mine a fermé');
-    else if (g.status === 'run' && state.day >= g.end) {
+    else if (g.status === 'run' && g.end && state.day >= g.end) {
       if (g.take) { const e = grantTake(g); if (!e) continue; addLog(`La mine concédée ${dePlace(c)} n’a pas pu être reprise : ${e}`); g.take = false; }
       g.end += GRANT.more; g.asked = false; addLog(`Concession ${dePlace(c)} : elle court un an de plus.`);
     }

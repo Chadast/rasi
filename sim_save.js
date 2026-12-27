@@ -430,6 +430,11 @@ function migrateOfficeObligations() {
   for (const L of o.lots || []) if (!L.name) { const k = idx(L.x, L.y); n[k] = (n[k] || 0) + 1; L.name = `SCI Briques B${n[k]} ${cityName(cellAt(L.x, L.y))} lot 1`; }
   addLog('L’Office du logement emprunte désormais par obligations de dix ans. Ses anciens prêts et les crédits déjà signés par les familles ne changent pas.');
 }
+// 27 décembre 2026 : chaque part garde le jour où elle a été prise (les sorties de l'Épargne et du fonds en dépendent)
+function migrateParts() {
+  for (const x of state.firms || []) for (const h of x.sh || []) if (h.since === undefined) h.since = state.day;
+  addLog('Les parts des sociétés s’achètent désormais par un protocole, à partir de 5 %. À la fin d’une concession, l’État peut prolonger, vendre les droits ou entrer dans la société.');
+}
 function migrateNomsAteliers() {
   for (const a of state.ateliers || []) { const F = ATELIERS.founders.find(x => x.id === a.id); if (!F || a.name === F.name) continue; const old = a.name; a.name = F.name; const z = (state.centrales && state.centrales.sites || []).find(s => s.atelier === a.id); if (z) z.name = F.name; addLog(`${old} prend le nom de ${F.name}.`); }
 }
@@ -553,7 +558,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 126; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 127; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -643,6 +648,7 @@ function applyState(s) {
   if (fromVersion < 124) migrateOffice();
   if (fromVersion < 125) migrateNomsEtCodes();
   if (fromVersion < 126) migrateOfficeObligations();
+  if (fromVersion < 127) migrateParts();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

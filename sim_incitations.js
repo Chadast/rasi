@@ -168,7 +168,7 @@ function blocsWeek() {
     else if (b.status === 'sign' && state.day - b.day > BLOC.signDays) blocDrop(b, 'none', 'resté sans signature');
     else if (['start', 'run', 'late'].includes(b.status)) {
       const x = firmById(b.firm); if (b.firm && (!x || x.closed)) { blocDrop(b, 'lost', 'sa société a fermé'); continue; } const f = x && siteOfFirm(x); if (f && b.status === 'start') b.status = 'run';
-      if (b.status === 'run' && !MINE_ORE[b.type] && state.day >= b.end) { b.status = 'over'; addLog(`Concession « ${blocName(b)} » : elle est arrivée à son terme. La société garde son site, le lot redevient libre.`); continue; }
+      if (b.status === 'run' && !MINE_ORE[b.type] && b.end && state.day >= b.end) { b.end += GRANT.more; addLog(`Concession « ${blocName(b)} » : sans réponse, elle court un an de plus.`); continue; }
       if (b.status !== 'late' && blocMissed(b).length) { b.status = 'late'; b.lateDay = state.day; }
     }
   }
@@ -199,6 +199,15 @@ Object.assign(AFFAIRS, {
     cause: a => { const b = blocs().find(z => z.id === a.d.id); return b ? `Le cahier des charges est le même pour tous : ${fmt(b.n)} niveaux ouverts en ${fmt(BLOC.due.levels)} ans${b.jobs ? `, ${fmtP(b.jobs)} emplois` : ''}${b.next ? `, une ${FACILITIES[b.next].name.toLowerCase()} dans la région en ${fmt(BLOC.due.next)} ans` : ''}, et ${fmt(b.royalty * 100)} % des ventes à l’État pendant ${fmt(b.years)} ans.` : 'Ce lot n’est plus à prendre.'; },
     after: () => [['S’il ne tient pas', 'une amende et un an de plus, ou l’État reprend le lot']],
     options(a) { const b = blocs().find(z => z.id === a.d.id); if (!b || b.status !== 'sign') return []; return [...b.bids.map((o, i) => ({ id: 'b:' + i, x: 'bloc', on: i === 0, label: o.name, when: 'Il monte son financement en un mois', text: `${o.prime ? `Prime de ${fmt(o.prime)} à la signature.` : 'Aucune prime.'}${o.c ? ` L’argent vient du dehors.${rivalSay(o.c)}` : ''}`, run: () => blocSign(b.id, i) })), { id: 'no', x: 'bloc', label: 'Retirer le lot', when: 'Tout de suite', text: 'Il redevient libre.', run: () => { blocDrop(b, 'none', 'retiré par l’État'); return null; } }]; },
+  },
+  blocEnd: { // la fin d'un lot qui n'est pas une mine : les mêmes issues (sim_participations.js)
+    subject: 'trade', ministry: 'economy', sort: () => 'pros',
+    check() { return (state.blocs || []).filter(b => ['run', 'late'].includes(b.status) && !MINE_ORE[b.type] && b.end && b.end - state.day < GRANT.warnDays && firmById(b.firm)).map(b => ({ key: `blocEnd:${b.id}:${b.end}`, prio: 60, v: b.n, d: { id: b.id, w: blocName(b), who: firmById(b.firm).name, day: shortDate(b.end) } })); },
+    title: a => `La concession prend fin : ${a.d.w}`,
+    open: ['la concession « {w} » s’arrête le {day}. {who} demande la suite.', '{who} tient le lot « {w} » jusqu’au {day}, et veut savoir ce que nous ferons ensuite.'],
+    cause: () => 'La société a bâti le site avec son argent ; le droit de l’exploiter est à l’État.',
+    after: () => [['Sans réponse', 'elle court un an de plus']],
+    options: a => rightsOptions(a.d.id),
   },
   blocLate: {
     subject: 'trade', ministry: 'economy', sort: () => 'urgent',

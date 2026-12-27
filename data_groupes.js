@@ -41,6 +41,8 @@ const PATRONS = {
   cut: { rest: 0.7, every: 365 },          // une découpe : le vendeur garde 30 % de la société nouvelle, sauf s'il lui faut de l'argent
   lone: { pact: 0.35, years: 5, vote: 2, court: 6, drag: 0.9 }, // un groupe sans majoritaire : alliance, directeur élu au bout de deux mois, administrateur au bout de six
   fall: { months: 3, ep: 0.02, epMin: 3000, men: 0.25, good: 0.4, help: 6, rate: 0.06, years: 3 }, // une chute qui menace : trois mois impayés, et 2 % de l'épargne, un quart des ouvriers du district ou 40 % d'un bien
-  stake: { max: 0.49, step: 0.1, offer: 180 }, // les parts de l'État dans une société privée
+  stake: { max: 0.49, mixed: 0.75, enter: 0.05, step: 0.01, offer: 180, // les parts de l'État dans une société privée : 5 % pour entrer, puis 1 % à la fois ; 49 % au plus, 75 % dans une société née d'une concession
+    owners: 4, block: 0.25, min: 8000, margin: 1.15, days: 30, months: 2, // la séance de mars : une société de 8 000 au moins vend un seul lot de parts nouvelles, 25 % au plus, pour payer un chantier nommé ; quatre propriétaires au plus
+    leave: { ep: 3, vc: 6, price: 0.95, cash: 1.2 } }, // les sorties : l'Épargne après trois ans de pertes, le fonds après six ans ; la société rachète si elle a de quoi, sinon les parts sont à vendre
   court: { every: 120, inquiry: 61, cheats: 0.2, hide: 0.4, least: 200 },
 };

@@ -463,7 +463,7 @@ function pactSign(b, g, s) {
 function pactEnd(id) { const k = pacts().find(z => z.id === Number(id)); if (!k) return 'Ce pacte est déjà fini.'; if (k.until <= state.day + PROG.pact.notice) return `Il s’arrête déjà le ${shortDate(k.until)}.`; k.until = state.day + PROG.pact.notice; k.off = true; addLog(`Le pacte entre ${pactName(k.b)} et ${pactName(k.s)} s’arrêtera le ${shortDate(k.until)}.`); return null; }
 function pactsWeek() {
   if (!state.pacts || !state.pacts.length) return; const keep = [];
-  for (const k of state.pacts) { const x = pactFirm(k.s), a = k.b.startsWith('ag:') && agencyById(Number(k.b.slice(3))); if (k.s.startsWith('firm:') && (!x || x.closed) || k.b.startsWith('ag:') && (!a || a.status === 'done') || k.b === 'a:' + OFFICE_ID && !worksOffice()) continue; if (k.until <= state.day) { addLog(`Le pacte entre ${pactName(k.b)} et ${pactName(k.s)} (${GOODS[k.g].name.toLowerCase()}) est arrivé à son terme.`); continue; } keep.push(k); }
+  for (const k of state.pacts) { const x = pactFirm(k.s), a = k.b.startsWith('ag:') && agencyById(Number(k.b.slice(3))); if (k.s.startsWith('firm:') && (!x || x.closed) || k.b.startsWith('ag:') && (!a || a.status === 'done') || k.b === 'a:' + OFFICE_ID && !worksOffice()) continue; if (k.until <= state.day && !k.off && x && shareOfK(x, stakeKey(k.b)) > 0) k.until += PROG.pact.years * 365; if (k.until <= state.day) { addLog(`Le pacte entre ${pactName(k.b)} et ${pactName(k.s)} (${GOODS[k.g].name.toLowerCase()}) est arrivé à son terme.`); continue; } keep.push(k); }
   state.pacts = keep;
 }
 // Ce qu'une entreprise de travaux n'importe pas : son client a un pacte au pays pour ce bien
@@ -478,4 +478,109 @@ function officeBuy(id) {
   for (const h of x.sh.slice()) { const v = r.v * h.s; o.cash -= v; payHolder(h.k, v, false); if (h.k === 'ep') { const g = v - (h.cost || 0); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } }
   agencySpent(o, r.v); o.in.bought = (o.in.bought || 0) + r.v; x.sh = [{ k, s: 1, cost: r.v, since: state.day }]; x.runner = null; x.pact = null; state.pacts = (state.pacts || []).filter(z => z.s !== 'firm:' + x.id); groupState().sales = groupState().sales.filter(z => z.x !== x.id); groupsRefresh();
   addLog(`L’Office du logement achète ${x.name} pour ${fmt(r.v)} : sa production de ${GOODS[r.g].name.toLowerCase()} va d’abord à ses chantiers.`); progMemo.k = ''; return null;
+}
+
+// ================= Acheter et vendre des parts (27 décembre 2026, décisions de l'auteur) =================
+// Trois affaires, un même papier : des parts de l'associé (il est payé), des parts nouvelles (la société est payée, pour un chantier nommé), la société entière
+const stakeCap = x => x.mixed ? PATRONS.stake.mixed : PATRONS.stake.max;
+const fullHouse = x => (x.sh || []).length >= PATRONS.stake.owners;
+const shareLotOf = x => (groupState().lots || []).find(l => l.x === x.id) || null;
+const growPlan = x => { // ce que l'argent des parts nouvelles paie : un niveau de plus si ses postes sont pleins, sinon le prêt qu'elle doit
+  const f = siteOfFirm(x); if (!f || !((x.lastProfit || 0) > 0) || state.projects.some(p => p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return null;
+  if ((f.level || 1) < siteMaxLevel(f) && (f.type === 'fishery' ? fishLeft(cellOf(f)) : siteFill(f) >= PRIVATE.growFull)) { const g = nextGrowth(f); if (g.kind && growthPaysBack(x, f, specCost(g.spec)).ok) return { cost: specCost(g.spec) * PATRONS.stake.margin, name: g.kind === 'extension' ? 'agrandir son bâtiment' : `ouvrir un niveau ${fmt((f.level || 1) + 1)}`, f }; }
+  return (x.loan || 0) >= PATRONS.minDeal ? { cost: x.loan, name: 'rembourser son prêt', loan: true } : null;
+};
+// Qui dirige après : quelqu'un doit garder la majorité, sinon la vente est refusée
+function sharesAfter(x, to, s, from) { const M = new Map(); for (const h of x.sh || []) M.set(h.k, h.s * (from ? 1 : 1 - s)); if (from) M.set(from, Math.max(0, (M.get(from) || 0) - s)); M.set(to, (M.get(to) || 0) + s); return [...M].filter(([, v]) => v > 1e-6).sort((a, b) => b[1] - a[1]); }
+function shareNo(x, to, s, from) {
+  const K = PATRONS.stake, has = shareOfK(x, to); if (jvMembers(x)) return 'Cette société sert ses associés : ses parts ne se vendent pas.'; if (!from && !(firmWorth(x) > 0)) return 'Ses dettes dépassent ce qu’elle vaut.'; if (!has && s < K.enter - 1e-9) return `Un nouvel associé entre avec ${fmtP(K.enter * 100)} % au moins.`; if (!has && fullHouse(x) && !(from && shareOfK(x, from) <= s + 1e-6)) return `Elle a déjà ${fmt(K.owners)} propriétaires.`;
+  const A = sharesAfter(x, to, s, from); return A[0] && A[0][1] > 0.5 ? '' : 'Plus personne n’aurait la majorité.';
+}
+function shareTake(k, v) { // l'acheteur paie : son argent sort de sa caisse
+  const [w, id] = k.split(':'); if (w === 'etat') state.pendingCapital += v; else if (w === 'ep') state.debt.reserve -= v; else if (w === 'vc') state.vc.cash -= v; else if (w === 'f') firmById(Number(id)).cash -= v; else if (w === 'e') state.enterprises[id].cash -= v; else if (w === 'ag') { const a = agencyById(Number(id)); a.cash -= v; agencySpent(a, v); a.in.bought = (a.in.bought || 0) + v; } else patronById(id).purse -= v;
+}
+const planFor = P => P.loan ? 'pour rembourser son prêt' : `afin d’${P.name}`;
+const newSharePrice = (x, s) => Math.max(1, Math.round(Math.max(0, firmWorth(x)) * s / (1 - s))); // ce qu'il faut mettre pour tenir s, une fois l'argent dans la société
+function shareIssue(x, k, s, v) { shareTake(k, v); x.cash += v; for (const h of x.sh) { h.s *= 1 - s; } const h = x.sh.find(z => z.k === k); if (h) { h.s += s; h.cost = (h.cost || 0) + v; } else x.sh.push({ k, s, cost: v, since: state.day }); x.lotDay = state.day; groupsRefresh(); }
+const planGo = (x, P) => { if (P && P.loan) { const v = Math.min(x.loan || 0, freeCashOf(x)); if (v >= 1) { x.cash -= v; x.loan -= v; state.debt.reserve += v; if (x.loan < 0.5) x.repaid = true; refreshLoanPayment(x); } return; } if (P && P.f && firmById(x.id) && siteOfFirm(x) === P.f) queuePrivateFinance({ kind: 'expansion', type: x.type, facilityId: P.f.id, firmId: x.id }); };
+// L'État souscrit des parts nouvelles, hors séance
+function stateSubscribe(id, s) {
+  const x = firmById(Number(id)), P = x && !x.closed ? growPlan(x) : null; if (!x || x.closed) return 'Cette société n’est plus là.'; if (!P) return `${x.name} n’a ni chantier ni prêt à payer : elle ne vend pas de parts nouvelles.`; if (x.boss && !openTo(patronById(x.boss))) return `${patronById(x.boss).L.name} ne veut pas d’associé.`;
+  if (state.day - (x.lotDay ?? -1e9) < 365) return 'Elle a déjà vendu des parts nouvelles cette année.'; if (shareLotOf(x)) return 'Son lot est à la séance de mars : inscrivez-y l’État.'; s = Math.min(s, PATRONS.stake.block); if (etatPart(x) * (1 - s) + s > stakeCap(x) + 1e-9) return `L’État ne tient pas plus de ${fmtP(stakeCap(x) * 100)} % de cette société.`;
+  const no = shareNo(x, 'etat', s), v = newSharePrice(x, s); if (no) return no; if (v > roomNow()) return NO_CAPITAL; shareIssue(x, 'etat', s, v); planGo(x, P); noteDeal(patronById(x.boss), `L’État entre dans ${x.name} par des parts nouvelles : ${fmt(v)} pour ${fmtP(s * 100)} %, ${planFor(P)}.`); return null;
+}
+// La société entière : tous les propriétaires sortent au même prix, et le site rejoint l'entreprise publique. Un achat, pas une nationalisation
+function wholeNo(x) {
+  const p = patronById(x.boss); if (!stateRuns()) return 'La doctrine ne laisse pas l’État acheter une société entière : il faut l’État entrepreneur.'; if (jvMembers(x)) return 'Elle sert ses associés.'; if (p && p.admin) return 'Le tribunal la dirige.'; if (liveFirms().some(z => shareOfK(z, 'f:' + x.id) > 0)) return 'Elle possède d’autres sociétés.';
+  return p && !openTo(p) && (x.unpaidMonths || 0) < 2 ? `${p.L.name} ne vend pas.` : '';
+}
+function stateBuyWhole(id) {
+  const x = firmById(Number(id)), f = x && !x.closed && siteOfFirm(x); if (!f) return 'Cette société n’est plus à vendre.'; const no = wholeNo(x); if (no) return no; const all = buyWhole(x), v = Math.round(all * (1 - etatPart(x))); if (v + Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2 > roomNow()) return NO_CAPITAL;
+  state.pendingCapital += v; for (const h of x.sh) { if (h.k === 'etat') continue; const q = all * h.s; payHolder(h.k, q * v / Math.max(1e-9, all * (1 - etatPart(x))), false); if (h.k === 'ep') { const g = q - (h.cost || 0); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } }
+  const p = patronById(x.boss), pay = Math.min(Math.max(0, x.cash), x.loan || 0); x.cash -= pay; state.debt.reserve += pay; const owed = (x.loan || 0) - pay; if (owed > 0) { state.pendingCapital += owed; state.debt.reserve += owed; } x.loan = 0; x.sh = [{ k: 'etat', s: 1 }]; payRank(x); x.closed = true; x.closedDay = state.day; x.facilityId = null; toPublic(x, f);
+  groupState().sales = groupState().sales.filter(z => z.x !== x.id); groupsRefresh(); noteDeal(p, `L’État achète ${x.name} en entier pour ${fmt(v)}, avec l’accord de ses propriétaires.`); return null;
+}
+const wholeCost = x => { const f = siteOfFirm(x); return Math.round(buyWhole(x) * (1 - etatPart(x)) + Math.max(0, (x.loan || 0) - Math.max(0, x.cash)) + (f ? Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) * 2 : 0)); };
+// ---------- Les sorties ----------
+// La société rachète ses propres parts : elles disparaissent, et celles des autres grossissent d'autant
+function buyBack(x, k, s = shareOfK(x, k)) {
+  const L = PATRONS.stake.leave, v = Math.round(Math.max(0, firmWorth(x)) * s * L.price); if (!(s > 0) || s > 0.6 || v < 1 || !(yearProfit(x) > 0) || freeCashOf(x) < v * L.cash) return false; const h = x.sh.find(z => z.k === k); if (!h) return false;
+  if (k === 'ep') { const g = v - (h.cost || 0) * Math.min(1, s / h.s); if (g > 0) poolEarn('shares', g); else poolEarn('lost', -g); } x.cash -= v; payHolder(k, v, false); if (h.cost) h.cost *= 1 - Math.min(1, s / h.s); h.s -= s; x.sh = x.sh.filter(z => z.s > 1e-6); for (const z of x.sh) z.s /= 1 - s; groupsRefresh(); noteDeal(patronById(x.boss), `${x.name} rachète ${fmtP(s * 100)} % de ses parts à ${holderThe(k)}, pour ${fmt(v)}.`); return true;
+}
+function exitsMonth() {
+  const L = PATRONS.stake.leave; for (const x of liveFirms()) { if (!siteOfFirm(x) || (x.sh || []).length < 2) continue; for (const h of x.sh.slice()) { const old = (state.day - (h.since ?? state.day)) / 365; if (h.s > 0.5) continue;
+    const why = h.k === 'ep' && old > L.ep && (x.lossMonths || 0) >= L.ep * 12 ? 'argent' : h.k === 'vc' && old > L.vc ? 'part' : h.k.startsWith('e:') && !pacts().some(k => k.s === 'firm:' + x.id && stakeKey(k.b) === h.k) || h.k.startsWith('ag:') && !pacts().some(k => k.s === 'firm:' + x.id && k.b === h.k) ? 'part' : ''; if (!why) continue; if (!buyBack(x, h.k)) sellNote(x, h.s, why, 0.95, h.k); break; } }
+}
+// ---------- La séance de mars : un lot par société, à un seul acheteur, au prix du deuxième. À part : l'enlever ne casse rien d'autre ----------
+function lotSellers() {
+  const K = PATRONS.stake; return liveFirms().filter(x => siteOfFirm(x) && x.boss && !(x.lossMonths > 0) && (x.hist || []).length >= 12 && yearProfit(x) > 0 && simpleWorth(x) >= K.min && openTo(patronById(x.boss)) && !(patronById(x.boss) || {}).admin && !jvMembers(x) && state.day - (x.lotDay ?? -1e9) > 330 && !groupState().sales.some(z => z.x === x.id)).map(x => ({ x, P: growPlan(x) })).filter(r => r.P && r.P.cost > freeCashOf(r.x)).map(r => {
+    const need = r.P.cost - freeCashOf(r.x), w = Math.max(1, firmWorth(r.x)), s = clamp(Math.ceil(need / (w + need) * 100) / 100, K.enter, K.block); return { ...r, s, v: newSharePrice(r.x, s), need }; }).filter(r => r.v >= r.need * 0.5 && sharesAfter(r.x, 'new', r.s)[0][1] > 0.5);
+}
+function stakeBids(l, x) { // ce que chacun paierait pour ce lot ; les associés déjà là passent les premiers, au prix demandé
+  const w = l.v, out = [], add = (k, v, cash) => { if (v >= w && cash >= w) out.push({ k, v: Math.min(v, cash), first: shareOfK(x, k) > 0 && k !== 'p:' + x.boss }); };
+  for (const p of patrons()) { if (p.atelier || p.country || p.admin || p.id === x.boss) continue; const T = tradesOf(p), near = T.some(t => feeds(x.type, t) || feeds(t, x.type)), k = p.amb === 'fin' ? 1.15 : p.amb === 'flux' && near ? 1.25 : 0; if (!k) continue; const F = p.amb === 'flux' ? firmsOf(p).filter(z => z.whole).sort((a, b) => freeCashOf(b) - freeCashOf(a))[0] : null; if (F && freeCashOf(F) >= w) add('f:' + F.id, w * k, freeCashOf(F)); else add('p:' + p.id, w * k, Math.max(0, p.purse) * 0.9); }
+  add('ep', w * 1.02, Math.min(epRoom(patronById(x.boss)), poolRoom('shares'))); if (state.vc) add('vc', w * 1.05, state.vc.cash * 0.6); return out.filter(b => b.first || !fullHouse(x)).sort((a, b) => b.first - a.first || b.v - a.v);
+}
+function shareSession() {
+  const G = groupState(), K = PATRONS.stake, d = gameDate(), y = d.getUTCFullYear(), m = d.getUTCMonth(); G.lots = G.lots || [];
+  for (const l of G.lots.slice()) { if (state.day < l.until) continue; G.lots = G.lots.filter(z => z !== l); const x = firmById(l.x), P = x && !x.closed ? growPlan(x) : null; if (!P || !x.boss) continue; l.v = newSharePrice(x, l.s); const B = stakeBids(l, x), st = l.state && !shareNo(x, 'etat', l.s) && roomNow() >= l.v, first = B[0] && B[0].first ? B[0] : null; let k = '', v = l.v;
+    if (first) k = first.k; else if (st) { v = Math.min(Math.round(Math.max(l.v, B[0] ? B[0].v : 0)), roomNow()); k = 'etat'; } else if (B[0]) { k = B[0].k; v = Math.round(B[1] ? Math.min(B[0].v, B[1].v) : l.v); }
+    if (!k) { addLog(`Séance de mars : personne n’a pris les ${fmtP(l.s * 100)} % de ${x.name}.`); x.lotDay = state.day; continue; }
+    shareIssue(x, k, l.s, v); planGo(x, P); G.lotLog = [{ y, name: x.name, x: x.id, s: l.s, v, to: k, why: P.name }, ...(G.lotLog || [])].slice(0, 24); noteDeal(patronById(x.boss), `Séance de mars : ${holderThe(k)} prend ${fmtP(l.s * 100)} % de ${x.name} pour ${fmt(v)}. L’argent va à la société, ${planFor(P)}.`); }
+  if (m >= PATRONS.ep.callMonth && m < PATRONS.ep.callMonth + K.months && G.lotYear !== y) { G.lotYear = y; G.lots = lotSellers().map(r => ({ x: r.x.id, s: r.s, v: r.v, plan: r.P.name, day: state.day, until: state.day + K.days })); if (G.lots.length) addLog(`Séance de mars : ${fmt(G.lots.length)} ${G.lots.length > 1 ? 'sociétés cherchent' : 'société cherche'} un associé.`); }
+}
+function stakeLotAsk(id) { const l = (groupState().lots || []).find(z => z.x === Number(id)), x = l && firmById(l.x); if (!l || !x) return 'La séance est finie.'; if (l.state) { l.state = false; return null; } const no = shareNo(x, 'etat', l.s) || (etatPart(x) * (1 - l.s) + l.s > stakeCap(x) + 1e-9 ? `L’État ne tient pas plus de ${fmtP(stakeCap(x) * 100)} %.` : l.v > roomNow() ? NO_CAPITAL : ''); if (no) return no; l.state = true; return null; }
+// ---------- Le pacte avec dix pour cent : le client entre chez son fournisseur, et le pacte dure tant qu'il y reste ----------
+const stakeKey = b => b.startsWith('ag:') ? b : state.enterprises[b] ? 'e:' + b : '';
+const pactStakeCash = b => b.startsWith('ag:') ? (housingOffice() && b === 'ag:' + housingOffice().id ? officeFree() : 0) : state.enterprises[b] ? entFreeCash(b) : 0;
+function pactStakeNo(b, x) { const k = stakeKey(b), p = x && patronById(x.boss); if (!k || !x) return 'Pas de parts à prendre ici.'; if (p && p.amb === 'int') return `${p.L.name} garde tout son capital.`; if (shareOfK(x, k) > 0) return 'Il y est déjà.'; return shareNo(x, k, PROG.pact.stake) || (pactStakeCash(b) < newSharePrice(x, PROG.pact.stake) ? `Il lui manque de quoi payer ${fmt(newSharePrice(x, PROG.pact.stake))}.` : ''); }
+function pactSignStake(b, g, s) { const x = pactFirm(s), no = pactStakeNo(b, x); if (no) return no; const e = pactSign(b, g, s); if (e) return e; const v = newSharePrice(x, PROG.pact.stake); shareIssue(x, stakeKey(b), PROG.pact.stake, v); addLog(`${pactName(b)} prend ${fmtP(PROG.pact.stake * 100)} % de ${x.name}, en parts nouvelles, pour ${fmt(v)}. Le pacte dure tant que ces parts sont tenues.`); return null; }
+
+// ================= La fin d'une concession : trois issues, chacune à son prix (27 décembre 2026) =================
+// Prolonger ; vendre les droits, et le site devient privé pour de bon ; ou entre les deux, l'État apporte ses droits et devient associé
+const rightsOf = id => { const g = grantById(id); if (g) return { g, b: g.bloc ? blocs().find(z => z.id === g.bloc) : null, type: g.type, end: g.end, x: firmById(g.firm) || null, c: cellAt(g.x, g.y), n: g.n, r: g.royalty }; const b = blocs().find(z => z.id === id); return b ? { g: null, b, type: b.type, end: b.end, x: firmById(b.firm) || null, c: cellAt(b.x, b.y), n: b.n, r: b.royalty } : null; };
+const rightsPrice = R => { const f = R.x && siteOfFirm(R.x); return f ? Math.round(siteOut(f, siteGood(f)) * WEEKS_PER_MONTH * 12 * marketPrice(siteGood(f)) * (R.r || GRANT.royalty) * GRANT.rights[MINE_ORE[R.type] ? 'mine' : 'other']) : 0; };
+// L'État apporte ses droits : ils pèsent déjà une part ; il paie le reste en parts nouvelles, jusqu'à la part choisie
+function middleOf(R, t) { const w = Math.max(1, firmWorth(R.x)), v = rightsPrice(R), s = Math.max(t, Math.round(v / (w + v) * 100) / 100); return { s, pay: Math.max(0, Math.round((s * (w + v) - v) / (1 - s))) }; }
+function rightsFree(R, own) { if (R.g) { R.g.royalty = 0; R.g.own = own; R.g.end = null; R.g.asked = true; } if (R.b) { R.b.royalty = 0; R.b.own = own; if (!R.g) { R.b.status = 'over'; R.b.why = own === 'mixte' ? 'l’État y est associé' : 'la société a acheté les droits'; } } }
+function rightsRenew(id) { const R = rightsOf(id); if (!R) return 'Cette concession est finie.'; const y = R.b ? R.b.years : GRANT.years, end = R.end + Math.round(y * 365.25); if (R.g) { R.g.end = end; R.g.asked = false; } if (R.b) { R.b.end = end; R.b.asked = false; } addLog(`Concession ${dePlace(R.c)} : prolongée de ${fmt(y)} ans.`); return null; }
+function rightsSellNo(R) { if (!R.x || !siteOfFirm(R.x)) return 'La société n’a plus de site.'; if (MINE_ORE[R.type] && !mineLawOk(R.type)) return 'La loi réserve ce sous-sol à l’État.'; return rightsPay(R) < rightsPrice(R) ? 'La société n’a pas cette somme, et l’Épargne ne la prêterait pas.' : ''; }
+const rightsLoan = R => { const p = patronById(R.x.boss); return p && firmWorth(R.x) > 0 ? Math.max(0, Math.min(epRoom(p), poolRoom('firms'), firmWorth(R.x) * 0.5)) : 0; };
+const rightsPay = R => { const p = patronById(R.x.boss); return freeCashOf(R.x) + (p ? Math.max(0, groupCash(p) - (R.x.whole ? freeCashOf(R.x) : 0)) : 0) + rightsLoan(R); }; // sa caisse, son groupe, puis un prêt de l'Épargne
+function rightsSell(id) {
+  const R = rightsOf(id); if (!R) return 'Cette concession est finie.'; const no = rightsSellNo(R); if (no) return no; const v = rightsPrice(R), q = Math.min(v, freeCashOf(R.x)), p = patronById(R.x.boss); R.x.cash -= q; let got = q + (v - q > 0.5 && p ? takeOwn(p, v - q).got : 0); const lend = Math.min(v - got, rightsLoan(R)); if (lend > 0.5) { state.debt.reserve -= lend; R.x.loan = (R.x.loan || 0) + lend; R.x.borrowed = (R.x.borrowed || 0) + lend; R.x.repaid = false; refreshLoanPayment(R.x); got += lend; } flow('stateSales', got); txn(R.x, 'rights', -got, '', 0, 'Trésor'); rightsFree(R, 'firm'); addLog(`${R.x.name} achète les droits de sa concession ${dePlace(R.c)} pour ${fmt(Math.round(got))} : le site est à elle, sans redevance.`); return null;
+}
+function rightsMiddle(id, t) {
+  const R = rightsOf(id); if (!R || !R.x || !siteOfFirm(R.x)) return 'Cette concession est finie.'; const M = middleOf(R, t); if (M.pay > roomNow()) return NO_CAPITAL; const x = R.x, day = x.lotDay; x.mixed = true; shareIssue(x, 'etat', M.s, M.pay); x.lotDay = day; rightsFree(R, 'mixte');
+  addLog(`${x.name} devient une société mixte : l’État y apporte ses droits${M.pay ? ` et ${fmt(M.pay)}` : ''}, et tient ${fmtP(M.s * 100)} %.${M.s > 0.5 ? ' Il la dirige.' : ''}`); return null;
+}
+const rightsBuyer = R => { const f = R.x && siteOfFirm(R.x), g = f && siteGood(f); return g ? pactBuyers().filter(b => state.enterprises[b] && (pactNeeds(b)[g] || 0) > 0.5 && !pactStakeNo(b, R.x) && !pactNo('firm:' + R.x.id, g)).sort((a, b) => pactNeeds(b)[g] - pactNeeds(a)[g])[0] || '' : ''; };
+function rightsPact(id, b) { const R = rightsOf(id); if (!R || !R.x) return 'Cette concession est finie.'; const e = pactSignStake(b, siteGood(siteOfFirm(R.x)), 'firm:' + R.x.id); return e || rightsRenew(id); }
+function rightsOptions(id, from) {
+  const R = rightsOf(id); if (!R || !R.end) return []; const y = R.b ? R.b.years : GRANT.years, f = R.x && siteOfFirm(R.x), O = [{ id: 'renew', x: 'g', on: true, label: `La prolonger de ${fmt(y)} ans`, when: 'À la fin', cost: 0, text: R.r ? `${fmtP(R.r * 100)} % de ses ventes continuent d’aller au Trésor.` : 'Elle continue de ne rien verser au Trésor.', run: () => rightsRenew(id) }]; if (!f) return O;
+  const v = rightsPrice(R), no = rightsSellNo(R), k = GRANT.rights[MINE_ORE[R.type] ? 'mine' : 'other']; if (v >= 1) O.push({ id: 'sell', x: 'g', label: 'Lui vendre les droits', when: 'Tout de suite', cost: 0, why: no, text: `${fmt(v)} pour le Trésor, soit ${fmt(k)} ans de redevance. Le site est à elle pour de bon, et ne verse plus rien.`, run: () => rightsSell(id) });
+  if (!jvMembers(R.x) && !fullHouse(R.x)) { let last = 0; for (const t of GRANT.middle) { const M = middleOf(R, t); if (M.s === last || M.s > PATRONS.stake.mixed) continue; last = M.s; O.push({ id: 'mid' + t, x: 'g', label: `Entrer pour ${fmtP(M.s * 100)} %`, when: 'Tout de suite', cost: M.pay, why: affPay(M.pay), text: `L’État apporte ses droits, comptés ${fmt(v)}${M.pay ? `, et ${fmt(M.pay)}` : ''}. ${M.s > 0.5 ? 'Il dirige la société' : 'Le patron dirige toujours'} ; plus de redevance, mais une part des bénéfices.`, run: () => rightsMiddle(id, t) }); } }
+  const b = rightsBuyer(R); if (b) O.push({ id: 'pact', x: 'g', label: `${pactName(b)} y prend ${fmtP(PROG.pact.stake * 100)} %`, when: 'Tout de suite', cost: 0, text: `Payés ${fmt(newSharePrice(R.x, PROG.pact.stake))} par cette entreprise, avec un contrat sur la moitié de la production. La concession est prolongée de ${fmt(y)} ans.`, run: () => rightsPact(id, b) });
+  if (R.g) O.push({ id: 'take', x: 'g', label: 'Reprendre la mine', when: `Le ${shortDate(R.end)}`, cost: 0, text: `L’État paiera ses installations (environ ${fmt(Math.round(takeoverPrice(f)))}) et le fonds de roulement. La mine rejoint les ${ENTERPRISES[f.type].name}.`, run: () => { R.g.asked = true; R.g.take = true; return null; } });
+  return O;
 }

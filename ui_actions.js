@@ -57,8 +57,9 @@ function onAction(btn, ev) {
     case 'sites-modernize': toast(modernize(btn.dataset.type, btn.dataset.ids.split(',').map(Number)) || 'Sites modernisés'); break;
     case 'ent-view': ui.entView = btn.dataset.view; break;
     case 'open-group': ui.enterprise = 'grpp:' + btn.dataset.id; ui.project = null; ui.cardOpen = null; ui.natAsk = null; break;
-    case 'state-buy': toast(stateBuy(id, PATRONS.stake.step) || 'Le Trésor prend des parts'); break;
-    case 'state-sell': toast(stateSell(id) || 'Nos parts sont vendues'); break;
+    case 'stake-see': ui.stake = { ...(ui.stake || {}), x: id }; ui.enterprise = null; ui.project = null; ui.cellView = null; ui.bureau = 'holdings'; ui.portfolio = ui.portfolio || {}; if (ministryShown('holdings')) ui.portfolio.holdings = 'holdings'; ui.secs.holdings = 'Participations'; if (ui.subs) ui.subs['holdings|Participations'] = 'Participations'; break;
+    case 'stake-sign': { const d = btn.dataset, s = Number(d.s); toast((d.how === 'new' ? stateSubscribe(id, s) : d.how === 'whole' ? stateBuyWhole(id) : d.how === 'sell' ? stateSell(id, s) : stateBuy(id, s)) || 'Protocole signé'); break; }
+    case 'stake-lot': toast(stakeLotAsk(id) || 'C’est noté'); break;
     case 'nationalise': if (ui.natAsk !== id) { ui.natAsk = id; break; } ui.natAsk = null; toast(nationalise(id) || 'La société est à l’État'); break;
     case 'friche-takeover': toast(takeOverPublic(facilityById(id)) || 'Friche reprise en régie'); break;
     case 'friche-demolish': toast(demolish(facilityById(id)) || 'Friche démolie'); break;
@@ -126,6 +127,7 @@ function onAction(btn, ev) {
     case 'agency-see': ui.agency = Number(btn.dataset.id); ui.progSee = null; if (ui.bureau !== 'economy') { ui.bureau = 'economy'; ui.portfolio = ui.portfolio || {}; if (ministryShown('economy')) ui.portfolio.economy = 'economy'; ui.secs.economy = 'Programmes'; } break;
     case 'office-build': toast(officeBuild(Number(btn.dataset.x), Number(btn.dataset.y)) || 'Maisons commandées'); break;
     case 'pact-sign': { const d = btn.dataset; toast(pactSign(d.b, d.g, d.s) || 'Pacte signé'); break; }
+    case 'pact-stake': { const d = btn.dataset; toast(pactSignStake(d.b, d.g, d.s) || 'Pacte signé, parts prises'); break; }
     case 'pact-end': toast(pactEnd(id) || 'Le préavis court'); break;
     case 'office-buy': toast(officeBuy(id) || 'Société achetée par l’Office'); break;
     case 'office-fund': toast(officeFund(Number(btn.dataset.v)) || 'Somme versée à l’office'); break;

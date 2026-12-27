@@ -313,7 +313,7 @@ const DEPOSIT_SIZES = { small: { name: 'petit', levels: 20, tons: 0.5e6 }, mediu
 const MINE_ORE = { quarry: 'limestone', clayPit: 'clay', ironMine: 'iron', coalMine: 'coal' }; // la mine, et ce qu'elle creuse
 const DEPOSIT_RICH = { iron: 1, sulfur: 1, coal: 2, limestone: 10, clay: 10 }; // la réserve, selon ce qu'on y trouve
 // Une concession porte sur un nombre de niveaux d'un gisement
-const GRANT = { years: 20, royalty: 0.1, ask: [5, 40], offerDays: 365, startDays: 900, warnDays: 180, more: 365 }; // niveaux demandés ; offre sans preneur ; délai pour ouvrir ; avis avant la fin ; une année de plus faute de réponse
+const GRANT = { years: 20, royalty: 0.1, ask: [5, 40], offerDays: 365, startDays: 900, warnDays: 365, more: 365, rights: { mine: 5, other: 3 }, middle: [0.25, 0.51] }; // niveaux demandés ; offre sans preneur ; délai pour ouvrir ; avis avant la fin ; une année de plus faute de réponse
 // Terrains où chaque gisement est géologiquement possible (les fausses pistes aussi)
 const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'river', 'lagoon'], iron: ['mountain', 'pass'], coal: ['plateau'], sulfur: ['mountain', 'pass'] };
 
