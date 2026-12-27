@@ -854,6 +854,7 @@
           <hr>
           <button id="update" title="Charger la dernière version du jeu ; la partie en cours reprend au même endroit">Mettre à jour le jeu<br><small id="updateState"></small></button>
           <button id="updateBack" hidden title="La partie telle qu’elle était juste avant la dernière mise à jour">Revenir à la partie d’avant la mise à jour</button>
+          <button id="home" title="Quitter vers la page d’accueil ; la partie en cours est gardée, « Reprendre ma partie » la rouvre au même endroit">Page d’accueil</button>
           <button id="partieClose">Reprendre la partie</button>
         </div>
       </div>
@@ -896,7 +897,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261484';
+    const VERSION = '20261485';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

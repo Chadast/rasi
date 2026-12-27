@@ -53,6 +53,7 @@ function setupUi() {
   };
   partieBtn.addEventListener('click', () => { showPartie(partieMenu.hidden); if (!partieMenu.hidden) updateCheck(); });
   document.getElementById('update').addEventListener('click', updateGame);
+  document.getElementById('home').addEventListener('click', goHome);
   document.getElementById('updateBack').addEventListener('click', () => askReplace('Revenir à la partie d’avant la mise à jour', updateBackLoad));
   partieMenu.addEventListener('click', e => { if (e.target.closest('button')) showPartie(false); });
   partieVeil.addEventListener('click', () => showPartie(false));
@@ -395,6 +396,18 @@ async function updateGame() {
   try { await updateStore('readwrite', s => s.put(saveJson(), 'partie')); } catch (e) { toast('La partie n’a pas pu être gardée. Exportez-la, puis rechargez la page.'); return; }
   location.reload();
 }
+// Vers la page d'accueil (menu Partie) : la partie en cours est gardée à part, « Reprendre ma partie » la rouvre, une seule fois
+async function goHome() {
+  setSpeed(0);
+  if (state.day > 0) try { await updateStore('readwrite', s => s.put(saveJson(), 'accueil')); } catch (e) { toast('La partie n’a pas pu être gardée : sauvegardez-la d’abord.'); return; }
+  location.href = 'accueil.html';
+}
+async function partieBack() {
+  history.replaceState(null, '', location.pathname + location.search); let t = null;
+  try { t = await updateStore('readonly', s => s.get('accueil')); } catch (e) { /* stockage indisponible */ }
+  if (!t) return openSaves();
+  try { updateShow(t); toast('Votre partie reprend.'); await updateStore('readwrite', s => s.delete('accueil')); } catch (e) { console.error(e); newGame(); render(); openSaves(); }
+}
 let updateBack = null; // la partie gardée à la dernière mise à jour
 // La partie nouvelle créée au démarrage ouvre la fenêtre de fondation du Gouverneur : elle se ferme quand l'ancienne partie revient, et la page se redessine (sans cela, le jeu semblait recommencer)
 function updateShow(t) { applyState(JSON.parse(t)); setSpeed(0); for (const d of document.querySelectorAll('dialog[open]')) d.close(); render(); resizeCanvas(); }
@@ -415,4 +428,4 @@ try { setupUi(); } catch (e) { console.error(e); toast('Page incomplète : recha
 setSpeed(0);
 render();
 resizeCanvas();
-updateResume().then(() => { if (location.hash === '#parties') { history.replaceState(null, '', location.pathname + location.search); openSaves(); } }); // « Reprendre ma partie », depuis la page d'accueil
+updateResume().then(() => { if (location.hash === '#parties') partieBack(); }); // « Reprendre ma partie », depuis la page d'accueil

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · Le menu Partie mène à la page d’accueil ; la partie en cours est gardée, et « Reprendre ma partie » la rouvre au même endroit.
 - 27/12/2026 · L’adresse rasi-chi.vercel.app ouvre la page d’accueil ; « Jouer » lance le jeu, « Reprendre ma partie » ouvre les parties sauvegardées.
 - 27/12/2026 · Une page d’accueil présente le jeu (accueil.html) : la carte du cap, à faire passer de 1860 à 1870, trois pages du jeu, et les boutons « Jouer » et « Reprendre ma partie ».
 - 27/12/2026 · Une seule piste relie deux cases et sert tous leurs bâtiments : le jeu ne rebâtit plus du port à l’entrepôt ce qui existe déjà, et une piste neuve ne paie que le bout qui manque.
