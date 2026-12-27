@@ -136,7 +136,8 @@ const BTP = {
   bons: { share: 0.6, rate: 0.06, min: 500, holders: 5 },
   capital: { notes: 0.5, min: 2000, keep: 6000, rich: 30000, open: 0.49, step: 0.2, worthMin: 8000, payout: 0.5 },
   // Une société commune de matériaux : use, la part de sa production de départ que ses associés consomment ; own, la part du projet mise en argent propre ; works, la part de cet argent mise par les entreprises de travaux
-  jv: { every: 182, use: 0.4, own: 0.5, works: 0.6, members: 3, small: 0.1, goods: { limestone: 'quarry', sawnWood: 'sawpit', bricks: 'brickworks', lime: 'limeKiln', tools: 'toolworks', iron: 'bloomery' } },
+  // deux : un deuxième site quand ce que ses associés paient de transport en trop, sur un an, dépasse son prix étalé sur `payback` ans (27 décembre 2026)
+  jv: { payback: 5, every: 182, use: 0.4, own: 0.5, works: 0.6, members: 3, small: 0.1, goods: { limestone: 'quarry', sawnWood: 'sawpit', bricks: 'brickworks', lime: 'limeKiln', tools: 'toolworks', iron: 'bloomery' } },
   // Un entrepôt de chantier : works, les ouvrages d'une région en un an ; days, la distance au port ; months, le stock visé ; cash, la part de sa caisse libre qu'elle y met
   // Trois sortes de marchés, et qui peut les prendre (décision de l'auteur, 25 décembre 2026) : les travaux aux entreprises de travaux, l'équipement aux ateliers, l'usine clé en main à une entreprise d'ingénierie
   // ou à un consortium travaux + atelier. equip, turnkey : la part des machines dans le prix. fit : semaines de pose. merge : marchés livrés ensemble avant une fusion ; quit : chance par an qu'un directeur parte ; seek : semaines pour le remplacer ; slow : le rythme de sa branche entre-temps

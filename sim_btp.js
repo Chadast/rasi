@@ -740,6 +740,21 @@ function putIn(a, v, why) { let miss = v - Math.max(0, btpFree(a) - (homeBtp(a) 
 // Les entreprises qui consomment assez d'un matériau pour nourrir une usine ou une carrière s'entendent, et cherchent quelqu'un du métier
 // Les plus gros consommateurs ; une locale y a sa place dès qu'elle en use un peu, en plus des trois autres
 const jvWho = (L, all) => { const S = L.filter(x => x.u >= all * (homeBtp(x.a) ? BTP.locals.jv : BTP.jv.small)).sort((x, y) => y.u - x.u), B = S.slice(0, BTP.jv.members), h = S.find(x => homeBtp(x.a) && !B.includes(x)); return h ? [...B, h] : B; };
+// Le deuxième site : leurs chantiers s'éloignent de l'usine commune, et le transport payé en trop dépasse ce qu'un site de plus coûterait
+function jvSecond() {
+  const J = BTP.jv, P = state.projects.filter(p => p.btp && p.btpKind !== 'equip' && p.materials && p.type !== 'road' && (p.startDay ?? -1e9) > state.day - 365), out = [];
+  for (const [g, type] of Object.entries(J.goods)) {
+    if (!privateTypes().includes(type) || ((state.concessionRefused || {})[type] || 0) > state.day || !Object.keys(inputsOf(FACILITIES[type])).every(madeHere)) continue;
+    const X = jvFirms().filter(x => x.type === type && siteOfFirm(x)); if (!X.length) continue; const tpl = PROJECTS[facilityTemplate(type)], one = siteOutputMonth(FACILITIES[type]), pay = buildCost(projectPlan0(type)) / J.payback / 12;
+    const who = new Set(X.flatMap(jvMembers)), S = X.map(x => cellOf(siteOfFirm(x))), at = {}; // ce que leurs chantiers ont demandé en un an, case par case, et ce que la charrette coûte depuis l'usine la plus proche
+    for (const p of P) if (who.has(p.btp) && p.materials[g] > 0) { const k = p.x + ',' + p.y, z = at[k] = at[k] || { c: cellAt(p.x, p.y), q: 0 }; z.q += p.materials[g] / 12; }
+    const D = Object.values(at).map(z => ({ ...z, now: Math.min(...S.map(s => landCost(g, s, z.c))) })).filter(z => isFinite(z.now)); if (D.reduce((t, z) => t + z.q * z.now, 0) < pay) continue;
+    const best = state.cells.filter(c => isLandCell(c) && !S.includes(c) && !siteError(tpl, c)).map(c => { let save = 0, q = 0; for (const z of D) { const v = z.now - landCost(g, c, z.c); if (v > 0) { save += v * z.q; q += z.q; } } return { c, save, q }; }).filter(z => z.save > pay && z.q >= one * J.use).sort((a, b) => b.save - a.save).find(z => !siteError(tpl, z.c, offerSelf(type, z.c)) && newSiteViability(type, z.c).ok);
+    if (!best) continue; const jv = jvWho([...who].map(id => ({ a: btpFirm(id), u: P.reduce((t, p) => t + (p.btp === id ? p.materials[g] || 0 : 0), 0) })).filter(x => x.a), 1).map(x => x.a.id); if (!jv.length) continue;
+    const near = X.slice().sort((a, b) => landCost(g, cellOf(siteOfFirm(a)), best.c) - landCost(g, cellOf(siteOfFirm(b)), best.c))[0]; out.push({ g, type, c: best.c, jv, v: best.save, far: { name: near.name, save: best.save } });
+  }
+  return out.sort((a, b) => b.v - a.v)[0] || null;
+}
 function jvTry() {
   if ((state.privateFinanceQueue || []).some(q => q.jv) || state.dossiers.some(d => d.data && d.data.jv) || jvFirms().some(x => !siteOfFirm(x))) return false;
   const J = BTP.jv, U = worksUse(), out = [];
@@ -749,16 +764,16 @@ function jvTry() {
     const by = jvWho(L, all), tot = buildCost(projectPlan0(type)) * J.own * J.works, sum = by.reduce((t, x) => t + x.u, 0); if (by.reduce((t, x) => t + canPut(x.a, tot * x.u / sum), 0) < tot) continue;
     const tpl = PROJECTS[facilityTemplate(type)], c = privateSite(tpl); if (siteError(tpl, c, offerSelf(type, c)) || !newSiteViability(type, c).ok) continue; out.push({ g, type, c, jv: by.map(x => x.a.id), v: all * marketPrice(g) });
   }
-  const b = out.sort((x, y) => y.v - x.v)[0]; if (!b) return false; const names = affList(b.jv.map(id => btpFirm(id).name)), what = FACILITIES[b.type].name.toLowerCase();
+  const b = jvSecond() || out.sort((x, y) => y.v - x.v)[0]; if (!b) return false; const names = affList(b.jv.map(id => btpFirm(id).name)), what = FACILITIES[b.type].name.toLowerCase();
   if (CONCESSION.types.includes(b.type) && !fxS('concessionAuto', false)) { // un gisement : il faut l'accord du ministère
     const N = MINE_ORE[b.type] ? grantAsk(b.type, b.c) : 0, m = siteMinistry(b.type);
     state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0, title: `Demande de concession : ${what} ${atCell(b.c)}${N ? `, ${fmt(N)} niveaux` : ''}`,
-      text: `${names} ${b.jv.length > 1 ? 'veulent' : 'veut'} ouvrir ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}, tenue par quelqu’un du métier, pour servir d’abord ${b.jv.length > 1 ? 'leurs' : 'ses'} chantiers.`, effect: N ? `Elle pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans, et verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor.` : `Une ${what} privée ${dePlace(b.c)}.`,
+      text: `${names} ${b.jv.length > 1 ? 'veulent' : 'veut'} ouvrir ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}, tenue par quelqu’un du métier, pour servir d’abord ${b.jv.length > 1 ? 'leurs' : 'ses'} chantiers.${b.far ? ` Leur premier site, ${esc(b.far.name)}, est trop loin : ils paient ${fmt(Math.round(b.far.save))} de transport en trop par mois.` : ''}`, effect: N ? `Elle pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans, et verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor.` : `Une ${what} privée ${dePlace(b.c)}.`,
       cost: 0, delay: 'chantier privé, sans file des Travaux publics', refusal: `Les entreprises attendent ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander.`, acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type: b.type, x: b.c.x, y: b.c.y, n: N, jv: b.jv } });
     addLog(`${names} ${b.jv.length > 1 ? 'demandent' : 'demande'} une concession pour ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}.`); return true;
   }
   const g = MINE_ORE[b.type] ? grantNew(b.type, b.c, grantAsk(b.type, b.c)) : null, e = startPrivateSite(b.type, b.c, g, b.jv); if (e) { if (g) grantBack(g.id); return false; }
-  addLog(`${names} ${b.jv.length > 1 ? 's’entendent' : 'veut un associé'} pour bâtir ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}.`); return true;
+  addLog(`${names} ${b.jv.length > 1 ? 's’entendent' : 'veut un associé'} pour bâtir ${jvOne(b.type)[0]} ${what} ${jvOne(b.type)[1]} ${dePlace(b.c)}.${b.far ? ` ${esc(b.far.name)} est trop loin de leurs chantiers : ${fmt(Math.round(b.far.save))} de transport en trop par mois.` : ''}`); return true;
 }
 // Le jour du financement : les entreprises de travaux mettent leur part, le reste de l'argent propre vient de quelqu'un du métier, qui la dirige
 function jvFund(q, total) {
