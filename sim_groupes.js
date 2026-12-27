@@ -407,7 +407,7 @@ function payRank(x) { epLost(x); for (const n of x.notes || []) { const q = Math
 const ownLaw = k => chosenOption('economy', k) || FOUNDING_CHOICES.economy[k].default;
 const foreignCap = () => ({ ferme: 0.05, minoritaire: 0.49, ouvert: 1 })[ownLaw('etrangers')];
 const foreignMay = (p, s) => !p.country || s <= foreignCap() + 1e-9 && relationOf(p.country) >= PATRONS.foreign.rel;
-const foreignPurse = p => PATRONS.foreign.purse * (PATRONS.foreign.rich[p.country] || 1) * clamp((relationOf(p.country) - 30) / 40, 0, 1.5) * Math.max(1, gdpYear() / 1e6);
+const foreignPurse = p => PATRONS.foreign.purse * (PATRONS.foreign.rich[p.country] || 1) * clamp((relationOf(p.country) - 30) / 40, 0, 1.5) * landLend(baseOf(p.country)) * Math.max(1, gdpYear() / 1e6);
 function foreignMoney(p, v) { p.purse += v; flow('goldIn', v); extIn('investment', v); p.brought = (p.brought || 0) + v; rivalChill(p.country, v); }
 // Prendre l'argent de Mashakiri refroidit Bahari, d'autant plus que la somme est grosse (décisions de l'auteur, 17 et 25 décembre 2026)
 function rivalChill(c, v) { const H = PATRONS.foreign.hot; if (c !== H.country || !(v > 0)) return; const n = clamp(v / H.per, 0.2, H.chill); changeRelation(H.rival, -n); if (n >= 1) addLog(`${MARKETS[H.rival].name} voit d’un mauvais œil les ${fmt(Math.round(v))} venus ${affDe(MARKETS[c].name)}.`); }

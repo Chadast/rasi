@@ -121,6 +121,13 @@ const WORLD = {
     keep: { visiwani: 0.8, bahari: 1, irin: 1, miji: 1, agba: 0.8, aarin: 0.3, baraka: 0.6, ugwu: 0.5, mashakiri: 1 } },
   // L'eau des villes : town, les citadins ; half : le niveau de vie où la moitié est desservie ; par citadin, la fonte (t) et les briques (milliers) ; life, en années ; grow : ce qui s'ajoute par an
   water: { town: { visiwani: 0.08, bahari: 0.3, irin: 0.2, miji: 0.2, agba: 0.1, aarin: 0.05, baraka: 0.07, ugwu: 0.07, mashakiri: 0.3 }, half: 5.5, iron: 0.06, bricks: 0.2, life: 30, grow: 0.02 },
+  // Les maisons (Charles, 27 décembre 2026) : wear, la part des places de ville refaite chaque année ; back, la part du retard rattrapée par an ; men, les mois d'homme d'une place ; works, ce qui reste des briques, de la chaux et des planches comptées par habitant, maintenant que les maisons sont comptées à part
+  // L'épargne : ce qu'un pays met de côté, en part de son revenu, monte avec le niveau de vie ; elle paie les machines en plus, les maisons, puis les ateliers et les chantiers du pays, qui donnent du travail ; le reste se prête au dehors
+  homes: { wear: 0.03, back: 0.25, men: 0.8, works: 0.5, at: ['bricks', 'lime', 'sawnWood'] },
+  save: { base: -0.03, level: 0.02, min: 0.02, max: 0.15, lend: [0.5, 1.5], put: 0.35, hands: 5, calm: 0.05, puts: [0.15, 0.9], pay: 0.7, open: 0.35, close: 0.012 }, // open et close : ce que l'argent placé ouvre de postes durables, et ce qui en ferme chaque année ; un pays qui épargne peu garde plus de gens sans travail
+  // put : la part mise dans les ateliers, les magasins et les chantiers du pays ; elle monte de hands par point de chômage au-dessus de calm : les bras libres attirent l'argent ; pay : ce qui y devient des salaires
+  // Le travail : entre low et high, rien ne corrige le chômage ; au-dessus, des gens sans poste ouvrent de petits services ; en dessous, les services perdent leurs gens
+  idle: { low: 0.03, high: 0.12, calm: 0.055, up: 0.25, down: 0.5 }, // calm : au-dessus de ce chômage, les salaires reculent
   // La ferme : ce que coûte un sac, puis ce que donne un hectare (tonnes), du palier 1 au palier 10
   farm: { cost: [100, 90.3, 81.6, 73.7, 66.5, 60.1, 54.3, 49, 44.3, 40], yield: [0.6, 0.75, 0.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.5, 2.8] },
   // pop : habitants en 1860 ; grow : croissance ; act : part d'actifs ; w : salaire d'un N ; un : sans travail ; t : palier par métier, qui monte de learn par an ; land : terres à vivres (ha), qui

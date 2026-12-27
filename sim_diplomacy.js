@@ -232,7 +232,7 @@ const agreementText = o => o.lines.map(l => l.side === 'buy'
 function loanRoom(country) {
   const L = LENDERS[country];
   if (!L || L.creditCapacityShare === undefined || !FOREIGN_PROFILE[country]) return null;
-  const lenderGdp = foreignMetrics(country).gdp, capacity = lenderGdp * L.creditCapacityShare;
+  const lenderGdp = foreignMetrics(country).gdp, capacity = lenderGdp * L.creditCapacityShare * landLend(baseOf(country)); // une petite part de son PIB, plus ou moins selon ce que ses familles laissent à placer
   const outstanding = (state.loans || []).filter(x => x.lender === country).reduce((t, x) => t + Math.max(0, x.principal ?? x.amount ?? 0), 0);
   const lenderCeiling = Math.max(0, capacity - outstanding);
   const rasiGdp = Math.max(0, gdpYear());

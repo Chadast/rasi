@@ -56,6 +56,12 @@ function wUpkeep(E, c, L, aw, price) {
   for (const g in I.mix) n[g] = v * I.mix[g] / Math.max(0.01, price(g)); n.iron += town * A.iron * (1 / A.life + A.grow); n.bricks = town * A.bricks * (1 / A.life + A.grow); return { n, v, town };
 }
 
+// Les maisons de l'année : les gens en plus, les places usées, une part du retard ; bâties dans la limite de ce que l'épargne de l'an dernier pouvait payer
+function wHomes(E, c, aw, price) {
+  const H = WORLD.homes, S = WORLD.land[c], town = E.pop * WORLD.water.town[c], M = HOUSING.durable.perPlace, cost = Object.entries(M).reduce((t, [g, q]) => t + q * price(g), 0) * 1.05 + H.men * E.w * aw, want = E.pop * S.grow + town * H.wear + (E.miss || 0) * H.back, built = E.fund == null ? want : Math.min(want, Math.max(0, E.fund) / Math.max(1, cost));
+  return { want, built, cost, men: built * H.men / 12, late: Math.max(0, (E.miss || 0) + E.pop * S.grow + town * H.wear - built) };
+}
+
 // ---------- L'année ----------
 const worldStart = () => Object.fromEntries(LANDS.map(c => { const L = WORLD.land[c]; return [c, { pop: L.pop, w: L.w, un: L.un, t: { ...L.t }, land: L.land, ...(L.edge ? { edge: L.edge } : {}) }]; }));
 const wLines = () => Object.keys(BASKET).filter(k => BASKET[k].good && (WORLD.goods[BASKET[k].good] || k === 'meat')); // les lignes du panier qui sont des biens échangés
@@ -77,12 +83,13 @@ function worldYear(W, R = {}) {
       for (const k of lines) q[k] = (q[k] || 0) + wQty(k, l) * sh * uc;
     }
     const n = need[c] = {}; for (const k of lines) { const g = k === 'meat' ? 'cattle' : BASKET[k].good; n[g] = (n[g] || 0) + q[k] * BASKET[k].per / (k === 'meat' ? WORLD.meatPerHead : 1); }
-    for (const g in WORLD.works) { const [v, x] = WORLD.works[g]; n[g] = (n[g] || 0) + E.pop * v * Math.pow(L / 5, x); }
+    for (const g in WORLD.works) { const [v, x] = WORLD.works[g]; n[g] = (n[g] || 0) + E.pop * v * Math.pow(L / 5, x) * (WORLD.homes.at.includes(g) ? WORLD.homes.works : 1); }
     // Les services de la ville, les mêmes que chez nous (URBAN) : ce que chaque gamme encaisse, ses gens, et ce qu'elle achète pour travailler
     const city = { v: 0, men: 0 }; for (const r in svc) { const X = URBAN.ranges[r], v = svc[r] * uc * 12; city.v += v * local; city.men += v / (X.full * 12) * Object.values(X.crew).reduce((a, b) => a + b, 0); for (const g in X.needs) n[g] = (n[g] || 0) + v * local * X.buy * X.needs[g] / Math.max(0.01, price(g)); }
     const up = wUpkeep(E, c, L, m.reduce((t, [s, r]) => t + s * r, 0), price); for (const g in up.n) n[g] = (n[g] || 0) + up.n[g];
+    const home = wHomes(E, c, m.reduce((t, [s, r]) => t + s * r, 0), price); for (const g in HOUSING.durable.perPlace) n[g] = (n[g] || 0) + home.built * HOUSING.durable.perPlace[g];
     if (E.mo) { n.machines = E.mo.v; n.tools += E.mo.tools; n.sawnWood += E.mo.wood; } // ce que son parc demande : commandé l'an dernier
-    out[c] = { L, bands, other: other * uc * 12, m, city, up, craft: {} };
+    out[c] = { L, bands, other: other * uc * 12, m, city, up, home, craft: {} };
   }
   // 2. Qui fournit qui : au prix rendu ; la terre, les palmeraies, les troupeaux et les routes bornent. Les biens finis d'abord, leurs matières ensuite
   const made = Object.fromEntries(LANDS.map(c => [c, {}])), src = {};
@@ -111,12 +118,14 @@ function worldYear(W, R = {}) {
     const E = W[c], S = WORLD.land[c], o = out[c], aw = o.m.reduce((t, [s, r]) => t + s * r, 0); E.pm = {};
     for (const g of WGOODS) { const s = src[g][c], t = Object.values(s).reduce((a, b) => a + b, 0), best = Math.min(...LANDS.filter(k => (s[k] || 0) > 0).map(k => wLanded(P, k, c, g))); if (t > 0) E.pm[g] = Object.entries(s).reduce((a, [j, q]) => a + q * (j === 'rasi' ? 0.97 * (best < 1e12 ? best : cheap(c, g)) : wLanded(P, j, c, g)), 0) / t; }
     E.pm.food *= 1 + 0.8 * (o.poor || 0);
-    o.jobs = {}; let work = 0; for (const g of WGOODS) { o.jobs[g] = (made[c][g] || 0) * P[c][g] * WORLD.goods[g][0] / (E.w * aw * 12); work += o.jobs[g]; }
+    o.jobs = {}; let work = 0; for (const g of WGOODS) { o.jobs[g] = (made[c][g] || 0) * P[c][g] * WORLD.goods[g][0] / (E.w * aw * 12); work += o.jobs[g]; } { const V = WORLD.save, put = clamp(V.put + V.hands * ((E.un ?? S.un) - V.calm), ...V.puts); o.put = (E.pop * S.act * (1 - (E.un ?? S.un) * 0.6)) * E.w * aw * 13.2 * clamp(V.base + V.level * o.L, V.min, V.max) * put; work += o.put * V.pay / (E.w * aw * 12); } work += o.home.men; // ceux qui bâtissent les maisons
     o.active = E.pop * S.act; const sv = o.other / (E.w * aw * 12) * 0.8; if (E.k == null) E.k = (o.active * (1 - (E.un ?? S.un)) - work) / sv; // calé en 1860 : les services, le bâtiment, l'État
     o.sv = sv; o.work = work + sv * E.k; o.un = Math.max(0.02, 1 - o.work / o.active); o.gdp = (o.active * (1 - o.un) + o.active * o.un * 0.4 / aw) * E.w * aw * 12 * 1.1;
     o.need = need[c]; o.made = made[c]; o.src = Object.fromEntries(WGOODS.map(g => [g, src[g][c]])); o.price = { ...E.pm }; o.w = E.w; o.pop = E.pop;
     o.out = Object.fromEntries(WGOODS.map(g => [g, LANDS.reduce((t, j) => t + (j === c ? 0 : src[g][j][c] || 0), 0) + Math.max(0, -((R[c] || {})[g] || 0))])); // ce qu'il vend dehors
     o.parc = wParc(E, c, made[c], o.craft); if (!E.mo) { E.mo = wOrder(o.parc, o.parc.v * WORLD.machines.grow); E.mv = o.parc.v; }
+    // L'épargne : les machines en plus, les maisons, et ce qui reste se prête au dehors
+    { const V = WORLD.save, all = o.gdp * clamp(V.base + V.level * o.L, V.min, V.max), mach = Math.min(all, Math.max(0, (E.mo.v || 0) - o.parc.use) * GOODS.machines.importPrice), homes = Math.min(all - mach, o.home.built * o.home.cost), put = Math.min(o.put, all - mach - homes); o.save = { all, mach, homes, put, free: Math.max(0, all - mach - homes - put) }; }
   }
   return out;
 }
@@ -124,8 +133,9 @@ function worldYear(W, R = {}) {
 function worldStep(W, O) {
   for (const c of LANDS) {
     const E = W[c], S = WORLD.land[c], o = O[c]; E.mo = wOrder(o.parc, o.parc.v - (E.mv ?? o.parc.v)); E.mv = o.parc.v; E.rc = (E.rc ?? 1) + (WORLD.infra.keep[c] - (E.rc ?? 1)) * WORLD.infra.wear; E.un += (o.un - E.un) * 0.5;
-    E.w *= 1 + (E.un < 0.09 ? S.learn * 0.09 : 0) + clamp((0.05 - E.un) * 0.12, -0.004, 0.006);
-    E.k += (o.un - 0.05) * o.active / o.sv * 0.25; E.farmers = (o.jobs.food || 0) / o.active; E.pop *= 1 + S.grow * Math.min(1.15, 0.6 + o.L / 12);
+    E.w *= 1 + (E.un < WORLD.idle.high ? S.learn * 0.09 : 0) + clamp((WORLD.idle.calm - E.un) * 0.12, -0.004, 0.006);
+    { const I = WORLD.idle, d = o.un > I.high ? (o.un - I.high) * I.up : o.un < I.low ? (o.un - I.low) * I.down : 0; E.k = Math.max(0.1, E.k * (1 + WORLD.save.open * o.save.put / Math.max(1, o.gdp) - WORLD.save.close) + d * o.active / o.sv); } E.miss = o.home.late; E.fund = o.save.all - o.save.mach; if (E.free0 == null) E.free0 = o.save.free / Math.max(1, o.save.all);
+    E.farmers = (o.jobs.food || 0) / o.active; E.pop *= 1 + S.grow * Math.min(1.15, 0.6 + o.L / 12);
     for (const k in E.t) E.t[k] = Math.min(10, E.t[k] + S.learn * (k === 'farm' ? 0.5 : 1)); if (S.clear) E.land = Math.min(S.landMax, E.land + S.clear);
   }
 }
@@ -133,14 +143,14 @@ function worldStep(W, O) {
 // ---------- Le monde de la partie ----------
 // state.world : y (l'année en cours), a (les pays), b (les mêmes, sans nous), L (le niveau de vie de chaque année, par pays), cur et past (nos échanges du mois, et des douze derniers mois pleins)
 function worldState() {
-  if (state.world) { if (LANDS.some(c => !state.world.a[c])) worldJoin(state.world); if (state.world.v !== 2) worldRenew(state.world); return state.world; }
-  const S = state.world = { v: 2, y: START.year, a: worldStart(), b: worldStart(), L: {}, pop: {}, cur: {}, past: [] };
+  if (state.world) { if (LANDS.some(c => !state.world.a[c])) worldJoin(state.world); if (state.world.v !== 3) worldRenew(state.world); return state.world; }
+  const S = state.world = { v: 3, y: START.year, a: worldStart(), b: worldStart(), L: {}, pop: {}, cur: {}, past: [] };
   worldYear(S.a); worldYear(S.b); // les premiers prix payés
   worldCatchUp();
   return S;
 }
 // Une partie d'avant le 26 décembre 2026 : ses pays gardent leurs gens, leurs salaires et leurs terres ; leurs lignes de production, leurs artisans et leur parc se posent, et l'emploi se recale une fois
-function worldRenew(S) { S.v = 2; for (const W of [S.a, S.b]) { for (const c of LANDS) { const E = W[c], L = WORLD.land[c]; delete E.k; delete E.mo; if (L.edge) E.edge = { ...L.edge }; else delete E.edge; E.rc = 1 + (WORLD.infra.keep[c] - 1) * (1 - Math.pow(1 - WORLD.infra.wear, S.y - START.year)); } worldYear(W); for (const c of LANDS) delete W[c].k; } }
+function worldRenew(S) { S.v = 3; for (const W of [S.a, S.b]) { for (const c of LANDS) { const E = W[c], L = WORLD.land[c]; delete E.k; delete E.mo; if (L.edge) E.edge = { ...L.edge }; else delete E.edge; E.rc = 1 + (WORLD.infra.keep[c] - 1) * (1 - Math.pow(1 - WORLD.infra.wear, S.y - START.year)); } worldYear(W); for (const c of LANDS) delete W[c].k; } }
 // Un pays qui manque à une partie antérieure : il a vécu depuis 1860 comme les autres, sans nous
 function worldJoin(S) {
   const W = worldStart(), L = {}; worldYear(W); for (let y = START.year; y < S.y; y++) { const O = worldYear(W); for (const c of LANDS) (L[c] = L[c] || []).push(Math.round(O[c].L * 100) / 100); worldStep(W, O); }
@@ -194,6 +204,8 @@ const landFactor = (c, g) => landPrice(c, g) / GOODS[g].importPrice;
 // Ce qu'une mission vise par défaut : un peu sous son prix du jour, si on le connaît
 const missionFactor = md => (WORLD.goods[md.good] && WORLD.land[md.country] ? landFactor(md.country, md.good) || 1 : 1) * WORLD.terms.sell[0];
 const landVoyage = (c, g) => (ROUTES[c] ? ROUTES[c].freightPerTon : 0) * GOODS[g].tons;
+// Ce qu'il peut prêter au dehors, face à 1860 : un pays qui bâtit et s'équipe beaucoup prête moins
+const landLend = c => { const O = (worldNow().a[c] || {}).save, E = worldState().a[c]; return O && E && E.free0 > 0 ? clamp(O.free / Math.max(1, O.all) / E.free0, ...WORLD.save.lend) : 1; };
 // Ce qu'il achète dehors aujourd'hui, par an : à ses voisins et à nous
 const landImports = (c, g) => { const s = (worldNow().a[c] || {}).src; return s && s[g] ? Object.entries(s[g]).reduce((t, [j, q]) => t + (j === c ? 0 : q), 0) : 0; };
 const landImportShare = (c, g) => { const O = worldNow().a[c], n = O ? O.need[g] || 0 : 0; return n > 0 ? landImports(c, g) / n : 0; };
