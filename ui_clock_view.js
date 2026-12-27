@@ -63,7 +63,6 @@ function zoomAt(mx, my, factor) {
 const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: true, defense: false, court: false, places: true, jobs: false, agri: false, output: false, owners: false };
 let hover = null, selected = null;
 // Choix sur la carte : { kind: 'site' | 'roadEnd', projectId }
-let pick = null;
 
 // Marge autour de la carte pour le cadre de feuille (filet, bande d'échelle) et les repères A–T, 1–20
 const MAP_MARGIN = 40;

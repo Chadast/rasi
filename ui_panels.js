@@ -43,24 +43,6 @@ function row(label, value) { return `<tr><th>${label}</th><td>${value}</td></tr>
 // Ligne d'information sur la case survolée, au-dessus de la carte
 function renderHoverInfo() {
   const el = document.getElementById('hoverinfo');
-  if (pick) {
-    const c = hover && isLandCell(hover) ? hover : null;
-    if (pick.kind === 'roadVia') {
-      el.innerHTML = `<b>Case relais de la route</b> : cliquez une case à terre · Échap pour annuler${c ? ` · ${cityName(c)}` : ''}`;
-      return;
-    }
-    if (pick.kind === 'roadEnd' || pick.kind === 'roadStart') {
-      const info = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de marche depuis le port${c.y === 0 ? ' (frontière nord)' : ''}` : '';
-      el.innerHTML = `<b>${pick.kind === 'roadEnd' ? 'Arrivée' : 'Départ'} de la route</b> : cliquez n’importe quelle case à terre · Échap pour annuler${info}`;
-    } else {
-      const p = projectById(pick.projectId);
-      const err = hover ? orderCap(p.type, hover).err : null;
-      const taken = hover && orderLines(p).some(l => l.x === hover.x && l.y === hover.y) ? ' (déjà retenue)' : '';
-      const info = hover ? ` · ${cellName(hover)}${taken} : ${err || 'possible, ' + formatTravel(homeDays(hover)) + ' des logements' + (homeDays(hover) > CAMP.commuteMaxDays ? ', camp nécessaire' : '')}` : '';
-      el.innerHTML = `<b>${pick.line === 'new' ? 'Une case de plus pour' : 'Emplacement du'} ${p.name.toLowerCase()}</b> : cliquez une case · Échap pour annuler${info}`;
-    }
-    return;
-  }
   const c = hover;
   if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour ouvrir son rapport.'; return; }
   let t = `${placeLabel(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
@@ -195,7 +177,6 @@ function renderDrawer() {
   if (ui.project && !projectById(ui.project)) ui.project = null; // le chantier de cette fiche n'existe plus (programme revoté, piste abandonnée) : retour à la page du bureau
   const open = !!(ui.bureau || ui.project || ui.enterprise);
   document.body.classList.toggle('drawer-open', open);
-  document.body.classList.toggle('picking', !!pick);
   // Hauteur de la barre du haut (pour le plein écran) : suivie par un observateur, sans relire la mise en page à chaque semaine
   const top = document.getElementById('topbar');
   if (top && !top.dataset.observed) {

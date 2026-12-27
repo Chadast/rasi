@@ -4,23 +4,6 @@
 
 
 // ================= Interface =================
-function cancelPick() {
-  pick = null;
-  document.body.classList.remove('picking');
-  requestAnimationFrame(resizeCanvas);
-  canvas.classList.remove('picking');
-  renderHoverInfo();
-}
-
-function startPick(p) {
-  pick = p;
-  document.body.classList.add('picking');
-  requestAnimationFrame(resizeCanvas);
-  canvas.classList.add('picking');
-  renderHoverInfo();
-  renderMap();
-}
-
 function openBureau(id) {
   ui.paraOpen = false; ui.paraSpeed = null; // le parapheur se referme quand on va au ministère
   ui.project = null;
@@ -42,7 +25,7 @@ function onAction(btn, ev) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; break;
     case 'tab': ui.tab = Number(btn.dataset.tab); break;
     case 'open-bureau': return openBureau(btn.dataset.id);
-    case 'open-project': ui.project = id; ui.enterprise = null; break;
+    case 'open-project': { const p = projectById(id); if (p && p.status === 'draft') { bdOpen(p); break; } ui.project = id; ui.enterprise = null; break; }
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
     case 'cell-detail': ui.cellView = { x: Number(btn.dataset.x), y: Number(btn.dataset.y) }; selected = cellAt(ui.cellView.x, ui.cellView.y); break;
@@ -72,17 +55,13 @@ function onAction(btn, ev) {
     case 'expand-post': toast(expandPost(btn.dataset.id) || 'Agrandissement du poste lancé'); break;
     case 'expand-warehouse': toast(expandWarehouse(depotById(id)) || 'Agrandissement de l’entrepôt lancé'); break;
     case 'back': ui.project = null; ui.bureau = 'construction'; break;
-    case 'prepare': {
-      const t = btn.dataset.type, at = btn.dataset.x !== undefined ? cellAt(Number(btn.dataset.x), Number(btn.dataset.y)) : null;
-      if (t !== 'road' && !at) { openBuild(t); break; } // sans case : la vue « Lancer un projet », la carte et le projet déjà choisi (27 décembre 2026)
-      const p = createProject(t);
-      if (at && t !== 'road' && !siteError(PROJECTS[t], at)) { p.x = at.x; p.y = at.y; const n = Math.max(1, Number(btn.dataset.n) || 1); p.order = [{ x: at.x, y: at.y, qty: Math.min(n, Math.max(1, orderCap(t, at).max)) }]; placeStone(p); orderRoadSync(p); }
-      ui.cardOpen = null; ui.project = p.id;
-      break;
-    }
-    case 'bd-type': ui.bdType = btn.dataset.type || null; ui.bdN = 1; break;
-    case 'bd-cell': ui.bdCell = btn.dataset.x === '' ? null : `${btn.dataset.x},${btn.dataset.y}`; ui.bdN = 1; if (ui.bdCell && !ui.bdType) ui.catalogFilter = 'here'; break;
-    case 'bd-n': ui.bdN = Number(btn.dataset.n) || 1; break;
+    case 'prepare': openBuild(btn.dataset.type, btn.dataset.x !== undefined ? cellAt(Number(btn.dataset.x), Number(btn.dataset.y)) : null, Number(btn.dataset.n) || 1); break; // tout se prépare dans « Lancer un projet » (27 décembre 2026)
+    case 'bd-type': bdSetType(btn.dataset.type || null); break;
+    case 'bd-cell': bdClick(btn.dataset.x === '' ? null : cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); break;
+    case 'bd-off': bdOff(Number(btn.dataset.line)); break;
+    case 'bd-leg': ui.bdLeg = id; ui.bdTab = 'leg'; break;
+    case 'bd-tab': ui.bdTab = btn.dataset.k; break;
+    case 'bd-pick': ui.bdPick = btn.dataset.k ? { id, k: btn.dataset.k, line: btn.dataset.line } : null; break;
     // Objectifs annuels : l'écran du 1er octobre
     case 'plan-page': if (state.planning) { computePlanSteps(state.planning); state.planning.page = clamp(Number(btn.dataset.page), 0, PLAN_PAGES.length - 1); } refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return;
     case 'obj-tab': ui.objTab = btn.dataset.k; ui.objSel = null; ui.objPage = undefined; refreshPlanDialog(); return;
@@ -159,26 +138,19 @@ function onAction(btn, ev) {
     case 'card-open': ui.cardOpen = btn.dataset.card; break;
     case 'card-close': ui.cardOpen = null; break;
     case 'wh-cat': ui.whCat = btn.dataset.cat; break;
-    case 'pick-site': return startPick({ kind: 'site', projectId: id, line: btn.dataset.line !== undefined ? Number(btn.dataset.line) : 0 });
-    case 'order-add': return startPick({ kind: 'site', projectId: id, line: 'new' }); // une case de plus au bon de commande
-    case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); orderRoadSync(p); break; }
-    case 'order-road': { const p = projectById(id); toast(orderRoadAdd(p, orderLines(p)[Number(btn.dataset.line)]) || 'Piste tracée sur le bon'); break; }
+    case 'order-road': { const p = projectById(id); const l = orderLines(p)[Number(btn.dataset.line)], e = orderRoadAdd(p, l), r = orderRoadAt(p, l); if (r) { ui.bdLeg = r.id; ui.bdTab = 'leg'; } toast(e || 'Piste tracée'); break; }
     case 'order-road-off': state.projects = state.projects.filter(p => p.id !== id); break;
-    case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
-    case 'pick-road-via': return startPick({ kind: 'roadVia', projectId: id, line: btn.dataset.line });
     case 'road-via-remove': { const p = projectById(id); if (p && p.via) { p.via.splice(Number(btn.dataset.line), 1); planRoad(p); } break; }
-    case 'pick-road-start': return startPick({ kind: 'roadStart', projectId: id });
     case 'launch': {
       const p = projectById(id);
       if (p.status === 'draft' && p.type !== 'road') { // bon de commande : un chantier par unité, ligne par ligne (lot R2d)
         const r = launchOrder(p), lost = r.fails.length ? ` ${r.fails.length > 1 ? 'Refusés' : 'Refusé'} : ${r.fails.join(' ; ')}.` : '';
         if (r.fails.length) addLog(`Commande de ${p.name} : ${fmt(r.done)} chantier${r.done > 1 ? 's' : ''} parti${r.done > 1 ? 's' : ''}.${lost}`);
         if (!r.done) toast(`Aucun chantier n’a pu partir.${lost}`);
-        else if (r.done === 1 && !r.fails.length) toast(p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics');
-        else { toast(`${fmt(r.done)} chantiers commandés, dans la file d’attente des Travaux publics.${lost}`); ui.project = null; ui.bureau = 'construction'; }
+        else { toast(r.done === 1 && !r.fails.length ? p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics' : `${fmt(r.done)} chantiers commandés, dans la file d’attente des Travaux publics.${lost}`); bdReset(); }
         break;
       }
-      const err = launchProject(p); toast(err || (p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics')); break;
+      const err = launchProject(p); toast(err || (p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics')); if (!err) bdReset(); break;
     }
     case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1, btn.dataset.action === 'prio-up' && !!ev && (ev.shiftKey || ev.ctrlKey)); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
@@ -206,7 +178,7 @@ function onAction(btn, ev) {
     case 'founder-see': ui.founderSee = btn.dataset.id; ui.bureau = 'industry'; ui.secs.industry = 'Ateliers et Chantiers'; (ui.subs = ui.subs || {})['industry|Ateliers et Chantiers'] = 'Fondateurs'; break;
     case 'transport-decree': { const k = +btn.dataset.k; state.transportDecree = k || null; toast(k ? `Ordre public : ${TRANSPORT_CLASSES[k].toLowerCase()} d’abord` : 'Pas d’ordre public de priorité'); break; }
     case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type, !!btn.dataset.loan); toast(err || (btn.dataset.loan ? 'Argent prêté' : 'Entreprise recapitalisée')); break; }
-    case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id && !(p.forOrder === id && p.status === 'draft')); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
+    case 'cancel-project': bdDrop(id); bdReset(); ui.project = null; break;
     case 'dossier-accept': { const err = parapheurDecide('dossier', id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': parapheurDecide('dossier', id, 'postpone'); break;
     case 'region-map': { const err = startRegion(btn.dataset.r); toast(err || 'Mission en route'); break; }
@@ -336,39 +308,6 @@ function onAction(btn, ev) {
 }
 
 function onMapClick(c) {
-  if (pick && (pick.kind === 'roadEnd' || pick.kind === 'roadStart')) {
-    const p = projectById(pick.projectId);
-    if (!isLandCell(c)) return toast('Une route se trace à terre.');
-    const key = pick.kind === 'roadEnd' ? 'dest' : 'from', was = p[key];
-    p[key] = { x: c.x, y: c.y };
-    planRoad(p);
-    if (!p.plan.length) { const why = p.linked ? roadWhy(p) : 'Aucun tracé possible jusqu’à cette case (même case, ou inaccessible à pied).'; p[key] = was; planRoad(p); return toast(why); }
-    cancelPick();
-  } else if (pick && pick.kind === 'roadVia') { // une case relais du tracé (nouvelle ou remplacée)
-    const p = projectById(pick.projectId);
-    if (!isLandCell(c)) return toast('Une route se trace à terre.');
-    const via = (p.via || []).slice(), i = pick.line === 'new' ? via.length : Number(pick.line);
-    via[i] = { x: c.x, y: c.y };
-    const was = p.via; p.via = via; planRoad(p);
-    if (!p.plan.length) { const why = p.linked ? roadWhy(p) : 'Aucun tracé possible par cette case.'; p.via = was; planRoad(p); return toast(why); }
-    cancelPick();
-  } else if (pick && pick.kind === 'site') {
-    const p = projectById(pick.projectId), L = orderLines(p);
-    const room = orderCap(p.type, c);
-    if (room.max < 1) return toast(room.err || 'Rien ne peut se bâtir ici.');
-    const at = L.findIndex(l => l.x === c.x && l.y === c.y);
-    if (pick.line === 'new') { // une case de plus : la même case ne fait qu'une ligne
-      if (at >= 0) return toast(`${cityName(c)} est déjà dans la liste.`);
-      L.push({ x: c.x, y: c.y, qty: 1 });
-    } else {
-      const i = Math.min(Number(pick.line) || 0, L.length - 1);
-      if (at >= 0 && at !== i) { L[at].qty = Math.min(room.max, L[at].qty + L[i].qty); L.splice(i, 1); }
-      else { L[i].x = c.x; L[i].y = c.y; L[i].qty = Math.min(L[i].qty, room.max); }
-    }
-    orderSync(p);
-    placeStone(p);
-    orderRoadSync(p);
-    cancelPick();
-  } else { selected = c; ui.cellView = { x: c.x, y: c.y }; } // un clic : le rapport de la case
+  selected = c; ui.cellView = { x: c.x, y: c.y }; // un clic : le rapport de la case
   render();
 }

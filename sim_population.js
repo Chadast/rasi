@@ -408,8 +408,8 @@ function visiwaniQuota() {
   const q = Math.min(C.qualPerYear || 0, Math.floor(max / k)), n = Math.min(C.quotaPerYear, max - q * k);
   return { n, q, max, left: Math.max(0, max - n - q * k), capped: visiwaniUsed(C) > max };
 }
-// Jusqu'où va un curseur, l'autre restant où il est
-const visiwaniSlide = f => { const V = visiwaniQuota(), k = IMMIGRATION.visiwani.qualPlaces; return f === 'qualPerYear' ? Math.floor((V.max - V.n) / k) : V.max - V.q * k; };
+// Les deux curseurs se partagent les places : celui qu'on tire prend à l'autre ce qui manque (27 décembre 2026, demande de l'auteur)
+function visiwaniShare(f, v) { const V = visiwaniQuota(), k = IMMIGRATION.visiwani.qualPlaces; v = Math.max(0, Math.floor(v || 0)); if (f === 'qualPerYear') { const q = Math.min(v, Math.floor(V.max / k)); return { q, n: Math.min(V.n, V.max - q * k), max: V.max }; } const n = Math.min(v, V.max); return { n, q: Math.min(V.q, Math.floor((V.max - n) / k)), max: V.max }; }
 // Regroupement familial : au 2e renouvellement, le contractuel fait venir sa famille (3 personnes à charge), devient résident
 // (groupe des migrants) et n'envoie plus de part de son salaire au pays. Sa famille a besoin d'un logement et de vivres.
 function reuniteFamily(lc) {

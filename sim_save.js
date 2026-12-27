@@ -767,7 +767,7 @@ function applyState(s) {
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)
   hover = selected = null;
   ui.project = null;
-  cancelPick();
+  bdReset();
   afterMapChange();
   cloudOnGameLoaded();
   render();

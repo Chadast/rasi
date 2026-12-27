@@ -69,7 +69,7 @@ function setupUi() {
   document.getElementById('import').addEventListener('click', () => askReplace('Importer une partie', () => file.click()));
   file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
   document.getElementById('new').addEventListener('click', () => askReplace('Nouvelle partie', () => {
-    setSpeed(0); newGame(); hover = selected = null; ui.project = null; ui.cellView = null; cancelPick(); render();
+    setSpeed(0); newGame(); hover = selected = null; ui.project = null; ui.cellView = null; bdReset(); render();
   }));
 
   // Menu des bureaux, à gauche
@@ -110,7 +110,11 @@ function setupUi() {
     payHint(e.target);
     const k = { spGood: 'spGood', spQty: 'spQty' }[e.target.id];
     if (k) { ui[k] = e.target.value; updateQuotes(); }
-    if (e.target.type === 'range' && e.target.dataset.channel) e.target.nextElementSibling.textContent = fmtP(Number(e.target.value)); // le curseur se lit pendant qu'on le tire
+    if (e.target.type === 'range' && e.target.dataset.channel) { // le curseur se lit pendant qu'on le tire, et l'autre lui cède ses places
+      const X = visiwaniShare(e.target.dataset.field, Number(e.target.value)), box = e.target.closest('.slides'), put = (f, v) => { const r = box.querySelector(`[data-field="${f}"]`); r.value = v; r.nextElementSibling.textContent = fmtP(v); }, left = X.max - X.n - X.q * IMMIGRATION.visiwani.qualPlaces, say = box.parentElement.querySelector('.slide-left') || drawer.querySelector('.slide-left');
+      put('quotaPerYear', X.n); put('qualPerYear', X.q); if (say) say.textContent = left > 0 ? `Il en reste ${fmtP(left)}.` : 'Tout est pris.';
+    }
+    if (e.target.type === 'range' && e.target.dataset.tres) { const L = [...drawer.querySelectorAll('input[data-tres]')], t = L.reduce((s, x) => s + Number(x.value), 0) || 1; for (const x of L) x.nextElementSibling.textContent = `${fmtP(Number(x.value) / t * 100)} %`; } // les parts du Trésor se lisent ensemble
   });
   drawer.addEventListener('change', e => {
     if ('bilanYear' in e.target.dataset) { ui.bilY = e.target.value; render(); return; }
@@ -161,7 +165,7 @@ function setupUi() {
       if (e.target.type === 'checkbox') ch[f] = e.target.checked;
       else if (f === 'wage') ch.wage = clamp(Number(e.target.value) || 100, 100, 200) / 100;
       else if (f === 'years') ch.years = clamp(Math.round(Number(e.target.value) || 2), 2, 3);
-      else if (f === 'qualPerYear' || f === 'quotaPerYear') { const V = visiwaniQuota(), v = clamp(Math.floor(Number(e.target.value) || 0), 0, visiwaniSlide(f)); ch.quotaPerYear = V.n; ch.qualPerYear = V.q; ch[f] = v; }
+      else if (f === 'qualPerYear' || f === 'quotaPerYear') { const X = visiwaniShare(f, Number(e.target.value)); ch.quotaPerYear = X.n; ch.qualPerYear = X.q; }
       else ch[f] = Math.max(0, Math.floor(Number(e.target.value) || 0));
       if (f === 'open' && ch.open) addLog(`L’Intérieur ouvre le canal : ${{ bahari: 'colons de Bahari', visiwani: 'travailleurs sous contrat de Visiwani', continent: 'migrants du continent' }[e.target.dataset.channel]}.`);
       updateLabor();
@@ -339,7 +343,7 @@ function setupUi() {
   canvas.addEventListener('mouseleave', () => { hover = null; renderMap(); renderHoverInfo(); });
   canvas.addEventListener('click', e => { if (drag && drag.moved) return; const c = cellFromEvent(e); if (c) onMapClick(c); });
   // Double-clic : la case en grand, avec tout ce qu'elle contient
-  canvas.addEventListener('dblclick', e => { const c = cellFromEvent(e); if (c && !pick) { ui.cellView = { x: c.x, y: c.y }; renderCellView(); } });
+  canvas.addEventListener('dblclick', e => { const c = cellFromEvent(e); if (c) { ui.cellView = { x: c.x, y: c.y }; renderCellView(); } });
   // Boutons de zoom
   const center = () => [view.cell * S / 2, view.cell * S / 2];
   document.getElementById('zoomIn').addEventListener('click', () => zoomAt(...center(), ZOOM.step * ZOOM.step));
@@ -368,7 +372,7 @@ function setupUi() {
       return;
     }
     const i = SPEEDS.indexOf(speed);
-    if (e.key === 'Escape') { cancelPick(); renderMap(); }
+    if (e.key === 'Escape') { if (ui.bdPick) { ui.bdPick = null; render(); } }
     else if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
     else if (e.key === '+') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]);
     else if (e.key === '-') setSpeed(SPEEDS[Math.max(0, i - 1)]);

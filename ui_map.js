@@ -157,7 +157,7 @@ function renderMap() {
         }
       } else line(p.path, 0, front, '#6b4423', []);
       if (p.status !== 'done') line(p.path, front, last, 'rgba(107, 68, 35, 0.7)', [k * 0.2, k * 0.15]);
-    } else if (p.type === 'road' && p.status === 'draft' && (ui.project === p.id || p.forOrder && ui.project === p.forOrder || (pick && pick.projectId === p.id))) {
+    } else if (p.type === 'road' && p.status === 'draft' && (ui.bdDraft === p.id || p.forOrder && ui.bdDraft === p.forOrder)) {
       line(p.route, 0, p.route.length - 1, '#d9a400', [k * 0.25, k * 0.15]);
     }
   }
@@ -371,7 +371,7 @@ function renderMap() {
   if (layersOn.sites) {
     for (const p of state.projects) {
       if (p.type === 'road' || p.status === 'queued' || p.status === 'planned') continue;
-      if (p.status === 'draft' && !(pick && pick.projectId === p.id) && ui.project !== p.id) continue;
+      if (p.status === 'draft' && ui.bdDraft !== p.id) continue;
       const x = p.x * k, y = p.y * k;
       if (p.status === 'draft') { // bon de commande : toutes les cases retenues sont marquées, avec leur quantité
         for (const l of orderLines(p)) {
