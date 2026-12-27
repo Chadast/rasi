@@ -5,6 +5,7 @@ const PROG = {
   minProject: 10000, // un projet de l'Office du logement ou de l'appel à projets ne vaut jamais moins (décision de l'auteur, 24 décembre 2026)
   small: ['vivrier', 'elevage', 'refugies', 'logement', 'port', 'etat', 'sante', 'ecole', 'defense'], // sous la barre, ceux que le ministère ouvre comme de simples chantiers
   bar: 0.02,              // part du PIB à partir de laquelle un chantier devient un programme
+  officeWait: 1,          // l'Office du logement ouvre un an après le mars où il pourrait naître : le temps que le pays produise son bois et ses vivres (Charles, 27 décembre 2026)
   minPop: 2000,           // un pays plus petit n'a pas les bras d'une agence : ses ministères ouvrent de simples chantiers
   freeHands: 0.02,        // il faut au moins 2 % d'actifs libres pour bâtir (sauf moderniser, réfugiés, santé)
   stallWeeks: 52,         // une agence où rien ne bouge pendant un an ferme et rend sa caisse

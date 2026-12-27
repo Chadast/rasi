@@ -209,10 +209,10 @@ function housesLoad(quayLeft) {
       const price = houseOutPrice(h.c, g); if (!(price > 0)) continue;
       const revenue = q * price, duty = revenue * exportDutyRate(g), tons = q * GOODS[g].tons, fee = tons * quayFeePerT(P);
       z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) * (1 - q / z.paid[g])); z.paid[g] -= q; d.stock[g] -= q;
-      quayLeft[P.depotId] -= tons; state.quayLoaded[P.depotId] = (state.quayLoaded[P.depotId] || 0) + tons;
+      quayLeft[P.depotId] -= tons; state.quayLoaded[P.depotId] = (state.quayLoaded[P.depotId] || 0) + tons; quayNote(g, P.depotId, 0, tons);
       entSale(a, revenue - duty); entCost(a, 'transport', fee); portDue(P, fee, houseKey(h.c)); flow('exportDuty', duty); flow('goldIn', revenue); extIn('exports', revenue); recordSale(g, q, revenue, 'export', baseOf(h.c));
       { const gap = q * (price - marketPrice(g)); flow('exportGap', gap); flow('exportGap:' + g, gap); }
-      state.trade.exports[g] = (state.trade.exports[g] || 0) + q; gflow(g, 'export', q);
+      state.trade.exports[g] = (state.trade.exports[g] || 0) + q; gflow(g, 'export', q); tradeNote(true, g, q, revenue, { maisons: 1 }, baseOf(h.c));
       h.cur.out = (h.cur.out || 0) + revenue; h.cur.state = (h.cur.state || 0) + duty; h.cur.goods = h.cur.goods || {}; h.cur.goods[g] = (h.cur.goods[g] || 0) + q;
     }
   }

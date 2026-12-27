@@ -1187,6 +1187,7 @@ const MINISTRIES = {
   commerce: [
     ['Produits', [['Produits', ['@fn:productsPage']]]],
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Imports et exports', [['Imports et exports', ['@fn:tradeBoard']]]],
     ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Réserve stratégique', [['Réserve stratégique', ['@fn:reserve']]]],
     ['Marché intérieur', [['Districts', ['@fn:districtsTrade']], ['Prix du pays', ['@fn:countryPrices']]]],
@@ -1195,6 +1196,7 @@ const MINISTRIES = {
   transport: [
     ['Secrétariat général', [['Résumé', ['@fn:trSummary']]]],
     ['Ports', [['Ports', ['@fn:ports']]]],
+    ['Manutention', [['Manutention', ['@fn:quayBoard']]]],
     ['Navires', [['Navires', ['@fn:shipsPage']]]],
     ['Fleuve et rail', [['Fleuve et rail', ['@fn:waterRail']]]],
     ['Agence du fleuve', [['Agence du fleuve', ['@fn:riverAgency']]]],

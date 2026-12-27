@@ -360,7 +360,7 @@ function deliverInKind(l, maxValue) {
   extIn('exports', value);
   recordSale(g, value / price, value, 'export', l.lender);
   state.trade.exports[g] = (state.trade.exports[g] || 0) + value / price;
-  gflow(g, 'export', value / price);
+  gflow(g, 'export', value / price); tradeNote(true, g, value / price, value, { etat: 1 }, l.lender);
   return value;
 }
 

@@ -26,7 +26,7 @@ function alertsWeek() {
     state.extPrev = now;
     let used = 0, cap = 0;
     for (const P of allPorts()) { cap += quayCapacity(P) || 0; used += (P.lastUnloadedT || 0) + ((state.quayLoaded || {})[P.depotId] || 0); }
-    state.quayWeeks = [{ used, cap }, ...(state.quayWeeks || [])].slice(0, 4); }
+    state.quayWeeks = [{ used, cap }, ...(state.quayWeeks || [])].slice(0, 4); quayLogWeek(); }
   // Historique des stocks de chaque entrepôt (tendance sur 4 semaines)
   for (const d of warehouses()) d.hist = [{ ...d.stock }, ...(d.hist || [])].slice(0, 5);
   for (const P of allPorts()) {

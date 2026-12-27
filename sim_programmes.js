@@ -503,10 +503,13 @@ function officeYear() {
   if (!worksOpen() || !founded('works')) return; const y = gameDate().getUTCFullYear(), had = housingOffice(); if (had && had.plan && had.plan.y === y) { if (had.plan.status === 'draft' && state.day - had.plan.day > PROG.plan.sign * 30.44) planSign('own', true); return; }
   if (totalPopulation() < PROG.minPop) return; // comme les grands programmes
   if (gameDate().getUTCMonth() < PATRONS.ep.callMonth) return;
-  if (!had && settled().filter(urbanCell).reduce((t, c) => t + dNoRoof(c), 0) < PROG.plan.min0) return; const o = housingOffice(true); o.lots = o.lots || []; o.at = o.at || {};
+  if (!had && settled().filter(urbanCell).reduce((t, c) => t + dNoRoof(c), 0) < PROG.plan.min0) return; if (!had && officeWaits(y)) return; const o = housingOffice(true); o.lots = o.lots || []; o.at = o.at || {};
   if (o.plan && o.plan.size > 0) { const P = o.plan; (o.past = o.past || []).unshift({ y: P.y, need: P.need, size: P.size, started: P.started, done: P.done || 0, jv: Math.round(P.got.jv), why: P.started < P.size ? P.why || '' : '' }); o.past.length = Math.min(o.past.length, 8); }
   const D = planDraft(o); o.urban = { day: state.day, pop: D.pop, tot: totalPopulation() }; o.plan = { y, day: state.day, ...D, started: 0, done: 0, got: { levy: 0, jv: 0, state: 0 }, state: 0, status: D.size >= PROG.plan.min0 ? 'draft' : 'none', why: D.need < PROG.plan.min0 ? 'personne ne manque de logement en ville' : D.size < PROG.plan.min0 ? 'les familles ne peuvent pas payer de nouvelles maisons' : '' };
 }
+// Il ouvre un an après le mars où il pourrait naître : ses chantiers prennent le quai, le pays doit d'abord produire son bois et ses vivres
+function officeWaits(y) { if (state.officeFrom === undefined) { state.officeFrom = y + PROG.officeWait; addLog(`Des gens manquent de logement en ville. L’Office du logement ouvrira en mars ${state.officeFrom} : d’ici là, le pays doit produire son bois et ses vivres.`); } return y < state.officeFrom; }
+const officeOpens = () => !housingOffice() && state.officeFrom > gameDate().getUTCFullYear() ? state.officeFrom : 0; // l'année de son ouverture, s'il attend
 // La taille choisie : tout, ce que l'Office paie seul, la moitié, rien ; l'État peut combler le vide
 function planSign(how, alone = false) {
   const o = housingOffice(), P = o && o.plan; if (!P || P.status !== 'draft') return 'Le programme de l’année est déjà arrêté.'; const D = planDraft(o, P.come); Object.assign(P, D); const K = PROG.plan, money = P.own + P.levy;
@@ -591,7 +594,7 @@ function officeWeek(o) {
 
 // L'office bâtit où l'on veut (24 décembre 2026) : sur sa caisse, et le Trésor peut la garnir ; ses maisons se rendent chaque mois, l'argent resservira
 function officeFund(v) {
-  if (!(v > 0)) return 'Une somme, d’abord.'; if (v > spendableCapital()) return NO_CAPITAL;
+  if (!(v > 0)) return 'Une somme, d’abord.'; if (!housingOffice()) return officeOpens() ? `L’Office ouvre en mars ${officeOpens()}.` : 'L’Office n’est pas encore ouvert.'; if (v > spendableCapital()) return NO_CAPITAL;
   const o = housingOffice(true); o.cash += v; o.in.budget = (o.in.budget || 0) + v; state.pendingCapital += v; addLog(`Le Trésor verse ${fmt(v)} à l’office du logement.`); return null;
 }
 function officeBuild(x, y) {

@@ -64,7 +64,7 @@ function quayBonus(P, c) { const n = quayCats(P).filter(x => x === c).length, r 
 // lui avance, remboursé sur ses droits). La cargaison de l'État ne lui paie rien (l'État se la paie à lui-même).
 const portAcct = P => centralAcct('port:' + P.depotId, 'Autorité portuaire de ' + ((depotById(P.depotId) || {}).name || 'port'));
 const quayStaffWeek = P => { const w = portWild(P), reg = portQuays(P) - w; return (reg * (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) + w * QUAY.wildStaff.N * WAGES.N + quayCats(P).reduce((t, c) => t + QUAY_CATS[c].N * WAGES.N, 0)) / WEEKS_PER_MONTH; };
-function portDue(P, fee, owner) { if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else { const a = portAcct(P); a.cash += fee; txn(a, 'dues', fee); plAdd(a, 'dues', fee); } }
+function portDue(P, fee, owner) { tradeYear().fee += fee; if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else { const a = portAcct(P); a.cash += fee; txn(a, 'dues', fee); plAdd(a, 'dues', fee); } }
 function portAuthWeek() {
   for (const P of allPorts()) {
     const a = centralState().accts['port:' + P.depotId];
@@ -493,7 +493,7 @@ function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
     }
     if (sea && quay < Math.min(left, avail) - 0.5) { const P = portOf(qd), cap = P ? quayCapacity(P) : 0; notes.unshift(`${depotById(qd).name} ne charge que ${fmt(cap)} t par semaine : ${cargo(g, Math.min(left, avail) - q)} attendent, il faut un quai de plus`); }
     from.stock[g] -= q;
-    if (sea) { quayLeft[qd] -= q * unitT; state.quayLoaded[qd] = (state.quayLoaded[qd] || 0) + q * unitT; }
+    if (sea) { quayLeft[qd] -= q * unitT; state.quayLoaded[qd] = (state.quayLoaded[qd] || 0) + q * unitT; quayNote(g, qd, 0, q * unitT); }
     else if (post) { post.tWeek = (post.tWeek || 0) + q * unitT; postCharge(partner, q * unitT, 'exp'); } // le poste dédouane aussi ce qui sort, facturé à la centrale d'export
     parts.push({ from, qty: q });
     left -= q;
@@ -611,7 +611,7 @@ function sellExport(g, qty, price, floor = false, partner = null, from = null) {
     recordSale(g, fromEnt, revenue, 'export', partner);
     qty = fromEnt;
     state.trade.exports[g] = (state.trade.exports[g] || 0) + qty;
-    gflow(g, 'export', qty);
+    gflow(g, 'export', qty); tradeNote(true, g, qty, revenue, { etat: 1 }, partner || 'bahari');
   }
 }
 
@@ -1121,7 +1121,7 @@ function advanceShips() {
         P.tWeek += t; P.heads += h;
         postCharge(s.route, t, s.owner === 'snd' || s.forTraders ? 'snd' : s.owner); // dédouanement
       }
-      gflow(s.good, 'landed', s.qty);
+      gflow(s.good, 'landed', s.qty); tradeIn(s, s.qty);
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
       else if (s.forTraders) tradersReceive(s, s.qty);
       else if (GOODS[s.good].fleet && fleetArrive(s, s.qty)) { /* une locomotive, un wagon ou un chaland de sa compagnie */ }
@@ -1279,6 +1279,32 @@ function portHoldWeek() {
   }
   for (const k in H) if (!seen.has(k)) delete H[k];
 }
+// ---------- Le relevé du commerce extérieur et des quais (27 décembre 2026) : douze années par bien, par client et par pays ; trois ans de mois ; deux ans de semaines ----------
+// state.tradeLog : y[année] = { i, e : { bien: { client: [tonnes, valeur] } }, r : { pays: [t et valeur entrées, t et valeur sorties] }, q : { bien: [débarqué, chargé] }, p : { dépôt: [débarqué, chargé] }, fee, pay, sat, w }
+const tradeLog = () => state.tradeLog || (state.tradeLog = { since: state.day, y: {}, m: [], w: [] });
+const tradeYear = (y = gameDate().getUTCFullYear()) => { const L = tradeLog(); if (!L.y[y]) { L.y[y] = { i: {}, e: {}, r: {}, q: {}, p: {}, fee: 0, pay: 0, sat: 0, w: 0 }; const K = Object.keys(L.y).map(Number).sort((a, b) => a - b); while (K.length > 12) delete L.y[K.shift()]; } return L.y[y]; };
+const tradeMonth = () => { const L = tradeLog(), d = gameDate(), k = d.getUTCFullYear() * 12 + d.getUTCMonth(); let m = L.m[L.m.length - 1]; if (!m || m.k !== k) { L.m.push(m = { k, day: state.day, it: 0, iv: 0, et: 0, ev: 0 }); if (L.m.length > 36) L.m.shift(); } return m; };
+// Pour qui : une entreprise de travaux importe pour les chantiers qu'elle bâtit, et pour les maisons des bourgs qu'elle trace
+function tradeFor(s) {
+  const a = worksOwner(s.owner), g = s.good; if (!a) return { [commissionShip(s) ? 'commission' : houseCountry(s.owner) ? 'maisons' : transportOwner(s.owner) || s.owner === 'snt' ? 'transport' : s.license ? 'societes' : s.owner === 'private' || s.forTraders && (g === 'food' || SHELF_GOODS.includes(g)) ? 'commercants' : s.owner === 'atelier' ? 'societes' : s.owner === 'snd' || s.owner === 'cap' ? 'distribution' : 'etat']: 1 };
+  const W = {}, add = (k, q) => { if (q > 0) W[k] = (W[k] || 0) + q; }, o = housingOffice();
+  for (const p of state.projects) if (p.btp === a.id && p.materials && p.materials[g] > 0 && (p.status === 'active' || p.status === 'queued')) { const A = p.agency && agencyById(p.agency), T = btpTop(p), c = tenderClient(T); add(A ? A.kind === 'office' ? 'logement' : 'programmes' : c === 'district' ? 'districts' : c === 'etat' ? 'etat' : 'societes', siteLeft(p, g)); }
+  if (o) for (const L of o.lots || []) if (L.a === a.id && L.st === 'town') add('logement', (PROJECTS.houseBlock.materials[g] || 0) * PROG.plan.per * 2);
+  const t = Object.values(W).reduce((x, v) => x + v, 0); if (!(t > 0)) return { travaux: 1 }; for (const k in W) W[k] /= t; return W;
+}
+function tradeNote(out, g, q, v, who, land) {
+  if (!(q > 0) || GOODS[g].migrants) return; const Y = tradeYear(), m = tradeMonth(), t = q * GOODS[g].tons, B = out ? Y.e : Y.i, G = B[g] = B[g] || {}, R = Y.r[land] = Y.r[land] || [0, 0, 0, 0];
+  for (const k in who) { const c = G[k] = G[k] || [0, 0]; c[0] += t * who[k]; c[1] += v * who[k]; }
+  R[out ? 2 : 0] += t; R[out ? 3 : 1] += v; m[out ? 'et' : 'it'] += t; m[out ? 'ev' : 'iv'] += v;
+}
+const tradeIn = (s, q) => tradeNote(false, s.good, q, q * (s.unitCost || importParity(s.good) || 0), tradeFor(s), s.route || 'bahari');
+function quayNote(g, depotId, un, lo) { if (!(un + lo > 0)) return; const Y = tradeYear(), q = Y.q[g] = Y.q[g] || [0, 0], p = Y.p[depotId] = Y.p[depotId] || [0, 0]; q[0] += un; q[1] += lo; p[0] += un; p[1] += lo; }
+// La semaine des quais : ce qu'ils pouvaient manier, ce qu'ils ont débarqué et chargé, ce qui attend au large
+function quayLogWeek() {
+  const L = tradeLog(), Y = tradeYear(), W = shipsWaiting(); let cap = 0, un = 0, lo = 0; for (const P of allPorts()) { cap += quayCapacity(P) || 0; un += P.lastUnloadedT || 0; lo += (state.quayLoaded || {})[P.depotId] || 0; Y.pay += quayStaffWeek(P); }
+  const r = v => Math.round(v * 10) / 10; L.w.push({ day: state.day, cap: r(cap), un: r(un), lo: r(lo), wt: r(W.reduce((t, s) => t + shipTons(s), 0)), n: W.length, d: W.length ? Math.round(W.reduce((t, s) => t + anchorAgeDays(s), 0) / W.length) : 0 }); if (L.w.length > 104) L.w.shift();
+  Y.w++; if (un + lo > cap * ALERTS.quayFill) Y.sat++;
+}
 function unloadAt(P) {
   P.full = false;
   let cap = quayCapacity(P);
@@ -1312,7 +1338,7 @@ function unloadAt(P) {
   for (const s of queue) {
     const cat = quayCatOf(s.good), bonus = cat ? (catLeft[cat] || 0) : 0;
     if (cap + bonus <= 1e-9) continue;
-    if (commissionShip(s)) { cap -= unloadCommission(s, cap); continue; }
+    if (commissionShip(s)) { const u = unloadCommission(s, cap); cap -= u; if (u > 0) { tradeIn(s, u / GOODS[s.good].tons); quayNote(s.good, P.depotId, u, 0); } continue; }
     const g = GOODS[s.good];
     const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
     const forRes = !!s.forReserve && !!reserveStoreOf(s.good);
@@ -1333,7 +1359,7 @@ function unloadAt(P) {
     if (houseCountry(s.owner)) houseFee(s.owner, fee); // une maison de commerce
     if (worksOwner(s.owner)) worksFee(s.owner, fee); // une entreprise de travaux
     if (transportOwner(s.owner)) { const A = transportOwner(s.owner); A.cash -= fee; plAdd(A, 'inputs', fee); } // une compagnie de chemin de fer, la Société du fleuve
-    gflow(s.good, 'landed', n);
+    gflow(s.good, 'landed', n); tradeIn(s, n); quayNote(s.good, P.depotId, n * g.tons, 0);
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet && transportOwner(s.owner)) fleetArrive(s, n); // locomotives, wagons, chalands : en service chez leur compagnie
