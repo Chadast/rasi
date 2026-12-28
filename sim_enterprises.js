@@ -152,7 +152,7 @@ function payDividends() {
   supplierSuppliesMonth(); // fourniture régulière du mois qui vient (contrats d'achat)
   { const B = impBook(); B.last = B.m; B.m = {}; } // le registre des importateurs : un nouveau mois
   state.policyMonth = {};  // plafonds d'importation de la politique commerciale : un nouveau mois
-  setTimeout(autoSave, 0); // sauvegarde automatique du mois, après la fin du tick
+  if (m % 3 === 0) setTimeout(quarterSave, 0); // sauvegarde automatique du trimestre, après la fin du tick (ui_cloud.js)
   loansMonth();          // mensualités des prêts bilatéraux, retards
   // (patch 2, lot 8 : l'échéance d'un accord n'ouvre plus de dossier ; le partenaire envoie une délégation trois mois avant)
   let total = 0, mixed = 0;
@@ -945,92 +945,8 @@ function migrateFinale(fromVersion) {
   for (const o of state.offers || []) if (o.kind === 'supplier' && !(o.monthly > 0)) o.monthly = Math.max(1, Math.round(((MARKETS[o.country] || {}).sells || {})[o.good]?.[0] || 1));
 }
 
-// Plusieurs parties sauvegardées dans le navigateur : une liste (nom, date de jeu, date d'enregistrement),
-// chaque partie sous sa propre clé ; une sauvegarde automatique chaque mois de jeu, toujours au même emplacement.
-const SLOTS_KEY = 'rasi-parties';
-const slotKey = id => 'rasi-partie-' + id;
-function slotList() {
-  let list = [];
-  try { list = JSON.parse(localStorage.getItem(SLOTS_KEY) || '[]'); } catch (e) { list = []; }
-  // L'ancienne sauvegarde unique reste chargeable
-  try { if (localStorage.getItem(SAVE_KEY) && !list.some(x => x.id === 'old')) list.push({ id: 'old', name: 'Ancienne sauvegarde', saved: null, game: '' }); } catch (e) { /* rien */ }
-  return list;
-}
 // L'état sans ce qui se recalcule au chargement (temps de traversée des cases, refaits par afterMapChange)
 const saveJson = () => JSON.stringify(state, function (k, v) { return (k === 'cross' || k === 'cartCross') && 'terrain' in this ? undefined : v; });
-// Place prise par les parties de ce jeu dans la mémoire du navigateur (en Ko, approximatif)
-function storageKb() {
-  let n = 0;
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('rasi')) n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) { /* stockage indisponible */ }
-  return n * 2 / 1024; // deux octets par caractère
-}
-function writeSlot(id, name) {
-  try {
-    localStorage.setItem(slotKey(id), saveJson());
-    const list = slotList().filter(x => x.id !== id && x.id !== 'old');
-    list.unshift({ id, name, saved: Date.now(), game: shortDate(state.day), treasury: Math.round(state.treasury), pop: Math.round(totalPopulation()) });
-    localStorage.setItem(SLOTS_KEY, JSON.stringify(list));
-    return null;
-  } catch (e) { return 'Mémoire du navigateur pleine : supprimez une sauvegarde, ou exportez la partie en fichier.'; }
-}
-function readSlot(id) {
-  const raw = localStorage.getItem(id === 'old' ? SAVE_KEY : slotKey(id));
-  if (!raw) throw new Error('vide');
-  applyState(JSON.parse(raw));
-}
-function deleteSlot(id) {
-  try {
-    localStorage.removeItem(id === 'old' ? SAVE_KEY : slotKey(id));
-    localStorage.setItem(SLOTS_KEY, JSON.stringify(slotList().filter(x => x.id !== id && x.id !== 'old')));
-  } catch (e) { /* rien */ }
-}
-// Chaque mois de jeu : la sauvegarde automatique (écrasée à chaque fois)
-function autoSave() { const err = writeSlot('auto', 'Sauvegarde automatique (chaque mois)'); if (err) toast('Sauvegarde automatique impossible. ' + err); }
-function savesHtml() {
-  const list = slotList();
-  let html = `<p><input id="saveName" type="text" maxlength="40" placeholder="Nom de la partie" value="Partie du ${shortDate(state.day)}"> <button data-slot-action="new">Sauvegarder la partie en cours</button></p>`;
-  if (!list.length) return html + '<p><small>Aucune partie sauvegardée dans ce navigateur.</small></p>';
-  html += '<table class="grid"><tr><th>Partie</th><th>Date de jeu</th><th>Trésorerie</th><th>Population</th><th>Enregistrée le</th><th></th></tr>';
-  for (const x of list) {
-    const when = x.saved ? new Date(x.saved).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-    html += `<tr><td>${esc(x.name)}</td><td>${esc(x.game || '—')}</td><td>${x.treasury != null ? fmt(x.treasury) : '—'}</td><td>${x.pop != null ? fmtP(x.pop) : '—'}</td><td>${when}</td>`
-      + `<td><button data-slot-action="load" data-slot="${esc(x.id)}">Charger</button>`
-      + (x.id === 'old' ? '' : ` <button data-slot-action="overwrite" data-slot="${esc(x.id)}">Écraser</button>`)
-      + ` <button data-slot-action="delete" data-slot="${esc(x.id)}">Supprimer</button></td></tr>`;
-  }
-  return html + `</table><p><small>Mémoire utilisée : ${fmt(storageKb())} Ko sur environ 5 000 permis par le navigateur.</small></p>` + '<p><small>Les sauvegardes restent dans ce navigateur. Pour les garder ailleurs ou changer d’ordinateur : Exporter (fichier), puis Importer.</small></p>';
-}
-function openSaves() {
-  const d = document.getElementById('savesDialog');
-  if (!d) return;
-  document.getElementById('savesBody').innerHTML = savesHtml();
-  if (!d.open) d.showModal();
-}
-function savesClick(e) {
-  const b = e.target.closest('[data-slot-action]');
-  if (!b) return;
-  const id = b.dataset.slot, act = b.dataset.slotAction;
-  const name = (slotList().find(x => x.id === id) || {}).name;
-  if (act === 'new') {
-    const n = (document.getElementById('saveName').value || '').trim() || `Partie du ${shortDate(state.day)}`;
-    const err = writeSlot('p' + Date.now(), n);
-    toast(err || 'Partie sauvegardée : ' + n);
-  } else if (act === 'overwrite') {
-    if (!confirm(`Remplacer « ${name} » par la partie en cours ?`)) return;
-    toast(writeSlot(id, name) || 'Partie sauvegardée : ' + name);
-  } else if (act === 'delete') {
-    if (!confirm(`Supprimer « ${name} » ? C’est définitif.`)) return;
-    deleteSlot(id);
-    toast('Sauvegarde supprimée');
-  } else if (act === 'load') {
-    try { readSlot(id); toast('Partie chargée : ' + name); document.getElementById('savesDialog').close(); return; }
-    catch (err) { toast(err.message === 'version' ? 'Sauvegarde d’une version plus récente du jeu' : 'Sauvegarde illisible'); }
-  }
-  openSaves();
-}
-function saveGame() { openSaves(); }
-function loadGame() { openSaves(); }
-
 function exportGame() {
   const blob = new Blob([saveJson()], { type: 'application/json' });
   const a = document.createElement('a');
@@ -1042,6 +958,6 @@ function exportGame() {
 
 function importGame(file) {
   file.text()
-    .then(t => { applyState(JSON.parse(t)); toast('Partie importée'); })
+    .then(t => { updateShow(t); toast('Partie importée'); })
     .catch(() => toast('Fichier illisible'));
 }

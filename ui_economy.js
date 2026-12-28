@@ -21,7 +21,8 @@ function costPlace() {
   if (k === 'cell' && sel) return { key: k, cell: sel, name: `${atCell(sel)}` };
   return { key: 'port', cell: cellOf(portDepot()), name: 'au port d’arrivée', missing: k === 'cell' };
 }
-const producerType = g => Object.keys(FACILITIES).find(k => FACILITIES[k].output === g);
+const PRODUCER_OF = {};
+const producerType = g => PRODUCER_OF[g] || (PRODUCER_OF[g] = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g));
 // Coût théorique d'une unité, sans transport : main-d'œuvre, usure des outils, intrants (null si aucun site ne le produit)
 // has : les améliorations comptées (celles au point, par défaut) ; cheap : un intrant se compte au moins cher de sa fabrication et de l'import
 function theoCost(g, seen = new Set(), has = techDone, cheap = false) {

@@ -441,6 +441,11 @@ function migrateMachines() {
   for (const o of state.orders || []) { if (o.status !== 'open' || !o.product || !o.product.startsWith('m:')) continue; const m = machineOf(o.product.slice(2)), z = m && old[m.cls]; if (!z) continue; const f = MACHINES[o.product.slice(2)][3] || 1; o.recipe = { materials: { ...m.materials, iron: z.iron * f, tools: z.tools * f }, Q: (z.Q + 2 * MACHINE_CLASSES[m.cls].T) * f }; }
   addLog('Machines : presses, manèges et voies coûtent deux fois plus cher, la grosse mécanique trois fois, la vapeur cinq fois, surtout en fer et en outils. Les commandes déjà signées gardent leur prix. Au palier 5 de son métier, un site à feu passe désormais au charbon minéral et n’en revient que s’il manque.');
 }
+// Version 135 (28 décembre 2026) : l'historique d'un chantier garde ses huit dernières lignes (sa fiche en montre six) ; les anciennes pesaient un cinquième d'une vieille partie
+function migrateShortHistory() {
+  for (const p of state.projects) if (p.history && p.history.length > 8) p.history.length = 8;
+  addLog('Sauvegardes : le jeu garde maintenant la partie seul au début de janvier, avril, juillet et octobre (menu Partie, « Parties et sauvegardes »).');
+}
 // Version 134 (28 décembre 2026) : la dotation de la Commission baisse d'année en année ; celle de l'année en cours ne change pas
 function migrateEndowmentFade() {
   currentEndowment(); const y = gameDate().getUTCFullYear() + 1, R = endowmentRule(y); if (y > endowmentEnd()) return;
@@ -598,7 +603,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 134; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 135; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -696,6 +701,7 @@ function applyState(s) {
   if (fromVersion < 132) migrateImportLaw();
   if (fromVersion < 133) migrateWorksBooks();
   if (fromVersion < 134) migrateEndowmentFade();
+  if (fromVersion < 135) migrateShortHistory();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

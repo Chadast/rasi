@@ -168,7 +168,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
 | `ui_construire.js` | 120 | interface : la vue « Lancer un projet » (27 décembre 2026) : carte et projets ensemble, état d'une case pour un bâtiment (service rendu, nature, amont, aval), nombre et accès. |
 | `ui_sheets.js` | 238 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
-| `ui_cloud.js` | 108 | interface : volet « En ligne » (connexion par lien e-mail, liste de toutes les parties du compte, sauvegardes de la partie choisie). |
+| `ui_cloud.js` | 161 | fenêtre « Parties » (`openSaves`) : sauvegardes d'ici (IndexedDB) et en ligne dans une seule liste, sauvegarde de chaque trimestre (`quarterSave`), connexion par lien e-mail. |
 | `ui_bourse.js` | 38 | interface : page « Bourse » (offre, demande, contrats et couloir des prix par produit, par district). |
 | `ui_actions.js` | 206 | interface : actions du joueur (sélection sur la carte, ouverture d'un bureau, onAction, clic sur la carte). |
 | `ui_main.js` | 368 | interface : mise en place (écouteurs, raccourcis clavier) et séquence de démarrage. |

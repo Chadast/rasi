@@ -499,11 +499,11 @@ const affSort = a => AFFAIRS[a.kind].sort(a);
 const affMinistry = a => { const m = AFFAIRS[a.kind].ministry; return typeof m === 'function' ? m(a) : m; };
 function affairsWeek() {
   const A = affState(), live = new Map();
-  for (const kind in AFFAIRS) {
+  stillPrices(() => { for (const kind in AFFAIRS) {
     let xs = [];
     try { xs = AFFAIRS[kind].check() || []; } catch (e) { console.warn('Affaire', kind, e); }
     for (const x of xs) live.set(x.key || kind, { ...x, key: x.key || kind, kind });
-  }
+  } });
   for (const k in A.quiet) if (A.quiet[k] <= state.day) delete A.quiet[k];
   // Un ministre méfiant prévient tard : une dépêche urgente attend, sauf celles qui arrêtent la partie
   A.seen = A.seen || {}; for (const k in A.seen) if (!live.has(k)) delete A.seen[k]; for (const k of live.keys()) A.seen[k] = A.seen[k] ?? state.day;

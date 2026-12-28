@@ -68,7 +68,8 @@ const unsupervised = f => Math.max(0, (f.workers.N || 0) - FOREMAN.free - (f.wor
 // Correctif du 1er décembre : en effectif fixe (État entrepreneur), les contremaîtres suivent les N, assez pour les encadrer tous
 const foremenFor = (f, n) => Math.min(maxOf(f, 'Q'), Math.max(0, Math.ceil((n - FOREMAN.free) / FOREMAN.span - 1e-9)));
 const foremenFollow = f => FACILITIES[f.type].max.Q === undefined && !f.firm && staffMode(f) !== 'auto';
-const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
+const TEMPLATE_OF = {}; // trouvé une fois, gardé : la liste des projets ne change pas en cours de partie
+const facilityTemplate = type => TEMPLATE_OF[type] || (TEMPLATE_OF[type] = Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type));
 // Postes d'un site à un niveau donné, avant le plafond de la terre
 // Lot BV4-6 : les recherches de main-d'œuvre divisent les postes N du site par leur facteur (laborFactor, au rendement de la pratique) ;
 // la production par ouvrier est multipliée d'autant (techEffects). Lot V4I-1 : un demi-poste s'arrondit vers le haut (55 ÷ 2 = 28), pour que la production

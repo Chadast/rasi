@@ -16,11 +16,7 @@ function setupUi() {
   // Une semaine d'un coup, puis le temps reprend à la vitesse d'avant (en pause s'il était en pause)
   document.getElementById('step').addEventListener('click', () => { const was = speed; setSpeed(0); do advanceDay(); while (state.day % 7); render(); setSpeed(was); });
   setupParapheur(); // lot BV4-4 : le bouton « Parapheur » ouvre l'écran des pièces
-  document.getElementById('save').addEventListener('click', saveGame);
-  setupCloud(); // lot BV4-1 : partie en ligne (bouton « En ligne », chemin de jeu, connexion)
-  document.getElementById('load').addEventListener('click', loadGame);
-  document.getElementById('savesBody')?.addEventListener('click', savesClick);
-  document.getElementById('savesClose')?.addEventListener('click', () => document.getElementById('savesDialog').close());
+  setupCloud(); // la fenêtre « Parties » : sauvegardes d'ici et en ligne, chemin de jeu, connexion
   for (const id of ['districtDialog', 'foundingDialog']) document.getElementById(id)?.addEventListener('click', wizClick); // fenêtres en étapes (ui_dialogs.js)
   document.getElementById('districtDialog')?.addEventListener('cancel', e => e.preventDefault()); // il faut nommer le district
   document.getElementById('foundingDialog')?.addEventListener('cancel', e => e.preventDefault()); // la cérémonie va jusqu'au bout
@@ -54,7 +50,6 @@ function setupUi() {
   partieBtn.addEventListener('click', () => { showPartie(partieMenu.hidden); if (!partieMenu.hidden) updateCheck(); });
   document.getElementById('update').addEventListener('click', updateGame);
   document.getElementById('home').addEventListener('click', goHome);
-  document.getElementById('updateBack').addEventListener('click', () => askReplace('Revenir à la partie d’avant la mise à jour', updateBackLoad));
   partieMenu.addEventListener('click', e => { if (e.target.closest('button')) showPartie(false); });
   partieVeil.addEventListener('click', () => showPartie(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !partieMenu.hidden) showPartie(false); });
@@ -64,7 +59,7 @@ function setupUi() {
   const askReplace = (titre, then) => { confirmThen = then; document.getElementById('confirmTitle').textContent = titre; confirmDlg.showModal(); };
   document.getElementById('confirmGo').addEventListener('click', () => { const f = confirmThen; confirmThen = null; confirmDlg.close(); if (f) f(); });
   document.getElementById('confirmNo').addEventListener('click', () => { confirmThen = null; confirmDlg.close(); });
-  document.getElementById('confirmSave').addEventListener('click', () => { confirmThen = null; confirmDlg.close(); saveGame(); }); // la partie n'est pas remplacée : on sauvegarde, puis on recommence
+  document.getElementById('confirmSave').addEventListener('click', () => { confirmThen = null; confirmDlg.close(); openSaves(); }); // la partie n'est pas remplacée : on sauvegarde, puis on recommence
   confirmDlg.addEventListener('cancel', () => { confirmThen = null; });
   document.getElementById('import').addEventListener('click', () => askReplace('Importer une partie', () => file.click()));
   file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
@@ -388,7 +383,6 @@ function setupUi() {
 const updateSay = t => { const e = document.getElementById('updateState'); if (e) e.textContent = t; };
 const onlineVersion = () => fetch('index.html?maj=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => (t.match(/const VERSION = '(\d+)'/) || [])[1] || null).catch(() => null);
 function updateCheck() {
-  document.getElementById('updateBack').hidden = !updateBack;
   updateSay('Recherche d’une nouvelle version…');
   onlineVersion().then(n => updateSay(!n ? `Version ${VERSION}. Pas de connexion : impossible de vérifier.` : n > VERSION ? `Nouvelle version ${n} (vous jouez à la ${VERSION})` : `Version ${VERSION}, la dernière`));
 }
@@ -419,12 +413,11 @@ async function partieBack() {
 let updateBack = null; // la partie gardée à la dernière mise à jour
 // La partie nouvelle créée au démarrage ouvre la fenêtre de fondation du Gouverneur : elle se ferme quand l'ancienne partie revient, et la page se redessine (sans cela, le jeu semblait recommencer)
 function updateShow(t) { applyState(JSON.parse(t)); setSpeed(0); for (const d of document.querySelectorAll('dialog[open]')) d.close(); render(); resizeCanvas(); }
-function updateBackLoad() { if (!updateBack) { toast('Aucune partie gardée.'); return; } try { updateShow(updateBack); toast('La partie d’avant la mise à jour est revenue.'); } catch (e) { console.error(e); toast('Cette copie ne se charge pas.'); } }
 async function updateResume() {
   let t = null; try { if (!(await indexedDB.databases?.() || [{ name: 'rasi-maj' }]).some(d => d.name === 'rasi-maj')) return; t = await updateStore('readonly', s => s.get('partie')); updateBack = t || await updateStore('readonly', s => s.get('avant')); } catch (e) { return; }
   if (!t) return;
   try { updateShow(t); toast(`Jeu mis à jour (version ${VERSION}) : votre partie reprend.`); }
-  catch (e) { console.error(e); newGame(); render(); toast('La partie n’a pas pu être reprise. Elle est gardée : menu Partie, « Reprendre la partie d’avant la mise à jour ».'); }
+  catch (e) { console.error(e); newGame(); render(); toast('La partie n’a pas pu être reprise. Elle est gardée : menu Partie, « Parties et sauvegardes », ligne « avant la mise à jour ».'); }
   // la copie reste sous un autre nom jusqu'à la mise à jour suivante : si quelque chose tourne mal, on peut encore y revenir
   try { await updateStore('readwrite', s => s.put(t, 'avant')); await updateStore('readwrite', s => s.delete('partie')); } catch (e) { console.warn('Copie de la partie', e); }
 }

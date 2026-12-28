@@ -9,7 +9,7 @@ const cloud = {
   session: null,                       // { access, refresh, expires (ms), uid } : lu et écrit dans localStorage
   queue: { w: [], m: [], e: [] },      // lignes en attente : hebdomadaires, mensuelles, événements
   sending: false, lastSend: null, lastError: '', sent: 0, dropped: 0,
-  lastMonth: null, lastYear: null,     // pour reconnaître un nouveau mois ou une nouvelle année de jeu
+  lastMonth: null,                     // pour reconnaître un nouveau mois de jeu
   persistTimer: null, flushTimer: null, authMsg: '',
 };
 const cloudNewId = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID()
@@ -122,18 +122,16 @@ function cloudEvent(kind, data) {
     cloudEnqueue('e', state.gameUid, { game_day: state.day, kind, data, at: new Date().toISOString() });
   } catch (e) { /* le jeu ne s'arrête jamais pour le registre */ }
 }
-// Fin de chaque semaine (étape de tick, après recordStats) : la ligne de la semaine, et au changement de mois les lignes du mois ;
-// chaque 1er janvier, une sauvegarde annuelle
+// Fin de chaque semaine (étape de tick, après recordStats) : la ligne de la semaine, et au changement de mois les lignes du mois
 function cloudWeek() {
   try {
     if (!state.gameUid) return;
-    const mo = (gameDate().getUTCFullYear() - START.year) * 12 + gameDate().getUTCMonth(), year = gameDate().getUTCFullYear();
-    const newMonth = cloud.lastMonth !== null && mo !== cloud.lastMonth, newYear = cloud.lastYear !== null && year > cloud.lastYear;
-    cloud.lastMonth = mo; cloud.lastYear = year;
+    const mo = (gameDate().getUTCFullYear() - START.year) * 12 + gameDate().getUTCMonth();
+    const newMonth = cloud.lastMonth !== null && mo !== cloud.lastMonth;
+    cloud.lastMonth = mo;
     if (!cloudRecording()) return;
     cloudEnqueue('w', state.gameUid, cloudWeeklyRow());
     if (newMonth) for (const r of cloudMonthlyRows()) cloudEnqueue('m', state.gameUid, r);
-    if (newYear && typeof setTimeout === 'function') setTimeout(() => cloudSaveOnline('annuelle', `1er janvier ${year}`, true), 0);
     if (cloud.queue.w.length >= CLOUD.weeklyBatch) cloudKick();
   } catch (e) { /* idem */ }
 }
@@ -261,7 +259,7 @@ function cloudStart() {
 }
 // Une partie vient d'être créée ou chargée : si on est connecté, elle a sa ligne `games` (case « Enregistrer » cochée par défaut)
 function cloudOnGameLoaded() {
-  cloud.lastMonth = null; cloud.lastYear = null; // le prochain tick repart d'une base : pas de ligne mensuelle ni annuelle en double
+  cloud.lastMonth = null; // le prochain tick repart d'une base : pas de ligne mensuelle en double
   if (!cloudRecording()) return;
   if (!cloudLink(state.gameUid)) cloudSetLink(state.gameUid, { id: null, rec: true });
   cloudEnsureGame().catch(e => { cloud.lastError = 'réseau'; });
@@ -282,21 +280,20 @@ async function cloudGunzip(bytes) {
   const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return await new Response(s).text();
 }
-// `quiet` : sans message (sauvegarde annuelle). Renvoie null si tout va bien, sinon le texte de l'erreur.
-async function cloudSaveOnline(kind, label, quiet) {
+// S : la partie telle que saveSnap l'a prise (ui_cloud.js). Renvoie null si tout va bien, sinon le texte de l'erreur.
+async function cloudSaveOnline(S) {
   try {
-    if (!cloudRecording()) return 'Connectez-vous et cochez « Enregistrer cette partie » d’abord.';
-    const gameId = await cloudEnsureGame();
+    if (!cloudRecording()) return 'Cette partie n’est pas gardée en ligne.';
+    const L = cloudLink(S.meta.uid), gameId = L && L.id || (S.meta.uid === state.gameUid ? await cloudEnsureGame() : null); if (!gameId) return 'Cette partie n’est pas gardée en ligne.';
     const owner = cloud.session.uid, id = cloudNewId(), path = `${owner}/${gameId}/${id}.json.gz`;
-    const gz = await cloudGzip(saveJson()), day = state.day;
+    const gz = S.pack && typeof S.pack !== 'string' ? S.pack : await cloudGzip(S.json), M = S.meta;
     const up = await cloudFetch(`/storage/v1/object/${CLOUD.bucket}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/gzip', 'x-upsert': 'false' }, body: gz });
     if (!up.ok) throw new Error('dépôt ' + up.status);
-    const row = { id, game_id: gameId, kind, label, game_day: day, page_version: typeof VERSION !== 'undefined' ? String(VERSION) : null, save_version: SAVE_VERSION, path, bytes: gz.length };
+    const row = { id, game_id: gameId, kind: M.kind, label: M.name || `Partie du ${shortDate(M.day)}`, game_day: M.day, page_version: typeof VERSION !== 'undefined' ? String(VERSION) : null, save_version: SAVE_VERSION, path, bytes: gz.length };
     const res = await cloudFetch('/rest/v1/saves', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(row) });
     if (!res.ok) throw new Error('ligne ' + res.status);
-    if (!quiet && typeof toast === 'function') toast('Partie sauvegardée en ligne (' + fmt(gz.length / 1024) + ' Ko)');
     return null;
-  } catch (e) { cloud.lastError = 'sauvegarde'; return 'La sauvegarde en ligne a échoué (' + (e && e.message || 'réseau') + '). Réessayez plus tard.'; }
+  } catch (e) { cloud.lastError = 'sauvegarde'; return 'L’envoi en ligne a échoué (' + (e && e.message || 'réseau') + ').'; }
 }
 // Toutes les parties du joueur, sauf celles de la refonte (la sécurité par ligne de la base ne rend que les siennes), la plus récemment mise à jour d'abord
 async function cloudListGames() {
@@ -304,13 +301,17 @@ async function cloudListGames() {
   if (!res.ok) throw new Error('parties ' + res.status);
   return res.json();
 }
-// Nombre de sauvegardes par partie, en une seule requête : { game_id: nombre } (la base plafonne une réponse à ~1000 lignes ; au-delà, le nombre est un minimum)
-async function cloudCountSaves() {
-  const res = await cloudFetch('/rest/v1/saves?select=game_id&limit=1000');
-  if (!res.ok) throw new Error('compte ' + res.status);
-  const n = {};
-  for (const r of await res.json()) n[r.game_id] = (n[r.game_id] || 0) + 1;
-  return n;
+// Toutes les sauvegardes du compte, la plus récente d'abord (la base plafonne une réponse à 1 000 lignes)
+async function cloudAllSaves() {
+  const res = await cloudFetch('/rest/v1/saves?select=id,game_id,kind,label,game_day,path,created_at&order=created_at.desc&limit=1000');
+  if (!res.ok) throw new Error('sauvegardes ' + res.status);
+  return res.json();
+}
+// Effacer une sauvegarde en ligne : sa ligne d'abord (elle quitte la liste), puis son fichier
+async function cloudDeleteSave(row) {
+  const res = await cloudFetch('/rest/v1/saves?id=eq.' + encodeURIComponent(row.id), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  if (!res.ok) throw new Error('effacer ' + res.status);
+  await cloudFetch(`/storage/v1/object/${CLOUD.bucket}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [row.path] }) }).catch(() => {});
 }
 // Les sauvegardes d'une partie en ligne (par défaut : la partie ouverte)
 async function cloudListSaves(gameId) {
@@ -347,7 +348,7 @@ function cloudWhere() {
 function cloudClickData(e) {
   const t = e.target && e.target.closest ? e.target : null;
   if (!t) return null;
-  if (t.closest('#cloudDialog')) return null; // le volet « En ligne » ne s'enregistre pas lui-même
+  if (t.closest('#savesDialog')) return null; // le volet « En ligne » ne s'enregistre pas lui-même
   const el = t.closest('[data-action],button,a,[data-slot-action],[data-speed],[data-layer],[id],input,select,label');
   if (!el) return null;
   const tag = el.tagName;
@@ -363,7 +364,7 @@ function cloudClickData(e) {
 // Une valeur changée dans un champ du jeu : un nombre ou le choix d'une liste, jamais un texte libre
 function cloudChangeData(e) {
   const el = e.target;
-  if (!el || !el.tagName || el.closest('#cloudDialog')) return null;
+  if (!el || !el.tagName || el.closest('#savesDialog')) return null;
   let v;
   if (el.tagName === 'SELECT') v = String(el.value).slice(0, CLOUD.clickValueChars);
   else if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) v = el.checked ? 1 : 0;

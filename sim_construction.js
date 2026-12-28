@@ -697,7 +697,7 @@ function workSites() {
 
     if (advanced !== p.working || (!advanced && blockers.join().replace(/[\d,\s]+/g, '#') !== p.blockers.join().replace(/[\d,\s]+/g, '#'))) {
       p.history.unshift({ day: state.day, msg: advanced ? 'Le chantier avance.' : 'Arrêt : ' + (blockers.join(' ; ') || 'cause inconnue') + '.' });
-      if (p.history.length > 30) p.history.length = 30;
+      if (p.history.length > 8) p.history.length = 8; // la fiche en montre six
     }
     p.working = advanced; p.matWeeks = !advanced && blockMat.length ? (p.matWeeks || 0) + 1 : 0;
     p.blockers = blockers;

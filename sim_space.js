@@ -30,14 +30,21 @@ function projectHa(p) {
   if (tpl.effect.office) return SPACE.officeHa;
   return 0;
 }
-function occupiedParts(c) {
+// Les chantiers pas finis, gardés tant que la liste des chantiers est la même : un chantier fini ne se rouvre jamais
+let openKept = { list: null };
+function openWorks() {
+  const P = state.projects, last = P[P.length - 1];
+  if (openKept.list !== P || openKept.n !== P.length || openKept.last !== last) openKept = { list: P, n: P.length, last, open: P.filter(p => p.status !== 'done') };
+  return openKept.open;
+}
+function occupiedParts(c, named = true) { // named : avec le nom de chaque site (la surface seule n'en a pas besoin)
   const at = o => o.x === c.x && o.y === c.y;
   const parts = [];
   const add = (label, ha) => { if (ha > 0) parts.push([label, ha]); };
   if (isCapital(c)) add('capitale', townHa(HOUSING.capitalLots));
   for (const t of townsAt(c)) add(t.name, townHa(t.housing));
   if (c.hamlet) add('hameau', townHa(HOUSING.unplannedLots));
-  for (const f of state.facilities.filter(at)) add(facilityName(f), siteHa(f.type, f.level));
+  for (const f of state.facilities) if (f.x === c.x && f.y === c.y) add(named ? facilityName(f) : '', siteHa(f.type, f.level));
   for (const d of state.depots.filter(at)) {
     if (allPorts().some(P => P.depotId === d.id)) add(d.name, SPACE.portHa);
     else if (d.warehouse) add(d.name, SPACE.warehouseHa * (1 + (d.level || 1)));
@@ -47,10 +54,10 @@ function occupiedParts(c) {
   const inTown = isCapital(c) || townsAt(c).length > 0;
   for (const o of state.offices.filter(at)) if (!inTown && !OFFICE_TYPES[o.type].noSite) add(OFFICE_TYPES[o.type].name, SPACE.officeHa);
   if (c.road || c.paved) add(c.paved ? 'route empierrée' : 'piste', SPACE.roadHaPerKm * MAP.cellKm);
-  for (const p of state.projects.filter(p => at(p) && ['active', 'queued'].includes(p.status) && p.type !== 'expand')) add(`chantier : ${p.name}`, projectHa(p));
+  for (const p of openWorks()) if (p.x === c.x && p.y === c.y && (p.status === 'active' || p.status === 'queued') && p.type !== 'expand') add(`chantier : ${p.name}`, projectHa(p));
   return parts;
 }
-const occupiedHa = c => occupiedParts(c).reduce((t, [, ha]) => t + ha, 0);
+const occupiedHa = c => { let t = 0; for (const x of occupiedParts(c, false)) t += x[1]; return t; };
 const freeHa = c => Math.max(0, usefulHa(c) - occupiedHa(c));
 // Côte : 5 km par côté bordé par la mer, part accostable selon la bande de terrain
 const seaSides = c => isLandCell(c) ? neighbors4(c).filter(n => n.terrain === 'sea').length : 0;

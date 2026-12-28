@@ -183,12 +183,19 @@ const routeFreight = (r, P = state.port) => ROUTES[r].mode === 'land' ? ROUTES[r
 const breakK = (r, g) => FRAGILE[g] && ROUTES[r] ? Math.pow(1 - FRAGILE[g].week, -ROUTES[r].weeks) : 1;
 const cifAt = (r, g, P = state.port) => GOODS[g].importPrice * breakK(r, g) * sellsAt(r, g) * (ROUTES[r].transit ? 1 + transitFee() : 1) + routeFreight(r, P) * GOODS[g].tons;
 // Route la moins chère pour livrer g au dépôt d : prix, fret, douane, puis transport terrestre depuis l'entrée
+// Pendant un calcul qui ne change rien (les ministres qui cherchent quoi proposer), chaque route se cherche une fois
+let routesKept = null;
+function stillPrices(f) { if (routesKept) return f(); routesKept = new Map(); try { return f(); } finally { routesKept = null; } }
 function bestRoute(g, d = portDepot()) {
-  let best = null;
+  if (!routesKept) return routeSearch(g, d);
+  const k = g + '|' + (d ? d.id : ''); if (!routesKept.has(k)) routesKept.set(k, routeSearch(g, d)); return routesKept.get(k);
+}
+function routeSearch(g, d) {
+  let best = null; const sea = importPorts();
   for (const r in ROUTES) {
     if (!sellsAt(r, g) || !routeOpen(r)) continue;
     // Par mer : le port le moins cher, fret de la route jusqu'à ce port puis transport terrestre jusqu'au dépôt
-    const ports = ROUTES[r].mode === 'sea' ? importPorts() : [null];
+    const ports = ROUTES[r].mode === 'sea' ? sea : [null];
     for (const P of ports) {
       const entry = P ? depotById(P.depotId) : borderDepot(r);
       const cost = cifAt(r, g, P || state.port) * (1 + customsFor(r, g)) + landCost(g, entry, d);

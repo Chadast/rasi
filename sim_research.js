@@ -16,7 +16,8 @@ const techDoneDay = k => techState(k).doneDay ?? (higherDoneTech(k) ? techState(
 // (toutes les améliorations de ce stade au point), que les liens bloquants de son arbre sont ouverts et que sa condition propre tient
 const techsOfStage = (tree, level) => (TECHS_OF_TREE[tree] || []).filter(j => TECHS[j].stage === level);
 const stageDone = (tree, level) => techsOfStage(tree, level).every(techDone); // un stade sans amélioration compte pour franchi
-const stageBefore = k => Math.max(0, ...Object.values(TECHS).filter(T => T.tree === TECHS[k].tree && T.stage < TECHS[k].stage).map(T => T.stage)) || null;
+const STAGE_BEFORE = {};
+const stageBefore = k => k in STAGE_BEFORE ? STAGE_BEFORE[k] : (STAGE_BEFORE[k] = Math.max(0, ...Object.values(TECHS).filter(T => T.tree === TECHS[k].tree && T.stage < TECHS[k].stage).map(T => T.stage)) || null);
 const blockingLinks = tree => RESEARCH_LINKS.filter(l => l.blocking && l.from === tree);
 const openLinks = tree => blockingLinks(tree).filter(l => !stageDone(l.to, l.stage)); // liens bloquants encore fermés
 const linkWaitText = l => RESEARCH_TREES[l.to].name.toLowerCase() + ', stade ' + l.stage + ' (' + RESEARCH_TREES[l.to].stages[l.stage].name.toLowerCase() + ')';
