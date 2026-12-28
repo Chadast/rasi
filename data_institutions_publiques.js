@@ -1060,6 +1060,7 @@ const BUREAUS = [
   { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Un rapport en novembre, un avis en décembre, la dotation au bout.' },
   { id: 'exchange', name: 'Bourse', group: 'Institutions', role: 'Une direction par marché, payée par la commission.' },
   { id: 'districts', name: 'Districts', group: 'Institutions', role: 'Une direction par district, son chef, votre consigne.' },
+  { id: 'agencies', name: 'Agences', group: 'Institutions', role: 'Chacune a sa caisse, ses chantiers et ses pages.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
   { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Importations, commerçants, marchés et réserve.' },

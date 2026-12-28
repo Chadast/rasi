@@ -24,7 +24,7 @@ function onAction(btn, ev) {
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; break;
     case 'tab': ui.tab = Number(btn.dataset.tab); break;
-    case 'open-bureau': if (btn.dataset.id === 'governor') ui.bodySee = ''; return openBureau(btn.dataset.id);
+    case 'open-bureau': return openBureau(btn.dataset.id);
     case 'open-project': { const p = projectById(id); if (p && p.status === 'draft') { bdOpen(p); break; } ui.project = id; ui.enterprise = null; break; }
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
@@ -172,7 +172,7 @@ function onAction(btn, ev) {
     case 'conc-call': toast(concCall() || 'Appel ouvert'); break;
     case 'tres-own': state.tres.share = tresLastShare(); recordChoice('Finances', 'partage des recettes', 'réglé à la main'); break;
     case 'tres-auto': state.tres.share = null; recordChoice('Finances', 'partage des recettes', 'selon les besoins'); break;
-    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'bookLong', 'firmTab', 'yearSee', 'caseSee', 'defNote', 'planT', 'planHow', 'holdSee', 'callSee', 'founderSee', 'votesSee', 'stakeSee', 'famT', 'prodGood', 'prodTab', 'pvTab', 'pvType', 'needK', 'tbYear', 'tbDir', 'tbGood', 'tresRow', 'tresTab', 'agTab', 'quayPick', 'bodySee', 'bodyTab'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
+    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'bookLong', 'firmTab', 'yearSee', 'caseSee', 'defNote', 'planT', 'planHow', 'holdSee', 'callSee', 'founderSee', 'votesSee', 'stakeSee', 'famT', 'prodGood', 'prodTab', 'pvTab', 'pvType', 'needK', 'tbYear', 'tbDir', 'tbGood', 'tresRow', 'tresTab', 'agTab', 'quayPick', 'bodySee', 'bodyTab'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; if (btn.dataset.k === 'bodySee') ui.bodyTab = ''; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'book-pick': ui.bookMonth = btn.dataset.m; ui.bookKind = btn.dataset.k; break;
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
     case 'min-pause': { const m = btn.dataset.id, err = pauseMinistry(m); toast(err || `${bureauName(m)} : un mois de pause`); if (!err) recordChoice('Finances', `pause, ministère ${duMinistere(m)}`, 'investissements arrêtés un mois'); break; }

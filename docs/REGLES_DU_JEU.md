@@ -2537,7 +2537,7 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 
 ## Les sept agences et leurs caisses (28 décembre 2026, `sim_agences.js`)
 
-- Trois agences se créent (Cabinet › Agences, ou la pièce `houseNew`) : infrastructures logistiques, concessions, capital humain. Il faut un ministère de tutelle et un diplômé (D) libre ; le directeur est payé par ce ministère (`bodyCost`). Les quatre autres existent déjà.
+- Trois agences se créent (page Agences, ou la pièce `houseNew`) : infrastructures logistiques, concessions, capital humain. Il faut un ministère de tutelle et un diplômé (D) libre ; le directeur est payé par ce ministère (`bodyCost`). Les quatre autres existent déjà.
 - `workEnv(p)` : la caisse qui paie un chantier de l’État, selon le ministère du chantier. Sans agence, tout reste aux Travaux publics. Avant le premier budget voté, l’argent est commun.
 - `voteSplit` : une agence reçoit ce que ses ministères ont obtenu pour bâtir ; créée en cours d’année, elle reçoit la part de ses chantiers.
 - Une caisse vide n’arrête que ses chantiers (`worksCapWeek`). L’argent bloqué pour les marchés se compte par caisse (`state.heldBy`).
@@ -2581,3 +2581,8 @@ Remplace le vote en bloc et le second refus.
 - Un siège dont les ministères ont moins de 90 % de leur demande dépose un amendement (`budgetAmend`), pris sur les chantiers d’un autre ministère. Sans réponse au jour du vote, il compte comme laissé de côté.
 - Trois démarches (`budgetHear`) : un siège reçu juge mieux tous les chapitres.
 - Un chapitre refusé garde son montant de l’an dernier (`chapterBack`) : une baisse va à la réserve pour imprévus, une hausse y est prise, dans la limite de ce qu’elle contient. De 1865 à 1871, ce n’est qu’un avis : rien ne change au budget, la relation baisse.
+
+## La page Agences (28 décembre 2026)
+
+- Les agences quittent le Cabinet : bureau `agencies` (`BUREAUS`), rendu par `agenciesPageHtml` (`ui_bureaux.js`). Premier onglet : la vue d’ensemble (`bodiesHtml`), où une agence se crée ; puis un onglet par agence ouverte, sous son nom court (`HOUSES_STATE[k].short`).
+- Seconde rangée : les pages de l’agence (`houseHtml`) ; troisième, celles d’une direction reprise à un ministère. Tout lien vers une page déménagée passe par `goHouse`. Aucune règle du jeu ne change.

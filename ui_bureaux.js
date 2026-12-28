@@ -56,16 +56,23 @@ function movedTo(m, sec, sub) {
   sec = SEC_RENAMED[m + '|' + sec] || sec; for (const k in HOUSE_PAGES) { if (!bodyOpen(k)) continue; const F = HOUSE_PAGES[k], i = F.take.findIndex(t => t[0] === m && t[1] === sec && (!t[2] || t[2].includes(sub))); if (i < 0) continue; const pages = houseTake(F.take[i]); return F.flat ? { k, tab: `t${i}:${Math.max(0, pages.findIndex(p => p[0] === sub))}` } : { k, tab: 't' + i, sub }; } return null;
 }
 const houseTake = t => { const s = (SECRETARIATS[t[0]] || []).find(([n]) => n === t[1]), P = s ? dirPages(s) : []; return t[2] ? t[2].map(n => P.find(p => p[0] === n)).filter(Boolean) : P; };
-const goHouse = z => { ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'governor'; ui.tab = 0; ui.pages.governor = 'Agences'; ui.bodySee = z.k; ui.bodyTab = z.tab; if (z.sub) { ui.subs = ui.subs || {}; ui.subs[`house|${z.k}|${z.tab}`] = z.sub; } saveUiPrefs(); };
+const goHouse = z => { ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'agencies'; ui.tab = 0; ui.bodySee = z.k; ui.bodyTab = z.tab; if (z.sub) { ui.subs = ui.subs || {}; ui.subs[`house|${z.k}|${z.tab}`] = z.sub; } saveUiPrefs(); };
 const ministrySecs = id => SECRETARIATS[id].filter(([n]) => (n !== 'Corps des ouvriers' || !corpsGone()) && !movedTo(id, n)).map(s => { const P = dirPages(s).filter(p => !movedTo(id, s[0], p[0])); return P.length === dirPages(s).length ? s : [s[0], P]; });
+// La page Agences : la vue d'ensemble, puis un onglet par agence ouverte (Charles, 28 décembre 2026 : « une page spéciale agence au même titre que les districts »)
+function agenciesPageHtml() {
+  const k = HOUSE_PAGES[ui.bodySee] && bodyOpen(ui.bodySee) ? ui.bodySee : '', b = BUREAUS.find(x => x.id === 'agencies'), P = k ? houseHtml(k) : null;
+  const tabs = [['', 'Vue d’ensemble'], ...Object.keys(HOUSES_STATE).filter(bodyOpen).map(x => [x, HOUSES_STATE[x].short])];
+  return `<div class="bureau-head"><h2>${P ? P.name : b.name}</h2><span class="sub">${P ? P.sub : `Institution · ${b.role}`}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div>
+    <div class="bureau-body binder"><nav class="sec-tabs">${tabs.map(([x, n]) => `<button data-action="eco-set" data-k="bodySee" data-v="${x}" class="${x === k ? 'active' : ''}">${n}</button>`).join('')}</nav>${P ? P.nav : ''}<div class="sec-content">${P ? P.body : `<section class="sec-page"><div class="sec-grid"><div class="sec-wide">${bodiesHtml()}</div></div></section>`}</div></div>`;
+}
 // Une agence est une maison : son nom, ses onglets, les pages qu'elle a reprises aux ministères
 function houseHtml(k) {
   for (const x in viewCache) delete viewCache[x]; const F = HOUSE_PAGES[k], v = houseView(k), own = F.own.map(t => [t, { board: 'Tableau de bord', prog: 'Programme', firms: 'Marchés et fournisseurs', book: 'Comptes' }[t]]);
   const took = F.take.flatMap((t, i) => F.flat ? houseTake(t).map((p, j) => [`t${i}:${j}`, p[0]]) : [['t' + i, t[3] || t[1]]]), tabs = ['part', 'btp', 'reserve'].includes(k) ? [...took, ...own] : [...own, ...took], cur = tabs.find(t => t[0] === ui.bodyTab) || tabs[0]; let sub = '', body = '';
   if (cur[0][0] === 't' && /^t\d/.test(cur[0])) { const [i, j] = cur[0].slice(1).split(':'), t = F.take[Number(i)], P = houseTake(t), key = `house|${k}|${cur[0]}`, p = j !== undefined ? P[Number(j)] : P.find(p => p[0] === (ui.subs || {})[key]) || P[0]; if (j === undefined && P.length > 1) sub = `<nav class="sub-tabs">${P.map(([n]) => `<button data-action="open-sub" data-key="${key}" data-sub="${n}" class="${n === p[0] ? 'active' : ''}">${n}</button>`).join('')}</nav>`; body = secretariatPage(t[0], t[1], p[1], false, false); }
   else body = `<section class="sec-page"><div class="sec-grid"><div class="sec-wide">${bodyHtml(v, cur[0])}</div></div></section>`;
-  return `<div class="bureau-head"><a href="#" class="lk" data-action="eco-set" data-k="bodySee" data-v="">← Agences</a><h2>${v.H.name}</h2><span class="sub">${v.H.pays}${v.dir ? ` · ${esc(v.dir.name)}` : ''}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div>
-    <div class="bureau-body binder"><nav class="sec-tabs">${tabs.map(([t, n]) => `<button data-action="eco-set" data-k="bodyTab" data-v="${t}" class="${t === cur[0] ? 'active' : ''}">${n}</button>`).join('')}</nav>${sub}<div class="sec-content">${body}</div></div>`;
+  const nav = tabs.length > 1 ? `<nav class="sub-tabs house">${tabs.map(([t, n]) => `<button data-action="eco-set" data-k="bodyTab" data-v="${t}" class="${t === cur[0] ? 'active' : ''}">${n}</button>`).join('')}</nav>` : '';
+  return { name: v.H.name, sub: `${v.H.pays}${v.dir ? ` · ${esc(v.dir.name)}` : ''}`, nav: nav + sub, body };
 }
 function ministryHtml(host) {
   for (const k in viewCache) delete viewCache[k];
@@ -107,7 +114,7 @@ function ministryHtml(host) {
 
 function bureauHtml(id) {
   if (id === 'construction') return constructionHtml();
-  if (id === 'governor' && ui.pages.governor === 'Agences' && HOUSE_PAGES[ui.bodySee] && bodyOpen(ui.bodySee)) return houseHtml(ui.bodySee);
+  if (id === 'agencies') return agenciesPageHtml();
   if (SECRETARIATS[id]) return ministryHtml(id);
   const b = BUREAUS.find(x => x.id === id);
   // Une institution : un dossier dont chaque section est une page (pas d'OPEX ni de CAPEX propres)
@@ -379,7 +386,7 @@ function governorSummary() {
     const v = viewOf('foreign').sections;
     html = SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
   }
-  return fiveHtml() + fiveWorksHtml() + bodiesHtml() + urgentMissionsHtml() + agencyCabinetHtml() + secretariesHtml() + bilansArchiveHtml() + registreHtml() + decisionsHtml() + functioningReportsHtml() + annualReportsHtml() + html;
+  return fiveHtml() + fiveWorksHtml() + urgentMissionsHtml() + agencyCabinetHtml() + secretariesHtml() + bilansArchiveHtml() + registreHtml() + decisionsHtml() + functioningReportsHtml() + annualReportsHtml() + html;
 }
 // Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
 function foundingStateHtml() {

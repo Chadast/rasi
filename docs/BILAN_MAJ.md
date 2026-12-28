@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · Les agences ont leur propre page, sous Institutions, comme les Districts : une vue d’ensemble, puis un onglet par agence ouverte.
 - 28/12/2026 · Le budget passe devant le conseil : chaque siège dit ce qu’il y gagne, dépose au plus un amendement, vous avez trois démarches, puis il vote chapitre par chapitre. Un chapitre refusé garde son montant de l’an dernier.
 - 28/12/2026 · La session budgétaire est refaite en sept pages : le reste du programme, les objectifs avec l’avant et l’après, les programmes, les quatre zones, les districts et leurs chefs, les comptes où vous fixez ce que chacun peut emprunter, puis le budget arrêté. Les bilans se lisent au Cabinet.
 - 28/12/2026 · Le ministère des Mines entre dans l’Industrie, avec ses carrières, ses mines et son argent ; la Prospection va à la Société des concessions dès qu’elle existe.

@@ -4,14 +4,14 @@
 // Les cinq autres existent déjà : participations, Office du logement, Office de construction, réserve stratégique, et l'ancienne centrale d'export, devenue Agence de commercialisation. État : state.bodies = { clé : { day, dir } }.
 
 const HOUSES_STATE = {
-  infra: { name: 'Société des infrastructures logistiques', pays: 'Routes, ports, eaux, fleuve', mins: ['works', 'transport'], host: 'works', env: ['infra'] },
-  conc: { name: 'Société des concessions', pays: 'Mines, prospection et lots concédés', mins: [], types: ['quarry', 'clayPit', 'ironMine', 'coalMine'], of: 'industry', host: 'industry', env: ['conc'] },
-  human: { name: 'Agence du capital humain', pays: 'Écoles, santé, étrangers', mins: ['school', 'health'], host: 'school', env: ['human'], types: ['refugeeCamp'] },
-  part: { name: 'Participations de l’État', pays: 'Entreprises publiques et parts', env: ['ent', 'acq'], see: ['La Veille économique', 'holdings'] },
-  office: { name: 'Office du logement', pays: 'Bourgs et logements', env: ['office'], see: ['L’Office', 'interior', 'Office du logement'] },
-  btp: { name: 'Office de construction', pays: 'Les chantiers qu’il bâtit lui-même', env: [], see: ['L’Office', 'works', 'Office de construction'] },
-  reserve: { name: 'Réserve stratégique', pays: 'Vivres, outils et matériaux de réserve', env: ['reserve'], see: ['La réserve', 'commerce', 'Réserve stratégique'] },
-  trade: { name: 'Agence de commercialisation', pays: 'Contrats de vente à l’étranger', env: [] },
+  infra: { name: 'Société des infrastructures logistiques', short: 'Infrastructures', pays: 'Routes, ports, eaux, fleuve', mins: ['works', 'transport'], host: 'works', env: ['infra'] },
+  conc: { name: 'Société des concessions', short: 'Concessions', pays: 'Mines, prospection et lots concédés', mins: [], types: ['quarry', 'clayPit', 'ironMine', 'coalMine'], of: 'industry', host: 'industry', env: ['conc'] },
+  human: { name: 'Agence du capital humain', short: 'Capital humain', pays: 'Écoles, santé, étrangers', mins: ['school', 'health'], host: 'school', env: ['human'], types: ['refugeeCamp'] },
+  part: { name: 'Participations de l’État', short: 'Participations', pays: 'Entreprises publiques et parts', env: ['ent', 'acq'], see: ['La Veille économique', 'holdings'] },
+  office: { name: 'Office du logement', short: 'Logement', pays: 'Bourgs et logements', env: ['office'], see: ['L’Office', 'interior', 'Office du logement'] },
+  btp: { name: 'Office de construction', short: 'Construction', pays: 'Les chantiers qu’il bâtit lui-même', env: [], see: ['L’Office', 'works', 'Office de construction'] },
+  reserve: { name: 'Réserve stratégique', short: 'Réserve', pays: 'Vivres, outils et matériaux de réserve', env: ['reserve'], see: ['La réserve', 'commerce', 'Réserve stratégique'] },
+  trade: { name: 'Agence de commercialisation', short: 'Commercialisation', pays: 'Contrats de vente à l’étranger', env: [] },
 };
 // Les pages qu'une agence reprend à un ministère dès qu'elle existe (Charles, 28 décembre 2026 : « des agences, pas des tableaux de bord ») : [ministère, direction, pages (toutes si vide), nom de l'onglet].
 // own : ses onglets à elle ; flat : chaque page reprise est un onglet
