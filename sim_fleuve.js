@@ -136,7 +136,7 @@ function waterPath(a, b) {
 }
 
 // ---------- L'agence : fondée une fois, elle ne ferme pas ----------
-function riverToll(v) { const a = riverAgency(); if (!a) { flow('quay', v); return; } a.cash += v; a.in.tolls = (a.in.tolls || 0) + v; a.tollM = (a.tollM || 0) + v; }
+function riverToll(v) { const a = riverAgency(); if (!a) { flow('quay', v); return; } a.cash += v; txn(a, 'dues', v); a.in.tolls = (a.in.tolls || 0) + v; a.tollM = (a.tollM || 0) + v; }
 function wayFound(level) {
   if (riverAgency()) return 'L’agence du fleuve existe déjà.';
   (state.agencies = state.agencies || []).push({ id: state.nextId++, kind: 'river', name: WATERWAY.name, ministry: 'transport', status: 'river', cash: 0, due: 0, spent: 0, in: { works: 0, keep: 0, tolls: 0 }, rounds: [], round: 0, credits: [], born: state.day, level, depth: 1, works: {}, month: Math.floor(state.day / 30.44) });
@@ -177,11 +177,11 @@ function waterwayWeek(a) {
     if (cuts && !w.open) { w.open = state.day; wayOpen(k); } if (w.items.every(it => it.done)) { w.st = 'done'; w.end = state.day; }
   }
   const lack = agencyProjects(a).reduce((t, p) => t + waySoon(p), 0) - wayPurse(a); if (lack > 1) { wayCall(a, lack); if (wayPurse(a) + 1 < agencyProjects(a).reduce((t, p) => t + waySoon(p), 0)) a.wait = a.wait || 'le compte Investissement ne suffit pas'; }
-  { const next = wayRuns().flatMap(([, w]) => w.items).filter(it => !it.p && !it.done).length, over = wayPurse(a) - agencyProjects(a).reduce((t, p) => t + waySoon(p), 0); if (wayRuns().length && over > 100000 && (!next || state.treasury < 0)) { const v = Math.min(a.cash, over); a.cash -= v; a.in.works -= v; state.treasury += v; } } // l'argent d'avance qui dort revient au Trésor
-  if (!wayRuns().length && wayPurse(a) > 1) { const v = Math.min(a.cash, wayPurse(a)); a.cash -= v; a.in.works -= v; state.treasury += v; } // les travaux finis, le reste revient au Trésor
+  { const next = wayRuns().flatMap(([, w]) => w.items).filter(it => !it.p && !it.done).length, over = wayPurse(a) - agencyProjects(a).reduce((t, p) => t + waySoon(p), 0); if (wayRuns().length && over > 100000 && (!next || state.treasury < 0)) { const v = Math.min(a.cash, over); a.cash -= v; txn(a, 'fundback', -v, '', 0, 'Trésor'); a.in.works -= v; state.treasury += v; } } // l'argent d'avance qui dort revient au Trésor
+  if (!wayRuns().length && wayPurse(a) > 1) { const v = Math.min(a.cash, wayPurse(a)); a.cash -= v; txn(a, 'fundback', -v, '', 0, 'Trésor'); a.in.works -= v; state.treasury += v; } // les travaux finis, le reste revient au Trésor
   wayShips(a); const m = Math.floor(state.day / 30.44); if (m !== a.month) { a.month = m; wayMonth(a); }
 }
-function wayCall(a, v) { v = Math.min(v, Math.max(0, spendableCapital() - (state.pendingCapital || 0))); if (!(v > 0.5)) return; a.cash += v; a.in.works += v; state.pendingCapital += v; }
+function wayCall(a, v) { v = Math.min(v, Math.max(0, spendableCapital() - (state.pendingCapital || 0))); if (!(v > 0.5)) return; a.cash += v; txn(a, 'fund', v, '', 0, 'Trésor'); a.in.works += v; state.pendingCapital += v; }
 // Un tronçon livré : quand tous ceux d'une case le sont, le canal s'y ouvre
 function waterwayDone(p) {
   const a = riverAgency(); if (!a || !['seaCanal', 'hillCanal'].includes(p.type)) return; const k = idx(p.x, p.y);
@@ -203,12 +203,12 @@ function dredgeSign(a) {
 }
 function wayMonth(a) {
   const W = WATERWAY, D = a.dredge; if (!D || D.until <= state.day || D.a && (!btpFirm(D.a) || !homeBtp(btpFirm(D.a)) && guestShut(btpFirm(D.a)))) dredgeSign(a);
-  const price = wayUpkeep() / 12 * a.dredge.k, need = W.staff + price, mine = () => Math.max(0, a.cash - wayPurse(a)), aid = Math.min(Math.max(0, need - mine()) * a.level, Math.max(0, spendable() - state.pendingSubsidies)); if (aid > 0.5) { a.cash += aid; a.in.keep += aid; state.pendingSubsidies += aid; }
-  const s = Math.min(W.staff, mine()); a.cash -= s; toHH('wages', s); const v = Math.min(price, mine()), b = a.dredge.a && btpFirm(a.dredge.a); a.cash -= v;
+  const price = wayUpkeep() / 12 * a.dredge.k, need = W.staff + price, mine = () => Math.max(0, a.cash - wayPurse(a)), aid = Math.min(Math.max(0, need - mine()) * a.level, Math.max(0, spendable() - state.pendingSubsidies)); if (aid > 0.5) { a.cash += aid; txn(a, 'fund', aid, '', 0, 'Trésor'); a.in.keep += aid; state.pendingSubsidies += aid; }
+  const s = Math.min(W.staff, mine()); a.cash -= s; txn(a, 'hq', -s); toHH('wages', s); const v = Math.min(price, mine()), b = a.dredge.a && btpFirm(a.dredge.a); a.cash -= v; txn(a, 'inputs', -v, '', 0, a.dredge.name);
   if (b) { const w = v * W.dredge.wages; b.cash += v - w; txn(b, 'sale', v, '', 0, 'dragage'); txn(b, 'wages', -w, '', 0, 'dragage'); b.btp.sales += v; b.btp.cost += w; b.btp.gain = (b.btp.gain || 0) + v - w; toHH('wages', w); } else toHH('wages', v);
   const r = price > 0 ? v / price : 1, was = a.depth; a.depth = clamp(r > 0.99 ? a.depth + W.mend : a.depth - W.silt * (1 - r), W.floor, 1); a.last = { tolls: a.tollM || 0, aid, staff: s, dredge: v, price }; a.tollM = 0;
   if (was >= 0.8 && a.depth < 0.8) addLog('Le fleuve s’envase : le dragage n’est plus payé en entier, et les chalands chargent moins.'); if (was >= W.close && a.depth < W.close && Object.keys(state.canals || {}).length) { addLog('Les canaux de mer sont bouchés par le sable : les navires n’entrent plus dans la lagune.'); pushEvent('waysilt', 0, 'Les canaux de mer sont bouchés : le dragage n’est pas payé.', goTo('transport', 'Agence du fleuve')); }
-  const extra = mine() - need * W.keepMonths; if (extra > 1) { a.cash -= extra; flow('dividends', extra); }
+  const extra = mine() - need * W.keepMonths; if (extra > 1) { a.cash -= extra; txn(a, 'div', -extra, '', 0, 'Trésor'); flow('dividends', extra); }
   if (a.level > 0 && !(a.portNext > state.day)) wayLanding(a);
 }
 // Un port de plus là où beaucoup de marchandises passent près de l'eau, loin des autres ports : l'agence le bâtit
@@ -263,5 +263,5 @@ function riverAgencyHtml() {
   const one = `<h3>${W.name}</h3><p>${W.text}</p>${w ? `<table class="grid even free lt"><tr><th>Ouvrage</th><th>Case</th><th>Bâtit</th><th>Avancement</th></tr>${w.items.map(it => { const p = pr(it), b = p && btpBySite(p); return `<tr><td>${p ? `<a href="#" class="lk" data-action="open-project" data-id="${p.id}">${PROJECTS[it.type].name}</a>` : PROJECTS[it.type].name}</td><td>${cityName(it)}</td><td>${b ? esc(b.name) : p && (p.tender || p.await) ? 'appel d’offres' : it.done ? '—' : p ? 'l’agence' : '—'}</td><td>${it.fail ? `<span class="warn">${esc(it.fail)}</span>` : it.done ? 'fini' : p ? `${fmtP((p.progress || 0) * 100)} %${(p.blockers || []).length ? ` <small class="warn">${esc(p.blockers[0].split(' : ')[0].split(' (')[0])}</small>` : ''}` : it.late && !w.open ? 'après les canaux' : 'à venir'}</td></tr>`; }).join('')}</table>` : `<p>${g ? button('way-sign', `Tout confier à ${esc(g.name)}`, `data-k="${k}" data-f="${g.id}" class="small"`) + ' ' : ''}${button('way-sign', 'Passer par des appels d’offres', `data-k="${k}" class="small"`)}</p>${busy ? '<p class="sub">Un travail est déjà en cours : celui-ci irait en même temps, et l’État paierait les deux.</p>' : ''}`}${a.wait && w && w.st === 'run' ? `<p class="warn">L’agence attend : ${lowerFirst(esc(a.wait)).replace(/\.$/, '')}.</p>` : ''}`;
   const keep = `<h3>L’entretien</h3><table>${row('Dragueur', D ? `${esc(D.name)}, jusqu’au ${shortDate(D.until)}` : 'marché le mois prochain')}${D ? row('Dragage, le mois dernier', `${eN(L.dredge)} <small>sur ${eN(L.price)} demandés</small>`) : ''}${row('Bureau de l’agence', `${eN(L.staff)} par mois`)}${row('L’État paie ce qui manque', [[0, 'Rien'], [0.5, 'La moitié'], [1, 'Tout']].map(([v, t]) => button('way-level', t, `data-v="${v}" class="small ${a.level === v ? 'active' : ''}"`)).join(' '))}</table><p class="sub">Sans dragage, la vase revient : les chalands chargent moins, puis les navires n’entrent plus dans les canaux.</p>`;
   const sea = `<h3>La lagune</h3><table>${row('Navires dans la lagune', C.length ? `ouverte par ${C.map(cellName).join(' et ')}` : Object.keys(state.canals).length && a.depth < WATERWAY.close ? '<span class="warn">canaux bouchés par le sable</span>' : 'pas encore de canal de mer')}${row('Ports à l’abri', calm.length ? `${calm.map(P => esc(depotById(P.depotId).name)).join(', ')} <small>(débit +${pc(WATERWAY.calm.gain)})</small>` : 'aucun')}${row('Péages', `${fmt(WATERWAY.toll.hill)} la tonne dans la colline, ${fmt(WATERWAY.toll.ship)} pour un navire à l’abri`)}</table>`;
-  return H + finSplit(works + keep, one + sea, 'half');
+  return agTabs('Fleuve et travaux') + (ui.agTab === 'cash' ? cashBookHtml(a) : H + finSplit(works + keep, one + sea, 'half'));
 }

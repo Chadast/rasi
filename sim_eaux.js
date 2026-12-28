@@ -72,13 +72,13 @@ function waterNew(w) { for (const i of w.cells) { const c = state.cells[i]; if (
 
 // ---------- L'argent : les familles paient sur leur poste logement, puis l'entretien, puis les associés ----------
 const waterBill = w => waterFamilies(w) * w.price * w.cond / WEEKS_PER_MONTH;
-function waterPay(budget) { const W = waterCos(), due = W.reduce((t, w) => t + waterBill(w), 0), v = Math.min(budget, due); if (!(v > 0)) return 0; for (const w of W) { const q = v * waterBill(w) / due; w.cash += q; w.in.fees += q; w.feesM = (w.feesM || 0) + q; } return v; }
+function waterPay(budget) { const W = waterCos(), due = W.reduce((t, w) => t + waterBill(w), 0), v = Math.min(budget, due); if (!(v > 0)) return 0; for (const w of W) { const q = v * waterBill(w) / due; w.cash += q; txn(w, 'families', q, '', 0, 'les familles'); w.in.fees += q; w.feesM = (w.feesM || 0) + q; } return v; }
 function watersMonth() {
   const K = PROG.eaux, worn = (o, need, paid) => { o = need > 0 && paid < need - 0.01 ? o - K.leak * (1 - paid / need) : o + K.mend; return clamp(o, 0.2, 1); };
   for (const w of waterCos()) {
-    const up = w.open ? w.value * waterUp(w.open) / 12 : 0, v = Math.min(up, Math.max(0, w.cash - agencyLeft(w))); if (v > 0) { w.cash -= v; toHH('wages', v); w.paid.up += v; } w.upM = v; const was = w.cond; w.cond = worn(w.cond, up, v); if (was >= 0.8 && w.cond < 0.8) addLog(`${w.name} : l’entretien n’est plus payé, le réseau fuit. Les fièvres reviennent.`);
+    const up = w.open ? w.value * waterUp(w.open) / 12 : 0, v = Math.min(up, Math.max(0, w.cash - agencyLeft(w))); if (v > 0) { w.cash -= v; txn(w, 'inputs', -v, '', 0, 'entretien du réseau'); toHH('wages', v); w.paid.up += v; } w.upM = v; const was = w.cond; w.cond = worn(w.cond, up, v); if (was >= 0.8 && w.cond < 0.8) addLog(`${w.name} : l’entretien n’est plus payé, le réseau fuit. Les fièvres reviennent.`);
     w.lastFees = w.feesM || 0; w.feesM = 0; waterNew(w); if (gameDate().getUTCMonth() === 0) waterPrice(w); const free = w.cash - agencyLeft(w) - up * K.keep; w.lastDiv = 0; if (w.st !== 'run' || free < 50) continue;
-    const S = w.share, a = btpFirm(w.a), part = k => free * S[k] / Math.max(1e-9, S.firm + S.state + S.land); w.cash -= free; w.lastDiv = free; let st = part('state'); if (a) { a.cash += part('firm'); txn(a, 'subs', part('firm'), '', 0, 'concession d’eau'); a.btp.sales += part('firm'); w.paid.firm += part('firm'); } else st += part('firm');
+    const S = w.share, a = btpFirm(w.a), part = k => free * S[k] / Math.max(1e-9, S.firm + S.state + S.land); w.cash -= free; txn(w, 'div', -free, '', 0, 'ses associés'); w.lastDiv = free; let st = part('state'); if (a) { a.cash += part('firm'); txn(a, 'subs', part('firm'), '', 0, 'concession d’eau'); a.btp.sales += part('firm'); w.paid.firm += part('firm'); } else st += part('firm');
     if (S.land > 0) { const all = Object.values(w.d).reduce((t, n) => t + n, 0); for (const id in w.d) { const d = districtById(Number(id)), q = part('land') * w.d[id] / all; if (d) districtCredit(d, 'rents', q); else st += q; } w.paid.land += part('land'); } if (st > 0) { flow('dividends', st); w.paid.state += st; }
   }
   // Les conduites que l'État a bâties seul vieillissent aussi : il en paie l'entretien

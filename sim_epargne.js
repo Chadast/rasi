@@ -156,7 +156,7 @@ function officeRepay() {
   const o = housingOffice(), K = PATRONS.ep.office; if (!o) return; bondsMonth(o); sciMonth(o); const late = (o.bonds || []).reduce((t, b) => t + (b.late || 0), 0); if (!(o.loans || []).length) { o.lateDue = late < 1 ? 0 : late; return; }
   for (const l of o.loans) {
     const i = l.bal * K.rate / 12 + (l.late || 0), age = (state.day - l.day) / 30.44, n = K.years * 12 - K.grace, pay = age > K.grace ? Math.max(0, privateMonthlyPayment(l.of, K.rate, n) - l.bal * K.rate / 12) : 0;
-    const a = Math.min(i, Math.max(0, o.cash)); o.cash -= a; state.debt.reserve += a; poolEarn('office', a); l.late = i - a; const b = Math.min(l.bal, pay, Math.max(0, o.cash)); o.cash -= b; state.debt.reserve += b; l.bal -= b; o.paidBack = (o.paidBack || 0) + a + b;
+    const a = Math.min(i, Math.max(0, o.cash)); o.cash -= a; txn(o, 'interest', -a, '', 0, 'Épargne populaire'); state.debt.reserve += a; poolEarn('office', a); l.late = i - a; const b = Math.min(l.bal, pay, Math.max(0, o.cash)); o.cash -= b; txn(o, 'repay', -b, '', 0, 'Épargne populaire'); state.debt.reserve += b; l.bal -= b; o.paidBack = (o.paidBack || 0) + a + b;
   }
   o.loans = o.loans.filter(l => l.bal > 0.5); o.lateDue = o.loans.reduce((t, l) => t + (l.late || 0), 0) + late; if (o.lateDue < 1) o.lateDue = 0;
 }

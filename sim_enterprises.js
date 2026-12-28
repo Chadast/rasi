@@ -755,7 +755,7 @@ function publicEntities() {
   return out;
 }
 const worksHolders = () => [...btpAll(), ...ateliers().filter(z => z.local && !z.ei)]; // entreprises de travaux et ateliers du pays
-const bookHolders = () => [...plHolders().map(x => x[1]), ...(state.firms || []).filter(x => !x.closed), ...worksHolders()];
+const bookHolders = () => [...plHolders().map(x => x[1]), ...(state.firms || []).filter(x => !x.closed), ...worksHolders(), ...agencies().filter(a => agencyLive(a) || ['river', 'water'].includes(a.kind) || Math.abs(a.cash || 0) > 0.5)]; // et les agences (28 décembre 2026)
 const bookOf = (e, before = e.cash) => e.cashBook || (e.cashBook = { L: [], hist: [], at: before, sum: 0 });
 // À appeler juste après le mouvement de caisse
 function txn(e, k, v, g = '', q = 0, w = '') {

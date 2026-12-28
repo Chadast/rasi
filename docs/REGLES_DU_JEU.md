@@ -2485,3 +2485,7 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 ## La loi dans les pièces du conseil (28 décembre 2026)
 
 Au parapheur, un vœu, une lettre ou un avis du conseil montre d'abord la loi : son nom, puis chaque article touché, avec ce qu'il dit aujourd'hui et ce qui est demandé (`out.law`, `sim_parapheur.js` ; `pfPageHtml`, `ui_parapheur.js`). Le vœu porte le nom de la loi dans son titre. « Lire la loi » ouvre Conseil › Lois sur elle.
+
+## Le livre de caisse des agences (28 décembre 2026)
+
+L'Office du logement, les agences de programme, l'Agence du fleuve et les compagnies des eaux tiennent le même livre de caisse que les entreprises (`bookHolders`, `txn`, `cashBookHtml`). Natures ajoutées : versé par le Trésor (`fund`), rendu au Trésor (`fundback`), payé par les familles (`families`), argent des associés (`mates`), personnel de ses bâtiments (`staffed`), prêté aux entreprises et rendu (`lent`, `lentback`). Le relevé commence à la mise à jour : les mois d'avant n'ont pas été inscrits. L'Épargne populaire et la réserve stratégique n'en ont pas : l'une a son compte de résultat, l'autre dépense sur le Trésor.

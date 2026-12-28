@@ -1235,7 +1235,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', ['@fn:intSummary']]]],
     ['Population et statistiques', [['Groupes', ['@fn:popGroups']], ['Démographie', ['@fn:demography']], ['Répartition des habitants', ['@fn:residence']]]],
     ['Logement', [['Logement', ['@fn:housingStats']]]],
-    ['Office du logement', [['Programme de l’année', ['@fn:officePlan']], ['Calendrier et fournisseurs', ['@fn:officeCal']], ['Actifs', ['@fn:officeAssets']], ['Bilan et dettes', ['@fn:officeDebts']], ['Maisons et comptes', ['@fn:housingOffice']]]],
+    ['Office du logement', [['Programme de l’année', ['@fn:officePlan']], ['Calendrier et fournisseurs', ['@fn:officeCal']], ['Actifs', ['@fn:officeAssets']], ['Bilan et dettes', ['@fn:officeDebts']], ['Flux financiers', ['@fn:officeFlow']], ['Terrains et caisse', ['@fn:housingOffice']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Camps', ['@fn:camps']]]],
     ['Police', [['Les faits et les agents', ['@fn:policePage']], ['Affaire par affaire', ['@fn:policeCases']]]],
     ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']]]],
