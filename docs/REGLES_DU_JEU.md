@@ -2431,3 +2431,11 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 ## Les actifs de l’Office du logement (28 décembre 2026)
 
 - Page « Actifs » (`officeAssetsHtml`) : une ligne par société commune, une ligne par lieu pour les maisons ordinaires et pour le bois refait en briques, avec les maisons finies et à finir, la valeur de sa part et ce qu’elle rapporte par mois. Les maisons payées par les familles y restent, sans valeur. Page « Bilan et dettes » : `officeAssetsHtml(true)`.
+
+## Les fiches et les comptes des entreprises de travaux (28 décembre 2026)
+
+- Fiche : `ui.enterprise = 'works:<id>'` (`worksSheetHtml`), ouverte par `worksLink(a)` (action `works-firm`) ; quatre onglets. La liste (`worksFirmsHtml`) prend toute la largeur.
+- Comptes (`worksStatement`, `worksPicture`) : la photo d’ouverture `x.fy.O`, les mouvements par activité `x.fy.K` (`worksKind`, `txn`), le bilan du jour. Un marché compte à son avancement (`siteRun` : dépensé sur devis) : fait et pas encore payé, il est à l’actif ; payé et pas encore fait, il est dû. À la livraison (`worksClosed`), la part du prix qu’elle avançait passe aux placements.
+- Trois activités : travaux, atelier et usines, placements ; puis frais fixes, usure, intérêts, impôt. Les bons de chantier ne comptent qu’une fois. Les comptes de sa maison d’origine se lisent à part.
+- `bookSite` dit si un achat de la bourse va à un stock de chantier (travaux) ou à l’atelier.
+- Migration 133 : l’exercice repart du jour du chargement, les années closes d’avant sont effacées.

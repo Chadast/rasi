@@ -1240,7 +1240,7 @@ function portHoldWeek() {
       const w = Math.floor((state.day - H[k].since) / 7) - PORT_FEES.storageFreeWeeks;
       if (w > 0) { // une semaine de droit
         const fee = q * GOODS[g].tons * PORT_FEES.storagePerTWeek;
-        entCost(acct, 'transport', fee); holdSink(P.depotId, fee); H[k].fees += fee;
+        bookSite = z; entCost(acct, 'transport', fee); bookSite = null; holdSink(P.depotId, fee); H[k].fees += fee;
         state.portFees = (state.portFees || 0) + fee;
       }
       if (state.day - H[k].since >= PORT_FEES.liquidateWeeks * 7) { // saisie et liquidation

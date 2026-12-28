@@ -510,7 +510,7 @@ function contractWeek(p) {
     }
     if (p.btpStep === 1 && !contractPay(p, 1)) return;
     const cut = fullPrice(p) * Math.min(BTP.lateMax, late * BTP.latePerDay); if (p.btpStep === 2 && !contractPay(p, 2, cut)) return;
-    subEnd(p, late, cut); B.penalties += cut * (p.btpPrice || 0) / Math.max(1, fullPrice(p)); p.btpCut = cut; { const g = p.via && btpFirm(p.via); if (g) { g.btp.done++; if (late <= 0) g.btp.onTime++; } } contractEnd(p); p.btpClosed = true; lotEnd(p); return;
+    subEnd(p, late, cut); B.penalties += cut * (p.btpPrice || 0) / Math.max(1, fullPrice(p)); p.btpCut = cut; { const g = p.via && btpFirm(p.via); if (g) { g.btp.done++; if (late <= 0) g.btp.onTime++; } } worksClosed(p, cut); contractEnd(p); p.btpClosed = true; lotEnd(p); return;
   }
   // Un chantier que l'entreprise ne peut plus payer revient à son client : ce qui est bâti reste, le contrat s'arrête
   const run = p.type === 'road' ? p.segments.map(projectById).some(s => s && s.working) : p.working; p.btpStill = run ? 0 : (p.btpStill || 0) + 1;

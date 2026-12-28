@@ -153,7 +153,7 @@ function homeUnite(a, b) {
   const A = a.btp, B = b.btp; for (const k of ['done', 'onTime', 'sales', 'cost', 'penalties', 'subs', 'small', 'gain', 'shared', 'interest', 'bonsAll', 'divIn', 'dropped']) if (B[k]) A[k] = (A[k] || 0) + B[k];
   const max = homeTechMax(a) + homeTechMax(b), was = a.name; A.cls = Math.min(BTP.sizes.length - 1, Math.max(A.cls, B.cls) + 1); a.extra = Math.max(0, max - 1 - A.cls); btpTechs(a).home += btpTechs(b).home;
   const pa = patronById(a.boss), pb = patronById(b.boss), last = p => p ? p.L.name.split(' ').slice(1).join(' ') || p.L.name : ''; if (pb) pb.atelier = a.id; a.name = a.merged || !pa || !pb || last(pa) === last(pb) ? a.name : `Travaux ${last(pa)} et ${last(pb)}`; a.merged = (a.merged || 0) + 1;
-  for (const k of Object.keys(state.duos || {})) if (k.startsWith(b.id + '+')) delete state.duos[k]; state.btpGuests = state.btpGuests.filter(x => x !== b); if (ui.worksFirm === b.id) ui.worksFirm = a.id; updateLabor();
+  for (const k of Object.keys(state.duos || {})) if (k.startsWith(b.id + '+')) delete state.duos[k]; state.btpGuests = state.btpGuests.filter(x => x !== b); if (ui.enterprise === 'works:' + b.id) ui.enterprise = 'works:' + a.id; updateLabor();
   addLog(`${was} et ${b.name} fusionnent : elles possédaient déjà ${fmt(n)} biens ensemble. ${a.name} suit ${fmt(homeTechMax(a) * BTP.sitesPerT)} chantiers au plus, et prend des ouvrages ${isFinite(btpMax(a)) ? `jusqu’à ${fmt(btpMax(a))}` : 'de toute taille'}. ${pb ? `${pb.L.name} garde ${fmtP(sh.filter(h => h.k === 'p:' + b.boss).reduce((t, h) => t + h.s, 0) * 100)} %.` : ''}`);
   homeEvent(a, `${was} et ${b.name} n’en font plus qu’une`);
 }

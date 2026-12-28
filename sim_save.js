@@ -443,6 +443,11 @@ function migrateMachines() {
   for (const o of state.orders || []) { if (o.status !== 'open' || !o.product || !o.product.startsWith('m:')) continue; const m = machineOf(o.product.slice(2)), z = m && old[m.cls]; if (!z) continue; const f = MACHINES[o.product.slice(2)][3] || 1; o.recipe = { materials: { ...m.materials, iron: z.iron * f, tools: z.tools * f }, Q: (z.Q + 2 * MACHINE_CLASSES[m.cls].T) * f }; }
   addLog('Machines : presses, manèges et voies coûtent deux fois plus cher, la grosse mécanique trois fois, la vapeur cinq fois, surtout en fer et en outils. Les commandes déjà signées gardent leur prix. Au palier 5 de son métier, un site à feu passe désormais au charbon minéral et n’en revient que s’il manque.');
 }
+// Version 133 (28 décembre 2026) : les comptes des entreprises de travaux et des ateliers se tiennent à l'avancement ; les anciens étaient faux, l'exercice repart de ce jour
+function migrateWorksBooks() {
+  for (const x of worksHolders()) { delete x.years; x.fy = worksOpenFy(x); }
+  if (worksHolders().length) addLog('Comptes des entreprises de travaux et des ateliers : ils comptent maintenant un chantier à son avancement, et séparent travaux, atelier et placements. Les anciens étaient faux : l’exercice repart d’aujourd’hui.');
+}
 // Version 132 (27 décembre 2026) : les licences disparaissent, la loi sur les importations les remplace ; une partie en cours garde ce qu'elle pouvait faire (concession permise, dérogations d'office)
 function migrateImportLaw() {
   const F = (state.foundings || {}).commerce, C = state.council, old = 'commerce.imports'; if (F && F.choices) { delete F.choices.imports; F.choices.monopole = 'concession'; F.choices.derogations = 'office'; }
@@ -590,7 +595,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 132; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 133; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -686,6 +691,7 @@ function applyState(s) {
   if (fromVersion < 130) migrateFinanceurs();
   if (fromVersion < 131) migrateImports();
   if (fromVersion < 132) migrateImportLaw();
+  if (fromVersion < 133) migrateWorksBooks();
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();

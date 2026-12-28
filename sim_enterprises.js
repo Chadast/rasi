@@ -505,31 +505,82 @@ const FIRM_PL = [['Ventes', ['sale', 'penaltiesIn']], ['Chantiers de ses clients
   ['Usure des outils', ['wear']], ['Pénalités', ['penalties']], ['Avec ses associés de consortium', ['shared']], ['Redevances et droits', ['royalty', 'rights']], ['Indemnité des terres', ['land']]];
 const FIRM_YEARS = 3; // exercices clos gardés
 const firmSiteNet = f => { const g = siteWorth(f); return g * Math.max(0.1, 1 - Math.max(0, state.day - (f.openDay || 0)) / 365 / ACCOUNTING.siteLifeYears); };
-const worksHeld = x => x.btp && !x.btp.shop ? btpHeld(x) : 0, worksBons = x => (x.bons || []).reduce((t, b) => t + b.v, 0), homeDebt = x => (x.home && !x.guest ? x.home.top || 0 : 0) + (x.mother || 0);
+const isWorks = x => !!x.wage && !x.type, worksBons = x => (x.bons || []).reduce((t, b) => t + b.v, 0), homeDebt = x => (x.home && !x.guest ? x.home.top || 0 : 0) + (x.mother || 0);
 function firmOpen(x) { // la photo d'ouverture : une partie antérieure, ou le 1er janvier
-  if (x.wage && !x.type) return { from: state.day, T: {}, cash: x.cash, loan: (x.loan || 0) + homeDebt(x), notes: notesOf(x) + worksBons(x), held: worksHeld(x), stock: firmStock(x), net: worksPlant(x), gross: worksPlant(x), parts: worksParts(x) };
+  if (isWorks(x)) return worksOpenFy(x);
   const f = siteOfFirm(x), w = state.projects.filter(p => p.firmId === x.id && p.private && p.status === 'active').reduce((t, p) => t + (p.spent || 0), 0);
   return { from: state.day, T: {}, cash: x.cash, loan: x.loan || 0, notes: notesOf(x), stock: firmStock(x), net: (f ? firmSiteNet(f) : 0) + w, gross: (f ? siteWorth(f) : 0) + w,
     parts: liveFirms().reduce((t, z) => t + (z.sh || []).filter(h => h.k === 'f:' + x.id).reduce((s, h) => s + (h.cost || 0), 0), 0) };
 }
-// Les murs d'une entreprise de travaux : son hall ; ses parts : maisons, sociétés communes et concessions qu'elle a payées
-const worksPlant = x => (x.level || 0) > 0 && x.depotId ? (x.level || 1) * ATELIERS.levelCost : 0;
-const worksParts = a => founderClaims(a).reduce((t, c) => t + c.v, 0) + liveFirms().reduce((t, x) => t + (x.sh || []).filter(h => h.k === 'a:' + a.id).reduce((s, h) => s + (h.cost || 0), 0), 0);
-const firmStock = x => x.wage && !x.type ? worksSites(x).reduce((t, z) => t + Object.values(z.paidCost || {}).reduce((s, v) => s + v, 0), 0) + state.ships.filter(s => s.owner === 'works:' + x.id && s.status !== 'done').reduce((t, s) => t + s.qty * (s.unitCost || marketPrice(s.good)), 0) : Object.entries(x.unsold || {}).reduce((t, [g, q]) => t + stockWorth(x, g, q), 0);
+// ---------- Les comptes d'une entreprise de travaux ou d'un atelier (28 décembre 2026, méthode validée par l'auteur) : trois activités, travaux, atelier et placements ----------
+// Un marché se compte à l'avancement (dépensé sur devis) : ce qui est fait et pas encore payé est à elle ; ce qui est payé et pas encore fait, elle le doit. La part du prix
+// qu'elle avance (btpShare) devient un placement à la livraison. Un chantier sans prix (places de marché) est bâti pour elle, au coût.
+const costSum = o => Object.values(o || {}).reduce((t, v) => t + Math.max(0, v || 0), 0);
+const siteRun = p => p.status === 'done' ? 1 : (p.btpSpent || 0) / Math.max(1, p.btpEst || 0, p.btpSpent || 0);
+const siteDue = p => (p.btpPrice > 0 ? p.btpPrice * siteRun(p) : p.btpSpent || 0) - (p.btpPaid || 0);
+const bookSites = a => state.projects.filter(p => p.btp === a.id && !p.btpClosed && p.type !== 'segment' && ['active', 'done'].includes(p.status) && p.btpPaid !== undefined);
+const orderDue = o => o.price * Math.min(1, (o.done || 0) / Math.max(1, o.qty)) - (o.paid || 0);
+// Ses placements : maisons et places de marché payées à crédit, bourgs en cours, parts de sociétés, compagnies des eaux, programmes, entrepôts
+function worksParts(a) {
+  const k = 'a:' + a.id, o = housingOffice(), done = L => 1 - (L.done || 0) / Math.max(1, L.n), life = ACCOUNTING.siteLifeYears * 365, out = { homes: founderClaims(a).reduce((t, c) => t + c.v, 0), firms: 0, other: waterHeld(a) + progHeld(a) };
+  for (const L of o ? o.lots || [] : []) { if (!lotLive(L)) continue; for (const f of L.fs || []) if (f.k === k) out.homes += f.v * done(L); if (L.a === a.id && L.town) out.homes += (L.e || 0) * (L.townCost || 0) * done(L); }
+  for (const x of liveFirms()) for (const h of x.sh || []) if (h.k === k) out.firms += h.cost || 0;
+  for (const b of storages()) { const h = b.by.find(z => z.k === k); if (!h) continue; if (b.depot) out.other += h.bal || 0; else { const p = projectById(b.p); out.other += b.lead === a.id ? (p ? p.spent || 0 : 0) - b.by.filter(z => z !== h).reduce((t, z) => t + (z.bal || 0), 0) : h.bal || 0; } }
+  for (const S of state.worksStores || []) { const h = S.by.find(z => z.a === a.id); if (!h || !(h.s > 0)) continue; const p = projectById(S.p), lead = !S.depot && p && p.firmId === a.firmId; out.other += lead ? (p.spent || 0) - S.cost * (1 - h.s) : S.cost * h.s * Math.max(0, 1 - (S.open ? (state.day - S.open) / life : 0)); }
+  return out;
+}
+function worksPicture(x) {
+  const P = x.btp && !x.btp.shop ? bookSites(x) : [], V = state.projects.filter(p => p.via === x.id && !p.btpClosed).map(p => (p.viaGap || 0) * siteRun(p) - (p.viaPaid || 0)), D = [...P.map(siteDue), ...V], O = (state.orders || []).filter(o => o.atelier === x.id && o.status === 'open').map(orderDue), pos = L => L.reduce((t, v) => t + Math.max(0, v), 0), neg = L => L.reduce((t, v) => t + Math.max(0, -v), 0);
+  const shed = (x.level || 0) > 0 && x.depotId ? x.level * (x.local ? ATELIERS.local.levelCost : ATELIERS.levelCost) : 0, F = (x.plants || []).map(facilityById).filter(f => f && !f.ruin), W = state.projects.filter(p => p.private && !p.storage && p.firmId === x.firmId && x.firmId && p.status === 'active' && !(state.worksStores || []).some(S => S.p === p.id)).reduce((t, p) => t + (p.spent || 0), 0), z = centralSites().find(z => z.atelier === x.id && !z.works);
+  return { cash: x.cash, due: pos(D), ahead: neg(D), dueShop: pos(O), aheadShop: neg(O), stock: worksSites(x).reduce((t, z) => t + costSum(z.paidCost), 0) + state.ships.filter(s => s.owner === 'works:' + x.id && s.status !== 'done').reduce((t, s) => t + s.qty * (s.unitCost || marketPrice(s.good)), 0), stockShop: z ? costSum(z.paidCost) : 0,
+    ...worksParts(x), mine: state.projects.filter(p => p.btpGroup && !p.btpSettled).reduce((t, p) => t + p.btpGroup.filter(g => g.a === x.id).reduce((s, g) => s + g.put, 0), 0), mates: P.reduce((t, p) => t + (p.btpSettled ? 0 : p.btpPut || 0), 0),
+    net: shed + F.reduce((t, f) => t + firmSiteNet(f), 0) + W, gross: shed + F.reduce((t, f) => t + siteWorth(f), 0) + W, bons: worksBons(x), notes: notesOf(x), house: homeDebt(x), loan: x.loan || 0 };
+}
+const worksOpenFy = x => ({ from: state.day, T: {}, K: {}, O: worksPicture(x) });
+// La nature d'un mouvement de caisse, activité par activité : w travaux, s atelier et ses usines, p placements, f frais fixes, m argent et prêts
+let bookSite = null; // le site dont on inscrit le mouvement (bourse, quai) : un stock de chantier est aux travaux, le reste à l'atelier
+function worksKind(k, w, g) {
+  const site = bookSite && bookSite.works ? 'w' : 's';
+  if (k === 'sale') return ['commande', 'charrettes'].includes(w) ? 's.sale' : g ? site + '.goods' : 'w.sale';
+  if (k === 'wages') return /^technicien/.test(w) ? 'f.wages' : ['ouvriers étrangers', 'voyage des ouvriers', 'dockers'].includes(w) ? 'w.men' : 's.wages';
+  if (['idle', 'boss', 'hq', 'care'].includes(k)) return 'f.wages';
+  if (k === 'site' || k === 'import' || k === 'quay' || k === 'land' || k === 'penaltiesIn') return { site: 'w.site', import: 'w.goods', quay: 'w.haul', land: 'w.haul', penaltiesIn: 'w.pen' }[k];
+  if (k === 'penalties') return w ? 'w.pen' : 's.pen';
+  if (k === 'inputs' || k === 'buy') return site + '.goods'; if (['transport', 'cabotage', 'tolls', 'demurrage'].includes(k)) return site + '.haul'; if (k === 'rent') return 'w.haul'; if (k === 'wear') return 's.wear';
+  if (k === 'shared') return /entrepôt/.test(w) ? 'p.move' : 'w.shared'; if (k === 'rentIn' || k === 'subs') return 'p.in'; if (k === 'put') return 'p.move'; if (k === 'capex') return /\(loué\)$|^Entrepôt de chantier/.test(w) ? 'p.move' : 'm.capex';
+  return ['recap', 'sister'].includes(k) ? 'm.cap' : ['div', 'back'].includes(k) ? 'm.div' : ['loan', 'repay'].includes(k) ? 'm.loan' : k === 'interest' ? 'm.interest' : k === 'tax' ? 'm.tax' : 'm.other';
+}
+// Un marché se ferme : la part du prix qu'elle avançait passe aux placements, et la pénalité se lit à part
+function worksClosed(p, cut) { const a = btpBySite(p), K = a && a.fy && a.fy.K; if (!K) return; K.moved = (K.moved || 0) + (p.btpPrice > 0 ? p.btpPrice * (1 - (p.btpShare ?? 1)) : p.btpSpent || 0); const c = cut * (p.btpPrice || 0) / Math.max(1, fullPrice(p)); K.cut = (K.cut || 0) + c; }
+function worksStatement(x) {
+  if (!x.fy || !x.fy.K) x.fy = worksOpenFy(x); const F = x.fy, O = F.O, K = F.K, N = worksPicture(x), k = n => K[n] || 0, d = n => (N[n] || 0) - (O[n] || 0), life = ACCOUNTING.siteLifeYears * 365;
+  const gross = O.gross - k('m.capex'), amort = Math.max(0, Math.min(O.net - k('m.capex'), gross / life * (state.day - F.from))), net = Math.max(0, O.net - k('m.capex') - amort), parts = N.homes + N.firms + N.other, parts0 = O.homes + O.firms + O.other;
+  const secs = [
+    { n: 'Travaux', L: [['Marchés, à l’avancement', k('w.sale') + d('due') - d('ahead') + k('moved') + k('cut')], ['Dépensé sur les chantiers', k('w.site')], ['Matériaux achetés, stock déduit', k('w.goods') + d('stock')], ['Ouvriers venus de chez elle', k('w.men')], ['Quai, transport et loyers', k('w.haul')], ['Part des associés de consortium', k('w.shared') - d('mates') + d('mine')], ['Pénalités', k('w.pen') - k('cut')]] },
+    { n: 'Atelier et usines', L: [['Machines et réparations vendues', k('s.sale') + d('dueShop') - d('aheadShop')], ['Matières, stock déduit', k('s.goods') + d('stockShop')], ['Salaires', k('s.wages')], ['Transport', k('s.haul')], ['Usure des outils', k('s.wear')], ['Pénalités', k('s.pen')]] },
+    { n: 'Placements', L: [['Mensualités, loyers et dividendes', k('p.in')], ['Gain sur ses parts', k('p.move') + parts - parts0 - k('moved')]] }].map(s => ({ ...s, v: s.L.reduce((t, l) => t + l[1], 0) }));
+  const act = secs.reduce((t, s) => t + s.v, 0), capIn = k('m.cap'), paid = -k('m.div'), have = [['Caisse', Math.max(0, N.cash)], ['Travaux faits, pas encore payés', N.due + N.dueShop], ['Matériaux, sur place et en mer', N.stock + N.stockShop], ['Maisons et places de marché', N.homes], ['Parts de sociétés', N.firms], ['Eaux, entrepôts et programmes', N.other], ['Avancé à des consortiums', N.mine], ['Hall et usines, usure déduite', net]];
+  const owe = [['Avances des clients, pas encore bâties', N.ahead + N.aheadShop], ['Avancé par ses associés', N.mates], ['Bons de chantier', N.bons], ['Obligations', N.notes], ['Avance de sa maison d’origine', N.house], ['Prêts', N.loan], ['Découvert', Math.max(0, -N.cash)]], sum = L => L.reduce((t, l) => t + l[1], 0), total = sum(have), debt = sum(owe), equity = total - debt;
+  const open = O.net + O.due + O.dueShop + O.stock + O.stockShop + parts0 + O.mine + O.cash - O.ahead - O.aheadShop - O.mates - O.bons - O.notes - O.house - O.loan, result = equity - open - capIn + paid, fixed = k('f.wages'), interest = k('m.interest'), tax = k('m.tax'), other = result - (act + fixed - amort + interest + tax);
+  const h = x.home, home = h ? { n: x.origin, sales: h.months.filter(m => m.day >= F.from).reduce((t, m) => t + m.s, 0), res: h.months.filter(m => m.day >= F.from).reduce((t, m) => t + m.r, 0), cash: h.cash } : null;
+  return { from: F.from, W: true, secs, act, fixed, amort, interest, tax, other, result, capIn, paid, have, owe, total, debt, equity, open, home, sales: secs[0].L[0][1] + secs[1].L[0][1], cash: x.cash, net, gross, pic: N };
+}
+const firmStock = x => Object.entries(x.unsold || {}).reduce((t, [g, q]) => t + stockWorth(x, g, q), 0);
 function firmStatement(x) {
-  const O = x.fy || (x.fy = firmOpen(x)), T = O.T, v = ks => ks.reduce((t, k) => t + (T[k] || 0), 0), W = !!x.wage && !x.type, f = W ? null : siteOfFirm(x), stock = firmStock(x), capex = -v(['capex']), parts = Math.max(0, O.parts - v(['put']));
-  const dotIn = f && O.net + capex < siteWorth(f) * 0.1 ? firmSiteNet(f) : 0, gross = O.gross + capex + (dotIn ? siteWorth(f) : 0), amort = f || W && gross > 0 ? Math.min(O.net + capex + dotIn, gross / ACCOUNTING.siteLifeYears * (state.day - O.from) / 365) : 0, net = Math.max(0, O.net + capex + dotIn - amort);
-  const lines = FIRM_PL.map(([l, ks]) => [l, v(ks)]); const held = W ? worksHeld(x) : 0; lines.splice(1, 0, [W ? 'Variation des matériaux en stock' : 'Variation du stock invendu', stock - O.stock]); if (W) lines.splice(1, 0, ['Payé d’avance, pas encore bâti', (O.held || 0) - held]);
-  const ebe = lines.reduce((t, [, a]) => t + a, 0), interest = v(['interest']), tax = v(['tax']), subs = v(['subs', 'rentIn']), paid = -v(['div', 'back']), capIn = v(['recap', 'sister']), loan = (x.loan || 0) + (W ? homeDebt(x) : 0), notes = notesOf(x) + (W ? worksBons(x) : 0);
-  const cash = Math.max(0, x.cash), over = Math.max(0, -x.cash), total = net + stock + parts + cash, equity = total - loan - notes - over - held, open = O.net + O.stock + O.parts + O.cash - O.loan - O.notes - (O.held || 0);
+  if (isWorks(x)) return worksStatement(x);
+  const O = x.fy || (x.fy = firmOpen(x)), T = O.T, v = ks => ks.reduce((t, k) => t + (T[k] || 0), 0), f = siteOfFirm(x), stock = firmStock(x), capex = -v(['capex']), parts = Math.max(0, O.parts - v(['put']));
+  const dotIn = f && O.net + capex < siteWorth(f) * 0.1 ? firmSiteNet(f) : 0, gross = O.gross + capex + (dotIn ? siteWorth(f) : 0), amort = f ? Math.min(O.net + capex + dotIn, gross / ACCOUNTING.siteLifeYears * (state.day - O.from) / 365) : 0, net = Math.max(0, O.net + capex + dotIn - amort);
+  const lines = FIRM_PL.map(([l, ks]) => [l, v(ks)]); lines.splice(1, 0, ['Variation du stock invendu', stock - O.stock]);
+  const ebe = lines.reduce((t, [, a]) => t + a, 0), interest = v(['interest']), tax = v(['tax']), subs = v(['subs', 'rentIn']), paid = -v(['div', 'back']), capIn = v(['recap', 'sister']), loan = x.loan || 0, notes = notesOf(x);
+  const cash = Math.max(0, x.cash), over = Math.max(0, -x.cash), total = net + stock + parts + cash, equity = total - loan - notes - over, open = O.net + O.stock + O.parts + O.cash - O.loan - O.notes;
   const result = equity - open - capIn - dotIn + paid, other = result - (ebe - amort + interest + tax + subs);
-  return { from: O.from, lines, ebe, amort, interest, tax, subs, other, result, paid, capIn, dotIn, capex, net, stock, parts, cash, total, loan, notes, held, over, open, equity, gross };
+  return { from: O.from, lines, ebe, amort, interest, tax, subs, other, result, paid, capIn, dotIn, capex, net, stock, parts, cash, total, loan, notes, over, open, equity, gross };
 }
 function firmsClose(year) {
-  const R = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v) : k === 'lines' ? v.map(([l, a]) => [l, Math.round(a)]) : v]));
+  const R = o => JSON.parse(JSON.stringify(o, (k, v) => k === 'pic' ? undefined : typeof v === 'number' ? Math.round(v) : v));
   for (const x of [...liveFirms(), ...worksHolders()]) {
-    const S = firmStatement(x); x.years = [{ year, ...R(S) }, ...(x.years || [])].slice(0, FIRM_YEARS);
-    x.fy = { from: state.day, T: {}, cash: x.cash, loan: S.loan, notes: S.notes, stock: S.stock, parts: S.parts, net: S.net, gross: S.gross, held: S.held };
+    const S = firmStatement(x); if (S.W) { x.years = [{ year, ...R(S) }, ...(x.years || [])].slice(0, FIRM_YEARS); x.fy = worksOpenFy(x); x.fy.O.net = S.net; x.fy.O.gross = S.gross; continue; } x.years = [{ year, ...R(S) }, ...(x.years || [])].slice(0, FIRM_YEARS);
+    x.fy = { from: state.day, T: {}, cash: x.cash, loan: S.loan, notes: S.notes, stock: S.stock, parts: S.parts, net: S.net, gross: S.gross };
   }
 }
 // La clôture de l'exercice : compte de résultat de l'année et bilan au 31 décembre de chaque société publique
@@ -709,7 +760,7 @@ const bookOf = (e, before = e.cash) => e.cashBook || (e.cashBook = { L: [], hist
 // À appeler juste après le mouvement de caisse
 function txn(e, k, v, g = '', q = 0, w = '') {
   if (!e || !(Math.abs(v) > 1e-9)) return;
-  const B = bookOf(e, e.cash - v); B.sum += v; if (e.fy && e.fy.T) e.fy.T[k] = (e.fy.T[k] || 0) + v;
+  const B = bookOf(e, e.cash - v); B.sum += v; if (e.fy && e.fy.T) e.fy.T[k] = (e.fy.T[k] || 0) + v; if (e.fy && e.fy.K) { const n = worksKind(k, w || '', g); e.fy.K[n] = (e.fy.K[n] || 0) + v; }
   for (let i = B.L.length - 1; i >= 0 && B.L[i][0] === state.day; i--) { const x = B.L[i]; if (x[1] === k && x[3] === g && x[5] === w) { x[2] += v; x[4] += q; return; } }
   B.L.push([state.day, k, v, g, q, w]);
 }

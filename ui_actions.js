@@ -18,8 +18,8 @@ function onAction(btn, ev) {
   const choice = describeAction(btn);
   ui.lastToast = null;
   // Depuis la fiche d'une case, ce qui mène ailleurs (bureau, projet, entreprise) la referme
-  if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'open-group', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
-  if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise', 'open-project', 'sp-preset', 'prepare'].includes(btn.dataset.action)) { ui.paraOpen = false; ui.paraSpeed = null; } // aller voir ailleurs referme le parapheur
+  if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'works-firm', 'open-group', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
+  if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise', 'works-firm', 'open-project', 'sp-preset', 'prepare'].includes(btn.dataset.action)) { ui.paraOpen = false; ui.paraSpeed = null; } // aller voir ailleurs referme le parapheur
   if (/^(council-|people-group)/.test(btn.dataset.action)) { councilAction(btn); document.activeElement && document.activeElement.blur && document.activeElement.blur(); return render(); }
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; break;
@@ -82,7 +82,7 @@ function onAction(btn, ev) {
     case 'lot-see': { const r = tenderBook().list.find(x => x.id === id); if (!r) break; ui.lotSel = { id, i: Number(btn.dataset.lot) }; ui.lotY = r.y; ui.lotQ = r.q; const X = tenderBook().list.filter(x => x.y === r.y && x.q === r.q).flatMap(x => x.lots.map(l => [x.id, l.i])); ui.lotPage = Math.floor(Math.max(0, X.findIndex(x => x[0] === id && x[1] === ui.lotSel.i)) / LOT_ROWS); ui.project = null; ui.bureau = 'works'; ui.portfolio = ui.portfolio || {}; if (ministryShown('works')) ui.portfolio.works = 'works'; ui.secs.works = 'Entreprises'; ui.subs = ui.subs || {}; ui.subs['works|Entreprises'] = 'Archives'; break; }
     case 'lot-when': ui.lotY = Number(btn.dataset.y); ui.lotQ = Number(btn.dataset.q) || 0; ui.lotSel = null; ui.lotPage = 0; break;
     case 'lot-page': ui.lotPage = (ui.lotPage || 0) + Number(btn.dataset.d); ui.lotSel = null; break;
-    case 'works-firm': ui.worksFirm = btn.dataset.id; if (btn.dataset.go) { ui.bureau = 'works'; ui.secs.works = 'Entreprises'; ui.subs = ui.subs || {}; ui.subs['works|Entreprises'] = 'Entreprises de travaux'; } break;
+    case 'works-firm': ui.enterprise = 'works:' + btn.dataset.id; ui.project = null; ui.cardOpen = null; ui.tab = 0; ui.firmTab = ''; break; // la fiche d'une entreprise de travaux ou d'un atelier
     case 'chain-kind': ui.chainK = btn.dataset.k; ui.chainId = null; break; // Économie, Filières
     case 'chain-pick': ui.chainId = btn.dataset.id; break;
     case 'incent-dir': ui.incD = btn.dataset.id; break;

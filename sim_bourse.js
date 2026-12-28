@@ -663,20 +663,20 @@ function bourseArrive(t) {
   const inner = !!seller && seller === buyer, comm = inner ? 0 : amount * exchange().rate; // deux sites d'une même maison ne paient pas de commission
   addDomesticDemand(g, q);
   if (fs.res) { flow('reserveSales', amount); recordSale(g, q, amount, 'domestic'); } // la réserve : recette en capital du Trésor
-  else { noteSold(seller, g, q); entSale(seller, amount, g, q, actorName(fb)); recordSale(g, q, amount, 'domestic'); }
+  else { noteSold(seller, g, q); bookSite = fs; entSale(seller, amount, g, q, actorName(fb)); bookSite = null; recordSale(g, q, amount, 'domestic'); }
   if (fs.snd) { // la Société encaisse : ventes et coût des ventes comme sndSell
     const snd = state.snd, cogs = q * (snd.avg[g] || marketPrice(g));
     snd.soldWeek = snd.soldWeek || {}; snd.soldWeek[g] = (snd.soldWeek[g] || 0) + q;
     snd.week.cogs += cogs; snd.cum.cogs += cogs;
   }
   if (c.sellerPays) { // le vendeur paie le charroi et les porteurs ; l'acheteur paie le prix rendu et la commission
-    entCost(buyer, c.kind || 'inputs', amount + comm, g, q, actorName(fs));
+    bookSite = fb; entCost(buyer, c.kind || 'inputs', amount + comm, g, q, actorName(fs)); bookSite = null;
     const carriage = fee + porterFee;
-    if (carriage > 0) { if (fs.res) flow('reserveSales', -carriage); else if (fs.snd) { state.snd.cash -= carriage; txn(state.snd, 'transport', -carriage, g, 0, NATIONAL_TRANSPORT.name); bookAdd(state.snd, 'transport', carriage); } else if (seller) entCost(seller, 'transport', carriage, g, 0, NATIONAL_TRANSPORT.name); }
+    if (carriage > 0) { if (fs.res) flow('reserveSales', -carriage); else if (fs.snd) { state.snd.cash -= carriage; txn(state.snd, 'transport', -carriage, g, 0, NATIONAL_TRANSPORT.name); bookAdd(state.snd, 'transport', carriage); } else if (seller) { bookSite = fs; entCost(seller, 'transport', carriage, g, 0, NATIONAL_TRANSPORT.name); bookSite = null; } }
     if (fee > 0) carrierBill(t.carrier, fee);
     if (porterFee > 0) toHH('profits', porterFee, 'services');
   } else {
-    entCost(buyer, c.kind || 'inputs', amount + fee + porterFee + comm, g, q, actorName(fs));
+    bookSite = fb; entCost(buyer, c.kind || 'inputs', amount + fee + porterFee + comm, g, q, actorName(fs)); bookSite = null;
     if (fee > 0) carrierBill(t.carrier, fee);
     if (porterFee > 0) toHH('profits', porterFee, 'services');
   }
