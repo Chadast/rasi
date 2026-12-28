@@ -27,22 +27,22 @@ function startQueued() {
   roadsTidy(); fiveSweep(); // ce que le pays peut porter (sim_quinquennat.js)
   const slots = worksSlots();
   let running = worksOrder().filter(p => p.status === 'active' && !(p.hold && p.hold.kind === 'plan')).length; // suspendu jusqu'au 1er janvier : sa place se libère
-  let openRoom = tresOpenRoom(); const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
+  const openRoom = Object.fromEntries(workEnvs().map(k => [k, tresOpenRoom(k)])); const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
     if (waitsRoad(p)) { const r = projectById(p.waitRoad); p.blockers = [`attend sa piste (${fmtP((r.progress || 0) * 100)} %) : il démarre quand elle arrive`]; continue; }
     if (p.tender) continue; // ses offres arrivent
     if (p.fiveHold) continue; // un secrétaire le retient
     if (worksOffice()) { if (!/^attend|^appel d’offres|^offres|terrain|tracé/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : stateOwn(p) ? 'attend l’Office de construction' : 'attend son appel d’offres']; continue; }
-    if ((worksLaw() === 'entreprises' || tenderDue(p) && (cellsLiveIn(projectRegion(p)) > 0 || batchOf(p) && !state.worksCells)) && !(p.noBid > state.day)) { if (!/^appel d’offres|^offres/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : worksCapLeft() <= 0 ? 'attend de l’argent : l’enveloppe des Travaux publics est vide' : cellsLiveIn(projectRegion(p)) ? 'attend une place dans une cellule de marchés publics' : 'attend une cellule de marchés publics dans sa région']; continue; } // la loi, ou plus de 5 000 : un appel d'offres ; la régie reprend ce que personne ne veut, et ce qu'aucune cellule ne peut suivre
+    if ((worksLaw() === 'entreprises' || tenderDue(p) && (cellsLiveIn(projectRegion(p)) > 0 || batchOf(p) && !state.worksCells)) && !(p.noBid > state.day)) { if (!/^appel d’offres|^offres/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : worksCapLeft(p) <= 0 ? `attend de l’argent : caisse vide (${envIn(p)})` : cellsLiveIn(projectRegion(p)) ? 'attend une place dans une cellule de marchés publics' : 'attend une cellule de marchés publics dans sa région']; continue; } // la loi, ou plus de 5 000 : un appel d'offres ; la régie reprend ce que personne ne veut, et ce qu'aucune cellule ne peut suivre
     if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }
-    if (worksCapLeft() <= 0) { p.blockers = ['en file d’attente : l’enveloppe des Travaux publics est vide']; continue; }
+    if (worksCapLeft(p) <= 0) { p.blockers = [`en file d’attente : caisse vide (${envIn(p)})`]; continue; }
     if (ministryPaused(p.ministry)) { p.blockers = [`en file d’attente : ministère en pause jusqu’au ${shortDate(state.pauses[p.ministry])}`]; continue; }
     if (running >= slots.n) { p.blockers = [corpsGone() ? 'aucune entreprise n’en veut : les Travaux publics cherchent un technicien pour le prendre' : `en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
-    const month = projectMonthNeed(p); if (month > openRoom) { p.blockers = [`en file d’attente : l’enveloppe des Travaux publics ne couvre pas son premier mois (${fmt(Math.round(month))})`]; continue; }
+    const month = projectMonthNeed(p); if (month > openRoom[workEnv(p)]) { p.blockers = [`en file d’attente : la caisse (${envIn(p)}) ne couvre pas son premier mois (${fmt(Math.round(month))})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
-    openRoom -= month; delete p.tender; running++;
+    openRoom[workEnv(p)] -= month; delete p.tender; running++;
   }
 }
 // Changer l'ordre de la file : monter ou descendre d'un rang
@@ -68,6 +68,7 @@ function opexNeed(id) {
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * (portQuays(P) - portWild(P)) + QUAY.wildOpex * portWild(P), 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D + embsCost(); // les envoyés, puis nos postes à l'étranger (sim_postes.js)
+  if (live) for (const k in state.bodies || {}) if (HOUSES_STATE[k].host === id) m += bodyCost(); // le directeur d'une agence (sim_agences.js)
   if (id === 'finance') m += secCostNow(); // les secrétariats du Cabinet
   if (id === 'works' && live) m += cellsMonth(); // les cellules de marchés publics
   if (id === 'works') m += worksTechsKept() * WAGES.T; // techniciens permanents, jamais licenciés

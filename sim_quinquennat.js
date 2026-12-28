@@ -88,7 +88,7 @@ function fiveSweep() {
   const Q = worksOrder().filter(p => p.status === 'queued' && !p.tender && statePaid(p)); if (!Q.length) return;
   const F = fiveForce(); if (!F) { for (const p of Q) delete p.fiveHold; return; }
   const asked = fiveAsked(), open = fiveWorks().filter(p => p.status === 'active' || p.tender), floor = F.inc * FIVE.keep;
-  let left = F.left - open.reduce((t, p) => t + fiveRun(p), 0), cost = open.reduce((t, p) => t + projectLeft(p), 0); const money = Math.max(0, envRoom('works')) + (state.heldWorks || 0);
+  let left = F.left - open.reduce((t, p) => t + fiveRun(p), 0), cost = open.reduce((t, p) => t + projectLeft(p), 0); const money = Math.max(0, worksRoomAll()) + (state.heldWorks || 0);
   for (const p of Q) {
     const run = fiveRun(p), price = projectLeft(p), who = () => fiveSecretary(fiveOf(p.type)).who; delete p.fiveHold; if (/^retenu par/.test((p.blockers || [])[0] || '')) p.blockers = [];
     if (!p.over && !asked.has(p.type)) {
@@ -101,7 +101,7 @@ function fiveSweep() {
 }
 // Ce que l'État a commandé et ce qu'il peut payer : l'argent des Travaux publics aujourd'hui, plus un an de ce qui reste chaque mois
 function fiveMoney(plus = 0) {
-  const L = fiveWorks().filter(p => ['active', 'queued', 'planned'].includes(p.status)), cost = L.reduce((t, p) => t + projectLeft(p), 0) + plus, now = Math.max(0, envRoom('works')) + (state.heldWorks || 0), F = fiveForce(), year = F ? FIVE.ahead * Math.max(0, F.left) : 0;
+  const L = fiveWorks().filter(p => ['active', 'queued', 'planned'].includes(p.status)), cost = L.reduce((t, p) => t + projectLeft(p), 0) + plus, now = Math.max(0, worksRoomAll()) + (state.heldWorks || 0), F = fiveForce(), year = F ? FIVE.ahead * Math.max(0, F.left) : 0;
   return { n: L.length, cost, now, year, short: Math.max(0, cost - now), never: Math.max(0, cost - now - year) };
 }
 const fiveHeld = () => worksOrder().filter(p => p.status === 'queued' && p.fiveHold);

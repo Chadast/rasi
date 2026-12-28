@@ -221,7 +221,7 @@ function launchLevy(amount, years, use, o = {}) {
   if (!(amount >= 1)) return 'Montant nul.';
   if (levyOpen(use)) return 'Une levée est déjà ouverte pour cet usage.';
   { const no = levyNo(use, amount); if (no) return no; }
-  const kind = o.kind || 'local', L = { id: state.nextId++, amount, years, kind, use, rate: (o.rate ?? levyRate(years, kind)), day: state.day, closes: state.day + POOL.levyDays, status: 'open', got: 0, by: {} };
+  const kind = o.kind || 'local', L = { id: state.nextId++, amount, years, kind, use, rate: (o.rate ?? levyRate(years, kind)), day: state.day, closes: state.day + POOL.levyDays, status: 'open', got: 0, by: {}, ...(o.to ? { to: o.to } : {}) };
   (state.levies = state.levies || []).push(L);
   while (state.levies.length > POOL.keep) state.levies.shift();
   addLog(`Levée ${kind === 'intl' ? 'internationale' : 'publique'} ouverte : ${fmt(amount)} sur ${fmt(years)} ans à ${fmt(L.rate * 100)} %. Souscription jusqu’au ${shortDate(L.closes)}.`);
@@ -258,11 +258,23 @@ function closeLevy(L) {
   state.debt.bonds.push({ id: state.nextId++, principal: got, rate: L.rate, kind: 'obligation', issueDay: state.day, maturityDay: state.day + Math.round(L.years * 365.25), h, use: L.use });
   const ag = L.use.startsWith('agency:') && typeof agencyById === 'function' && agencyById(Number(L.use.slice(7)));
   if (ag) { ag.cash += got; ag.in.levy = (ag.in.levy || 0) + got; } else { state.treasury += got; state.wk.levied = (state.wk.levied || 0) + got; }
-  if (L.use === 'refund' && !ag) { const T = tresSync(); T.B.invest -= got; T.B.courant += got; } // pour solder des paies ou des bons : au compte courant
+  if (L.to && !ag) levySplit(L, got); // le Gouverneur a dit où va l'argent
+  else if (L.use === 'refund' && !ag) { const T = tresSync(); T.B.invest -= got; T.B.courant += got; } // pour solder des paies ou des bons : au compte courant
   if (L.use.startsWith('debt:')) levyClears(L, got);
   if (!/^(agency|debt):/.test(L.use)) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) B.levied = (B.levied || 0) + got; }
   addLog(`Levée close : ${fmt(got)} souscrits sur ${fmt(L.amount)} (${Object.entries(L.by).map(([k, v]) => `${{ pool: 'épargne des habitants', ent: 'entreprises publiques', firm: 'sociétés', ext: 'pays étrangers' }[k]} ${fmt(v)}`).join(', ')}).`);
 }
+// Où va l'argent d'une levée : { courant : montant, caisse : montant } ; s'il en manque, chacun reçoit sa part. Il y reste : le partage du vote n'y touche pas
+function levySplit(L, got) {
+  const T = tresSync(), all = Object.values(L.to).reduce((t, v) => t + v, 0) || 1, say = [];
+  for (const k in L.to) { const v = got * L.to[k] / all; if (!(v > 0)) continue; if (ENV[k]) { T.E[k] += v; T.got[k] += v; T.add[k] += v; } else { T.B.invest -= v; T.B[k] += v; T.keep[k] = (T.keep[k] || 0) + v; } say.push(`${fmt(Math.round(v))} ${ENV[k] ? `en caisse (${ENV[k].name})` : 'au compte Courant'}`); }
+  tresNote(`Levée reçue : ${say.join(', ')}.`); addLog(`L’argent de la levée est arrivé : ${say.join(', ')}.`); worksCapWeek(); holdForFunds();
+}
+// Le partage d'une levée : ce qui va aux salaires, le reste à une caisse ; rend { to } ou { err }
+function levyTo(amount, pay, env) {
+  pay = Math.round(pay) || 0; if (pay < 0 || pay > amount) return { err: 'La part des salaires dépasse la levée.' }; const to = {}; if (pay > 0) to.courant = pay; if (amount - pay > 0) { if (!ENV[env]) return { err: 'Il faut choisir une caisse.' }; to[env] = amount - pay; } return { to };
+}
+const levyToText = L => L.to ? Object.entries(L.to).map(([k, v]) => `${fmt(v)} ${ENV[k] ? ENV[k].name : 'salaires'}`).join(', ') : L.use === 'refund' ? 'compte Courant' : 'partagé entre les caisses, selon le vote';
 function leviesWeek() { for (const L of state.levies || []) if (L.status === 'open' && state.day >= L.closes) closeLevy(L); }
 const levyWho = L => L.kind === 'intl' ? 'aux pays amis' : 'aux habitants, aux sociétés et aux entreprises publiques';
 // Un choix « lever tant » pour une pièce du parapheur

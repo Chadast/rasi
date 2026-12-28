@@ -181,7 +181,7 @@ function waterwayWeek(a) {
   if (!wayRuns().length && wayPurse(a) > 1) { const v = Math.min(a.cash, wayPurse(a)); a.cash -= v; txn(a, 'fundback', -v, '', 0, 'Trésor'); a.in.works -= v; state.treasury += v; } // les travaux finis, le reste revient au Trésor
   wayShips(a); const m = Math.floor(state.day / 30.44); if (m !== a.month) { a.month = m; wayMonth(a); }
 }
-function wayCall(a, v) { v = Math.min(v, Math.max(0, spendableCapital('prog'))); if (!(v > 0.5)) return; a.cash += v; txn(a, 'fund', v, '', 0, 'Trésor'); a.in.works += v; state.pendingCapital += v; envSpend('prog', v, true, a.name); }
+function wayCall(a, v) { v = Math.min(v, Math.max(0, spendableCapital(agencyEnv(a)))); if (!(v > 0.5)) return; a.cash += v; txn(a, 'fund', v, '', 0, 'Trésor'); a.in.works += v; state.pendingCapital += v; envSpend(agencyEnv(a), v, true, a.name); }
 // Un tronçon livré : quand tous ceux d'une case le sont, le canal s'y ouvre
 function waterwayDone(p) {
   const a = riverAgency(); if (!a || !['seaCanal', 'hillCanal'].includes(p.type)) return; const k = idx(p.x, p.y);

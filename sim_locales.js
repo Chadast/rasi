@@ -209,16 +209,16 @@ function officeWeekWorks() {
 // ---------- De gré à gré : tout ce que l'Office bâtit seul, ce que personne n'a voulu, et les petits chantiers de l'État, au moins cher de l'Office et des entreprises d'ici ----------
 function stateDirect(Q) {
   const a = worksOffice(), seul = officeAlone(); if (a) a.btp.waitN = 0; if (!corpsGone() || state.fundsShort || heldProjects('treasury').length) return;
-  let cash = spendableCapital('works');
+  const cash = Object.fromEntries(workEnvs().map(k => [k, spendableCapital(k)]));
   for (const p of Q) {
-    if (p.status !== 'queued' || p.tender || ministryPaused(p.ministry) || worksCapLeft() <= 0) continue; const kind = workKind(p); if (kind === 'equip') continue;
+    if (p.status !== 'queued' || p.tender || ministryPaused(p.ministry) || worksCapLeft(p) <= 0) continue; const E = workEnv(p), kind = workKind(p); if (kind === 'equip') continue;
     const orphan = !!a && p.noBid > state.day, small = !batchOf(p) && !tenderDue(p) && kind !== 'turnkey'; if (!seul && !orphan && !small) continue;
     const bad = p.type === 'road' ? (p.plan.length ? '' : 'son tracé manque') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p); if (bad) { p.blockers = [bad]; continue; }
     const plan = lotPlan([p]), R = projectRegion(p), W = seul || orphan ? [a] : [...(a ? [a] : []), ...nationals()];
     const B = (kind === 'turnkey' ? turnkeyBids([p], plan, R).filter(b => b.a === a) : W.map(x => btpBid(x, p, plan, R, W.length)).filter(Boolean)).sort((x, y) => x.price - y.price), win = B[0];
     if (!win) { if (seul || orphan) { const full = homeSpace(a) < 1; if (full) a.btp.waitN++; p.blockers = [full ? `attend un technicien de l’Office de construction : il en a ${fmtP(btpTechs(a).home)}, et chacun suit ${fmt(BTP.sitesPerT)} chantiers` : kind === 'turnkey' && !ateliers().some(s => shopCan(s, [p])) ? 'aucun atelier ne peut fournir ses machines' : 'l’Office de construction n’a pas de quoi avancer les travaux']; } continue; }
-    const hold = win.price * BTP.hold; if (hold > cash) { p.blockers = [`attend des fonds : il faut bloquer ${fmt(Math.round(hold))} dans l’enveloppe des Travaux publics (80 %), il en reste ${fmt(Math.round(Math.max(0, cash)))}`]; continue; }
-    if (awardTender(p, { ...win, kind: kind === 'direct' ? 'works' : kind }, B, plan, R)) { cash -= hold; p.noBid = 0; }
+    const hold = win.price * BTP.hold; if (hold > cash[E]) { p.blockers = [`attend des fonds : il faut bloquer ${fmt(Math.round(hold))} dans la caisse (${ENV[E].name}, 80 %), il en reste ${fmt(Math.round(Math.max(0, cash[E])))}`]; continue; }
+    if (awardTender(p, { ...win, kind: kind === 'direct' ? 'works' : kind }, B, plan, R)) { cash[E] -= hold; p.noBid = 0; }
   }
 }
 

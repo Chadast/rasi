@@ -18,8 +18,10 @@ const TRES = {
 // Les enveloppes du compte Investissement (28 décembre 2026, décision de l'auteur) : un seul verrou, l'argent. Le vote dit ce que chacune reçoit dans l'année ; l'argent y entre
 // à mesure que les recettes arrivent (envFill) ; un virement marche tout de suite et reste. Ce qui n'est à aucune paie les achats décidés au coup par coup.
 const ENV = {
-  works: { name: 'Travaux publics', pays: 'Les chantiers de tous les ministères' }, prog: { name: 'Programmes et agences', pays: 'Ce que l’État doit aux programmes signés, à l’Office du logement et au fleuve' },
-  ent: { name: 'Entreprises de l’État', pays: 'Leurs pertes et leurs agrandissements' }, acq: { name: 'Acquisitions', pays: 'Parts, sociétés et sites rachetés' }, research: { name: 'Recherche', pays: 'Équipes et essais' },
+  works: { name: 'Travaux publics', pays: 'Les chantiers de l’État qui ne sont à aucune agence' },
+  infra: { name: 'Infrastructures logistiques', pays: 'Routes, ports, eaux et fleuve' }, conc: { name: 'Concessions', pays: 'Mines et lots concédés' }, human: { name: 'Capital humain', pays: 'Écoles, santé, étrangers' },
+  office: { name: 'Office du logement', pays: 'Ce que l’État doit à son programme de l’année' }, prog: { name: 'Grands programmes', pays: 'Ce que l’État doit aux programmes signés' },
+  ent: { name: 'Participations de l’État', pays: 'Leurs pertes et leurs agrandissements' }, acq: { name: 'Acquisitions', pays: 'Parts, sociétés et sites rachetés' }, research: { name: 'Recherche', pays: 'Équipes et essais' },
   reserve: { name: 'Réserve stratégique', pays: 'Les stocks achetés' }, districts: { name: 'Équipement des districts', pays: 'Leurs dotations pour bâtir' },
 };
 const tresKeys = () => Object.keys(TRES.names);
@@ -55,7 +57,7 @@ function tresTarget() {
 
 // ---------- L'état ----------
 function tresState() {
-  if (state.tres) { if (!state.tres.E) envInit(state.tres); return state.tres; }
+  if (state.tres) { const T = state.tres; if (!T.E) envInit(T); else if (T.E.infra === undefined) for (const o of [T.E, T.got, T.paid, T.add]) for (const k of envKeys()) o[k] = o[k] || 0; return T; }
   const T = state.tres = { B: Object.fromEntries(tresKeys().map(k => [k, 0])), reserve: 0, share: null, m: [], log: [], since: state.day }, cash = Math.max(0, state.treasury), N = tresNeed();
   T.reserve = Math.min(cash * 0.5, tresTarget());
   T.B.imprevu = Math.min((cash - T.reserve) * TRES.startSpare, Math.max(cash * 0.05, TRES.run.reduce((t, k) => t + N[k], 0) * TRES.spareMonths));
@@ -74,8 +76,8 @@ const envBase = T => Math.min(T.B.invest, state.treasury) - (state.pendingImport
 const envFree = T => envBase(T) - envKeys().reduce((t, k) => t + envNow(T, k), 0);
 // Ce qu'on peut dépenser : l'enveloppe, et elle seule ; plus : un geste du joueur prend aussi dans ce qui n'est à aucune. Avant le premier budget voté, tout est commun
 function envRoom(k, plus) {
-  const T = tresSync(), base = envBase(T), held = state.heldWorks || 0, free = envFree(T) - Math.max(0, held - envNow(T, 'works')); if (!k) return free + envNow(T, 'acq');
-  return Math.min(base, (k === 'works' ? Math.max(0, envNow(T, k) - held) : envNow(T, k)) + (plus || !voteNow() ? free : 0));
+  const T = tresSync(), base = envBase(T), H = state.heldBy || {}, free = envFree(T) - workEnvs().reduce((t, e) => t + Math.max(0, (H[e] || 0) - envNow(T, e)), 0); if (!k) return free + envNow(T, 'acq');
+  return Math.min(base, Math.max(0, envNow(T, k) - (H[k] || 0)) + (plus || !voteNow() ? free : 0));
 }
 // Une dépense d'une enveloppe, dite au moment où elle se fait (cap : payée en capital)
 // who : à quoi, ou à qui (« #12 » : le chantier 12) ; le détail de l'année, compte par compte
@@ -93,7 +95,8 @@ function envPaid(k) {
 // Ce qu'une enveloppe doit recevoir dans l'année : le voté, plus les virements. Un programme signé en cours d'année est dû en entier
 function envTarget(k) {
   const V = voteNow(), T = tresState(); if (!V) return T.add[k];
-  const v = k === 'works' || k === 'research' || k === 'reserve' ? votedLimit(k) : k === 'ent' ? (votedLimit('entOpex') || 0) + (votedLimit('entCapex') || 0) : k === 'prog' ? Math.max(V.progs || 0, T.paid.prog + envDue('prog').reduce((t, x) => t + x[1], 0)) : k === 'districts' ? V.dcap ?? V.districts ?? 0 : 0;
+  const wk = voteSplit(V), cut = V.works > 0 ? (votedLimit('works') || 0) / V.works : 1, owed = () => T.paid[k] + envDue(k).reduce((t, x) => t + x[1], 0), river = agencies().filter(a => agencyEnv(a) === 'infra').reduce((t, a) => t + (((T.pd || {}).infra || {})[a.name] || 0) + agencyOwed(a), 0);
+  const v = k === 'works' ? Math.max(0, V.works - Object.values(wk).reduce((t, x) => t + x, 0)) * cut : AGENCY_NEW.includes(k) ? (wk[k] || 0) * cut + (k === 'infra' ? river : 0) : k === 'office' ? owed() : k === 'research' || k === 'reserve' ? votedLimit(k) : k === 'ent' ? (votedLimit('entOpex') || 0) + (votedLimit('entCapex') || 0) : k === 'prog' ? Math.max((V.progs || 0) - T.paid.office - envDue('office').reduce((t, x) => t + x[1], 0), owed()) : k === 'districts' ? V.dcap ?? V.districts ?? 0 : 0;
   return (v || 0) + T.add[k];
 }
 // L'argent de l'année entre dans les enveloppes, à proportion de ce qui leur manque ; la réserve pour imprévus du budget reste à part
@@ -109,17 +112,22 @@ function envFill() {
 }
 // La fin de la semaine : chaque enveloppe paie ce qu'elle a dépensé ; un achat en capital que personne n'a nommé est une acquisition
 function envClose(a) {
-  const T = tresState(), w = { ...T.w }, V = voteNow(); w.districts = (w.districts || 0) + Math.max(0, a.districtGrants - a.grantsRun); w.acq = (w.acq || 0) + Math.max(0, (a.capital || 0) - T.wc);
+  const T = tresState(), w = { ...T.w }, V = voteNow(), was = { ...T.E }; w.districts = (w.districts || 0) + Math.max(0, a.districtGrants - a.grantsRun); w.acq = (w.acq || 0) + Math.max(0, (a.capital || 0) - T.wc);
   for (const k of envKeys()) { const v = w[k] || 0, own = Math.min(T.E[k], v); T.paid[k] += v; T.E[k] -= own; if (!V || k === 'acq') T.got[k] += v - own; else T.got[k] += v - own; } // ce qui dépasse l'enveloppe a été pris à ce qui n'est à aucune : il compte comme reçu
-  T.w = {}; T.wc = 0; envFill();
+  T.w = {}; T.wc = 0; envFill(); for (const k of envKeys()) (T.wk = T.wk || {})[k] = [Math.max(0, T.E[k] - was[k] + (w[k] || 0)), w[k] || 0]; T.wkDay = state.day; // entré et sorti de la semaine
+}
+// Ce que l'État doit encore à une agence de programme ou au fleuve
+function agencyOwed(a) {
+  if (a.kind === 'river') return Math.max(0, agencyProjects(a).reduce((t, p) => t + projectLeft(p), 0) - wayPurse(a));
+  if (a.status !== 'works' || !(a.rounds || []).length) return 0; const R = a.rounds[a.round]; return (a.due || 0) + (R ? Math.max(0, (R.cost || 0) - (R.called || 0)) * ((R.parts || {}).budget || 0) : 0);
 }
 // Ce qui est engagé, ligne par ligne : [nom, montant, chantier]
 function envDue(k) {
   const L = [], V = voteNow();
-  if (k === 'works') { for (const p of state.projects) if (statePaid(p) && p.status === 'active' && p.type !== 'segment') { const v = p.btpPrice ? fullPrice(p) - fullPaid(p) : projectLeft(p); if (v > 0.5) L.push([p.name, v, p.id]); }
-    for (const r of (state.tenderBook || { list: [] }).list) { if (state.day - r.day > 400) break; if (r.who === 'etat') for (const x of r.lots) if (x.status === 'open' && x.hold > 0.5) L.push([`${r.name}, appel d’offres`, x.hold]); } }
-  if (k === 'prog') { for (const a of agencies()) if (a.status === 'works' && a.rounds.length) { const R = a.rounds[a.round], v = (a.due || 0) + (R ? Math.max(0, (R.cost || 0) - (R.called || 0)) * ((R.parts || {}).budget || 0) : 0); if (v > 0.5) L.push([a.name, v]); }
-    const o = housingOffice(), P = o && o.plan; if (P && P.status === 'run' && P.state > P.got.state + 0.5) L.push(['Office du logement', P.state - P.got.state]); }
+  if (workEnvs().includes(k)) { for (const p of state.projects) if (statePaid(p) && workEnv(p) === k && p.status === 'active' && p.type !== 'segment') { const v = p.btpPrice ? fullPrice(p) - fullPaid(p) : projectLeft(p); if (v > 0.5) L.push([p.name, v, p.id]); }
+    for (const r of (state.tenderBook || { list: [] }).list) { if (state.day - r.day > 400) break; if (r.who === 'etat') for (const x of r.lots) if (x.status === 'open' && x.hold > 0.5 && workEnv(projectById(x.ids[0])) === k) L.push([`${r.name}, appel d’offres`, x.hold]); } }
+  for (const a of agencies()) if (a.kind !== 'office' && agencyEnv(a) === k) { const v = agencyOwed(a); if (v > 0.5) L.push([a.name, v]); }
+  if (k === 'office') { const o = housingOffice(), P = o && o.plan; if (P && P.status === 'run' && P.state > P.got.state + 0.5) L.push(['Office du logement', P.state - P.got.state]); }
   if (k === 'research') for (const p of R_().programs) { if (p.ag) continue; const v = (p.cost || 0) - (p.spent || 0); if (v > 0.5) L.push([TECHS[p.tech].name, v]); }
   if (k === 'districts' && V) { const v = (V.dcap ?? V.districts ?? 0) - tresState().paid.districts; if (v > 0.5) L.push(['Dotations accordées, d’ici décembre', v]); }
   return L.sort((a, b) => b[1] - a[1]);
@@ -147,18 +155,18 @@ function tresNote(text) { const T = tresState(); T.log.unshift({ day: state.day,
 function tresMove(from, to, v) {
   const T = tresSync(); v = Math.floor(v);
   if (!(v >= 1)) return 'Une somme, d’abord.'; if (from === to) return 'Choisissez deux comptes différents.'; if (!(from in T.B) && !ENV[from] && from !== 'free') return 'La réserve d’un mois ne se vire pas : elle sert quand un compte courant est à sec.';
-  const held = from === 'works' ? state.heldWorks || 0 : 0, have = Math.floor(Math.max(0, ENV[from] ? envNow(T, from) - held : from === 'free' ? envRoom() - envNow(T, 'acq') : T.B[from]));
+  const held = (state.heldBy || {})[from] || 0, have = Math.floor(Math.max(0, ENV[from] ? envNow(T, from) - held : from === 'free' ? envRoom() - envNow(T, 'acq') : T.B[from]));
   if (v > have) return `${tresName(from)} n’a que ${fmt(have)}${held >= 1 ? ` de libre : ${fmt(Math.round(held))} sont bloqués pour les marchés de travaux` : ''}.`;
   if (ENV[from]) { T.E[from] -= v; T.got[from] -= v; T.add[from] -= v; } else if (from !== 'free') { T.B[from] -= v; if (T.keep[from]) T.keep[from] = Math.max(0, T.keep[from] - v); }
   if (!ENV[from] && from !== 'free') T.B.invest += v; // tout passe par l'Investissement, puis en repart s'il le faut
   if (ENV[to]) { T.E[to] += v; T.got[to] += v; T.add[to] += v; } else if (to !== 'free') { T.B.invest -= v; if (to === 'reserve*') T.reserve += v; else { T.B[to] += v; T.keep[to] = (T.keep[to] || 0) + v; } } // un virement reste : le partage des recettes en tient compte
-  tresNote(`${fmt(v)} virés : ${tresName(from)} vers ${tresName(to)}.`); recordChoice('Finances', `virement de ${tresName(from)} à ${tresName(to)}`, fmt(v)); if (to === 'works') { worksCapWeek(); holdForFunds(); } return null;
+  tresNote(`${fmt(v)} virés : ${tresName(from)} vers ${tresName(to)}.`); recordChoice('Finances', `virement de ${tresName(from)} à ${tresName(to)}`, fmt(v)); if (workEnvs().includes(to)) { worksCapWeek(); holdForFunds(); } return null;
 }
 
 // ---------- La semaine : chaque dépense à son compte, puis le partage des recettes ----------
 function tresWeek(a) {
-  const T = tresState(), M = tresRow(), inn = (k, v) => { if (!v) return; T.B[k] += v; M.in[k] = (M.in[k] || 0) + v; };
-  const out = (k, v, label) => { if (!v) return; T.B[k] -= v; M.out[k] = (M.out[k] || 0) + v; const D = M.d[k] = M.d[k] || {}; D[label] = (D[label] || 0) + v; };
+  const T = tresState(), M = tresRow(), wk = T.wk = {}, w = k => wk[k] = wk[k] || [0, 0]; const inn = (k, v) => { if (!v) return; w(k)[0] += v; T.B[k] += v; M.in[k] = (M.in[k] || 0) + v; };
+  const out = (k, v, label) => { if (!v) return; w(k)[1] += v; T.B[k] -= v; M.out[k] = (M.out[k] || 0) + v; const D = M.d[k] = M.d[k] || {}; D[label] = (D[label] || 0) + v; };
   // 1. Les dépenses
   const opex = a.opex - (a.adminBudget || 0) + (a.adminBuys || 0), W = {}; let all = 0;
   for (const id in MINISTRY_OPEX) { const v = opexRunning(id); if (v > 0) { W[id] = v; all += v; } }
@@ -206,7 +214,7 @@ function tresDay() {
   if (T.short >= 1) tresNote(`Il manque ${fmt(T.short)} à la réserve d’un mois.`);
 }
 // De quoi ouvrir un chantier de plus : le compte, moins un mois de travail des chantiers déjà ouverts
-const tresOpenRoom = () => spendableCapital('works') - state.projects.filter(p => statePaid(p) && p.status === 'active' && p.type !== 'segment' && !p.hold && !p.btp).reduce((t, p) => t + projectMonthNeed(p), 0);
+const tresOpenRoom = (k = 'works') => spendableCapital(k) - state.projects.filter(p => statePaid(p) && workEnv(p) === k && p.status === 'active' && p.type !== 'segment' && !p.hold && !p.btp).reduce((t, p) => t + projectMonthNeed(p), 0);
 // Partie antérieure (SAVE_VERSION 109)
 function migrateTresor() { delete state.tres; const T = tresState(); addLog(`Le Trésor a désormais cinq comptes : courant, régalien, services, investissement, imprévu. Un mois de dépenses courantes (${fmt(T.reserve)}) reste toujours de côté, et se refait le dernier jour du mois.`); }
 

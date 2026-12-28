@@ -378,7 +378,7 @@ const bidTeam = b => [{ a: b.a, s: 1 - (b.with || []).reduce((t, w) => t + w.s, 
 const bidRow = b => ({ a: bidTeam(b).map(m => m.a.id), n: bidTeam(b).map(m => m.a.name), price: b.price, weeks: b.weeks, ...(b.power === undefined ? {} : { power: b.power, load: b.load }), ...(b.out ? { out: 1 } : {}) });
 // ---------- Ce que l'État a bloqué au compte Investissement : 80 % d'un marché dès son lancement, moins ce qui est déjà versé ----------
 const heldFor = p => p.btpHold && !p.btpClosed && p.status !== 'stopped' ? Math.max(0, p.btpHold - fullPaid(p)) : 0;
-function heldRefresh() { let v = 0; for (const r of (state.tenderBook || { list: [] }).list) { if (state.day - r.day > 400) break; if (r.who === 'etat') for (const L of r.lots) if (L.status === 'open') v += L.hold; } for (const p of state.projects) if (p.btpHold) v += heldFor(p); return (state.heldWorks = v); }
+function heldRefresh() { let v = 0; const by = {}, add = (k, x) => { v += x; by[k] = (by[k] || 0) + x; }; for (const r of (state.tenderBook || { list: [] }).list) { if (state.day - r.day > 400) break; if (r.who === 'etat') for (const L of r.lots) if (L.status === 'open') add(workEnv(projectById(L.ids[0])), L.hold); } for (const p of state.projects) if (p.btpHold) { const x = heldFor(p); if (x > 0) add(workEnv(p), x); } state.heldBy = by; return (state.heldWorks = v); }
 // Ce que le client doit avoir pour signer. L'État a déjà bloqué l'argent ; un district ou une entreprise publique doit en avoir 80 % ; une agence, un privé, le premier versement
 function clientShort(p, price, all = price) {
   const k = tenderClient(p), first = all * BTP.pay[0], o = k === 'prive' ? firmById(p.firmId) : k === 'entreprise' ? enterpriseFor(p.entType) : k === 'societe' ? (p.ownerPay === 'snd' ? state.snd : p.ownerPay === 'snt' ? state.snt : ownerAcctOf(p.ownerPay)) : null;
@@ -412,13 +412,13 @@ function batchMend() {
 }
 function tendersOpen(Q) {
   const noFunds = state.fundsShort || heldProjects('treasury').length > 0, room = {}, T = state.tenderStats = state.tenderStats || { open: 0, won: 0, none: 0 }, G = new Map(); heldRefresh();
-  let cash = spendableCapital('works'), cap = worksCapLeft();
+  const cash = Object.fromEntries(workEnvs().map(k => [k, spendableCapital(k)]));
   const add = (k, p) => { if (!G.has(k)) G.set(k, []); G.get(k).push(p); }, bad = p => p.type === 'road' ? (p.plan.length ? '' : 'son tracé manque') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
-  for (const p of Q) { if (p.tender || p.noBid > state.day || stateOwn(p) || noFunds || cap <= 0 || ministryPaused(p.ministry) || bad(p)) continue; const R = projectRegion(p); if (room[R] === undefined) room[R] = cellRoom(R); if (batchOf(p)) { if (batchWaits(batchOf(p))) p.blockers = ['appel d’offres en attente : le paquet part entier, quand toutes ses pistes sont finies']; else add(`etat|${p.ministry}|${p.type}|${sameWork(p)}`, p); } else if (room[R] >= 1) add(`etat|${p.ministry}|${p.type}|${R}${sameWork(p)}`, p); }
+  for (const p of Q) { if (p.tender || p.noBid > state.day || stateOwn(p) || noFunds || cash[workEnv(p)] <= 0 || ministryPaused(p.ministry) || bad(p)) continue; const R = projectRegion(p); if (room[R] === undefined) room[R] = cellRoom(R); if (batchOf(p)) { if (batchWaits(batchOf(p))) p.blockers = ['appel d’offres en attente : le paquet part entier, quand toutes ses pistes sont finies']; else add(`etat|${p.ministry}|${p.type}|${sameWork(p)}`, p); } else if (room[R] >= 1) add(`etat|${p.ministry}|${p.type}|${R}${sameWork(p)}`, p); }
   for (const p of state.projects) { if (!inTender(p) || p.tender || p.noBid > state.day) continue; const e = bad(p); if (e) { p.blockers = [e]; if (state.day - p.await > BTP.waitMax * 7) { p.status = 'stopped'; p.endDay = state.day; } continue; } add(`${tenderClient(p)}|${p.agency || p.district || p.firmId || p.entType || p.ownerPay}|${p.type}|${projectRegion(p)}${sameWork(p)}`, p); }
   for (const [k, ps] of G) {
     const R = projectRegion(ps[0]), st = k.startsWith('etat|'); let lots = lotsOf(ps);
-    if (st) { const ok = []; for (const L of lots) { const R1 = L.R || R; if (room[R1] < 1) { if (L.R) for (const p of L.ps) p.blockers = [`appel d’offres en attente : ${L.ps.length > 1 ? 'le paquet' : 'l’ouvrage'} attend une place dans une cellule de marchés publics ${REGIONS_IN[R1]}`]; continue; } if (L.hold > cash) { for (const p of L.ps) p.blockers = [`appel d’offres en attente : ${L.ps.length > 1 && L.R ? `le paquet de ${fmt(L.ps.length)} part entier, ` : ''}il faut bloquer ${fmt(Math.round(L.hold))} dans l’enveloppe des Travaux publics (80 %), il en reste ${fmt(Math.round(Math.max(0, cash)))}`]; continue; } room[R1]--; cash -= L.hold; ok.push(L); } lots = ok; }
+    if (st) { const ok = []; for (const L of lots) { const R1 = L.R || R; if (room[R1] < 1) { if (L.R) for (const p of L.ps) p.blockers = [`appel d’offres en attente : ${L.ps.length > 1 ? 'le paquet' : 'l’ouvrage'} attend une place dans une cellule de marchés publics ${REGIONS_IN[R1]}`]; continue; } const E = workEnv(L.ps[0]); if (L.hold > cash[E]) { for (const p of L.ps) p.blockers = [`appel d’offres en attente : ${L.ps.length > 1 && L.R ? `le paquet de ${fmt(L.ps.length)} part entier, ` : ''}il faut bloquer ${fmt(Math.round(L.hold))} dans la caisse (${ENV[E].name}, 80 %), il en reste ${fmt(Math.round(Math.max(0, cash[E])))}`]; continue; } room[R1]--; cash[E] -= L.hold; ok.push(L); } lots = ok; }
     if (!lots.length) continue; T.open += lots.length; bookNew(lots.flatMap(L => L.ps), R, lots);
   }
   heldRefresh();
@@ -438,7 +438,7 @@ function tendersClose() {
         for (const p of ps) { p.noBid = state.day + (r.who === 'etat' ? BTP.again : 4) * 7; p.noBidWhy = why; p.tries = (p.tries || 0) + 1; p.history.unshift({ day: state.day, msg: `Appel d’offres n° ${fmt(r.id)} sans réponse : ${why}.` }); if (p.await && p.tries >= BTP.tries) selfBuild(p, 'personne n’a répondu'); }
         continue;
       }
-      const short = r.who === 'etat' ? win.price * BTP.pay[0] > spendableCapital('works') + L.hold ? 'l’enveloppe des Travaux publics n’a pas de quoi verser l’acompte' : '' : clientShort(ps[0], win.price);
+      const short = r.who === 'etat' ? win.price * BTP.pay[0] > spendableCapital(workEnv(ps[0])) + L.hold ? `la caisse (${envIn(ps[0])}) n’a pas de quoi verser l’acompte` : '' : clientShort(ps[0], win.price);
       if (short) { for (const p of ps) p.blockers = [`offres reçues, ${short}`]; L.wait = short; if (state.day - r.day > BTP.waitMax * 7) { L.status = 'none'; L.why = short; free(`appel d’offres annulé : ${short}`); for (const p of ps) { p.noBid = state.day + BTP.again * 7; if (p.await) selfBuild(p, short); } } continue; }
       if (L.unique) { // l'État signe : le choix attend au parapheur
         L.sign = L.sign || state.day; L.wait = 'à signer au parapheur'; for (const p of ps) p.blockers = ['offres reçues, à signer au parapheur']; if (state.day - r.day > BTP.waitMax * 7) lotDrop(r, L, 'resté sans signature'); continue; }
@@ -452,7 +452,7 @@ function lotDrop(r, L, why) { for (const p of lotWorks(r, L)) { delete p.tender;
 function lotSign(id, i, key) {
   const r = tenderBook().list.find(x => x.id === id), L = r && r.lots[i], ps = L ? lotWorks(r, L) : []; if (!L || L.status !== 'open' || !ps.length) return 'Cet appel d’offres est clos.';
   const R = L.R || r.R, plan = lotPlan(ps), bids = lotBids(ps, plan, R), win = bids.find(b => bidRow(b).a.join('+') === key); if (!win) return 'Cette offre ne tient plus : l’entreprise n’a plus de quoi mener ce chantier.';
-  const short = r.who === 'etat' ? win.price * BTP.pay[0] > spendableCapital('works') + L.hold ? 'l’enveloppe des Travaux publics n’a pas l’acompte' : '' : clientShort(ps[0], win.price); if (short) return r.who === 'etat' ? `Impossible de signer : ${short}.` : `Son client ne peut pas payer : ${short}.`;
+  const short = r.who === 'etat' ? win.price * BTP.pay[0] > spendableCapital(workEnv(ps[0])) + L.hold ? `la caisse (${envIn(ps[0])}) n’a pas l’acompte` : '' : clientShort(ps[0], win.price); if (short) return r.who === 'etat' ? `Impossible de signer : ${short}.` : `Son client ne peut pas payer : ${short}.`;
   const all = [win, ...bids.filter(b => b !== win)]; L.bids = all.map(bidRow); delete L.sign; if (!awardLot(ps, win, all, plan, R, r, L)) { lotDrop(r, L, 'annulé : le terrain ne convient plus'); return 'Le terrain ne convient plus.'; } state.tenderStats.won++; return null;
 }
 // Personne n'a répondu deux fois, ou le client n'a pas l'argent d'un marché : il embauche lui-même, à son rythme
@@ -482,7 +482,7 @@ function awardTender(p, win, bids, plan, R, L = null) {
 function contractPay(p, k, cut = 0) {
   const a = btpBySite(p), v = Math.max(0, fullPrice(p) * (p.btpShare ?? 1) * BTP.pay[k] - cut), who = tenderClient(p), L = lotOf(p); if (!a || !(v > 0)) { p.btpStep = k + 1; return true; }
   const late = p.btpWait || 0, max = late > (who === 'agence' ? BTP.waitMax : BTP.payWait), o = who === 'prive' ? firmById(p.firmId) : who === 'entreprise' ? enterpriseFor(p.entType) : null;
-  const can = who === 'etat' ? k === 0 || max || spendableCapital('works') + heldFor(p) >= v : who === 'district' ? (districtById(p.district) || { cash: Infinity }).cash >= v : who === 'agence' ? max || (agencyById(p.agency) || { cash: Infinity }).cash >= v || k === 0 : who === 'prive' ? !!o && (max || k === 0 || o.cash >= v) : max || k === 0 || !o || o.cash >= v;
+  const can = who === 'etat' ? k === 0 || max || spendableCapital(workEnv(p)) + heldFor(p) >= v : who === 'district' ? (districtById(p.district) || { cash: Infinity }).cash >= v : who === 'agence' ? max || (agencyById(p.agency) || { cash: Infinity }).cash >= v || k === 0 : who === 'prive' ? !!o && (max || k === 0 || o.cash >= v) : max || k === 0 || !o || o.cash >= v;
   if (!can) { p.btpWait = late + 1; if (L) L.payLate = (L.payLate || 0) + 1; return false; }
   p.btpWait = 0; p.btpStep = k + 1; { const g = p.via && btpFirm(p.via), gv = g ? v * (p.viaGap || 0) / fullPrice(p) : 0; if (gv > 0) { g.cash += gv; txn(g, 'sale', gv, '', 0, 'marché revendu'); g.btp.sales += gv; g.btp.gain = (g.btp.gain || 0) + gv; g.btp.resaleGain = (g.btp.resaleGain || 0) + gv; p.viaPaid = (p.viaPaid || 0) + gv; } a.cash += v - gv; txn(a, 'sale', v - gv, '', 0, p.name); a.btp.sales += v - gv; p.btpPaid += v - gv; } p.spent = (p.spent || 0) + v; if (L) L.pays.push([state.day, Math.round(v)]);
   if (who === 'etat') { state.pendingCapital += v; noteWorksSpend(v, p.ministry, true, p); heldRefresh(); } else { const b = p.btp; p.btp = null; payProject(p, v); p.btp = b; }

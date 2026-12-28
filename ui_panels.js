@@ -172,6 +172,11 @@ const ui = { bureau: null, tab: 0, project: null, spGood: 'tools', spQty: 10,
   mission: { country: 'visiwani', kind: 'explore', good: 'palmOil', monthly: 5, price: 0, factor: 0, staffQ: 'Q', staffN: 5, staffPay: 1.2, staffYears: 3 } }; // mandat de la prochaine mission
 let drawerWasOpen = false;
 
+// Les champs qui gardent ce qu'on y a mis quand la page se redessine : sans cela, un choix laissé ouvert figeait les chiffres (28 décembre 2026)
+const DRAFTS = new Set(['tresFrom', 'tresTo', 'tresSum', 'intlSum', 'intlYears', 'intlPay', 'intlUse', 'levyPay', 'levyEnv']), drafts = {};
+let typedAt = 0;
+for (const t of ['focusin', 'input', 'change']) document.addEventListener(t, e => { if (!DRAFTS.has(e.target.id)) return; typedAt = Date.now(); if (t !== 'focusin') drafts[e.target.id] = e.target.value; if (t === 'change' && e.target.tagName === 'SELECT') e.target.blur(); });
+const draftsBack = el => { for (const id in drafts) { const x = el.querySelector('#' + id); if (!x) delete drafts[id]; else if (x.tagName !== 'SELECT' || [...x.options].some(o => o.value === drafts[id])) x.value = drafts[id]; } };
 function renderDrawer() {
   const el = document.getElementById('bureau');
   if (ui.project && !projectById(ui.project)) ui.project = null; // le chantier de cette fiche n'existe plus (programme revoté, piste abandonnée) : retour à la page du bureau
@@ -199,7 +204,7 @@ function renderDrawer() {
   if (!open) return;
   // Ne pas reconstruire le volet pendant que le joueur saisit une valeur
   const f = document.activeElement;
-  if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
+  if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT') && !(DRAFTS.has(f.id) && Date.now() - typedAt > 6000)) return; // un champ gardé (DRAFTS) ne fige la page que six secondes
   // Une page qui échoue ne doit pas laisser l'ancienne à l'écran (on croirait avoir cliqué ailleurs) : on le dit
   const kept = [...el.querySelectorAll('.keep-scroll')].map(x => [x.dataset.scroll, x.scrollTop]); // une liste qui défile garde sa place
   try {
@@ -213,7 +218,7 @@ function renderDrawer() {
   tidyPage(el);
   foldDrawer(el, ui.project ? 'fiche' : ui.enterprise ? 'entreprise' : `${ui.bureau}:${ui.tab}`);
   for (const [k, top] of kept) { const x = [...el.querySelectorAll('.keep-scroll')].find(v => v.dataset.scroll === k); if (x) x.scrollTop = top; }
-  markCutCards(el);
+  markCutCards(el); draftsBack(el);
   updateQuotes();
 }
 

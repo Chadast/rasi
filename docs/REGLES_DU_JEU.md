@@ -2534,3 +2534,12 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - `fiveMoney` : ce qui est prévu ou commandé par l’État, face à l’argent des Travaux publics. La pièce `fiveMoney` part quand plus du quart n’a pas de financement.
 - Le pays `far` n’existe plus : contrats, navires et prêts passent à Mashakiri aux mêmes conditions (`migrateFar`), qui achète aussi les peaux de bête.
 - La pièce d’une offre d’achat compte ce que le pays consomme et ce qui est déjà promis avant de dire que le contrat est couvert.
+
+## Les sept agences et leurs caisses (28 décembre 2026, `sim_agences.js`)
+
+- Trois agences se créent (Cabinet › Agences, ou la pièce `houseNew`) : infrastructures logistiques, concessions, capital humain. Il faut un ministère de tutelle et un diplômé (D) libre ; le directeur est payé par ce ministère (`bodyCost`). Les quatre autres existent déjà.
+- `workEnv(p)` : la caisse qui paie un chantier de l’État, selon le ministère du chantier. Sans agence, tout reste aux Travaux publics. Avant le premier budget voté, l’argent est commun.
+- `voteSplit` : une agence reçoit ce que ses ministères ont obtenu pour bâtir ; créée en cours d’année, elle reçoit la part de ses chantiers.
+- Une caisse vide n’arrête que ses chantiers (`worksCapWeek`). L’argent bloqué pour les marchés se compte par caisse (`state.heldBy`).
+- Levée internationale : `L.to` dit ce qui va au compte Courant et à quelle caisse (`levySplit`) ; le partage du vote n’y touche pas.
+- `T.wk` : ce qui est entré et sorti de chaque compte dans la semaine. `DRAFTS` : les champs qui gardent leur valeur quand la page se redessine.

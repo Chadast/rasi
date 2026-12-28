@@ -219,10 +219,10 @@ function holdForFunds() {
       for (const p of list) holdProject(p, 'treasury', 'compte Investissement vide');
       addLog(`Compte Investissement vide : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} suspendu${list.length > 1 ? 's' : ''} faute de fonds (ni ouvriers ni salaires, avancement gardé). Il faut un virement d’un autre compte, une levée ou un prêt d’un pays.`);
     }
-  } else resumeHeldProjects('treasury', Math.min(resumeFunds(), worksCapLeft())); // dans la limite des fonds et du plafond des Travaux publics
+  } else resumeHeldProjects('treasury', Math.min(resumeFunds(), worksRoomAll())); // dans la limite des fonds et du plafond des Travaux publics
 }
 // Fonds disponibles pour reprendre des chantiers : le compte Investissement, moins ce qui reste dû
-const resumeFunds = () => spendableCapital('works') - (state.arrears || 0) - (state.penaltiesDue || 0);
+const resumeFunds = () => worksRoomAll() - (state.arrears || 0) - (state.penaltiesDue || 0);
 
 // ---------- Chantiers suspendus faute de fonds (correctifs avant la v3, lot 2) ----------
 // Un chantier suspendu garde sa place dans la liste et son avancement, ne prend ni ouvriers, ni salaires, ni vivres,
@@ -246,8 +246,8 @@ function projectMonthNeed(p) {
   return Math.min(left, plan.total / Math.max(1, plan.minWeeks || 1) * WEEKS_PER_MONTH * BUDGET.resumeNeedMonths);
 }
 // Reprise : le plus ancien chantier d'abord (lancé le premier), tant que les fonds disponibles couvrent un mois de ses dépenses
-function resumeHeldProjects(kind, funds, why = 'les fonds sont revenus') {
-  const list = heldProjects(kind).sort((a, b) => (a.startDay ?? a.id) - (b.startDay ?? b.id) || a.id - b.id);
+function resumeHeldProjects(kind, funds, why = 'les fonds sont revenus', ok = () => true) {
+  const list = heldProjects(kind).filter(ok).sort((a, b) => (a.startDay ?? a.id) - (b.startDay ?? b.id) || a.id - b.id);
   const resumed = [];
   for (const p of list) {
     const need = projectMonthNeed(p);
@@ -277,10 +277,10 @@ function worksCapState() {
 // Le plafond de l'année selon le mode. Modes relatifs : fixés pour l'année sur l'année close (dépenses publiques ou PIB) ;
 // la première année, faute d'année close, ils suivent les 12 derniers mois (annualisés), et la valeur absolue avant 4 semaines
 function worksCapAmount() {
-  const v = votedLimit('works'); return v !== null ? v + envAdd('works') : worksCapState().spent + Math.max(0, envRoom('works')); // plus de plafond à côté de l'argent (28 décembre 2026) ; le montant voté pour les chantiers, ou moins si le Gouverneur a freiné (sim_session.js)
+  const v = votedLimit('works'); return v !== null ? v + workEnvs().reduce((t, k) => t + envAdd(k), 0) : worksCapState().spent + Math.max(0, envRoom('works')); // plus de plafond à côté de l'argent (28 décembre 2026) ; le montant voté pour les chantiers, ou moins si le Gouverneur a freiné (sim_session.js)
 }
-const worksCapLeft = () => envRoom('works'); // l'argent de l'enveloppe, rien d'autre
-const noteWorksSpend = (v, m, cap, p) => { if (v > 0) { worksCapState().spent += v; envSpend('works', v, cap, p && '#' + btpTop(p).id); if (m) noteMinistry(m, 'capex', v); } };
+const worksCapLeft = p => p ? envRoom(workEnv(p)) : worksRoomAll(); // l'argent de la caisse qui paie ce chantier, rien d'autre
+const noteWorksSpend = (v, m, cap, p) => { if (v > 0) { worksCapState().spent += v; envSpend(workEnv(p), v, cap, p && '#' + btpTop(p).id); if (m) noteMinistry(m, 'capex', v); } };
 // Chaque semaine, avant la file : changement d'exercice (bilan gardé, compteur remis à zéro), puis plafond atteint
 // (chantiers publics en cours suspendus) ou place sous le plafond (chantiers suspendus au plafond repris, le plus ancien d'abord)
 function worksCapWeek() {
@@ -293,18 +293,16 @@ function worksCapWeek() {
     newYear = true;
   }
   W.cap = worksCapAmount();
-  const left = W.cap - W.spent;
-  if (left <= 0 && voteNow() && envRoom('works') <= 0) {
-    const list = state.projects.filter(p => p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold);
-    if (!list.length) return;
-    for (const p of list) holdProject(p, 'cap', 'l’enveloppe des Travaux publics est dépensée');
+  // Caisse par caisse : une agence qui n'a plus rien arrête ses chantiers, pas ceux des autres
+  if (voteNow()) for (const k of workEnvs()) {
+    if (envRoom(k) > 0 || envTarget(k) - tresState().got[k] > 0.5) continue; const list = state.projects.filter(p => p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold && workEnv(p) === k); if (!list.length) continue;
+    for (const p of list) holdProject(p, 'cap', `caisse vide : ${ENV[k].name}`);
     W.suspensions = (W.suspensions || 0) + 1;
-    addLog(`L’enveloppe des Travaux publics est dépensée (${fmt(W.spent)} sur ${fmt(W.cap)}) : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} suspendu${list.length > 1 ? 's' : ''} jusqu’à un virement ou au nouvel exercice, rien ne démarre de la file.`);
-    return;
+    addLog(`${ENV[k].name} : la caisse est vide. ${fmt(list.length)} chantier${list.length > 1 ? 's sont suspendus' : ' est suspendu'} jusqu’à un virement ou au nouvel exercice.`);
   }
   // Trésor en défaut : un chantier libéré du plafond attend la trésorerie avec les autres
   if (heldProjects('treasury').length) { for (const p of heldProjects('cap')) p.hold = { kind: 'treasury', cause: 'compte Investissement vide', day: state.day }; return; }
-  resumeHeldProjects('cap', Math.min(left, envRoom('works')), newYear ? `nouvel exercice ${y} des Travaux publics` : 'l’enveloppe des Travaux publics a de l’argent');
+  for (const k of workEnvs()) resumeHeldProjects('cap', envRoom(k), newYear ? `nouvel exercice ${y}` : `de l’argent en caisse (${ENV[k].name})`, p => workEnv(p) === k);
 }
 // ---------- Plafonds annuels de la recherche et de la réserve stratégique (lot R8), sur le modèle des Travaux publics ----------
 // Les quatre plafonds annuels sont réglés aux Finances (Budget › Plafonds annuels) : Travaux publics, avances aux entreprises
