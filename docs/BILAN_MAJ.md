@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · La page « Actifs » de l’Office du logement liste tout ce qu’il a fait bâtir, fini ou en chantier : bourgs en société commune, maisons ordinaires, bois refait en briques. Son bilan et ses dettes ont leur propre page.
 - 27/12/2026 · La page de l’Office du logement ne plante plus entre l’annonce de son premier programme, en mars, et ses premiers chantiers, en août.
 - 27/12/2026 · Une loi sur les importations remplace les licences : elle dit si la Société de distribution peut être confiée à un concessionnaire, et qui d’autre a le droit d’importer (d’office, sur demande, ou personne). La fiche d’un chantier, qui ne s’ouvrait plus depuis la version 20261501, s’ouvre de nouveau.
 - 27/12/2026 · Page d’accueil : la carte de 1870 est celle d’une vraie partie, avec ses routes, ses villes et ses sites.

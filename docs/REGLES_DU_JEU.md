@@ -2325,7 +2325,7 @@ Code : fin de `sim_postes.js` (affaire `missionBack`). État : `state.missionBac
 - **Société commune à quatre** (`sciFour`, `PROG.sci`) : le district apporte la terre (5 %), une entreprise d'ici bâtit au prix de revient et laisse sa marge en parts (5 %), un financeur avance 20 à 60 % (un patron, sinon une entreprise d'ingénierie), l'Office met le reste. Un bourg neuf sur deux au plus. Nom : « SCI Briques B1 Uzola (F17) lot 1 ».
 - **Parts de maisons livrées** (`sciMonth`) : trois par mois au plus, vendues par les entreprises de travaux ; l'Épargne paie pour un rendement de 8 %, un patron 8,5 %, l'Office 9 %. L'Office ne vend jamais ses parts.
 - **Réserve de transformation** (`o.trans`) : 10 % de ses rentrées, d'abord pour refaire le bois en briques.
-- Page Intérieur › Office du logement › Actifs et dettes (`officeAssetsHtml`). Migration 126.
+- Page Intérieur › Office du logement › Actifs, et Bilan et dettes (`officeAssetsHtml`). Migration 126.
 
 ## Ce qui voyage mal : briques, argile, poterie (27 décembre 2026, 20261491)
 
@@ -2427,3 +2427,7 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - `derogSt` donne l’état d’un importateur : `on`, `cap`, `off` ou `wait`. Une dérogation retirée depuis moins de six mois peut mener au tribunal (`justiceGrievance`, genre `derog`) ; un recours entier perdu la rend.
 - Politique commerciale : trois régimes, ouvert, plafonné, fermé.
 - Migration 132 : une partie en cours garde ce qu’elle pouvait faire (concession permise, dérogations d’office).
+
+## Les actifs de l’Office du logement (28 décembre 2026)
+
+- Page « Actifs » (`officeAssetsHtml`) : une ligne par société commune, une ligne par lieu pour les maisons ordinaires et pour le bois refait en briques, avec les maisons finies et à finir, la valeur de sa part et ce qu’elle rapporte par mois. Les maisons payées par les familles y restent, sans valeur. Page « Bilan et dettes » : `officeAssetsHtml(true)`.
