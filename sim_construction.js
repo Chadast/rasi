@@ -573,7 +573,7 @@ function workSites() {
   // Les chantiers privés embauchent eux-mêmes parmi les actifs libres (hors corps et exploitations)
   const pfree = {};
   for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsAtWork(q) - districtJobs(q)); // les inscrits du corps sans chantier sont libres ; le personnel des services de district est pris
-  state.privateBuilders = {};
+  state.privateBuilders = {}; state.buildOpen = {}; // et les places qu'ils n'ont pas trouvé à remplir
   const crews = {}; for (const a of [...btpAll(), ...ateliers().filter(z => z.btp && z.btp.shop)]) { const M = guestsOf(a); M.want = M.used = 0; crews[a.id] = M.here; } // les Q venus du dehors avec une entreprise de travaux
   // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
   const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
@@ -610,7 +610,7 @@ function workSites() {
       const needed = p.laborDone[q] < p.labor[q].monthMen - 1e-9;
       p.workers[q] = needed ? Math.floor(Math.min(p.btp ? Math.max(1, p.labor[q].max * worksPace(p)) : p.labor[q].max, Math.max(0, pool[q] || 0)) + 1e-9) : 0;
       pool[q] = (pool[q] || 0) - p.workers[q];
-      if (selfBuilt(p)) state.privateBuilders[q] = (state.privateBuilders[q] || 0) + p.workers[q];
+      if (selfBuilt(p)) { state.privateBuilders[q] = (state.privateBuilders[q] || 0) + p.workers[q]; if (needed && !p.btp) state.buildOpen[q] = (state.buildOpen[q] || 0) + Math.max(0, p.labor[q].max - p.workers[q]); }
       if (q === 'Q') { // l'entreprise complète avec les siens, payés par le chantier ; ce qui manque encore, elle le fera venir
         p.guests = 0; const a = p.btp && needed && !p.sub ? btpBySite(p) : null; // une locale ne travaille qu'avec des gens du pays
         if (a) { const M = guestsOf(a), lack = Math.max(0, p.labor[q].max - p.workers[q]), g = Math.min(lack, crews[a.id] || 0); crews[a.id] -= g; M.used += g; M.want += lack - g; p.guests = g; p.workers[q] += g;

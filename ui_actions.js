@@ -109,6 +109,7 @@ function onAction(btn, ev) {
     case 'agency-see': ui.agency = Number(btn.dataset.id); ui.progSee = null; if (ui.bureau !== 'economy') { ui.bureau = 'economy'; ui.portfolio = ui.portfolio || {}; if (ministryShown('economy')) ui.portfolio.economy = 'economy'; ui.secs.economy = 'Programmes'; } break;
     case 'office-build': toast(officeBuild(Number(btn.dataset.x), Number(btn.dataset.y)) || 'Maisons commandées'); break;
     case 'pact-sign': { const d = btn.dataset; toast(pactSign(d.b, d.g, d.s) || 'Pacte signé'); break; }
+    case 'intl-levy': { const v = Number(document.getElementById('intlSum').value), y = Number(document.getElementById('intlYears').value), u = document.getElementById('intlUse').value, e = !(v >= 1000) ? 'Il faut au moins 1 000.' : v > levyCapacity('intl') + 1 ? `Les pays amis ne prêteraient que ${fmt(Math.floor(levyCapacity('intl')))}.` : launchLevy(v, y, u, { kind: 'intl' }); if (!e) recordChoice('Finances', 'levée internationale', `${fmt(v)} sur ${fmt(y)} ans`); toast(e || 'Levée ouverte'); break; }
     case 'pact-stake': { const d = btn.dataset; toast(pactSignStake(d.b, d.g, d.s) || 'Pacte signé, parts prises'); break; }
     case 'pact-end': toast(pactEnd(id) || 'Le préavis court'); break;
     case 'office-buy': toast(officeBuy(id) || 'Société achetée par l’Office'); break;

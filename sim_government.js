@@ -5,6 +5,7 @@
 function updateLabor() {
   const posts = adminPosts(), total = {}, fill = {};
   for (const id in posts) for (const q in posts[id]) total[q] = (total[q] || 0) + posts[id][q];
+  underSet(total);
   state.workforce = {};
   for (const q of QS) {
     const pool = postPool(q); // les équipes d'un programme de recherche sont à lui jusqu'au bout
@@ -333,12 +334,12 @@ const REC_GEN = {
     const out = [];
     for (const t in FACILITIES) {
       const tpl = facilityTemplate(t), g = FACILITIES[t].output;
-      if (!tpl || PROJECTS[tpl].ministry !== m || !g || !GOODS[g]) continue; const rawM = rawMissing(t); if (rawM.length && !rawPossible(t)) continue; // pas d'usine sans sa matière
+      if (!tpl || PROJECTS[tpl].ministry !== m || !g || !GOODS[g] || goodTaken(g)) continue; const rawM = rawMissing(t); if (rawM.length && !rawPossible(t)) continue; // pas d'usine sans sa matière
       const rawSay = rawM.length ? ` Il faut d’abord une source ${affList(rawM.map(ofGood))} : le pays n’en produit pas.` : FACILITIES[t].inputs || FACILITIES[t].input ? ' Il lui faudra ses intrants.' : '';
       const cd = constructionDemand(g);
       if (cd) { // matériaux de construction : la demande projetée face aux capacités, pas les importations des dernières semaines
         if (!(cd.cover < CONSTRUCTION_DEMAND.coverLow)) continue;
-        const short = (cd.total - cd.cap) / 12, val = short * marketPrice(g);
+        const short = Math.max(0, (cd.total - cd.cap) / 12 - goodOnWay(g)), val = short * marketPrice(g);
         if (val < RECOMMENDATIONS.importValueMonth) continue;
         const per = siteOutputMonth(FACILITIES[t]), n = per > 0 ? Math.min(5, Math.ceil(short / per)) : 0;
         out.push({ key: 'subst:' + g, prio: Math.min(90, 40 + val / 100), title: `Produire plus ${ofGood(g)} pour la construction`,

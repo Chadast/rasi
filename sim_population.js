@@ -241,12 +241,14 @@ function ensureChannels() {
   return out;
 }
 const immigState = () => (state.immig = state.immig || { log: [], paid: {}, carry: {}, refugees: { total: 0, acc: 0, year: 0, logged: {} }, famine: {}, famineYear: 0, note: {} });
+// Ceux d'une qualification qui ont un travail, quel que soit le niveau du poste (le sous-emploi)
+const workingOf = (x, q) => ((x.salaried || {})[q] || 0) + ((x.svc || {})[q] || 0) + ((x.under || {})[q] || 0) - (ABOVE[q] ? (x.under || {})[ABOVE[q]] || 0 : 0);
 // Chômage d'une qualification à Rasi (actifs sans emploi ni terre ÷ actifs)
 function unemploymentOf(q) {
   const h = state.hh;
   if (!h || !h.groups) return 0;
   let act = 0, emp = 0;
-  for (const k in state.groups) { act += state.groups[k].actives[q] || 0; const x = h.groups[k]; if (x) emp += ((x.salaried || {})[q] || 0) + ((x.svc || {})[q] || 0) + (q === 'N' ? x.indep || 0 : 0); }
+  for (const k in state.groups) { act += state.groups[k].actives[q] || 0; const x = h.groups[k]; if (x) emp += workingOf(x, q) + (q === 'N' ? x.indep || 0 : 0); }
   return act > 0 ? clamp(1 - emp / act, 0, 1) : 0;
 }
 const countryOpen = o => immigPolicy() === 'ouverte' ? true : immigPolicy() === 'qualifiee' && isLandOrigin(o) && o !== 'irin' ? false : !!state.channels[o].open;

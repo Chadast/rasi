@@ -35,11 +35,28 @@ function rawMissing(t, seen = []) { // les biens dont il faut d'abord le premier
   return [...new Set(out)];
 }
 const rawPossible = t => rawMissing(t).every(g => { const tpl = PROJECTS[facilityTemplate(rawMaker(g))]; return ministryActive(tpl.ministry) && state.cells.some(c => isLandCell(c) && !siteError(tpl, c)); });
+// ---------- Un seul effort par besoin (Charles, 28 décembre 2026) : ce qui est déjà en route compte, qui que ce soit qui le bâtisse ----------
+const agencyNext = () => agencies().filter(agencyLive).flatMap(a => (a.rounds || []).slice(a.round).flatMap(R => R.items || [])).filter(it => it.t === 'p' && !it.p && !it.done); // les ouvrages signés d'un programme, pas encore ouverts
+// Les sites (ou bureaux) d'un type déjà décidés : en chantier, en file, prévus, ou inscrits à un programme
+const typeOnWay = type => state.projects.filter(p => p.type === type && ['active', 'queued', 'planned'].includes(p.status)).length + agencyNext().filter(it => it.type === type).length;
+// Ce que donneront par mois les sites d'un bien déjà décidés : chantiers, agrandissements, programmes, dossiers privés
+function goodOnWay(g) {
+  const T = Object.keys(FACILITIES).filter(t => FACILITIES[t].output === g), on = p => ['active', 'queued', 'planned'].includes(p.status), full = f => siteOutputMonth(FACILITIES[f.type], fullStaff(f)) * (techEffects(f).output || 1); let s = 0;
+  for (const t of T) { const tpl = facilityTemplate(t); if (tpl) s += (typeOnWay(tpl) + (state.privateFinanceQueue || []).filter(q => q.kind === 'new' && q.type === t).length) * siteOutputMonth(FACILITIES[t]); }
+  for (const p of state.projects) if (p.type === 'expand' && on(p)) { const f = facilityById(p.facilityId); if (f && T.includes(f.type)) s += full(f) * 0.5 / Math.max(1, f.level || 1); }
+  return s;
+}
+// Le programme qui travaille déjà à un bien, pour le pays comme pour l'étranger ; celui que l'on propose aujourd'hui pour ce bien (but : sans lui)
+const goodAgency = g => agencies().find(a => agencyLive(a) && a.kind !== 'moderniser' && (a.good === g || a.kind === 'materiaux' && GOOD_HEAVY.includes(g))) || null;
+const GOOD_PROGS = ['exporter', 'conquete', 'importer', 'materiaux', 'bassin']; // dans cet ordre : le premier garde le bien
+const goodSaid = (g, but = '') => GOOD_PROGS.slice(0, but ? GOOD_PROGS.indexOf(but) : GOOD_PROGS.length).some(k => progPending(k) && (k === 'materiaux' ? !!progCheap(k) && PROGRAMMES[k].gap().some(x => x.g === g) : (progCheap(k) || {}).g === g));
+const GOOD_HEAVY = ['bricks', 'sawnWood', 'limestone', 'lime'];
+const goodTaken = (g, but = '') => !!goodAgency(g) || goodSaid(g, but);
 // Ce qui manque vraiment d'un bien, par mois (26 décembre 2026) : ce qu'on importe et ce que l'étranger attend, moins ce que nos sites feraient à effectif plein, moins ce qui est déjà en chantier
 function goodGap(g) {
   const b = goodMonth(g), t = produceFacility(g), miss = b.imp + exportDemandMonth(g).q; if (!t) return { miss, spare: 0, pub: 0, coming: 0, sites: 0, net: miss };
   const S = state.facilities.filter(f => !f.ruin && FACILITIES[f.type].output === g), full = f => siteOutputMonth(FACILITIES[f.type], fullStaff(f)) * (techEffects(f).output || 1), room = L => L.reduce((s, f) => s + Math.max(0, full(f) - (f.lastOutput || 0) * WEEKS_PER_MONTH), 0), spare = room(S), pub = room(S.filter(f => !f.firm && maxOf(f, 'N') > (f.wanted.N || 0)));
-  const coming = state.projects.reduce((s, p) => { if (!['active', 'queued'].includes(p.status)) return s; if (p.type === facilityTemplate(t)) return s + siteOutputMonth(FACILITIES[t]); const f = p.type === 'expand' && facilityById(p.facilityId); return f && f.type === t ? s + full(f) * 0.5 / Math.max(1, f.level || 1) : s; }, 0);
+  const coming = goodOnWay(g);
   return { t, miss, spare, pub, coming, sites: S.length, net: Math.max(0, miss - spare - coming) };
 }
 const produceMinistry = g => { const t = produceFacility(g); return t ? PROJECTS[facilityTemplate(t)].ministry : 'economy'; };
@@ -136,7 +153,7 @@ function recObjective(r) {
   switch (k) {
     case 'subst': case 'grow': {
       const g = k === 'subst' ? a : FACILITIES[a] && FACILITIES[a].output;
-      if (!g || !GOODS[g] || !produceFacility(g) || !rawPossible(produceFacility(g))) return null;
+      if (!g || !GOODS[g] || !produceFacility(g) || goodTaken(g) || !rawPossible(produceFacility(g))) return null; // un programme s'en occupe déjà
       const m = goodMonth(g), ex = exportDemandMonth(g);
       return T('produce', g, roundTarget(m.prod + m.imp + ex.q));
     }
@@ -172,7 +189,7 @@ function standingObjectives(m) {
       const g = FACILITIES[t].output, tpl = facilityTemplate(t);
       if (!g || !GOODS[g] || !tpl || PROJECTS[tpl].ministry !== m || produceFacility(g) !== t) continue;
       const b = goodMonth(g), v = b.imp * (GOODS[g].importPrice || 0);
-      if (v > 0 && !rawPossible(t)) continue;
+      if (v > 0 && (goodTaken(g) || goodOnWay(g) > b.imp * 0.8 || !rawPossible(t))) continue;
       if (v > 0 && (!best || v > best.v)) best = { g, v, target: roundTarget(b.prod + b.imp) };
     }
     if (best) T('produce', best.g, best.target);
@@ -302,6 +319,7 @@ function siteSteps(t, gapT, taken) {
   const per = siteOutputMonth(def) * GOODS[def.output].tons, out = [];
   // Les sites de ce type déjà commandés (en cours, en file, prévus) comptent d'abord : on ne les recommande pas
   for (const p of state.projects.filter(p => p.type === tpl && ['active', 'queued', 'planned'].includes(p.status))) { out.push(existingStep(p)); gapT -= per; }
+  gapT -= per * agencyNext().filter(it => it.type === tpl).length; // et ceux qu'un programme signé va ouvrir
   if (gapT <= 1e-9) return out;
   const n = per > 0 ? clamp(Math.ceil(gapT / per - 1e-9), 1, ANNUAL_PLAN.maxSites) : 1;
   for (let i = 0; i < n; i++) {

@@ -664,6 +664,7 @@ function privateSignalParts() {
   }
   // Une cimenterie n'a pas de clients tant qu'elle n'existe pas : sa demande est la chaux qu'elle remplacerait (26 décembre 2026)
   if (parts.cementWorks && !state.cement && techDone('limeCement')) { const L = goodOutlook('lime').construction; if (L) parts.cementWorks.construction = Math.max(parts.cementWorks.construction || 0, L.total / 12 * MORTAR.cement * marketPrice('cement')); }
+  const agencyAsk = agencyNext();
   // Moins ce que produiront les sites en chantier (publics ou privés) ou déjà demandés : on n'investit pas deux fois sur la même demande
   for (const t of PRIVATE_TYPE_LIST) {
     const def = FACILITIES[t];
@@ -671,7 +672,7 @@ function privateSignalParts() {
     const queued = (state.privateFinanceQueue || []).filter(q => q.type === t).length; // dossier déposé, pas encore décidé
     const perSite = siteOutputMonth(def);
     const P = parts[t] = parts[t] || {};
-    P.chantiers = (building + queued) * perSite * marketPrice(def.output); // à retrancher
+    P.chantiers = (building + queued + agencyAsk.filter(it => it.type === facilityTemplate(t)).length) * perSite * marketPrice(def.output); // à retrancher, avec ce qu'un programme a déjà signé
     // Un atelier sans intrant produit sur place ne trouve pas d'investisseur
     P.sansIntrant = Object.entries(inputsOf(def)).some(([g, per]) => !IMPORT_INPUTS.includes(g) && Math.max(localOutput(g) * m, ['limestone', 'clay'].includes(g) ? capYear(g) / 12 : 0) < perSite * per); // une carrière sans client a peu d'ouvriers : ce qu'elle peut sortir compte, pas ce qu'elle sort
   }

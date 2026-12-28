@@ -23,6 +23,7 @@ function allocateLabor() {
   const left = {};
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
   urbanSeats(left, out); // les services de la ville : ils ont leurs clients, ils ne reviennent aux champs ou à un poste que s'ils y gagnent plus
+  const over = {}; // les postes que ce niveau ne remplit pas seul
   for (const q of QS) {
     let jobs = Math.min(postPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsAtWork(q) : 0) + ((state.privateBuilders || {})[q] || 0) + researchHeld(q) + districtJobs(q);
     const own = left.contract[q] || 0, want = GROUP_ORDER_JOBS.reduce((t, k) => t + (left[k][q] || 0), 0) - own, free = Math.max(0, jobs - own);
@@ -35,6 +36,12 @@ function allocateLabor() {
       left[k][q] -= n;
       jobs -= n;
     }
+    over[q] = jobs;
+  }
+  // Le sous-emploi : ceux du dessus qui tiennent un poste resté vide (sim_labor.js)
+  for (const q in ABOVE) {
+    const h = ABOVE[q], R = ['founders', 'migrants', 'contract'], have = R.reduce((t, k) => t + (left[k][h] || 0), 0); let n = Math.min(over[q], underIn(q), have); if (!(n > 1e-9)) continue;
+    for (const k of R) { const v = Math.min(n, left[k][h] || 0); if (!(v > 0)) continue; const o = out[k]; o.salaried[q] = (o.salaried[q] || 0) + v; (o.under = o.under || {})[h] = v; o.salariedN += v; o.wages += v * WAGES[q] / WEEKS_PER_MONTH; left[k][h] -= v; n -= v; }
   }
   // Supplément des contractuels, versé par l'Intérieur
   out.contract.wages += ((out.contract.salaried.N || 0) * WAGES.N + (out.contract.salaried.T || 0) * WAGES.T) * Math.max(0, state.channels.visiwani.wage - 1) / WEEKS_PER_MONTH;

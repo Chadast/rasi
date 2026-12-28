@@ -27,9 +27,9 @@ function projectList(list, withArchive = true) {
 function laborMarket() {
   const rows = {};
   for (const q of QS) {
-    const pool = laborPool(q), free = freeActives(q), corpsHave = q in state.corps ? corpsAtWork(q) : 0;
+    const pool = laborPool(q), low = underOut(q), free = Math.max(0, freeActives(q) - low), corpsHave = q in state.corps ? corpsAtWork(q) : 0;
     const vac = { admin: adminVacant(q), sites: sitesVacant(q), corps: Math.max(0, Math.min(state.corps[q] || 0, corpsDemand(q)) - corpsHave) };
-    rows[q] = { pool, filled: Math.max(0, pool - free), vac, vacant: vac.admin + vac.sites + vac.corps, free }; // pourvus : tous les employeurs, districts et commerçants compris
+    rows[q] = { pool, filled: Math.max(0, pool - free), vac, vacant: vac.admin + vac.sites + vac.corps, free, low }; // pourvus : tous les employeurs, districts et commerçants compris
   }
   return rows;
 }

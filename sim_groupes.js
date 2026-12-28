@@ -169,7 +169,7 @@ function noteDeal(p, t) { const G = groupState(); G.log.unshift({ day: state.day
 
 // ---------- Chaque mois : le conseil de chaque groupe ----------
 function groupsMonth() {
-  if (!state.patrons) return; groupState().gr = Math.floor(postPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6); groupsRefresh(); stuckSites(); groupsRefresh(); publicHq();
+  if (!state.patrons) return; groupState().gr = Math.floor(ownPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6); groupsRefresh(); stuckSites(); groupsRefresh(); publicHq();
   for (const p of patrons().slice()) {
     if (p.atelier) { p.k = 1; continue; }
     if (mortal(p)) continue;

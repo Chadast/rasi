@@ -2459,3 +2459,10 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - **Ce qu'un métier doit déjà au-delà** ne prend pas la place des autres (`firmsRoom`) : une partie où les ranchs tenaient tout le rang retrouve de la place tout de suite. Le rang peut donc rester au-dessus de 20 % le temps que ces prêts se remboursent.
 - **`firmRoom(type)`** remplace `poolRoom('firms')` pour un site neuf, un agrandissement, un dépassement de chantier et le rachat des droits d'une concession. `firmLendWhy` donne le vrai motif d'un refus : plus d'argent libre, métier au plafond, rang plein, ou groupe trop endetté.
 - **Page** Finances › Épargne populaire › Ordre des placements : les prêts aux sociétés, par métier.
+
+## Sous-emploi, doublons, fournisseurs, levées (28 décembre 2026)
+
+- **Sous-emploi** (règle de l'auteur) : un poste revient d'abord à quelqu'un de son niveau ; resté vide, il va à quelqu'un du niveau juste au-dessus qui n'a pas de poste (Q sur N, T sur Q, D sur T), payé au salaire du poste. `underSet` le recalcule à chaque `updateLabor` (`state.under`) ; `ownPool` = les gens du niveau, `postPool` = ceux qui peuvent tenir un poste, `freeActives` = les siens sans poste de leur niveau (ils remontent dès qu'un poste s'ouvre), `hireable` = eux et ceux du dessus.
+- **Un seul proposant par bien** : `goodTaken(g)` (programme signé qui fait ce bien, ou programme à proposer, dans l'ordre de `GOOD_PROGS`). Les objectifs de l'année, les notes de substitution et les autres programmes se taisent alors. `goodOnWay` compte aussi les sites qu'un programme signé va ouvrir.
+- **Fournisseurs d'un programme** (affaire `supply`) : pacte seul, ou pacte avec 10 % de parts nouvelles (`pactSignStake`). L'Office paie sur sa caisse et garde ses parts ; pour un autre programme, le Trésor paie et les parts sont à l'État.
+- **Levée internationale** : page Finances › Dette › Levées internationales, `launchLevy(…, { kind: 'intl' })`, plafonnée à ce que les pays peuvent prêter.

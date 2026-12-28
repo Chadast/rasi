@@ -606,7 +606,7 @@ function districtHire(o) {
   const need = OFFICE_TYPES[o.type].staff;
   o.staff = o.staff || {};
   for (const q in need) {
-    const n = Math.min(need[q] - (o.staff[q] || 0), Math.floor(freeActives(q) + 1e-9));
+    const n = Math.min(need[q] - (o.staff[q] || 0), Math.floor(hireable(q) + 1e-9));
     if (n > 0) { o.staff[q] = (o.staff[q] || 0) + n; state.districtStaff = state.districtStaff || {}; state.districtStaff[q] = (state.districtStaff[q] || 0) + n; }
   }
 }

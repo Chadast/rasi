@@ -45,7 +45,7 @@ function urbanWeek(money, split) {
 }
 
 // ---------- Le mois : qui s'installe, qui s'en va ----------
-const urbanFree = q => ['founders', 'migrants'].reduce((t, k) => { const x = state.hh.groups[k]; return t + (x ? Math.max(0, (state.groups[k].actives[q] || 0) - ((x.salaried || {})[q] || 0) - ((x.svc || {})[q] || 0)) : 0); }, 0);
+const urbanFree = q => ['founders', 'migrants'].reduce((t, k) => { const x = state.hh.groups[k]; return t + (x ? Math.max(0, (state.groups[k].actives[q] || 0) - workingOf(x, q)) : 0); }, 0);
 // Ce que gagnerait ailleurs quelqu'un du métier q : un poste à prendre, son champ, ou presque rien
 function urbanElse(q) {
   const jobless = ['founders', 'migrants'].reduce((t, k) => t + ((state.hh.groups[k] || {}).unemployed || 0), 0) >= 1, open = adminVacant(q) + sitesVacant(q) >= 1, free = urbanFree(q) >= 1, floor = URBAN.floor * WAGES_BASE.N;

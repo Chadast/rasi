@@ -287,8 +287,8 @@ function tradeInvestStatus(t, y) {
     if (!opts.length) opts.push({ newSite: true, spec: tpl, cost: siteBuildCost(y), label: 'un nouveau site (tous ses sites sont à leur niveau maximal)', posts: q => def.max[q] });
     let why = null;
     for (const o of opts) {
-      const q = Object.keys(def.max).find(x => o.posts(x) > Math.max(0, availableLabor(x) - corpsAtWork(x)));
-      if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(Math.max(0, availableLabor(q) - corpsAtWork(q)))} pour ${fmtP(o.posts(q))} postes)`; continue; }
+      const q = Object.keys(def.max).find(x => o.posts(x) > hireable(x));
+      if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(hireable(q))} pour ${fmtP(o.posts(q))} postes)`; continue; }
       const m = Object.keys(o.spec.materials).find(g => physicalStock(g) < o.spec.materials[g]);
       if (m) { why = why || `pas assez ${ofGood(m)} dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
       { const pb = growthPaysBack(ent, o.newSite ? { type: y } : o.site, o.cost, !!o.newSite); if (!pb.ok) { why = why || `la marge ne rembourse pas ${o.label} (${fmt(o.cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`; continue; } }
@@ -302,7 +302,7 @@ function tradeInvestStatus(t, y) {
   const f = sites[0];
   for (const q in def.max) {
     const added = maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q);
-    const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q));
+    const freeQ = hireable(q);
     if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmtP(freeQ)} pour ${fmtP(added)} postes)` };
   }
   const spec = nextLevelSpec(f); // le prochain niveau, dans la pierre de sa nature

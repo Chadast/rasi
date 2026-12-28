@@ -299,7 +299,7 @@ const AFFAIRS = {
   },
   subst: {
     subject: 'output', ministry: a => produceMinistry(a.key.split(':')[1]), sort: () => 'pros',
-    check() { return ['industry', 'agriculture', 'mines'].flatMap(m => REC_GEN.substitution(m)).map(r => { const g = r.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), use = Math.max(b.use, b.imp); return { key: r.key, prio: r.prio, v: Math.round(b.imp), ok: !cd || b.prod * 12 < cd.total, d: { g: affWhat(g), de: ofGood(g), use: affQ(g, use), prod: affN(g, b.prod), low: use < 0.5 } }; }).filter(x => x.ok); },
+    check() { return ['industry', 'agriculture', 'mines'].flatMap(m => REC_GEN.substitution(m)).map(r => { const g = r.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), use = Math.max(b.use, b.imp); return { key: r.key, prio: r.prio, v: Math.round(b.imp), ok: !cd || b.prod * 12 < cd.total, d: { g: affWhat(g), de: ofGood(g), use: affQ(g, use), prod: affN(g, b.prod), low: use < 0.5 } }; }).filter(x => x.ok && !((state.planning || {}).objectives || []).some(o => o.kind === 'produce' && 'subst:' + o.arg === x.key)); }, // déjà parmi les objectifs que l'on prépare
     openOf: (a, i) => a.d.low ? ['la demande {de} se réveille, et nos sites en sortent {prod} par mois.', 'on nous réclame ce que nous ne savons pas encore fournir. Production {de} : {prod} par mois.', 'il y a des clients pour ce que nous ne fabriquons pas. Nos sites sortent {prod} {de} par mois.'.replace(' {de}', '')][i % 3] : AFFAIRS.subst.open[i % 3],
     title: a => `Produire plus ${a.d.de}`,
     open: ['le pays consomme {use} par mois. Nos sites en sortent {prod}.', 'chaque mois, il nous faut {use}. Le pays en donne {prod}.', 'nous pourrions faire ici ce que nous attendons du large. Il nous faut {use} par mois. Production du pays : {prod}.'],
@@ -541,7 +541,7 @@ function affBuildPiece(a) {
   }
   let options = []; try { options = [...K.options(a), ...affLaws(a)].filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
   for (const o of options) if (!o.why && o.cost > 0 && !o.build) o.why = affPay(o.cost);
-  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: (K.byes || AFF_BYE[sort])[a.pick[1] % (K.byes || AFF_BYE[sort]).length], options, foot: K.foot || '', none: typeof K.none === 'function' ? K.none(a) : K.none || '', with: K.with || null, sign: K.sign ? K.sign(a) : '', by: K.by || '', band: K.band || '', head: K.head || '', act: K.act || '', afterTitle: K.afterTitle || '', table: K.table ? K.table(a) : null, empty: K.empty || '', sum: K.sum ? K.sum(a) : null };
+  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: (K.byes || AFF_BYE[sort])[a.pick[1] % (K.byes || AFF_BYE[sort]).length], options, foot: K.foot || '', none: typeof K.none === 'function' ? K.none(a) : K.none || '', with: K.with || null, sign: K.sign ? K.sign(a) : '', by: typeof K.by === 'function' ? K.by(a) : K.by || '', band: K.band || '', head: K.head || '', act: K.act || '', afterTitle: K.afterTitle || '', table: K.table ? K.table(a) : null, empty: K.empty || '', sum: K.sum ? K.sum(a) : null };
   affMemo = { stamp, a, out };
   return out;
 }

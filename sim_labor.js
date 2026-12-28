@@ -22,7 +22,22 @@ const groupActives = g => QS.reduce((s, q) => s + (g.actives[q] || 0), 0);
 const groupPop = g => groupActives(g) + g.dependents + (g.trainees || 0); // lot R6 : les élèves de l'établissement spécialisé et ceux de l'étranger sont des habitants du groupe, ni actifs ni à charge
 // Les équipes des programmes de recherche sont réservées (24 décembre 2026, demande de l'auteur) : personne d'autre ne peut les prendre
 const researchHeld = q => (state.researchStaff || {})[q] || 0;
-const postPool = q => Math.max(0, laborPool(q) - researchHeld(q) - urbanHeld(q)); // les gens des services de la ville tiennent leur place (sim_services.js)
+const ownPool = q => Math.max(0, laborPool(q) - researchHeld(q) - urbanHeld(q)); // les gens des services de la ville tiennent leur place (sim_services.js)
+// Le sous-emploi (Charles, 28 décembre 2026) : un poste N revient d'abord à un N ; resté vide, un Q sans poste le prend, payé au salaire du poste.
+// De même un T sur un poste Q, un D sur un poste T. Il remonte dès qu'un poste de son niveau l'attend. state.under[q] : ceux du dessus qui tiennent un poste q.
+const ABOVE = { N: 'Q', Q: 'T', T: 'D' }, BELOW = { Q: 'N', T: 'Q', D: 'T' };
+const underIn = q => (state.under || {})[q] || 0, underOut = q => BELOW[q] ? underIn(BELOW[q]) : 0;
+const postPool = q => Math.max(0, ownPool(q) - underOut(q) + underIn(q));
+// Les postes tenus à ce niveau, puis ceux qui attendent quelqu'un
+const postsHeld = q => (state.facilityWorkers[q] || 0) + (state.corps && q in state.corps ? corpsAtWork(q) : 0) + ((state.privateBuilders || {})[q] || 0) + merchantJobs(q) + districtJobs(q);
+const postsAsked = q => sitesVacant(q) + (state.corps && q in state.corps ? Math.max(0, Math.min(corpsWanted(q), corpsDemand(q)) - corpsAtWork(q)) : 0) + ((state.buildOpen || {})[q] || 0);
+function underSet(total) {
+  const has = {}, asks = {}, U = {}; for (const q of QS) { has[q] = ownPool(q); asks[q] = (total[q] || 0) + postsHeld(q) + postsAsked(q); }
+  for (const q in ABOVE) { const n = Math.floor(Math.min(Math.max(0, asks[q] - has[q]), Math.max(0, has[ABOVE[q]] - asks[ABOVE[q]])) + 1e-6); if (n >= 1) U[q] = n; }
+  state.under = U;
+}
+// Qui peut être embauché à ce niveau : les siens sans poste, puis ceux du dessus qui n'en ont pas non plus
+const hireable = q => freeActives(q) + (ABOVE[q] ? Math.max(0, freeActives(ABOVE[q]) - underIn(q)) : 0);
 const laborPool = q => Object.values(state.groups).reduce((s, g) => s + (g.actives[q] || 0), 0);
 const immigrationOpen = () => Object.values(state.channels).some(c => c.open);
 // Postes de l'administration, par ministère : personnel des ministères, des bureaux, de l'immigration, charretiers
@@ -352,7 +367,7 @@ function workerPays(f, g) {
 }
 function staffAdjustMonth() {
   const S = STAFFING, done = [];
-  const free = Object.fromEntries(QS.map(q => [q, Math.floor(freeActives(q) + 1e-9)]));
+  const free = Object.fromEntries(QS.map(q => [q, Math.floor(hireable(q) + 1e-9)]));
   for (const f of state.facilities) {
     if (f.ruin) continue;
     const e = entOf(f);

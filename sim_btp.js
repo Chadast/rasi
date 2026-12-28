@@ -67,7 +67,7 @@ const menComing = a => guestsOf(a).trips.reduce((t, k) => t + k.n, 0);
 const menTrip = a => (BTP.men.trip[a.id] || 300);
 const farWage = q => Math.max(BTP.far[q], WAGES[q] * 1.5); // la paie d'un étranger, par mois : jamais moins d'une fois et demie la nôtre
 const menWage = () => farWage('Q') / WEEKS_PER_MONTH;
-const localQ = () => Math.max(0, Math.floor(availableLabor('Q') - corpsAtWork('Q') - districtJobs('Q') - ((state.privateBuilders || {}).Q || 0) + 1e-9));
+const localQ = () => Math.max(0, Math.floor(availableLabor('Q') + underOut('Q') - corpsAtWork('Q') - districtJobs('Q') - ((state.privateBuilders || {}).Q || 0) + 1e-9));
 // Ce que le manque de Q ajoute à une offre : le voyage, et l'écart entre leur paie et la nôtre
 function btpMenCost(a, ps) {
   const L = [].concat(ps).flatMap(p => p.type === 'road' ? (p.segments.length ? p.segments.map(projectById).filter(Boolean) : p.plan) : [p]).map(x => (x.labor || {}).Q).filter(Boolean); if (!L.length) return { n: 0, cost: 0 };

@@ -228,7 +228,8 @@ function migrateBooks() {
 const etaWeeksText = w => !isFinite(w) || w > 5200 ? 'jamais à ce rythme' : `le ${shortDate(state.day + Math.round(w * 7))}`;
 // Chaque semaine : l'apprentissage (production du secteur) et les programmes font avancer les améliorations
 // Actifs libres pour l'équipe d'un programme : après l'administration, les exploitations, le corps, les chantiers privés et les commerçants
-const freeForResearch = q => Math.max(0, availableLabor(q) - corpsAtWork(q) - ((state.privateBuilders || {})[q] || 0) - merchantJobs(q) - districtJobs(q));
+// (les siens : ceux qui tiennent un poste plus bas comptent, car ils peuvent remonter)
+const freeForResearch = q => Math.max(0, ownPool(q) - ((state.labor && state.labor.total[q]) || 0) - postsHeld(q));
 // Des gens sont partis ou morts : la recherche retient au plus ce que le pays compte (le dernier programme lancé perd d'abord)
 function crewLosses() {
   const R = R_(); R.heads = R.heads || {}; holdTeams();
