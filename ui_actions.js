@@ -235,7 +235,7 @@ function onAction(btn, ev) {
     case 'reject-offer': parapheurDecide('offer', id, 'refuse'); break;
     case 'sp-preset': ui.spGood = btn.dataset.good; ui.spQty = Math.max(1, Math.round(Number(btn.dataset.qty) || 1)); // commande spéciale préparée, puis comme « goto »
     case 'goto': { if (btn.dataset.law) { ui.councilLaw = btn.dataset.law; ui.councilDraft = null; }
-      const m = btn.dataset.id;
+      const m = btn.dataset.id === 'mines' ? 'industry' : btn.dataset.id; // une vieille note peut encore y renvoyer
       ui.project = null; ui.enterprise = null; ui.cellView = null;
       { const z = btn.dataset.sec && movedTo(m, btn.dataset.sec, btn.dataset.sub); if (z) { goHouse(z); break; } } // la page est chez son agence
       ui.bureau = m; ui.tab = 0;

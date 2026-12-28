@@ -151,12 +151,12 @@ const PROGRAMMES = {
     goal: { label: 'Sites en retard d’une technique', get: a => { const L = liveSites(a.good); return L.length ? techItems([a.good]).length / L.length : 0; }, target: 0.2, down: true }, means: { modern: 'Un quart donné, trois quarts prêtés à chaque entreprise' },
     build(m, a) { return [{ name: 'Équiper les ateliers', items: techItems([a.good]) }]; } },
 
-  bassin: { ministry: 'mines', name: 'Un bassin minier et son client', early: true,
+  bassin: { ministry: 'industry', name: 'Un bassin minier et son client', early: true,
     check() { const x = mineGood(); return x ? { v: importShare(x.g) || 0.6, g: x.g, why: x.b.imp > 0 ? `${fmt(importShare(x.g) * 100)} % ${ofGood(x.g)} viennent de l’étranger, ${cargo(x.g, x.b.imp)} par mois.` : `Des pays voisins achètent ${cargo(x.g, x.out)} par mois. Nous n’en vendons pas.` } : null; },
     goal: { label: 'Produit par la mine, par mois', get: a => goodMonth(a.good).prod, target: a => siteOutM(mineOf(a.good)) * 0.8, abs: true }, means: { sites: 'Une agence qui explore, ouvre la mine, puis loge les mineurs' },
     build(m, a) { const g = a.good, D = depositOf(g), T = DEPOSIT_TERRAINS[D], known = state.cells.filter(c => c.found === D && !facilitiesAt(c).length), blind = state.cells.filter(c => isLandCell(c) && T.includes(c.terrain) && !c.reconned).sort((p, q) => cartDays(cellOf(portDepot()), p) - cartDays(cellOf(portDepot()), q)).slice(0, 14);
       return [{ name: 'Explorer', survey: D, items: known.length ? [] : [{ t: 'survey', target: D, cells: blind.map(c => idx(c.x, c.y)) }] }, { name: 'Ouvrir la route et la mine', late: 'mine', items: [] }, { name: 'Loger les mineurs', late: 'homes', items: [] }]; } },
-  energie: { ministry: 'mines', name: 'Changer d’énergie',
+  energie: { ministry: 'industry', name: 'Changer d’énergie',
     check() { const F = forestLoss(); return coalAround() && F.cut > 500 && F.cut > F.grow * 1.05 && coalRatio('rawWood') < 1.4 && (state.stoves || 0) * COAL.stovePeople < totalPopulation() * 0.5 ? { v: 1 - F.grow / F.cut, why: `La forêt recule à cause du bois brûlé, et le charbon minéral se trouve désormais.` } : null; },
     goal: { label: 'Habitants chauffés au charbon', get: () => Math.min(1, (state.stoves || 0) * COAL.stovePeople / Math.max(1, totalPopulation())), target: 0.5 }, means: { sites: 'Une mine si le gisement est connu, et un poêle par famille' },
     build() { const n = Math.ceil((totalPopulation() * 0.6 - (state.stoves || 0) * COAL.stovePeople) / COAL.stovePeople); return [{ name: 'Le charbon, puis les poêles', items: [...progSites('coalMine', localOutput('coal') > 0 ? 0 : 1), { t: 'stoves', n: Math.max(0, n) }] }]; } },

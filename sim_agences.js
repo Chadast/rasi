@@ -5,7 +5,7 @@
 
 const HOUSES_STATE = {
   infra: { name: 'Société des infrastructures logistiques', pays: 'Routes, ports, eaux, fleuve', mins: ['works', 'transport'], host: 'works', env: ['infra'] },
-  conc: { name: 'Société des concessions', pays: 'Mines et lots concédés', mins: ['mines'], host: 'mines', env: ['conc'] },
+  conc: { name: 'Société des concessions', pays: 'Mines, prospection et lots concédés', mins: [], types: ['quarry', 'clayPit', 'ironMine', 'coalMine'], of: 'industry', host: 'industry', env: ['conc'] },
   human: { name: 'Agence du capital humain', pays: 'Écoles, santé, étrangers', mins: ['school', 'health'], host: 'school', env: ['human'], types: ['refugeeCamp'] },
   part: { name: 'Participations de l’État', pays: 'Entreprises publiques et parts', env: ['ent', 'acq'], see: ['La Veille économique', 'holdings'] },
   office: { name: 'Office du logement', pays: 'Bourgs et logements', env: ['office'], see: ['L’Office', 'interior', 'Office du logement'] },
@@ -17,7 +17,7 @@ const HOUSES_STATE = {
 // own : ses onglets à elle ; flat : chaque page reprise est un onglet
 const HOUSE_PAGES = {
   infra: { own: ['board', 'prog', 'firms', 'book'], take: [['transport', 'Ports'], ['transport', 'Manutention'], ['transport', 'Fleuve et rail'], ['transport', 'Agence du fleuve'], ['works', 'Routes'], ['works', 'Eaux']] },
-  conc: { own: ['board', 'prog', 'firms', 'book'], take: [['economy', 'Filières', ['Lots en concession', 'Incitations'], 'Concessions'], ['mines', 'Prospection']] },
+  conc: { own: ['board', 'prog', 'firms', 'book'], take: [['economy', 'Filières', ['Lots en concession', 'Incitations'], 'Concessions'], ['industry', 'Prospection']] },
   human: { own: ['board', 'prog', 'firms', 'book'], take: [['school', 'Écoles et élèves', ['Les écoles', 'Ce qu’il faut bâtir'], 'Écoles'], ['health', 'Hôpitaux'], ['health', 'Dispensaires'], ['health', 'Paludisme', ['La quinine'], 'Quinine'], ['interior', 'Réfugiés']] },
   part: { own: ['book'], take: [['holdings', 'Entreprises publiques'], ['holdings', 'Participations'], ['holdings', 'Comptes annuels'], ['holdings', 'Restructuration'], ['holdings', 'Capital'], ['holdings', 'Friches']] },
   office: { own: [], flat: true, take: [['interior', 'Office du logement']] },
@@ -42,11 +42,13 @@ const houseWorks = k => k === 'trade' ? state.projects.filter(p => p.ownerPay ==
 // Le partage du vote : ce que ses ministères ont obtenu pour bâtir
 function voteSplit(V) {
   if (!V) return {}; if (!V.wk) V.wk = {}; const cap = k => HOUSES_STATE[k].mins.reduce((t, m) => t + (((V.by || {})[m] || {}).capex || 0), 0) * (1 + SESSION.worksMargin);
-  for (const k of AGENCY_NEW) if (bodyOpen(k) && V.wk[k] === undefined) V.wk[k] = Math.min(V.works, cap(k));
+  // les Mines sont à l'Industrie : la Société des concessions prend la part de ses propres chantiers dans ce que l'Industrie a obtenu
+  const part = k => { const m = HOUSES_STATE[k].of, L = m ? state.projects.filter(p => statePaid(p) && !p.agency && p.ministry === m && ['active', 'queued', 'planned'].includes(p.status)) : [], sum = L => L.reduce((t, p) => t + projectLeft(p), 0), all = sum(L); return all > 0 ? sum(L.filter(p => HOUSES_STATE[k].types.includes(p.type))) / all * (((V.by || {})[m] || {}).capex || 0) * (1 + SESSION.worksMargin) : 0; };
+  for (const k of AGENCY_NEW) if (bodyOpen(k) && V.wk[k] === undefined) V.wk[k] = Math.min(V.works, cap(k) + part(k));
   return V.wk;
 }
 function houseWhy(k) {
-  const H = HOUSES_STATE[k]; if (bodyOpen(k)) return 'Elle existe déjà.'; if (!H.mins.some(m => founded(m))) return `Il faut d’abord un ministère ${duMinistere(H.host)}.`;
+  const H = HOUSES_STATE[k]; if (bodyOpen(k)) return 'Elle existe déjà.'; if (![...H.mins, H.host].some(m => founded(m))) return `Il faut d’abord un ministère ${duMinistere(H.host)}.`;
   return hireable('D') < 1 ? 'Aucun diplômé (D) n’est libre pour la diriger.' : '';
 }
 const bodyCost = () => WAGES.D * civilPay();

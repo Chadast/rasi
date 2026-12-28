@@ -382,11 +382,6 @@ const REC_GEN = {
       text: `Leurs carnets font ${fmt(wait / WEEKS_PER_MONTH)} mois de travail : les chantiers attendent leurs machines${wait > ATELIERS.autoMaxWeeks ? ', et les districts et le privé ne lancent plus ceux qui en demandent' : ''}. L’ordre de priorité des commandes fait passer d’abord une classe de chantiers ; les Ateliers bâtissent leurs halls d’eux-mêmes.`, go: goTo('industry') });
     return out;
   },
-  mines: () => {
-    const out = REC_GEN.substitution('mines');
-    // La prospection et les gisements ont leurs propres pièces (AFFAIRS.region, AFFAIRS.ground)
-    return out;
-  },
   agriculture: () => {
     const out = REC_GEN.substitution('agriculture'), hh = state.hh;
     if (hh && hh.coverage < 0.98) out.push({ key: 'food', prio: hh.coverage < 0.9 ? 85 : 65, title: 'Nourrir le pays',

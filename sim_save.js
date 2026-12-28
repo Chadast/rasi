@@ -80,7 +80,7 @@ function migrateIndustryMines() {
     if (tpl && tpl.ministry !== 'economy') p.ministry = tpl.ministry;
   }
   const D = state.people && state.people.directors;
-  if (D) for (const [a, b] of [['economy:light', 'industry:light'], ['economy:heavy', 'industry:heavy'], ['economy:mining', 'mines:quarries']]) if (D[a] && !D[b]) { D[b] = D[a]; delete D[a]; }
+  if (D) for (const [a, b] of [['economy:light', 'industry:light'], ['economy:heavy', 'industry:heavy'], ['economy:mining', 'industry:quarries']]) if (D[a] && !D[b]) { D[b] = D[a]; delete D[a]; }
 }
 
 // Lot R2 (chaîne commerciale), une seule fois : chaque marché reçoit ses deux files (boutiques, dépôts) ; le marché de la capitale
@@ -620,6 +620,18 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
+// SAVE_VERSION 143 : le ministère des Mines entre dans l'Industrie (Charles, 28 décembre 2026) ; tout ce qui portait son nom passe à elle, ses chiffres s'ajoutent aux siens
+function migrateMines() {
+  const KEEP = new Set(['foundings', 'ministers', 'loyalty', 'graft', 'trustWhy', 'recNext', 'snap']), sum = (a, b) => { for (const k in b) { if (typeof b[k] === 'number') a[k] = (typeof a[k] === 'number' ? a[k] : 0) + b[k]; else if (b[k] && typeof b[k] === 'object') { if (!a[k] || typeof a[k] !== 'object') a[k] = b[k]; else sum(a[k], b[k]); } else if (a[k] === undefined) a[k] = b[k]; } return a; };
+  const was = (state.foundings || {}).mines, boss = ((state.people || {}).ministers || {}).mines, kept = !!((state.foundings || {}).industry);
+  const walk = (o, name) => {
+    if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { if (o[i] === 'mines') o[i] = 'industry'; else if (o[i] && typeof o[i] === 'object') walk(o[i], name); } return; }
+    if ('mines' in o) { const v = o.mines; delete o.mines; if (o.industry === undefined) o.industry = v; else if (!KEEP.has(name)) { if (typeof v === 'number') o.industry += v; else if (v && typeof v === 'object' && !Array.isArray(v) && o.industry && typeof o.industry === 'object') sum(o.industry, v); } }
+    for (const k of Object.keys(o)) { const v = o[k]; if (k.startsWith('mines:')) { const z = 'industry' + k.slice(5); if (o[z] === undefined) o[z] = v; delete o[k]; } if (v === 'mines') o[k] = 'industry'; else if (v === 'hqMines') o[k] = 'hqIndustry'; else if (v && typeof v === 'object') walk(v, k); }
+  };
+  for (const k of Object.keys(state)) if (k !== 'cells' && state[k] && typeof state[k] === 'object') { if (k === 'foundings' || k === 'loyalty' || k === 'trustWhy' || k === 'recNext') walk(state[k], k); else walk(state[k], k); }
+  if (was || boss) addLog(`Le ministère des Mines entre dans l’Industrie, avec ses carrières, ses mines et ses équipes de prospection.${boss && kept ? ` ${boss.name} rend son portefeuille.` : ''}`);
+}
 function migrateFar() { // SAVE_VERSION 142 : le marché lointain n'existe plus ; ce qui était signé avec lui, ses navires et ses prêts passent à Mashakiri
   const K = new Set(['country', 'partner', 'route', 'lender', 'arg']); let n = 0;
   const walk = o => { if (Array.isArray(o)) { for (const x of o) if (x && typeof x === 'object') walk(x); return; } for (const k in o) { const v = o[k]; if (v === 'far' && K.has(k)) { o[k] = 'mashakiri'; n++; } else if (v && typeof v === 'object') walk(v); } };
@@ -627,7 +639,7 @@ function migrateFar() { // SAVE_VERSION 142 : le marché lointain n'existe plus 
   for (const o of [state.relations, state.suppliers, state.marketFiles]) if (o) delete o.far;
   addLog(`Le marché lointain disparaît : au-delà des mers, on traite avec Mashakiri.${n ? ' Nos contrats, nos navires et nos prêts en cours passent chez elle, aux mêmes conditions.' : ''}`);
 }
-const SAVE_VERSION = 142; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 143; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -682,6 +694,7 @@ function applyState(s) {
   const fromVersion = s.version || 0;
   state = s;
   state.version = SAVE_VERSION;
+  if (fromVersion < 143) migrateMines(); // en tête : les reprises d'après ne connaissent plus que l'Industrie
   if (fromVersion < 105) migrateGoods(); // la fin des « biens de consommation », avant tout le reste
   if (older) setTimeout(() => toast('Partie d’une version antérieure : chargée, mais certains éléments récents peuvent manquer'), 2100);
   if (!state.snd) {

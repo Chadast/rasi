@@ -104,7 +104,7 @@ const PROJECTS = {
   quarry: {
     cat: 'production',
     name: 'Carrière de calcaire',
-    ministry: 'mines',
+    ministry: 'industry',
     description: 'Extraction de calcaire sur un gisement reconnu par prospection.',
     site: 'limestone', repeatable: true,
     materials: { tools: 15, sawnWood: 10 },
@@ -188,7 +188,7 @@ const PROJECTS = {
   ironMine: {
     cat: 'production',
     name: 'Mine de fer',
-    ministry: 'mines',
+    ministry: 'industry',
     description: 'Galeries et boisages sur un gisement de fer confirmé par une étude détaillée : du minerai pour le bas fourneau.',
     site: 'iron', repeatable: true,
     materials: { tools: 20, sawnWood: 25 },
@@ -198,7 +198,7 @@ const PROJECTS = {
   coalMine: {
     cat: 'production',
     name: 'Mine de charbon',
-    ministry: 'mines',
+    ministry: 'industry',
     description: 'Galeries et boisages sur un gisement de charbon confirmé par une étude détaillée. Le charbon minéral remplace le bois et le charbon de bois dans les forges, les briqueteries, les savonneries, les trains et les poêles.',
     site: 'coal', repeatable: true,
     materials: { tools: 20, sawnWood: 25 },
@@ -233,7 +233,7 @@ const PROJECTS = {
   clayPit: {
     cat: 'production',
     name: 'Carrière d’argile',
-    ministry: 'mines',
+    ministry: 'industry',
     description: 'Extraction d’argile sur un gisement reconnu : la matière de la briqueterie.',
     site: 'clay', repeatable: true,
     materials: { tools: 6, sawnWood: 3 },
@@ -516,10 +516,7 @@ const PROJECTS = {
     description: 'Une institution à part du ministère : elle compte, chaque mois, ce que le pays produit, consomme, gagne et emploie. Quatre directions : PIB, Emploi, Production et prix, Ménages. Elle n’embauche que des techniciens et des ouvriers qualifiés sans poste ; s’il en manque, son relevé sort tous les trois mois.',
     materials: { bricks: 14, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } }, effect: { office: 'statistics' } },
   hqIndustry: { cat: 'administration', name: 'Bureau de l’industrie', ministry: 'industry', site: 'town', hq: true,
-    description: 'Le ministère de l’Industrie devient indépendant de l’Économie : il suit les ateliers et les usines, du sciage aux habits. Avec le Bureau de la recherche, il ouvre la recherche de leurs filières.',
-    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
-  hqMines: { cat: 'administration', name: 'Service des mines', ministry: 'mines', site: 'town', hq: true,
-    description: 'Le ministère des Mines devient indépendant de l’Économie : carrières, mines de fer et de charbon, équipes de prospection. Avec le Bureau de la recherche, il ouvre la recherche de leurs filières.',
+    description: 'Le ministère de l’Industrie devient indépendant de l’Économie : il suit les ateliers et les usines, du sciage aux habits, les carrières et les mines. Avec le Bureau de la recherche, il ouvre la recherche de leurs filières.',
     materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
   hqAgriculture: { cat: 'administration', name: 'Bureau de l’agriculture', ministry: 'agriculture', site: 'town', hq: true,
     description: 'Service des terres et des cultures. Avec le Bureau de la recherche, il ouvre la recherche des champs, des ranchs, des palmeraies, des pêcheries et des forêts.',

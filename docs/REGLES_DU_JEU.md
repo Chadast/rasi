@@ -2558,3 +2558,9 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - L’Agence de commercialisation est l’ancienne centrale d’export (compte `exp`), toujours ouverte dès qu’un contrat existe. Elle garde deux semaines d’achats ; le reste (`tradeFund`) sert les contrats signés.
 - `tradeLines` dit, bien par bien, ce qui empêche de livrer : le quai, la production ou le prix. Au début de chaque trimestre (`dealMonth`), elle paie l’équipement d’un quai en pierre ou un quai de plus (`tradeQuay`), ou prête au producteur le moins cher de quoi monter d’un niveau (`tradeLend`), rendu en vingt-quatre mois à 4 %. Elle ne prête pas à un atelier qui n’a pas tous ses ouvriers.
 - Un an sans rien trouver à faire : en janvier, le surplus part au Trésor (`tradeIdle`).
+
+## Le ministère des Mines entre dans l’Industrie (28 décembre 2026, SAVE_VERSION 143)
+
+- Plus de ministère `mines` : `DIRECTIONS.industry` porte « Mines et carrières », les chantiers et les programmes miniers sont à l’Industrie, le bâtiment « Service des mines » ne se bâtit plus.
+- `migrateMines` (`sim_save.js`), en tête des reprises : les chiffres des Mines s’ajoutent à ceux de l’Industrie ; si l’Industrie a déjà son ministre, celui des Mines rend son portefeuille ; sinon il prend l’Industrie. Un Service des mines déjà bâti compte comme Bureau de l’industrie.
+- La Prospection est une page de l’Industrie, reprise par la Société des concessions (`HOUSE_PAGES`). Au vote, cette agence reçoit sur l’argent de l’Industrie la part de ses propres chantiers (`voteSplit`, `of` et `types`).

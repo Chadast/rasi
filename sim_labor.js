@@ -7,9 +7,9 @@ const budgetShare = id => votedShare(id) ?? state.budgets[id] ?? 1; // part du b
 const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
 const bureauName = id => BUREAUS.find(b => b.id === id).name;
 // « des Finances », « de l’Intérieur », « de la Santé », « du Commerce » : le nom d'un ministère après « ministère »
-const duMinistere = id => { const n = id === 'governor' ? 'Gouverneur' : bureauName(id); return (['finance', 'works', 'transport', 'mines', 'foreign'].includes(id) ? 'des ' : /^[AEIOUÉ]/.test(n) ? 'de l’' : ['commerce', 'governor'].includes(id) ? 'du ' : 'de la ') + n; };
+const duMinistere = id => { const n = id === 'governor' ? 'Gouverneur' : bureauName(id); return (['finance', 'works', 'transport', 'foreign'].includes(id) ? 'des ' : /^[AEIOUÉ]/.test(n) ? 'de l’' : ['commerce', 'governor'].includes(id) ? 'du ' : 'de la ') + n; };
 // « les Finances », « l’Économie », « le Commerce », « le Gouverneur » (les hôtes des portefeuilles)
-const theMinistry = id => id === 'governor' ? 'le Gouverneur' : ['finance', 'works', 'transport', 'mines', 'foreign'].includes(id) ? 'les ' + bureauName(id) : id === 'holdings' ? 'la Veille économique' : ['justice', 'health', 'defense', 'research'].includes(id) ? 'la ' + bureauName(id) : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
+const theMinistry = id => id === 'governor' ? 'le Gouverneur' : ['finance', 'works', 'transport', 'foreign'].includes(id) ? 'les ' + bureauName(id) : id === 'holdings' ? 'la Veille économique' : ['justice', 'health', 'defense', 'research'].includes(id) ? 'la ' + bureauName(id) : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
 
 // « le Bureau du commerce », « l’Hôtel des finances », « la Préfecture en dur » : le bâtiment d'un ministère, au milieu d'une phrase
 const theBuilding = id => { const n = PROJECTS[hqType(id)].name; return (/^[AEÉIOUH]/.test(n) ? 'l’' : /^(Résidence|Préfecture|Capitainerie)/.test(n) ? 'la ' : 'le ') + n; };
@@ -62,7 +62,7 @@ function adminPosts() {
   for (const k in state.secOffices || {}) for (const q in state.secOffices[k]) add('finance', q, state.secOffices[k][q]); // les secrétariats du Cabinet (sim_session.js)
   for (const k in state.bodies || {}) add(HOUSES_STATE[k].host, 'D', 1); // les directeurs des agences
   add('works', 'T', worksTechsKept()); // techniciens permanents des chantiers
-  { const n = teamsOut(); if (n) for (const q in SURVEY.team) add('mines', q, SURVEY.team[q] * n); } // les équipes de prospection
+  { const n = teamsOut(); if (n) for (const q in SURVEY.team) add('industry', q, SURVEY.team[q] * n); } // les équipes de prospection
   if (state.defense) for (const c in state.defense.staff) for (const q in state.defense.staff[c]) if (state.defense.staff[c][q]) add('defense', q, state.defense.staff[c][q]); // lot R13a : les corps de la Défense (douane, gardes-pêche, gardes forestiers, troupes)
   return by;
 }

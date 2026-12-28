@@ -8,7 +8,7 @@ const FIVE = {
   keep: 1 / 3,      // la part des recettes que l'État garde pour bâtir : sous elle, un bâtiment qui coûte chaque mois attend
   ahead: 12,        // les chantiers ouverts ne dépassent pas l'argent des Travaux publics plus tant de mois de cette force
   weeks: 13, min: 8, // les recettes et le fonctionnement se lisent sur un trimestre ; avant deux mois, rien n'est retenu
-  hq: ['works', 'commerce', 'finance', 'foreign', 'interior', 'economy', 'transport', 'research', 'agriculture', 'industry', 'governor', 'school', 'health', 'defense', 'holdings', 'justice', 'mines'],
+  hq: ['works', 'commerce', 'finance', 'foreign', 'interior', 'economy', 'transport', 'research', 'agriculture', 'industry', 'governor', 'school', 'health', 'defense', 'holdings', 'justice'],
   mats: ['sawnWood', 'bricks', 'limestone', 'lime', 'tools'],
 };
 const fiveState = () => state.five || (state.five = { seen: null, past: [] });

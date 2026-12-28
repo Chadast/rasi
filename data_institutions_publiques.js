@@ -183,9 +183,7 @@ const DIRECTIONS = {
     { id: 'textile', name: 'Textile et cuir', sites: ['weaving', 'tailor', 'fineTailor', 'tannery'] },
     { id: 'home', name: 'Maison et mobilier', sites: ['pottery', 'furnitureWorks', 'applianceWorks'] },
     { id: 'food', name: 'Transformation alimentaire', sites: ['slaughterhouse', 'dairyWorks', 'saltworks', 'curing', 'oilMill'] },
-  ],
-  mines: [
-    { id: 'quarries', name: 'Mines et carrières', sites: ['quarry', 'clayPit', 'ironMine', 'coalMine'] }, // une seule direction (23 décembre 2026)
+    { id: 'quarries', name: 'Mines et carrières', sites: ['quarry', 'clayPit', 'ironMine', 'coalMine'] }, // le ministère des Mines est entré dans l'Industrie (28 décembre 2026)
   ],
   agriculture: [
     { id: 'agroforestry', name: 'Agroforesterie', sites: ['logging', 'palm', 'cottonField'] },
@@ -300,7 +298,7 @@ const SURVEY = {
 const CREW = {
   page: { Q: 1, N: 2 },
   // Les bureaux d'un ministère : un Q et deux N chacun. Un nombre fixe : découper une page à l'écran n'embauche personne (24 décembre 2026)
-  desks: { finance: 13, economy: 20, commerce: 10, transport: 4, industry: 5, mines: 3, holdings: 10, works: 7, interior: 11, foreign: 9, agriculture: 6, research: 9, justice: 3, school: 3, health: 2, defense: 5 },
+  desks: { finance: 13, economy: 20, commerce: 10, transport: 4, industry: 8, holdings: 10, works: 7, interior: 11, foreign: 9, agriculture: 6, research: 9, justice: 3, school: 3, health: 2, defense: 5 },
   perYear: 2,       // équipes de plus demandées chaque octobre, au plus
   months: 6,        // rien de plus tant que le Trésor n'a pas six mois devant lui
   lateWeeks: 8,     // sans aucune équipe, une note de prospective s'écrit huit semaines plus tard ; toutes les pages tenues, aussitôt
@@ -324,12 +322,12 @@ const MINISTRY_HQ = {
   overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
-  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'hqJustice', school: 'hqSchool' }, // chaque ministère a son bâtiment : une école, un tribunal ou un dispensaire n'en tiennent plus lieu (25 décembre 2026)
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'hqJustice', school: 'hqSchool' }, // chaque ministère a son bâtiment : une école, un tribunal ou un dispensaire n'en tiennent plus lieu (25 décembre 2026)
   light: ['justice', 'school'], // un portefeuille qui ne charge pas son hôte
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances).
-  // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Mines, Veille économique, Recherche,
+  // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Veille économique, Recherche,
   // Agriculture), Commerce (flux avec l'extérieur : Transports), Intérieur (territoire : Santé, Défense) ; les Relations extérieures au Gouverneur
-  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', justice: 'interior', school: 'interior', foreign: 'governor' },
+  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', justice: 'interior', school: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', research: 'hqResearch' },
 };
 // ---------- Justice (22 décembre 2026) : tribunal, affaires, crimes et prison (sim_justice.js). Valeurs de départ, à caler en jouant ----------
@@ -455,7 +453,7 @@ const FOUNDING = {
   core: { governor: 0, finance: 2, interior: 4, works: 6 }, // noyau : semaine de la cérémonie de fondation
   plan: { commerce: 3, economy: 6, agriculture: 9, foreign: 12, research: 15 }, // autres ministères : mois de leur fondation
   // Fondés à l'achèvement de leur bâtiment (nomination seulement)
-  onBuilding: ['transport', 'holdings', 'industry', 'mines', 'health', 'defense', 'justice', 'school'],
+  onBuilding: ['transport', 'holdings', 'industry', 'health', 'defense', 'justice', 'school'],
   // Navires de la commission : les matériaux des bâtiments du noyau, au mouillage dès le débarquement, taillés sur mesure
   commission: ['hqGovernor', 'hqFinance', 'hqInterior', 'hqWorks'],
   commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
@@ -486,8 +484,6 @@ const FOUNDING_STORY = {
     'Certaines demanderont du capital, d’autres en rendront. Il faudra trancher.'],
   industry: ['Scier, cuire, forger : c’est dans les ateliers qu’une matière brute devient un bien qu’on peut vendre.',
     'Il leur faut des bras formés, des outils et des matières qui arrivent à l’heure.'],
-  mines: ['Personne ne sait encore tout ce qui dort sous le pays.',
-    'Chercher coûte cher et ne paie pas toujours. Mais sans pierre ni fer à lui, Rasi les achètera aux autres.'],
   health: ['Jusqu’ici, on se soignait comme on pouvait. Le pays a désormais un bureau pour s’en occuper.',
     'Loin d’un dispensaire, un malade n’a toujours personne vers qui se tourner.'],
   defense: ['La frontière est longue et ceux qui la gardent sont peu nombreux.',
@@ -922,7 +918,7 @@ const MANDATE = [
     say: 'vous n’avez qu’un envoyé, et il ne peut que regarder. Un pays qui vend a des gens pour signer.' },
   { id: 'institute', by: [1862, 3], build: [['statsInstitute']], want: 'L’Institut des statistiques', opens: 'Les pages de chiffres : produits, emploi, prix, revenus',
     say: 'combien de bras, combien de sacs, à quel prix ? Vos réponses changent d’un courrier à l’autre. Faites compter.' },
-  { id: 'research', by: [1862, 12], build: [['hqResearch'], ['hqAgriculture', 'hqIndustry', 'hqMines']], want: 'La recherche, et un ministère de filière au choix', opens: 'Les programmes de recherche de cette filière',
+  { id: 'research', by: [1862, 12], build: [['hqResearch'], ['hqAgriculture', 'hqIndustry']], want: 'La recherche, et un ministère de filière au choix', opens: 'Les programmes de recherche de cette filière',
     say: 'nous ne vous imposons pas un métier. Choisissez une filière, donnez-lui un ministère, et des gens pour l’améliorer.' },
   { id: 'school', by: [1863, 12], build: [['primarySchool']], want: 'Une école primaire', opens: 'Le lycée, et un jour des ouvriers qualifiés nés ici',
     say: 'vos ouvriers qualifiés viennent tous d’ailleurs, et beaucoup repartent. Une école vous en donnerait qui restent.' },
@@ -941,8 +937,7 @@ const BLOCKED_WITHOUT_HQ = {
   foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
   research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
   commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',
-  industry: 'les programmes de recherche des ateliers et des usines (bois, briques, fer, outils, savon, tissu…)',
-  mines: 'les programmes de recherche des carrières et des mines',
+  industry: 'les programmes de recherche des ateliers, des usines, des carrières et des mines',
   agriculture: 'les programmes de recherche des champs, des ranchs, des palmeraies, des pêcheries et des forêts',
 };
 // Un programme de recherche demande le ministère de la Recherche ET le siège du ministère de tutelle de la filière
@@ -962,7 +957,6 @@ const MINISTRY_OPEX = {
   commerce: { label: 'Bureau des importations et des marchés', staff: { Q: 1 }, effect: 'Importations et marchés', floor: 0 },
   agriculture: { label: 'Ministère (les gardes-pêche et les gardes forestiers sont des corps de la Défense)', effect: 'Notes et rapports', floor: 0 },
   economy:  { label: 'Ministère, et Institut des statistiques', staff: { Q: 2 }, offices: true, effect: 'Relevés de l’Institut', floor: 0 },
-  mines:    { label: 'Service des mines', effect: 'Notes et rapports', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau de la veille économique', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
   transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Suivi des ports, des navires et des stocks', floor: 0 },
@@ -1006,7 +1000,7 @@ const RESERVE = {
 };
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
-const STOP_ORDER = ['economy', 'school', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'justice', 'works', 'defense', 'governor', 'interior', 'finance'];
+const STOP_ORDER = ['economy', 'school', 'industry', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'justice', 'works', 'defense', 'governor', 'interior', 'finance'];
 
 // ---------- Dette locale ----------
 const DEBT = {
@@ -1070,8 +1064,7 @@ const BUREAUS = [
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
   { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Importations, commerçants, marchés et réserve.' },
   { id: 'transport', name: 'Transports', group: 'Ministères', role: 'Les ports, les navires et les stocks.' },
-  { id: 'industry', name: 'Industrie', group: 'Ministères', role: 'Les ateliers : sciage, briques, savon, charbon de bois, fer, outils.' },
-  { id: 'mines', name: 'Mines', group: 'Ministères', role: 'Carrières, mines de fer et prospection du sous-sol.' },
+  { id: 'industry', name: 'Industrie', group: 'Ministères', role: 'Les ateliers, les carrières et les mines.' },
   { id: 'holdings', name: 'Veille économique', group: 'Ministères', role: 'Les entreprises publiques et les parts de l’État.' },
   { id: 'interior', name: 'Intérieur', group: 'Ministères', role: 'La population, le logement, l’immigration, les bureaux de l’État.' },
   { id: 'works', name: 'Travaux publics', group: 'Ministères', role: 'Les chantiers publics, les voies, les eaux.' },
@@ -1085,7 +1078,7 @@ const BUREAUS = [
 ];
 // Ordre de la colonne de gauche (lot R14b) : chaque ministère sous celui qui le porte (MINISTRY_HQ.hosts), en retrait ;
 // BUREAUS garde son ordre (le tirage des ministres le suit).
-const MINISTRY_MENU_ORDER = ['finance', 'works', 'economy', 'holdings', 'industry', 'mines', 'agriculture', 'research', 'commerce', 'transport', 'interior', 'justice', 'school', 'health', 'defense', 'foreign'];
+const MINISTRY_MENU_ORDER = ['finance', 'works', 'economy', 'holdings', 'industry', 'agriculture', 'research', 'commerce', 'transport', 'interior', 'justice', 'school', 'health', 'defense', 'foreign'];
 const BUREAU_TABS =['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
 
 // ================= Objectifs annuels (gouvernement, lot 2 de la consigne v3) =================
@@ -1119,7 +1112,7 @@ const BUDGET_LINES = {
 // Les secrétaires (24 décembre 2026, décision de l'auteur) : le budget se lit en quatre groupes de ministères. Un secrétaire, choisi parmi les ministres du groupe,
 // propose le partage de l'enveloppe de son groupe ; le Gouverneur valide. Les Finances restent à part, pour pouvoir dire non aux quatre.
 const SECRETARIES = {
-  productivity: { name: 'Productivité', short: 'à la Productivité', mins: ['economy', 'industry', 'mines', 'agriculture', 'commerce', 'transport', 'works', 'research', 'holdings', 'exchange'] },
+  productivity: { name: 'Productivité', short: 'à la Productivité', mins: ['economy', 'industry', 'agriculture', 'commerce', 'transport', 'works', 'research', 'holdings', 'exchange'] },
   human: { name: 'Capital humain', short: 'au Capital humain', mins: ['school', 'health'] },
   security: { name: 'Sécurité et relations extérieures', short: 'à la Sécurité et aux Relations extérieures', mins: ['defense', 'foreign'] },
   politics: { name: 'Affaires politiques', short: 'aux Affaires politiques', mins: ['interior', 'justice', 'districts', 'governor', 'council', 'commission'] },
@@ -1162,8 +1155,8 @@ const OBJECTIVES = {
   debt:         { name: 'Dette publique', ministry: 'finance', sense: 'max', unit: '% du PIB', target: 40, step: 5 },
   relation:     { name: 'Relation', ministry: 'foreign', sense: 'min', unit: 'points', target: 50, step: 5 },
   tech:         { name: 'Amélioration au point', ministry: 'research', sense: 'done' },
-  prospect:     { name: 'Cases reconnues', ministry: 'mines', sense: 'min', unit: 'cases', step: 3 },
-  study:        { name: 'Étude détaillée', ministry: 'mines', sense: 'done' },
+  prospect:     { name: 'Cases reconnues', ministry: 'industry', sense: 'min', unit: 'cases', step: 3 },
+  study:        { name: 'Étude détaillée', ministry: 'industry', sense: 'done' },
   building:     { name: 'Bâtiment achevé', sense: 'done' },
   mandate:      { name: 'Demande de la Commission', ministry: 'foreign', sense: 'done' }, // une étape du calendrier sans bâtiment (le comptoir)
 };
@@ -1217,12 +1210,7 @@ const MINISTRIES = {
     ['Agence du fleuve', [['Agence du fleuve', ['@fn:riverAgency']]]],
     ['Stocks', [['Stocks', ['@fn:stocksPage']], ['Entreposage', ['@fn:storagePage']]]],
   ],
-  industry: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ['Ateliers et Chantiers', [['Commandes', ['@fn:ateliers']], ['Fondateurs', ['@fn:founders']]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
-  mines: [
-    ['Secrétariat général', [['Résumé', BRANCH_HEAD]]],
-    ...DIRECTIONS.mines.map(d => directionEntry('mines', d)),
-    ['Prospection', [['Prospection', ['@fn:prospectPage']]]],
-  ],
+  industry: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ['Ateliers et Chantiers', [['Commandes', ['@fn:ateliers']], ['Fondateurs', ['@fn:founders']]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d)), ['Prospection', [['Prospection', ['@fn:prospectPage']]]]],
   holdings: [
     ['Secrétariat général', [['Résumé', ['@fn:holdSummary', '@dossiers']]]],
     ['Entreprises publiques', [['Entreprises publiques', ['@fn:holdings']], ['Holdings', ['@fn:holdTree']]]],

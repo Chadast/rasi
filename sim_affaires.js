@@ -299,7 +299,7 @@ const AFFAIRS = {
   },
   subst: {
     subject: 'output', ministry: a => produceMinistry(a.key.split(':')[1]), sort: () => 'pros',
-    check() { return ['industry', 'agriculture', 'mines'].flatMap(m => REC_GEN.substitution(m)).map(r => { const g = r.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), use = Math.max(b.use, b.imp); return { key: r.key, prio: r.prio, v: Math.round(b.imp), ok: !cd || b.prod * 12 < cd.total, d: { g: affWhat(g), de: ofGood(g), use: affQ(g, use), prod: affN(g, b.prod), low: use < 0.5 } }; }).filter(x => x.ok && !((state.planning || {}).objectives || []).some(o => o.kind === 'produce' && 'subst:' + o.arg === x.key)); }, // déjà parmi les objectifs que l'on prépare
+    check() { return ['industry', 'agriculture'].flatMap(m => REC_GEN.substitution(m)).map(r => { const g = r.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), use = Math.max(b.use, b.imp); return { key: r.key, prio: r.prio, v: Math.round(b.imp), ok: !cd || b.prod * 12 < cd.total, d: { g: affWhat(g), de: ofGood(g), use: affQ(g, use), prod: affN(g, b.prod), low: use < 0.5 } }; }).filter(x => x.ok && !((state.planning || {}).objectives || []).some(o => o.kind === 'produce' && 'subst:' + o.arg === x.key)); }, // déjà parmi les objectifs que l'on prépare
     openOf: (a, i) => a.d.low ? ['la demande {de} se réveille, et nos sites en sortent {prod} par mois.', 'on nous réclame ce que nous ne savons pas encore fournir. Production {de} : {prod} par mois.', 'il y a des clients pour ce que nous ne fabriquons pas. Nos sites sortent {prod} {de} par mois.'.replace(' {de}', '')][i % 3] : AFFAIRS.subst.open[i % 3],
     title: a => `Produire plus ${a.d.de}`,
     open: ['le pays consomme {use} par mois. Nos sites en sortent {prod}.', 'chaque mois, il nous faut {use}. Le pays en donne {prod}.', 'nous pourrions faire ici ce que nous attendons du large. Il nous faut {use} par mois. Production du pays : {prod}.'],
@@ -340,8 +340,8 @@ const AFFAIRS = {
     options(a) { const k = a.key.split(':')[1]; return [1, 2].filter(n => n <= Math.min(maxTeams(), teamsPossible())).map(n => { const P = programPlan(k, n, 'normal'); return { id: 'prog:' + n, x: 'prog', label: n > 1 ? 'Deux équipes' : 'Une équipe', when: `Résultat ${etaWeeksText(P.weeks)}`, cost: 0, month: P.cost / Math.max(1, P.weeks) * WEEKS_PER_MONTH, on: n === 1, text: `Coût estimé en tout : ${fmt(Math.round(P.cost))}.`, run: () => startProgram(k, n, 'normal') }; }); },
   },
   ground: {
-    subject: 'land', ministry: 'mines', sort: () => 'pros',
-    check() { const L = ministryActive('mines') ? openDeposits() : []; if (!L.length || !L.some(d => d.gain > 0)) return []; const R = prospectState().report; return [{ key: 'ground:' + L.length + ':' + idx(L[0].c.x, L[0].c.y), prio: R && state.day - R.day < 120 ? 64 : 50, v: L.length, d: { n: fmt(L.length), one: L.length > 1 ? 0 : 1, m: DEPOSITS[L[0].c.found].toLowerCase(), c: cityName(L[0].c), t: tonsText(depositLeft(L[0].c)) } }]; },
+    subject: 'land', ministry: 'industry', sort: () => 'pros',
+    check() { const L = ministryActive('industry') ? openDeposits() : []; if (!L.length || !L.some(d => d.gain > 0)) return []; const R = prospectState().report; return [{ key: 'ground:' + L.length + ':' + idx(L[0].c.x, L[0].c.y), prio: R && state.day - R.day < 120 ? 64 : 50, v: L.length, d: { n: fmt(L.length), one: L.length > 1 ? 0 : 1, m: DEPOSITS[L[0].c.found].toLowerCase(), c: cityName(L[0].c), t: tonsText(depositLeft(L[0].c)) } }]; },
     title: a => a.d.one ? `Un gisement à ouvrir à ${a.d.c}` : `${a.d.n} gisements attendent leur mine`,
     openOf: (a, i) => a.d.one ? ['à {c}, le sol parle : {m}.', 'le gisement de {c} est sûr : {m}, {t}. Personne ne l’exploite.'][i % 2] : ['la carte est faite : {n} gisements sont sûrs, et personne ne les exploite.', 'nous savons ce que nous avons sous les pieds. {n} gisements attendent une décision.'][i % 2],
     open: ['', ''],
@@ -350,8 +350,8 @@ const AFFAIRS = {
     options() { return openDeposits().filter(d => d.gain > 0).slice(0, 4).map((d, i) => { const b = affBuild(facilityTemplate(d.t), 1, { near: [d.c] }); return b && { ...b, id: `mine:${d.c.x}:${d.c.y}`, on: i === 0 && d.sold, label: `${FACILITIES[d.t].name} à ${cityName(d.c)}`, month: -d.gain, monthBy: 'le site', text: `${tonsText(depositLeft(d.c))}, ${fmt(depositSize(d.c).levels)} niveaux au plus, à ${fmt(Math.max(1, Math.round(d.days)))} jour${d.days >= 1.5 ? 's' : ''} du port ; ${d.client}.` }; }).filter(Boolean); },
   },
   region: {
-    subject: 'land', ministry: 'mines', sort: () => 'pros',
-    check() { const L = ministryActive('mines') && !prospectState().missions.length && !teamWhy() && state.day > 120 && !openDeposits().some(d => d.gain > 0 && d.sold) ? nextRegions() : []; return L.length && (L[0].use.length || !Object.keys(PROG.regions).some(regionMapped)) ? [{ key: 'region:' + L[0].R, prio: L[0].use.length ? 58 : 42, v: L.length, d: { r: theRegion(L[0].R), n: fmt(L.length), may: affList(L[0].may.map(d => DEPOSITS[d].toLowerCase())), use: affList(L[0].use.map(d => DEPOSITS[d].toLowerCase())) } }] : []; },
+    subject: 'land', ministry: 'industry', sort: () => 'pros',
+    check() { const L = ministryActive('industry') && !prospectState().missions.length && !teamWhy() && state.day > 120 && !openDeposits().some(d => d.gain > 0 && d.sold) ? nextRegions() : []; return L.length && (L[0].use.length || !Object.keys(PROG.regions).some(regionMapped)) ? [{ key: 'region:' + L[0].R, prio: L[0].use.length ? 58 : 42, v: L.length, d: { r: theRegion(L[0].R), n: fmt(L.length), may: affList(L[0].may.map(d => DEPOSITS[d].toLowerCase())), use: affList(L[0].use.map(d => DEPOSITS[d].toLowerCase())) } }] : []; },
     title: a => `Cartographier ${a.d.r}`,
     open: ['nous bâtissons sur un sol que nous ne connaissons pas. Une mission de géologues peut parcourir {r}, d’un bout à l’autre.', 'personne ne sait ce que cache {r}. Je vous propose d’y envoyer des géologues.'],
     cause: a => `Le terrain peut donner : ${a.d.may}.${a.d.use ? ` Le pays en a déjà l’usage : ${a.d.use}.` : ''} Le calcaire et l’argile se voient au passage, case après case ; pour le reste, la mission étudie elle-même les meilleurs indices.`,
@@ -359,7 +359,7 @@ const AFFAIRS = {
     options() { return nextRegions().slice(0, 3).map((p, i) => ({ id: 'reg:' + p.R, x: 'region', on: i === 0, cost: 0, month: p.month, label: regionLabel(p.R), when: spanText(p.weeks), text: `${fmt(p.n)} cases, un mois par case et ${fmt(casePrice())} chacune. En tout : ${fmt(Math.round(p.map))}${p.hard ? ` à ${fmt(Math.round(p.max))}` : ''}. Peut donner : ${affList(p.may.map(d => DEPOSITS[d].toLowerCase()))}.`, run: () => startRegion(p.R) })); },
   },
   grantEnd: {
-    subject: 'land', ministry: 'mines', sort: () => 'pros',
+    subject: 'land', ministry: 'industry', sort: () => 'pros',
     check() { return grants().filter(g => g.status === 'run' && g.end && g.end - state.day < GRANT.warnDays && !g.asked).map(g => ({ key: `grantEnd:${g.id}:${g.end}`, prio: 60, v: g.n, d: { n: fmt(g.n), c: cityName(cellAt(g.x, g.y)), who: grantHolder(g), day: shortDate(g.end) } })); },
     title: a => `La concession de ${a.d.c} prend fin`,
     open: ['la concession de {c} s’arrête le {day}. {who} y tient {n} niveaux.', '{who} demande ce que nous ferons de {c} après le {day}.'],

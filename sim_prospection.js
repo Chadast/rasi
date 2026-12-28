@@ -87,7 +87,7 @@ function startRegion(R) {
   else {
     const port = cellOf(portDepot()), cells = regionCells(R).filter(c => !c.reconned).sort((a, b) => Math.hypot(a.x - port.x, a.y - port.y) - Math.hypot(b.x - port.x, b.y - port.y)), plan = regionPlan(R);
     P.missions.push({ R, teams: 1, day: state.day, cells: cells.map(c => idx(c.x, c.y)), done: 0, acc: 0, spent: 0, studies: [], picked: false, why: null });
-    addLog(`Le Service des mines envoie une mission cartographier ${theRegion(R)} : ${fmt(cells.length)} cases, ${spanText(plan.weeks)}${plan.hard ? ', puis l’étude des meilleurs indices' : ''}.`);
+    addLog(`L’Industrie envoie une mission cartographier ${theRegion(R)} : ${fmt(cells.length)} cases, ${spanText(plan.weeks)}${plan.hard ? ', puis l’étude des meilleurs indices' : ''}.`);
     recordChoice('Mines', `cartographier ${theRegion(R)}`, `${fmt(Math.round(plan.map))} à ${fmt(Math.round(plan.max))}`);
   }
   updateLabor(); return null;
@@ -124,7 +124,7 @@ function missionWeek(M) {
     const found = regionCells(M.R).filter(c => c.found && !depositBusy(c));
     P.report = { R: M.R, day: state.day, spent: Math.round(M.spent), n: found.length }; P.missions = P.missions.filter(x => x !== M); updateLabor();
     addLog(`La mission rentre : ${theRegion(M.R)}, ${found.length ? `${fmt(found.length)} gisement${found.length > 1 ? 's' : ''} à ouvrir` : 'rien à exploiter'}. Coût : ${fmt(P.report.spent)}.`);
-    pushEvent('region:' + M.R, 2, `La carte de la région « ${regionLabel(M.R)} » est finie : ${found.length ? `${fmt(found.length)} gisement${found.length > 1 ? 's' : ''} à ouvrir` : 'rien à exploiter'}.`, goTo('mines', 'Prospection'));
+    pushEvent('region:' + M.R, 2, `La carte de la région « ${regionLabel(M.R)} » est finie : ${found.length ? `${fmt(found.length)} gisement${found.length > 1 ? 's' : ''} à ouvrir` : 'rien à exploiter'}.`, goTo('industry', 'Prospection'));
   }
 }
 
