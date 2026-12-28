@@ -1095,7 +1095,8 @@ const SESSION = {
   worksMargin: 0.05,      // les chantiers votés, plus 5 %
   labourShare: 0.35,      // part des salaires dans le coût d'un chantier : le corps des ouvriers ne se compte pas deux fois
   levyYear: 2,            // l'emprunt de l'année : au plus deux fois ce qu'une levée peut réunir aujourd'hui
-  gesture: 0.1,           // un geste vers le conseil : un dixième des chantiers
+  gesture: 0.1,           // un amendement : au plus un dixième des chantiers
+  exam: 10, steps: 3, hear: 6, amendYes: 8, amendNo: 2, follow: 0.5, // le conseil examine au moins dix jours ; trois démarches ; ce que pèsent un siège reçu, un amendement accepté ou refusé
   council: { avis: 1865, vote: 1872 },
   seats: { terre: { m: ['agriculture'], what: 'les champs' }, atelier: { m: ['industry'], what: 'les ateliers' }, commerce: { m: ['commerce', 'transport'], what: 'le port et les marchés' }, capital: {}, travail: {},
     savoir: { m: ['school', 'health', 'justice'], what: 'l’école, la santé et la justice' }, foi: { m: ['interior'], what: 'l’accueil des arrivants' }, districts: {}, armee: { m: ['defense'], what: 'les garnisons' } },

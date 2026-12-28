@@ -112,6 +112,21 @@ function councilVotesHtml(short) {
   return `<div class="co-votes"><h4>Les derniers votes</h4>${V.length ? V.map(v => `<div class="co-row"><span>${esc(councilLaw(v.law).name)} : ${esc(v.name.toLowerCase())}<small>${v.session}, ${fmtP(v.pour)} pour, ${fmtP(v.contre)} contre</small></span><b>${v.result}</b></div>`).join('') : '<p>Aucun vote pour l’instant.</p>'}</div>`;
 }
 
+// ---------- Budget : le dépôt, ce que chaque siège y gagne, les amendements, les démarches, puis le vote par chapitre ----------
+function councilBudgetHtml() {
+  const y = gameDate().getUTCFullYear(), P = budgetTable() || (planOf(y) && planOf(y).vote && planOf(y).vote.council && planOf(y).vote.council.T ? planOf(y) : null); if (!P) return '';
+  const V = P.vote, C = V.council, n = v => fmt(Math.round(v)), M = state.council.members, seat = councilOpen().includes(ui.councilSeat) ? ui.councilSeat : null, L = C.done ? C.T || [] : BUDGET_CHAPTERS().filter(c => chapterSum(V, c) >= 1 || chapterSum(V.was, c) >= 1).map(c => { const t = chapterTally(P, c); return { c, yes: t.yes, no: t.no, ok: t.ok, now: chapterSum(V, c), was: chapterSum(V.was, c), O: t.O }; });
+  const head = councilHead('Budget'), when = C.done ? `Budget ${P.year}, ${C.kind === 'vote' ? 'voté' : 'examiné'} le ${shortDate(C.end || C.day)}` : `Budget ${P.year}, ${C.kind === 'vote' ? 'vote' : 'avis'} le ${shortDate(C.voteDay)}`, bar = t => `<div class="co-score">${t.yes ? `<span class="co-for" style="flex:${t.yes}">${fmtP(t.yes)}${t.yes > 2 ? ' pour' : ''}</span>` : ''}${t.no ? `<span class="co-opp" style="flex:${t.no}">${fmtP(t.no)}${t.no > 2 ? ' contre' : ''}</span>` : ''}</div>`;
+  const table = `<table class="grid even free"><tr><th>Chapitre</th><th>Voté ${P.year - 1}</th><th>Déposé</th><th>${C.done ? 'Le vote' : 'S’il votait aujourd’hui'}</th><th></th></tr>${L.map(t => `<tr><td>${chapterName(t.c)}</td><td>${V.was ? n(t.was) : '—'}</td><td>${n(t.now)}</td><td class="bud-bar">${bar(t)}</td><td>${t.ok ? '<b class="st-pour">passe</b>' : C.kind === 'vote' ? `<b class="st-contre">garde ${n(t.was)}</b>` : '<b class="st-contre">désapprouvé</b>'}</td></tr>`).join('')}</table>`;
+  const am = C.am.length ? `<table class="grid even free"><tr><th>Siège</th><th>Il demande</th><th>Pris sur</th><th></th></tr>${C.am.map(a => `<tr><td>${COUNCIL_SEATS[a.seat].name}</td><td>${n(a.v)} pour ${theMinistry(a.m)}</td><td>les chantiers ${duMinistere(a.from)}</td><td style="white-space:nowrap">${a.st ? a.st === 'yes' ? '<b class="st-pour">accepté</b>' : '<b class="st-contre">refusé</b>' : C.done ? 'sans réponse' : `${button('council-budget-am', 'Accepter', `data-id="${a.id}" data-v="1" class="small"`)} ${button('council-budget-am', 'Refuser', `data-id="${a.id}" class="small"`)}`}</td></tr>`).join('')}</table>` : '<p>Aucun siège n’en a déposé.</p>';
+  if (C.done) return head + `<h4>${when}</h4>${table}<h4>Amendements</h4>${am}`;
+  const all = councilOpen().map(s => ({ s, O: L.map(t => t.O.find(o => o.seat === s)).filter(Boolean) })).map(x => ({ ...x, no: x.O.filter(o => !o.ok), best: (x.O.some(o => !o.ok) ? x.O.filter(o => !o.ok) : x.O).slice().sort((a, b) => b.own - a.own || Math.abs(b.v) - Math.abs(a.v))[0] })).sort((a, b) => b.no.length - a.no.length);
+  const why = seat ? all.find(x => x.s === seat) : null, blocked = !seat ? 'Choisissez un siège.' : C.steps <= 0 ? 'Vos trois démarches sont faites.' : C.heard[seat] ? 'Vous l’avez déjà reçu.' : '';
+  return head + `<div class="bud-two"><div><h4>${when}</h4>${table}<h4>Amendements</h4>${am}<p class="sub">${C.kind === 'vote' ? 'Un chapitre refusé garde son montant de l’an dernier. Le reste s’applique.' : 'Le conseil donne son avis : le budget s’applique dans tous les cas, mais il s’en souvient.'}</p></div>
+    <aside class="co-tally"><div><h4>Ce qu’ils y gagnent</h4></div><div class="co-list">${all.map(x => `<button class="co-voter${seat === x.s ? ' on' : ''}" data-action="council-seat" data-seat="${x.s}">${portraitSvg(M[x.s].name)}<span><b>${COUNCIL_SEATS[x.s].name}</b><small>${esc(x.best ? x.best.why : '')}</small></span><b class="${x.no.length ? 'st-contre' : 'st-pour'}">${x.no.length ? `contre ${fmtP(x.no.length)} chapitre${x.no.length > 1 ? 's' : ''}` : 'pour'}</b></button>`).join('')}</div>
+      <div><h4>Vos démarches : ${fmtP(C.steps)} sur ${fmtP(SESSION.steps)}</h4><small class="co-target">${why ? why.no.length ? `${COUNCIL_SEATS[seat].name}, contre : ${why.no.map(o => lowerFirst(chapterName(o.c))).join(', ')}.` : `${COUNCIL_SEATS[seat].name} votera pour.` : 'Choisissez un siège dans la liste.'}</small><div class="co-steps">${button('council-budget-hear', 'Le recevoir', `data-seat="${seat || ''}" ${blocked ? `disabled title="${blocked}"` : ''}`)}</div></div></aside></div>`;
+}
+
 // ---------- Lois ----------
 function councilLawsHtml() {
   const { C, N, law } = councilView(), D = ui.councilDraft && ui.councilDraft.law === law.id ? ui.councilDraft.changes : {}, way = lawWay(law.id), wait = lawWait(law.id);
@@ -143,7 +158,7 @@ function councilPastHtml() {
 // ---------- Personnalités : l'annuaire en cartes d'identité, un groupe à la fois ----------
 function councilHtml() {
   const list = personalities(), G = COUNCIL_GROUPS.filter(g => list.some(x => x.group === g)), g = G.includes(ui.peopleGroup) ? ui.peopleGroup : G[0];
-  return councilRoomHtml() + councilSessionHtml() + councilLawsHtml() + councilHead('Personnalités') + `<p class="gdp-tabs">${G.map(x => button('people-group', x, `data-group="${esc(x)}" class="${x === g ? 'active' : ''}"`)).join(' ')}</p>` + peopleHtml(list.filter(x => x.group === g)) + councilPastHtml();
+  return councilRoomHtml() + councilBudgetHtml() + councilSessionHtml() + councilLawsHtml() + councilHead('Personnalités') + `<p class="gdp-tabs">${G.map(x => button('people-group', x, `data-group="${esc(x)}" class="${x === g ? 'active' : ''}"`)).join(' ')}</p>` + peopleHtml(list.filter(x => x.group === g)) + councilPastHtml();
 }
 
 // ---------- Les boutons du Conseil (appelé par onAction) ----------
@@ -152,6 +167,8 @@ function councilAction(btn) {
   switch (d.action) {
     case 'people-group': ui.peopleGroup = d.group; break;
     case 'council-seat': ui.councilSeat = d.seat; break;
+    case 'council-budget-am': done(budgetAnswer(id, d.v === '1'), d.v === '1' ? 'Amendement accepté' : 'Amendement refusé'); break;
+    case 'council-budget-hear': done(budgetHear(d.seat), 'Il a été reçu'); break;
     case 'council-item': ui.councilItem = id; break;
     case 'council-law': ui.councilLaw = d.law; ui.councilDraft = null; break;
     case 'council-pick': { const L = councilView().law; if (!ui.councilDraft || ui.councilDraft.law !== L.id) ui.councilDraft = { law: L.id, changes: {} }; ui.councilDraft.changes[d.key] = d.o; break; }

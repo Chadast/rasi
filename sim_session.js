@@ -262,26 +262,75 @@ function groupTalk(pl, k) {
   return out;
 }
 
-// ---------- Le conseil devant le budget ----------
+// ---------- Le conseil devant le budget (refait le 28 décembre 2026) ----------
+// Le budget arrêté est déposé : chaque siège dit ce qu'il y gagne ou y perd, et dépose au plus un amendement ; le Gouverneur a trois démarches ; puis le conseil vote chapitre par chapitre.
+// Un chapitre refusé garde son montant de l'an dernier, le reste s'applique. Avant SESSION.council.vote, ce n'est qu'un avis.
 const sessionCouncil = y => y >= SESSION.council.vote ? 'vote' : y >= SESSION.council.avis ? 'avis' : 'info'; // l'année où l'on vote
-function budgetOpinion(P, seat) {
-  const Q = SESSION.seats[seat], B = P.vote, rel = (state.council.rel[seat] ?? 50) - 50; let v = 0, why = '';
-  const got = ms => { let a = 0, g = 0; for (const m of ms) { const x = B.by[m]; if (x) { a += x.ask; g += x.given; } } return a > 0 ? g / a : null; };
-  if (Q.m) { const r = got(Q.m); if (r === null) { v = -2; why = `Rien pour ${Q.what}.`; } else { v = (r - 0.6) * 30; why = r > 0.9 ? `Tout ce qui était demandé pour ${Q.what}.` : `${fmtP(r * 100)} % de ce qui était demandé pour ${Q.what}.`; } }
-  if (seat === 'capital') { const s = B.borrow / Math.max(1, B.envelope); v = 8 - s * 40; why = s < 0.1 ? 'L’État vit presque sans emprunter.' : `${fmtP(s * 100)} % du budget vient de l’emprunt.`; }
-  if (seat === 'travail') { const w = state.worksCap && state.worksCap.cap || 1, r = B.works / Math.max(1, w); v = (r - 0.8) * 20; why = r >= 1 ? 'Des chantiers, donc du travail.' : 'Moins de chantiers que cette année.'; }
-  if (seat === 'districts') { const r = B.dAsk > 0 ? B.districts / B.dAsk : 1; v = (r - 0.6) * 30; why = B.dAsk > 0 ? `${fmtP(r * 100)} % des dotations demandées.` : 'Aucun district n’a demandé de dotation.'; }
-  if (B.late) v -= 3;
-  v = v + rel / 5 + (B.gesture && B.gesture.includes(seat) ? 8 : 0);
-  return { seat, v: Math.round(v * 10) / 10, ok: v >= 0, why };
+const BUDGET_CHAPTERS = () => [...Object.keys(SECRETARIES), 'districts', 'debt'];
+const chapterName = c => c === 'districts' ? 'Les districts' : c === 'debt' ? 'La dette' : SECRETARIES[c].name;
+const chapterOf = m => groupOf(m) || null;
+function chapterSum(V, c) {
+  if (!V) return 0; if (c === 'districts') return V.districts || 0; if (c === 'debt') return V.borrow || 0;
+  return Object.keys(V.by || {}).reduce((t, m) => t + (chapterOf(m) === c ? V.by[m].given || 0 : 0), 0);
 }
-const budgetTally = P => { const O = councilOpen().map(s => budgetOpinion(P, s)); return { O, yes: O.filter(o => o.ok).length, no: O.filter(o => !o.ok).length, ok: !O.length || O.filter(o => o.ok).length * 2 >= O.length }; };
+// Ce qu'un siège obtient pour ses ministères : { a : demandé, g : donné }, ou null s'il ne défend aucun ministère
+function seatShare(V, seat) { const M = SESSION.seats[seat].m; if (!M) return null; let a = 0, g = 0; for (const m of M) { const x = V.by[m]; if (x) { a += x.ask; g += x.given; } } return { a, g }; }
+// L'avis d'un siège sur un chapitre
+function budgetOpinion(P, seat, c) {
+  const Q = SESSION.seats[seat], V = P.vote, old = P.vote.was || null, C = V.council, rel = (state.council.rel[seat] ?? 50) - 50, now = chapterSum(V, c), was = chapterSum(old, c), grow = was > 1 ? now / was - 1 : 0; let v = null, why = 'Il suivra les sièges que cela touche.';
+  const S = seatShare(V, seat), mine = S && Q.m.some(m => chapterOf(m) === c);
+  if (mine) { if (!(S.a > 0)) { v = -2; why = `Rien pour ${Q.what}.`; } else { const r = S.g / S.a; v = (r - 0.6) * 30; why = r > 0.9 ? `Tout ce qui était demandé pour ${Q.what}.` : `${fmtP(r * 100)} % de ce qui était demandé pour ${Q.what}.`; } }
+  else if (c === 'districts') { const r = V.dAsk > 0 ? V.districts / V.dAsk : 1; if (seat === 'districts') { v = (r - 0.6) * 30; why = V.dAsk > 0 ? `${fmtP(r * 100)} % des dotations demandées.` : 'Aucun district n’a demandé de dotation.'; } }
+  else if (c === 'debt') { const s = V.borrow / Math.max(1, V.envelope); if (seat === 'capital') { v = 8 - s * 40; why = s < 0.1 ? 'L’État vit presque sans emprunter.' : `${fmtP(s * 100)} % du budget vient de l’emprunt.`; } else if (seat === 'commerce') { v = 3 - s * 15; why = s < 0.2 ? 'Il reste de l’épargne à prêter aux marchands.' : 'L’État prend l’épargne dont les marchands ont besoin.'; } else if (seat === 'travail' && V.borrow >= 1) { v = 3; why = 'Cet argent paie des chantiers.'; } }
+  else if (seat === 'capital' && was > 1) { v = clamp(2 - grow * 12, -8, 4); why = grow > 0.17 ? `${fmtP(grow * 100)} % de dépenses en plus.` : grow > 0 ? 'La hausse reste raisonnable.' : 'L’État dépense moins ici.'; }
+  else if (seat === 'travail' && c === 'productivity') { const w = old && old.works > 0 ? old.works : 1, r = V.works / Math.max(1, w); v = (r - 0.8) * 20; why = r >= 1 ? 'Des chantiers, donc du travail.' : 'Moins de chantiers que cette année.'; }
+  const own = v !== null; v = clamp(v ?? 0, -15, 12); if (V.late) v -= 3; v += rel / 5;
+  if (C) { v += ((C.heard || {})[seat] || 0) * SESSION.hear; for (const A of C.am || []) if (A.seat === seat && A.st) { if (A.st === 'yes') { v += SESSION.amendYes; if (A.to === c) why = 'Son amendement est passé.'; } else if (A.to === c) { v -= SESSION.amendNo; } } }
+  return { seat, c, own, v: Math.round(v * 10) / 10, ok: v >= 0, why };
+}
+// Un siège que le chapitre ne touche pas suit à moitié ceux qu'il touche
+const chapterTally = (P, c) => { const O = councilOpen().map(s => budgetOpinion(P, s, c)), T = O.filter(o => o.own), lead = T.length ? T.reduce((t, o) => t + o.v, 0) / T.length : 1; for (const o of O) if (!o.own) { o.v = Math.round((o.v + lead * SESSION.follow) * 10) / 10; o.ok = o.v >= 0; } const yes = O.filter(o => o.ok).length; return { c, O, yes, no: O.length - yes, ok: !O.length || yes * 2 >= O.length }; };
+// L'amendement d'un siège : ce qui manque à ses ministères, pris au chapitre qui bâtit le plus
+function budgetAmend(P, seat) {
+  const V = P.vote, Q = SESSION.seats[seat], S = seatShare(V, seat); let to = null, need = 0;
+  if (S && S.a > 0 && S.g < S.a * 0.9) { to = Q.m.filter(m => V.by[m]).sort((a, b) => (V.by[b].ask - V.by[b].given) - (V.by[a].ask - V.by[a].given))[0]; need = V.by[to].ask - V.by[to].given; }
+  const from = Object.keys(V.by).filter(m => m !== to && !(Q.m || []).includes(m) && V.by[m].capex > 1000).sort((a, b) => V.by[b].capex - V.by[a].capex)[0]; if (!to || !from) return null;
+  const v = Math.floor(Math.min(need, V.by[from].capex * 0.25, Math.max(500, V.works * SESSION.gesture)) / 100) * 100; if (v < 500) return null;
+  return { id: state.nextId++, seat, m: to, to: chapterOf(to), from, v, st: null };
+}
+// Le dépôt, dès que le budget est arrêté
+function budgetDeposit(P) {
+  const y = P.year - 1, kind = sessionCouncil(y), O = councilOpen(), V = P.vote; V.was = voteNow() ? JSON.parse(JSON.stringify({ by: voteNow().by, districts: voteNow().districts || 0, borrow: voteNow().borrow || 0, works: voteNow().works || 0, abroad: voteNow().abroad || 0 })) : null;
+  V.council = { kind, day: state.day, voteDay: Math.max(sessionDay(y, SESSION.councilDay), state.day + SESSION.exam), steps: SESSION.steps, heard: {}, am: [], done: !O.length || kind === 'info' }; if (V.council.done) return;
+  V.council.am = O.map(s => budgetAmend(P, s)).filter(Boolean);
+  addLog(`Le budget ${P.year} est déposé au conseil : ${V.council.am.length ? `${fmt(V.council.am.length)} amendement${V.council.am.length > 1 ? 's' : ''}, ` : ''}${kind === 'vote' ? 'vote' : 'avis'} le ${shortDate(V.council.voteDay)}.`);
+}
+const budgetTable = () => { const P = planOf(gameDate().getUTCFullYear() + 1); return P && P.vote && P.vote.council && P.vote.council.am ? P : null; }; // le budget devant le conseil, ou déjà voté pour l'an prochain
+// Répondre à un amendement : accepté, l'argent change de ministère
+function budgetAnswer(id, yes) {
+  const P = budgetTable(), C = P && P.vote.council, A = C && C.am.find(a => a.id === id); if (!A || A.st || C.done) return 'Cet amendement est clos.';
+  if (yes) { const B = P.vote.by, f = B[A.from], t = B[A.m], v = Math.min(A.v, f.capex); if (!(v >= 100)) return 'L’argent n’y est plus.'; f.capex -= v; f.given -= v; const op = Math.min(v, Math.max(0, t.opexAsk - t.opex)); t.opex += op; t.capex += v - op; t.given += v; P.vote.works -= Math.round(op * (1 + SESSION.worksMargin)); A.v = v; changeLoyalty(A.from, -3, 'le conseil lui a repris une part de son budget'); }
+  A.st = yes ? 'yes' : 'no'; councilRel(A.seat, yes ? 2 : -2); recordChoice('Conseil', `amendement du siège ${COUNCIL_SEATS[A.seat].of}`, yes ? 'accepté' : 'refusé'); return null;
+}
+function budgetHear(seat) {
+  const P = budgetTable(), C = P && P.vote.council; if (!C || C.done) return 'Le vote est passé.'; if (C.steps <= 0) return 'Vos trois démarches sont faites.'; if (!councilOpen().includes(seat)) return 'Ce siège est vide.'; if (C.heard[seat]) return 'Vous l’avez déjà reçu.';
+  C.steps--; C.heard[seat] = 1; councilRel(seat, 1); return null;
+}
+// Un chapitre refusé garde son montant de l'an dernier : une baisse va à la réserve pour imprévus, une hausse y est prise
+function chapterBack(P, c) {
+  const V = P.vote, now = chapterSum(V, c), was = chapterSum(V.was, c); if (!V.was) return; const spare = Math.max(0, V.reserve || 0), goal = Math.min(was, now + spare), d = goal - now;
+  if (c === 'debt') { const f = now > 0 ? Math.min(1, was / now) : 1, cut = V.borrow * (1 - f); V.borrow = Math.round(V.borrow * f); V.abroad = Math.round((V.abroad || 0) * f); const r = Math.min(spare, cut); V.reserve -= r; if (cut - r > 0) { const L = Object.values(V.by), all = L.reduce((t, x) => t + (x.capex || 0), 0), k = all > 0 ? Math.max(0, 1 - (cut - r) / all) : 0; for (const x of L) { x.given -= x.capex * (1 - k); x.capex *= k; } V.works = Math.round(V.works * k); } return; }
+  if (Math.abs(d) < 1) return; V.reserve = (V.reserve || 0) - d;
+  if (c === 'districts') { const f = now > 0 ? goal / now : 1; V.districts = Math.round(goal); V.dcap = Math.round((V.dcap || 0) * f); for (const x of state.districts || []) { const b = x.budget; if (b && b.year === P.year && b.voted) { b.granted = Math.round(b.granted * f); b.opGranted = Math.round((b.opGranted || 0) * f); } } return; }
+  const f = now > 0 ? goal / now : 0; let w = 0; for (const m in V.by) if (chapterOf(m) === c) { const x = V.by[m]; w += (x.capex || 0) * (f - 1); x.opex = Math.round(x.opex * f); x.capex = Math.round((x.capex || 0) * f); x.given = Math.round(x.given * f); }
+  V.works = Math.max(0, Math.round(V.works + w * (1 + SESSION.worksMargin))); for (const k in V.lines || {}) if (k !== 'works' && chapterOf(BUDGET_LINES[k].ministry) === c) V.lines[k].given = Math.round((V.lines[k].given || 0) * f);
+}
 function budgetVoteDay(P = planOf(gameDate().getUTCFullYear() + 1), force) {
-  if (!P || !P.vote || P.vote.council) return; const y = P.year - 1; if (!force && state.day < Math.max(sessionDay(y, SESSION.councilDay), (P.validatedDay || 0) + 5)) return;
-  const kind = sessionCouncil(y), T = budgetTally(P); P.vote.council = { kind, yes: T.yes, no: T.no, ok: T.ok, day: state.day, round: 1, O: T.O };
-  if (!T.O.length || kind === 'info') { P.vote.council.done = true; return; }
-  addLog(`Le conseil local ${kind === 'vote' ? 'vote le' : 'donne son avis sur le'} budget ${P.year} : ${fmt(T.yes)} pour, ${fmt(T.no)} contre.`);
-  if (T.ok) P.vote.council.done = true;
+  if (!P || !P.vote) return; const V = P.vote; if (!V.council) budgetDeposit(P); const C = V.council; if (C.done) return; if (!C.am) { C.done = true; return; } // un vote ouvert avant cette règle : il est clos
+  if (!force && state.day < C.voteDay) return;
+  const T = BUDGET_CHAPTERS().filter(c => chapterSum(V, c) >= 1 || chapterSum(V.was, c) >= 1).map(c => chapterTally(P, c)); C.T = T.map(t => ({ c: t.c, yes: t.yes, no: t.no, ok: t.ok, now: chapterSum(V, t.c), was: chapterSum(V.was, t.c), who: t.O.filter(o => !o.ok).map(o => o.seat) })); C.done = true; C.end = state.day; const bad = C.T.filter(t => !t.ok);
+  if (C.kind === 'vote') for (const t of bad) chapterBack(P, t.c); else for (const s of new Set(bad.flatMap(t => t.who))) councilRel(s, -2);
+  addLog(`Le conseil ${C.kind === 'vote' ? 'vote le' : 'donne son avis sur le'} budget ${P.year} : ${bad.length ? `${affList(bad.map(t => chapterName(t.c)))} ${C.kind === 'vote' ? `${bad.length > 1 ? 'gardent' : 'garde'} le montant de l’an dernier` : `${bad.length > 1 ? 'sont désapprouvés' : 'est désapprouvé'}`}, le reste passe` : 'tous les chapitres passent'}.`);
 }
 Object.assign(AFFAIRS, {
   // La note de cadrage : elle ouvre la session, et reste là tant que le budget n'est pas arrêté
@@ -298,17 +347,13 @@ Object.assign(AFFAIRS, {
   },
   budv: {
     subject: 'council', ministry: 'governor', sort: () => 'budget',
-    check() { const P = planOf(gameDate().getUTCFullYear() + 1), C = P && P.vote && P.vote.council; return C && !C.done ? [{ key: `budv:${P.year}:${C.round}`, prio: 96, v: C.no, d: { y: String(P.year), p: fmt(C.yes), c: fmt(C.no) } }] : []; },
-    title: () => { const P = planOf(gameDate().getUTCFullYear() + 1), k = P && P.vote.council ? P.vote.council.kind : 'avis'; return k === 'vote' ? 'Le conseil a refusé le budget' : 'Le conseil est contre le budget'; },
-    open: ['le budget {y} a reçu {p} voix pour et {c} contre.', 'le conseil s’est prononcé sur {y} : {p} pour, {c} contre.'],
-    cause() { const P = planOf(gameDate().getUTCFullYear() + 1); return P ? P.vote.council.O.filter(o => !o.ok).slice(0, 4).map(o => `${COUNCIL_SEATS[o.seat].name} : ${o.why.charAt(0).toLowerCase() + o.why.slice(1).replace(/\.$/, '')}`).join(' ; ') + '.' : ''; },
-    after: () => { const P = planOf(gameDate().getUTCFullYear() + 1); return P && P.vote.council.kind === 'vote' ? [['Un second refus', 'l’ancien budget s’applique au 1er janvier, sans chantier nouveau']] : [['Passer outre', 'les sièges contre s’en souviendront']]; },
-    options() {
-      const P = planOf(gameDate().getUTCFullYear() + 1); if (!P) return []; const C = P.vote.council, bad = C.O.filter(o => !o.ok && SESSION.seats[o.seat].m).sort((a, b) => b.v - a.v), need = Math.floor(councilOpen().length / 2) + 1 - C.yes, pick = bad.slice(0, Math.max(1, need)), v = Math.round(P.vote.works * SESSION.gesture);
-      const done = g => { if (g) { P.vote.gesture = pick.map(o => o.seat); budgetGesture(P, pick.map(o => o.seat), v); } const T = budgetTally(P); Object.assign(C, { yes: T.yes, no: T.no, ok: T.ok, O: T.O, round: C.round + 1 }); if (C.kind === 'avis') { C.done = true; if (!g) for (const o of T.O) if (!o.ok) councilRel(o.seat, -4); } else if (T.ok || C.round > 2) { C.done = true; if (!T.ok) P.refused = true; } addLog(`Budget ${P.year} : ${C.kind === 'avis' ? g ? 'corrigé après l’avis du conseil' : 'maintenu malgré l’avis du conseil' : T.ok ? `voté, ${fmt(T.yes)} pour et ${fmt(T.no)} contre` : P.refused ? 'refusé une seconde fois : l’ancien budget s’appliquera' : 'encore refusé'}.`); return null; };
-      return [pick.length > 0 && { id: 'give', x: 'k', label: `Un geste pour ${affList(pick.map(o => COUNCIL_SEATS[o.seat].name))}`, when: 'Le texte revient dans la semaine', on: true, text: `${fmt(v)} pris sur les autres chantiers et donnés à ce qu’ils défendent.`, run: () => done(true) },
-        { id: 'keep', x: 'k', label: C.kind === 'vote' ? 'Représenter le même texte' : 'Passer outre', when: 'Tout de suite', on: !pick.length, text: C.kind === 'vote' ? 'Un second refus, et l’ancien budget s’applique.' : 'Le budget reste tel quel. La relation baisse avec ceux qui étaient contre.', run: () => done(false) }];
-    },
+    check() { const P = budgetTable(), C = P && P.vote.council; return C && !C.done ? [{ key: 'budv:' + P.year, prio: 96, v: C.am.filter(a => !a.st).length, d: { y: String(P.year), n: fmt(C.am.filter(a => !a.st).length), j: shortDate(C.voteDay) } }] : []; },
+    title: () => 'Le budget est devant le conseil',
+    open: ['le conseil examine le budget {y}. Amendements sans réponse : {n}. Il se prononce le {j}.', 'le budget {y} est sur la table du conseil jusqu’au {j}. Amendements sans réponse : {n}.'],
+    cause() { const P = budgetTable(); if (!P) return ''; const L = BUDGET_CHAPTERS().map(c => chapterTally(P, c)).filter(t => !t.ok && (chapterSum(P.vote, t.c) >= 1)); return L.length ? `Aujourd’hui, ${affList(L.map(t => lowerFirst(chapterName(t.c))))} ne ${L.length > 1 ? 'passeraient' : 'passerait'} pas.` : 'Aujourd’hui, tous les chapitres passeraient.'; },
+    after: () => { const P = budgetTable(); return P && P.vote.council.kind === 'vote' ? [['Un chapitre refusé', 'il garde son montant de l’an dernier ; le reste s’applique']] : [['Un avis contraire', 'le budget s’applique quand même, et ces sièges s’en souviennent']]; },
+    options() { const P = budgetTable(); return P ? P.vote.council.am.filter(a => !a.st).slice(0, 4).map(a => ({ id: 'am:' + a.id, label: `${COUNCIL_SEATS[a.seat].name} : ${fmt(a.v)} pour ${theMinistry(a.m)}`, when: 'Tout de suite', on: false, text: `Pris sur les chantiers ${duMinistere(a.from)}.`, run: () => budgetAnswer(a.id, true) })) : []; },
+    keep: true, foot: 'budv', empty: 'Aucun amendement à trancher.',
   },
   // L'argent voté ne suffit plus, ou le Gouverneur demande plus : une rallonge, et d'où vient l'argent
   extra: {
@@ -369,13 +414,6 @@ function budgetNeed(k) {
 // Où freiner : les budgets qui ont le plus à dépenser encore, et les ministères qui bâtissent le plus
 const brakeLines = () => budgetKeys().filter(k => budgetVoted(k) !== null && budgetLeft(k) >= 1000).map(k => ({ k, to: Math.round((budgetLimit(k) - budgetLeft(k) * BUDGET_RULES.cut) / 100) * 100, left: budgetLeft(k) })).sort((a, b) => b.left - a.left);
 const pausable = () => { const M = {}; for (const p of state.projects) if (p.status === 'active' && publicWork(p) && !p.agency && !p.hold) M[p.ministry] = (M[p.ministry] || 0) + projectMonthNeed(p); return Object.keys(M).filter(m => !ministryPaused(m)).sort((a, b) => M[b] - M[a]); };
-// Un geste vers des sièges : de l'argent des autres chantiers passe à leurs ministères
-function budgetGesture(P, seats, v) {
-  const to = [...new Set(seats.flatMap(s => SESSION.seats[s].m || []))].filter(m => P.vote.by[m]), from = Object.keys(P.vote.by).filter(m => !to.includes(m) && P.vote.by[m].capex > 0), pot = from.reduce((t, m) => t + P.vote.by[m].capex, 0); if (!to.length || !(pot > 0)) return;
-  const q = Math.min(v, pot * 0.5); for (const m of from) { const d = q * P.vote.by[m].capex / pot; P.vote.by[m].capex -= d; P.vote.by[m].given -= d; }
-  for (const m of to) { P.vote.by[m].opex += q / to.length; P.vote.by[m].given += q / to.length; }
-}
-
 // ---------- Arrêter le budget (validatePlanning), l'appliquer le 1er janvier ----------
 function sessionVoteOf(pl) {
   const X = sessionSums(pl), Z = sessionState(pl), by = {};
@@ -391,7 +429,7 @@ function sessionApply(y) {
   if (state.vote && state.vote.year === y) return;
   const P = planOf(y), old = state.vote;
   if (P && !P.vote) return; // programme arrêté avant la session budgétaire
-  if (P && P.vote) { budgetVoteDay(P, true); const C = P.vote.council; if (C && C.kind === 'vote' && !C.done) { P.refused = true; C.done = true; } } // refusé et resté sans réponse : pas de budget
+  if (P && P.vote) budgetVoteDay(P, true); // le conseil s'est prononcé au plus tard aujourd'hui
   if (P && P.vote && !P.refused) {
     state.vote = P.vote; if (P.vote.debt && Object.keys(P.vote.debt).length) { state.debtPlan = null; debtYear(); state.debtPlan = { y, v: { ...P.vote.debt } }; } // ce que chacun peut emprunter, fixé pendant la session
     for (const m of Object.keys(P.vote.by)) { const x = P.vote.by[m], k = x.ask > 0 ? x.given / x.ask : 1; if (k < 1 - SESSION.hurt) changeLoyalty(m, -Math.round((1 - k) * 15), 'le budget lui a refusé une bonne part de ses demandes'); else if (k > 0.98 && x.ask > 0) changeLoyalty(m, LOYALTY.full, 'son budget a été accordé en entier'); }

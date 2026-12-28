@@ -2572,3 +2572,12 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - Le logement n’est pas dans les programmes tant que l’Office existe ; il a sa ligne, et son programme se signe en mars.
 - Comptes (`planAccountsHtml`, `voteAccounts`) : une ligne par compte du Trésor. L’État emprunte à l’épargne d’ici (`session.borrow`) et aux pays amis (`session.abroad`, `V.abroad`) ; la pièce du trimestre propose d’abord ce que le budget prévoit aux pays (`levyAway`). `pl.debt` : ce que chaque autre emprunteur peut lever, appliqué le 1er janvier (`state.debtPlan`).
 - Les bilans quittent la session : Cabinet › Bilans, dès le 1er septembre.
+
+## Le budget devant le conseil, chapitre par chapitre (28 décembre 2026)
+
+Remplace le vote en bloc et le second refus.
+- Le budget arrêté est déposé (`budgetDeposit`) ; le vote vient le 25 octobre, ou dix jours après le dépôt s’il est plus tardif. Page Conseil › Budget (`councilBudgetHtml`), et une pièce `budv`.
+- Six chapitres au plus : les quatre zones, les districts, la dette. `budgetOpinion` : un siège juge ce qui touche ses ministères ; les autres suivent à moitié les sièges concernés, selon leur relation avec le Gouverneur (`chapterTally`). Il faut la moitié des voix.
+- Un siège dont les ministères ont moins de 90 % de leur demande dépose un amendement (`budgetAmend`), pris sur les chantiers d’un autre ministère. Sans réponse au jour du vote, il compte comme laissé de côté.
+- Trois démarches (`budgetHear`) : un siège reçu juge mieux tous les chapitres.
+- Un chapitre refusé garde son montant de l’an dernier (`chapterBack`) : une baisse va à la réserve pour imprévus, une hausse y est prise, dans la limite de ce qu’elle contient. De 1865 à 1871, ce n’est qu’un avis : rien ne change au budget, la relation baisse.
