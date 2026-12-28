@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · Un producteur dont le stock dépasse deux mois de ventes descend peu à peu jusqu’à 30 % sous son coût, au pays comme à l’export (sauf vivres et outils) ; les agences empruntent seules dans le montant que vous fixez, la dette d’un quai va à son port, celle d’une école ou d’une route au Trésor ; les ports sont chez la Société des infrastructures logistiques dès qu’elle existe.
 - 28/12/2026 · Sept agences de l’État au Cabinet, chacune avec sa caisse, son directeur et ses quatre pages ; une levée internationale dit où va l’argent, salaires ou caisse ; les Comptes du Trésor montrent ce qui entre et sort chaque semaine.
 - 28/12/2026 · Comptes du Trésor : un clic sur un compte montre à droite ce qu’il a payé, ce qui est engagé et le virement ; le Suivi des chantiers et la commande disent ce qui est sans financement ; le marché lointain disparaît, Mashakiri le remplace.
 - 28/12/2026 · Le Conseil prend le style de la Commission : un bandeau de chiffres en tête, des cartes claires, plus de fond ocre ; l’hémicycle reste.

@@ -23,6 +23,7 @@ const BOURSE = {
   stockCoverStep: 4,     // … 1 % de plus par tranche de 4 semaines de couverture au-delà…
   dropMax: 0.05,         // … au plus 5 % par semaine (jamais sous son coût variable : la borne basse de son prix)
   fullRunMargin: 1.1, idleAsk: 1.2, // coût d'une unité à plein régime, plus 10 % d'usure et de charroi ; prix demandé au plus par un site arrêté, en multiple du marché
+  sleepMonths: 2, sleepStep: 0.05, sleepCut: 0.3, // un stock de plus de deux mois de ventes : le vendeur descend de 5 % par semaine sous son coût, jusqu'à 30 %, comme la Société de distribution
   glutMonths: 2,         // un stock de plus de deux mois de pleine production est déjà payé : il part au prix du marché, sans borne basse de coût
   closedKept: 40,       // contrats clos gardés par bourse (page Bourse)
   topOnPage: 14,         // produits montrés sur la page Bourse

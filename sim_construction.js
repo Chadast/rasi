@@ -784,7 +784,7 @@ function completeProject(p) {
   p.eta = state.day;
   for (const q in p.workers) p.workers[q] = 0;
   if (tpl && tpl.effect && tpl.effect.gear) gearQuay(p); // lot V4-L1 : l'équipement d'un quai
-  if (tpl && tpl.effect && tpl.effect.quay) { buildQuay(p, tpl.effect.quay); reassignLanding(); } // lot V4-L1 // le port d'arrivée : le plus grand quai d'import
+  if (tpl && tpl.effect && tpl.effect.quay) { buildQuay(p, tpl.effect.quay); reassignLanding(); } houseDeliver(p);  // lot V4-L1 // le port d'arrivée : le plus grand quai d'import
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'expand' && p.warehouseId) {
     const w = depotById(p.warehouseId);

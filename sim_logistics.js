@@ -74,6 +74,7 @@ function portAuthWeek() {
     if (!a || a.advance > 0) continue; // d'abord rembourser l'avance du Trésor (centralesWeek)
     const wage = quayStaffWeek(P), pay = Math.min(Math.max(0, a.cash), wage);
     if (pay > 0) { a.cash -= pay; txn(a, 'wages', -pay, '', 0, 'dockers'); flow('quay', pay); plAdd(a, 'dockers', pay); }
+    portDebtWeek(P, a, PORT_FEES.authKeepWeeks * wage); // la dette de ses quais d'abord
     const extra = Math.max(0, a.cash - PORT_FEES.authKeepWeeks * wage);
     if (extra > 0) { a.cash -= extra; flow('quay', extra); plAdd(a, 'reversed', extra); }
   }
@@ -285,7 +286,8 @@ const exportSellers = (g, price = null) => sellersOf(g).filter(e => price === nu
 const exportableStock = (g, price = null) => exportSellers(g, price).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
 // Ce qui peut partir à l'étranger : l'invendu des producteurs et le vieux stock de la Société
 const exportSupply = (g, price = null) => exportCentralStock(g); // lot V4A-1c : ce que la centrale d'export a acheté à la bourse, et le vieux stock de la Société
-const sndNoExport = g => `la centrale d’export n’a encore rien acheté à la bourse pour ce bien (offres des producteurs trop chères pour le prix du contrat, ou marchandise pas encore arrivée au port) ; ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui l’offre à la bourse`;
+const askLow = g => state.facilities.reduce((t, f) => !f.ruin && FACILITIES[f.type] && siteGood(f) === g && entOf(f) && (siteOwn(f)[g] || 0) >= 1 ? Math.min(t, askPrice(f, g)) : t, Infinity); // le producteur le moins cher qui en a
+const sndNoExport = g => `la centrale d’export n’a encore rien acheté à la bourse pour ce bien (${Number.isFinite(askLow(g)) ? `le producteur le moins cher en demande ${fmt(Math.round(askLow(g) * 100) / 100)}, plus le transport` : 'aucun producteur n’en a en stock'}, ou marchandise pas encore arrivée au port) ; ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui l’offre à la bourse`;
 // Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
 // (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
 function agreementSales() {

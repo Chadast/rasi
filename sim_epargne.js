@@ -44,37 +44,39 @@ function firmLendWhy(type, p, want) {
 // ---------- L'endettement public (Charles, 28 décembre 2026) ----------
 // Les emprunteurs publics lèvent seuls, sans feu vert emprunt par emprunt. La loi sur l'endettement dit qui compte, et la limite de l'année : une part du PIB, pour tous ceux qui comptent,
 // en déduisant ce qu'ils rendent. Le joueur fixe aussi, s'il veut, ce que chacun peut lever dans l'année (state.debtPlan).
-const DEBT_WHO = { etat: 'L’État', prog: 'Programmes et agences', office: 'Office du logement', districts: 'Districts' };
-const bondAgency = b => String(b.use || '').startsWith('agency:');
-const debtOwe = k => k === 'etat' ? state.debt.bonds.reduce((t, b) => t + (bondAgency(b) ? 0 : b.principal), 0) + activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0) + (state.arrears || 0) + (state.penaltiesDue || 0)
-  : k === 'prog' ? state.debt.bonds.reduce((t, b) => t + (bondAgency(b) ? b.principal : 0), 0) : k === 'office' ? (o => o ? officeDebt(o) : 0)(housingOffice()) : (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + l.bal, 0), 0);
-const debtCounts = k => k === 'etat' || k === 'prog' || chosenOption('finance', 'dette') === 'tout' || k === 'office' && chosenOption('finance', 'dette') === 'garantie' && !!fxS('guarantee', false);
+const DEBT_WHO = { etat: 'L’État', prog: 'Grands programmes', infra: 'Infrastructures logistiques', conc: 'Concessions', human: 'Capital humain', office: 'Office du logement', districts: 'Districts' };
+// À qui est un emprunt : « agency:12 » un programme, « house:infra » une agence, « mgmt:3 » la société de gestion d'un port, qui est à l'agence des infrastructures
+const useWho = use => { const [k, x] = String(use || '').split(':'); return k === 'agency' ? 'prog' : k === 'house' ? x : k === 'mgmt' ? 'infra' : 'etat'; };
+const bondsFor = k => state.debt.bonds.reduce((t, b) => t + (useWho(b.use) === k ? b.principal : 0), 0);
+const debtOwe = k => k === 'etat' ? bondsFor('etat') + activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0) + (state.arrears || 0) + (state.penaltiesDue || 0)
+  : k === 'prog' || AGENCY_NEW.includes(k) ? bondsFor(k) : k === 'office' ? (o => o ? officeDebt(o) : 0)(housingOffice()) : (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + l.bal, 0), 0);
+const debtCounts = k => k === 'etat' || k === 'prog' || chosenOption('finance', 'dette') === 'tout' || k !== 'districts' && chosenOption('finance', 'dette') === 'garantie' && !!fxS('guarantee', false);
 const publicDebt = () => Object.keys(DEBT_WHO).reduce((t, k) => t + (debtCounts(k) ? debtOwe(k) : 0), 0); // celle que la loi compte, et que la Commission juge
 const wholeDebt = () => Object.keys(DEBT_WHO).reduce((t, k) => t + debtOwe(k), 0);
 // Ce que chacun doit de plus qu'au 1er janvier
 function debtYear() { const y = gameDate().getUTCFullYear(); if (!state.dy || state.dy.y !== y) { state.dy = { y, s: Object.fromEntries(Object.keys(DEBT_WHO).map(k => [k, debtOwe(k)])) }; if (state.debtPlan && state.debtPlan.y < y) state.debtPlan = null; } return state.dy; }
 const debtNet = k => debtOwe(k) - (debtYear().s[k] || 0);
 const debtLimit = () => fxS('borrowCap', 0.07) * gdpYear(), debtUsed = () => Math.max(0, Object.keys(DEBT_WHO).reduce((t, k) => t + (debtCounts(k) ? debtNet(k) : 0), 0));
-const levyWait = k => (state.levies || []).reduce((t, l) => t + (l.status === 'open' && (k === 'prog') === String(l.use).startsWith('agency:') ? l.amount : 0), 0); // les souscriptions ouvertes prennent déjà leur place
+const levyWait = k => (state.levies || []).reduce((t, l) => t + (l.status === 'open' && useWho(l.use) === k ? l.amount : 0), 0); // les souscriptions ouvertes prennent déjà leur place
 // Ce qu'un emprunteur peut encore lever d'ici le 31 décembre ; l'État peut toujours remplacer un emprunt qui arrive à terme
 function debtCap(k) {
-  const G = state.debtPlan && state.debtPlan.y === gameDate().getUTCFullYear() ? state.debtPlan.v[k] : undefined, mine = G === undefined ? Infinity : G - Math.max(0, debtNet(k)), all = debtCounts(k) && gdpYear() > 0 ? debtLimit() - debtUsed() - levyWait('etat') - levyWait('prog') : Infinity;
-  const roll = k === 'etat' ? state.debt.bonds.reduce((t, b) => t + (!bondAgency(b) && dateOf(b.maturityDay).getUTCFullYear() <= gameDate().getUTCFullYear() ? b.principal : 0), 0) : 0;
+  const G = state.debtPlan && state.debtPlan.y === gameDate().getUTCFullYear() ? state.debtPlan.v[k] : undefined, mine = G === undefined ? AGENCY_NEW.includes(k) ? 0 : Infinity : G - Math.max(0, debtNet(k)) - (AGENCY_NEW.includes(k) ? levyWait(k) : 0), all = debtCounts(k) && gdpYear() > 0 ? debtLimit() - debtUsed() - Object.keys(DEBT_WHO).reduce((t, x) => t + (debtCounts(x) ? levyWait(x) : 0), 0) : Infinity;
+  const roll = k === 'etat' ? state.debt.bonds.reduce((t, b) => t + (useWho(b.use) === 'etat' && dateOf(b.maturityDay).getUTCFullYear() <= gameDate().getUTCFullYear() ? b.principal : 0), 0) : 0;
   return Math.max(0, Math.min(mine, all) + roll);
 }
 function setDebtPlan(k, v) { const y = gameDate().getUTCFullYear(); debtYear(); if (!state.debtPlan || state.debtPlan.y !== y) state.debtPlan = { y, v: {} }; if (v === null) delete state.debtPlan.v[k]; else state.debtPlan.v[k] = Math.max(0, Math.round(v)); recordChoice('Finances', `emprunts de l’année, ${DEBT_WHO[k].toLowerCase()}`, v === null ? 'sans montant fixé' : fmt(Math.round(v))); }
 // Ce que chacun demande à lever d'ici décembre
 function debtAsk(k) {
-  if (k === 'etat') return Math.max(0, quarterLevy().left); if (k === 'prog') return agencies().reduce((t, a) => t + Object.values(a.toLevy || {}).reduce((s, v) => s + Math.max(0, v), 0), 0);
+  if (AGENCY_NEW.includes(k)) return houseNeed(k); if (k === 'etat') return Math.max(0, quarterLevy().left); if (k === 'prog') return agencies().reduce((t, a) => t + Object.values(a.toLevy || {}).reduce((s, v) => s + Math.max(0, v), 0), 0);
   if (k === 'districts') { const y = districtYearNow(); return (state.districts || []).reduce((t, d) => { const b = districtBudgetFor(d, y); return t + (b && b.voted ? Math.max(0, b.loanLeft || 0) : 0); }, 0); }
   const o = housingOffice(), P = o && o.plan; return P && P.status === 'run' ? Math.max(0, planUse(P).L.filter(x => x.k === 'levy' || x.k === 'intl').reduce((t, x) => t + x.use, 0) - (P.got.levy || 0) - (P.got.intl || 0)) : 0;
 }
 const levyRoom = (k = 'etat') => debtCap(k);
-const levyNo = (use, amount = 0) => { const k = String(use).startsWith('agency:') ? 'prog' : 'etat', r = levyRoom(k); return amount > r + 1 ? `La loi limite les emprunts publics à ${fmt(fxS('borrowCap', 0.07) * 100)} % du PIB par an${state.debtPlan && (state.debtPlan.v || {})[k] !== undefined ? ', et vous avez fixé le montant de l’année' : ''} : il reste ${fmt(Math.round(r))}.` : ''; };
+const levyNo = (use, amount = 0) => { const k = useWho(use), r = levyRoom(k); return amount > r + 1 ? `La loi limite les emprunts publics à ${fmt(fxS('borrowCap', 0.07) * 100)} % du PIB par an${state.debtPlan && (state.debtPlan.v || {})[k] !== undefined ? ', et vous avez fixé le montant de l’année' : ''} : il reste ${fmt(Math.round(r))}.` : ''; };
 // En janvier, la Commission peut apprendre ce que la loi ne compte pas
 function debtJanuary() {
   const y = gameDate().getUTCFullYear(), was = state.dyRead; debtYear(); state.dyRead = y; if (!was || was === y) return;
-  const hid = wholeDebt() - publicDebt(), g = gdpYear(); if (hid > g * 0.1 && Math.random() < 1 / 3) { tutorFact('finance', -0.15, `La Commission apprend que l’Office du logement et les districts doivent ${fmt(Math.round(hid))}, que nos comptes ne montrent pas.`); addLog(`La Commission de tutelle a lu les livres des prêteurs : ${fmt(Math.round(hid))} de dettes ne figurent pas dans nos comptes.`); }
+  const hid = wholeDebt() - publicDebt(), g = gdpYear(); if (hid > g * 0.1 && Math.random() < 1 / 3) { tutorFact('finance', -0.15, `La Commission apprend que des agences et les districts doivent ${fmt(Math.round(hid))}, que nos comptes ne montrent pas.`); addLog(`La Commission de tutelle a lu les livres des prêteurs : ${fmt(Math.round(hid))} de dettes ne figurent pas dans nos comptes.`); }
 }
 // Partie antérieure (SAVE_VERSION 139) : la règle d'emprunt devient une limite, dans la loi sur l'endettement public ; ce qui comptait compte encore, l'État seul
 function migrateDebtLaw() {
@@ -248,7 +250,7 @@ const levyCapacity = (kind = 'local', rate) => levyTakers({ kind, rate: rate ?? 
 function closeLevy(L) {
   const T = levyTakers(L), all = T.reduce((t, x) => t + x.max, 0), got = Math.min(L.amount, all);
   L.status = 'closed'; L.got = got;
-  if (got < 1) { addLog(`La levée de ${fmt(L.amount)} n’a trouvé aucun souscripteur.`); return; }
+  if (got < 1) { if (/^house:/.test(L.use)) houseBook()[useWho(L.use)].wait = state.day + 91; addLog(`La levée de ${fmt(L.amount)} n’a trouvé aucun souscripteur.`); return; }
   const h = T.map(x => ({ w: x.w, s: x.max / all }));
   for (const x of h) {
     const v = got * x.s, [k, id] = x.w.split(':');
@@ -261,7 +263,7 @@ function closeLevy(L) {
   if (L.to && !ag) levySplit(L, got); // le Gouverneur a dit où va l'argent
   else if (L.use === 'refund' && !ag) { const T = tresSync(); T.B.invest -= got; T.B.courant += got; } // pour solder des paies ou des bons : au compte courant
   if (L.use.startsWith('debt:')) levyClears(L, got);
-  if (!/^(agency|debt):/.test(L.use)) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) B.levied = (B.levied || 0) + got; }
+  if (!/^(agency|debt|house):/.test(L.use)) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) B.levied = (B.levied || 0) + got; }
   addLog(`Levée close : ${fmt(got)} souscrits sur ${fmt(L.amount)} (${Object.entries(L.by).map(([k, v]) => `${{ pool: 'épargne des habitants', ent: 'entreprises publiques', firm: 'sociétés', ext: 'pays étrangers' }[k]} ${fmt(v)}`).join(', ')}).`);
 }
 // Où va l'argent d'une levée : { courant : montant, caisse : montant } ; s'il en manque, chacun reçoit sa part. Il y reste : le partage du vote n'y touche pas
@@ -275,7 +277,7 @@ function levyTo(amount, pay, env) {
   pay = Math.round(pay) || 0; if (pay < 0 || pay > amount) return { err: 'La part des salaires dépasse la levée.' }; const to = {}; if (pay > 0) to.courant = pay; if (amount - pay > 0) { if (!ENV[env]) return { err: 'Il faut choisir une caisse.' }; to[env] = amount - pay; } return { to };
 }
 const levyToText = L => L.to ? Object.entries(L.to).map(([k, v]) => `${fmt(v)} ${ENV[k] ? ENV[k].name : 'salaires'}`).join(', ') : L.use === 'refund' ? 'compte Courant' : 'partagé entre les caisses, selon le vote';
-function leviesWeek() { for (const L of state.levies || []) if (L.status === 'open' && state.day >= L.closes) closeLevy(L); }
+function leviesWeek() { for (const L of state.levies || []) if (L.status === 'open' && state.day >= L.closes) closeLevy(L); houseBorrowWeek(); }
 const levyWho = L => L.kind === 'intl' ? 'aux pays amis' : 'aux habitants, aux sociétés et aux entreprises publiques';
 // Un choix « lever tant » pour une pièce du parapheur
 function affLevy(amount, years, use, o = {}) {
@@ -305,7 +307,7 @@ Object.assign(AFFAIRS, {
     check() { const h = wholeDebt() - publicDebt(), g = gdpYear(); return g > 0 && h > g * 0.05 && chosenOption('finance', 'dette') !== 'tout' ? [{ key: 'debtWhole:' + gameDate().getUTCFullYear(), prio: 70, v: Math.round(h), d: { a: fmtP(publicDebt() / g * 100), t: fmtP(wholeDebt() / g * 100), h: fmt(Math.round(h)) } }] : []; },
     title: () => 'Ce que le pays doit vraiment',
     open: ['nos comptes montrent une dette de {a} % du PIB. Avec tout ce qui s’emprunte à côté, elle est de {t} %.', 'la dette affichée est de {a} % du PIB. La dette entière est de {t} %.'],
-    cause: () => `La loi ne compte ${chosenOption('finance', 'dette') === 'garantie' ? 'que ce que l’État garantit' : 'que l’État'}. ${['office', 'districts'].filter(k => !debtCounts(k) && debtOwe(k) >= 1).map(k => `${DEBT_WHO[k]} : ${fmt(Math.round(debtOwe(k)))}`).join(' ; ')}.`,
+    cause: () => `La loi ne compte ${chosenOption('finance', 'dette') === 'garantie' ? 'que ce que l’État garantit' : 'que l’État'}. ${[...AGENCY_NEW, 'office', 'districts'].filter(k => !debtCounts(k) && debtOwe(k) >= 1).map(k => `${DEBT_WHO[k]} : ${fmt(Math.round(debtOwe(k)))}`).join(' ; ')}.`,
     after: () => [['Rien ne change', 'ils empruntent sans limite, et la Commission peut l’apprendre un jour']],
     options: () => [lawLever('endettement', { 'finance.dette': 'tout' }, 'Tout compter', `La limite de ${fmt(fxS('borrowCap', 0.07) * 100)} % du PIB vaudra pour tous. Le programme de logement pourra ralentir.`, false)].filter(Boolean),
   },

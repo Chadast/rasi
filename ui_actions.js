@@ -237,6 +237,7 @@ function onAction(btn, ev) {
     case 'goto': { if (btn.dataset.law) { ui.councilLaw = btn.dataset.law; ui.councilDraft = null; }
       const m = btn.dataset.id;
       ui.project = null; ui.enterprise = null; ui.cellView = null;
+      if (m === 'transport' && btn.dataset.sec === 'Ports' && bodyOpen('infra')) { ui.bureau = 'governor'; ui.pages.governor = 'Agences'; ui.bodySee = 'infra'; ui.bodyTab = 'ports'; saveUiPrefs(); break; } // les ports sont chez leur agence
       ui.bureau = m; ui.tab = 0;
       // un ministère qui porte des portefeuilles s'ouvre sur le sien ; un filtre de la liste des chantiers suit le lien
       ui.portfolio = ui.portfolio || {}; if (ministryShown(m)) ui.portfolio[m] = m;

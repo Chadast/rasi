@@ -532,13 +532,13 @@ const FOUNDING_CHOICES = {
       sept: { name: '7 % du PIB', text: 'La limite est à 7 % du PIB par an. Des bons à un an paient jusqu’à trois mois de dépenses courantes.', borrowCap: 0.07, creditCapMonths: 3 },
     } },
     dette: { name: 'Ce qui compte dans la dette', default: 'etat', quiet: true, options: {
-      etat: { name: 'L’État seul', text: 'Seuls les emprunts de l’État et de ses programmes comptent, pour la limite et devant la Commission. L’Office du logement et les districts empruntent à côté. La Commission peut l’apprendre.' },
-      garantie: { name: 'Ce que l’État garantit', text: 'L’Office du logement compte aussi si la loi garantit sa dette. Les districts restent à côté.' },
-      tout: { name: 'Tout', text: 'L’État, ses programmes, l’Office du logement et les districts comptent tous, pour la limite et devant la Commission.' },
+      etat: { name: 'L’État seul', text: 'Seuls les emprunts de l’État et de ses programmes comptent, pour la limite et devant la Commission. Les agences, l’Office du logement et les districts empruntent à côté. La Commission peut l’apprendre.' },
+      garantie: { name: 'Ce que l’État garantit', text: 'Les agences et l’Office du logement comptent aussi si la loi garantit leur dette. Les districts restent à côté.' },
+      tout: { name: 'Tout', text: 'L’État, ses programmes, ses agences, l’Office du logement et les districts comptent tous, pour la limite et devant la Commission.' },
     } },
     garantie: { name: 'Garantie de l’État', default: 'non', quiet: true, options: {
-      non: { name: 'Aucune', text: 'Une agence qui ne paie plus ses prêteurs les fait attendre. Elle emprunte au taux du marché.' },
-      oui: { name: 'L’État garantit', text: 'L’Office du logement emprunte 1 point moins cher. S’il ne peut plus payer un coupon, le Trésor le paie à sa place.', guarantee: true },
+      non: { name: 'Aucune', text: 'L’Office du logement fait attendre ses prêteurs quand il ne peut plus payer. Une agence qui ne paie plus ses intérêts pendant trois mois laisse sa dette à l’État. Toutes empruntent au taux du marché.' },
+      oui: { name: 'L’État garantit', text: 'Les agences et l’Office du logement empruntent 1 point moins cher. S’ils ne peuvent plus payer un coupon, le Trésor le paie à leur place.', guarantee: true },
     } },
     reserve: { name: 'Réserve de sécurité', default: 'trois', quiet: true, options: {
       un:    { name: 'Un mois de revenu', text: 'L’épargne commune garde un mois de revenu des habitants. Plus d’argent à prêter ; une mauvaise année peut vider la caisse.', safetyMonths: 1 },

@@ -2543,3 +2543,11 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - Une caisse vide n’arrête que ses chantiers (`worksCapWeek`). L’argent bloqué pour les marchés se compte par caisse (`state.heldBy`).
 - Levée internationale : `L.to` dit ce qui va au compte Courant et à quelle caisse (`levySplit`) ; le partage du vote n’y touche pas.
 - `T.wk` : ce qui est entré et sorti de chaque compte dans la semaine. `DRAFTS` : les champs qui gardent leur valeur quand la page se redessine.
+
+## Le stock qui dort, l’emprunt des agences et les sociétés de gestion (28 décembre 2026)
+
+- `siteSleepWeek` (`sim_bourse.js`) : le stock d’un producteur se compte en mois de ventes. Au-delà de deux, son plancher descend de 5 % par semaine (`f.cut`), jusqu’à 30 % sous son coût ; il remonte quand il reste un mois. Jamais pour les vivres et les outils.
+- Emprunt des agences (`sim_agences.js`) : `state.debtPlan` fixe le plus qu’une agence peut lever dans l’année ; sans montant, rien. Elle lève seule, sur dix ans, ce qui manque à ses chantiers (`houseNeed`, `houseBorrowWeek`). Sans la garantie de l’État, un point de plus.
+- La dette suit l’ouvrage (`houseDeliver`, `debtMove`) : à la livraison, un quai la donne à la société de gestion de son port, tout autre ouvrage au Trésor. Le port paie ses intérêts puis rend la dette avant l’échéance avec ce qui dépasse sa réserve (`portDebtWeek`). `debtBack` : « Reviendra au Trésor ».
+- Une agence paie ses intérêts sur sa caisse (`houseInterest`). À sec trois mois sans garantie, l’État reprend sa dette.
+- Un Investissement à découvert est couvert par les autres comptes : ils n’affichent plus un argent déjà parti.

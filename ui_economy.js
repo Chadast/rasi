@@ -261,6 +261,7 @@ function bodiesHtml() {
     + `<p class="sub">${voteNow() ? 'Chaque caisse est fermée : ce qu’une agence n’a pas, elle ne le bâtit pas. Un virement se fait aux ' + goBtn('Comptes du Trésor', 'finance', 'Comptes du Trésor') + '.' : 'Aucun budget voté cette année : l’argent de l’Investissement est commun, chaque agence y prend. Les caisses se ferment au premier vote.'}</p>`;
 }
 function bodyHtml(v) {
+  if (ui.bodyTab === 'ports' && v.k !== 'infra') ui.bodyTab = 'board';
   const n = z => z === null ? '—' : Math.abs(z) >= 0.5 ? eN(z) : '—', tab = ui.bodyTab || 'board', W = houseWorks(v.k), y = gameDate().getUTCFullYear(), E = v.H.env, place = p => p.type === 'road' ? '' : cityName(cellAt(p.x, p.y)), none = t => `<p>${t}</p>`;
   const name = p => `<a href="#" class="lk" data-action="open-project" data-id="${p.id}">${p.type === 'road' ? cutName(p.name, 40) : PROJECTS[p.type].name}</a>`, why = p => p.fiveHold ? 'Retenu par un secrétaire' : cap1(plainText((p.blockers || [])[0] || ''));
   const list = (L, h) => L.length ? `<table class="grid even free" data-limit="9"><tr><th>${h}</th><th>Montant</th></tr>${L.map(([l, z, id]) => `<tr><td>${id ? `<a href="#" class="lk" data-action="open-project" data-id="${id}">${cutName(l, 44)}</a>` : esc(l)}</td><td>${n(z)}</td></tr>`).join('')}</table>` : none('Rien pour l’instant.');
@@ -273,10 +274,16 @@ function bodyHtml(v) {
   else if (tab === 'firms') { const by = {}; for (const p of W) { const f = btpBySite(p); if (!f || !(p.btpPrice > 0)) continue; const z = by[f.id] = by[f.id] || { f, n: 0, on: 0, v: 0, late: 0 }; z.n++; z.v += fullPrice(p); if (p.status === 'active') { z.on++; if (state.day > p.btpDue) z.late++; } } const L = Object.values(by).sort((a, b) => b.v - a.v);
     const T = tenderBook().list.flatMap(r => r.lots.filter(x => x.status === 'open' && W.some(p => p.id === x.ids[0])).map(x => ({ r, x })));
     body = finSplit(`<h4>Ses entreprises</h4>${L.length ? `<table class="grid even free" data-limit="10"><tr><th>Entreprise</th><th>Marchés</th><th>En cours</th><th>En retard</th><th>Montant</th></tr>${L.map(z => `<tr><td>${worksLink(z.f)}</td><td>${fmtP(z.n)}</td><td>${z.on || '—'}</td><td class="${z.late ? 'warn' : ''}">${z.late || '—'}</td><td>${n(z.v)}</td></tr>`).join('')}</table>` : none('Aucun marché signé.')}`, `<h4>Appels d’offres ouverts</h4>${T.length ? `<table class="grid even free" data-limit="8">${T.map(({ r, x }) => `<tr><td>${lotLink(r, x)}</td><td>${lotState(r, x)[0]}</td></tr>`).join('')}</table>` : none('Aucun.')}${see}`, 'half'); }
-  else body = v.k === 'btp' ? cashBookHtml(worksOffice()) : finSplit(`<h4>Payé depuis janvier</h4>${list(paid, 'Payé')}`, `<h4>Engagé, pas encore payé</h4>${list(due, 'Engagé')}<p>${goBtn('Comptes du Trésor', 'finance', 'Comptes du Trésor')}</p>`, 'half');
+  else if (tab === 'ports') body = portsPageHtml().replace(/<h3>.*?<\/h3>/, '');
+  else body = v.k === 'btp' ? cashBookHtml(worksOffice()) : finSplit(`<h4>Payé depuis janvier</h4>${list(paid, 'Payé')}`, `${AGENCY_NEW.includes(v.k) ? `<h4>Ses emprunts</h4>${bodyDebtHtml(v)}` : ''}<h4>Engagé, pas encore payé</h4>${list(due, 'Engagé')}<p>${goBtn('Comptes du Trésor', 'finance', 'Comptes du Trésor')}</p>`, 'half');
   return `<h3>Agences</h3><p class="sub"><a href="#" class="lk" data-action="eco-set" data-k="bodySee" data-v="">Toutes les agences</a></p><h4 class="bdt1">${v.H.name}</h4><p class="sub">${v.H.pays}.${v.dir ? ` Directeur : ${esc(v.dir.name)}.` : ''}</p>`
     + finTile([['Voté', n(v.voted)], ['Payé', n(v.paid)], ['En caisse', n(v.cash)], ['Engagé', n(v.due)], ['Reste à payer', n(v.cost)], ['Sans financement', n(v.short), v.short >= 1 ? 'warn' : '']])
-    + `<p class="gdp-tabs">${[['board', 'Tableau de bord'], ['prog', 'Programme'], ['firms', 'Marchés et fournisseurs'], ['book', 'Comptes']].map(([k, l]) => `<button data-action="eco-set" data-k="bodyTab" data-v="${k}" class="${tab === k ? 'active' : ''}">${l}</button>`).join(' ')}</p>${body}`;
+    + `<p class="gdp-tabs">${[['board', 'Tableau de bord'], ['prog', 'Programme'], ['firms', 'Marchés et fournisseurs'], ['book', 'Comptes'], ...(v.k === 'infra' ? [['ports', 'Ports']] : [])].map(([k, l]) => `<button data-action="eco-set" data-k="bodyTab" data-v="${k}" class="${tab === k ? 'active' : ''}">${l}</button>`).join(' ')}</p>${body}`;
+}
+// Ses emprunts : le montant de l'année, que le joueur fixe ; le reste, elle le fait seule
+function bodyDebtHtml(v) {
+  const k = v.k, n = z => Math.abs(z) >= 0.5 ? eN(z) : '—', y = gameDate().getUTCFullYear(), G = state.debtPlan && state.debtPlan.y === y ? state.debtPlan.v[k] : undefined, L = levyOpen('house:' + k), own = debtOn('house:' + k), ports = k === 'infra' ? debtOwe('infra') - own : 0;
+  return `<table>${row(`Peut emprunter en ${y}`, `<input type="number" min="0" step="1000" class="debt-in" data-debt="${k}" value="${G ?? ''}" placeholder="rien" aria-label="Montant de l’année">`)}${row('Manque à ses chantiers', n(houseNeed(k)))}${row('Emprunté depuis janvier', n(Math.max(0, debtNet(k))))}${row('Doit', `${n(own)}${ports >= 1 ? `, et ses ports ${n(ports)}` : ''}`)}${L ? row('Levée ouverte', `${n(L.amount)}, jusqu’au ${shortDate(L.closes)}`) : ''}</table>`;
 }
 // Cabinet : les programmes en cours, d'une ligne chacun
 function agencyCabinetHtml() {

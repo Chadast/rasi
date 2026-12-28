@@ -41,7 +41,7 @@ function tresSplit(id, v, add) {
 function tresNeed() {
   const N = Object.fromEntries(tresKeys().map(k => [k, 0]));
   for (const id in MINISTRY_OPEX) tresSplit(id, opexRunning(id), (k, x) => { N[k] += x; });
-  N.courant += debtInterestWeek() * WEEKS_PER_MONTH + loanDueMonth() + (state.lastPenalties || 0);
+  N.courant += stateInterestWeek() * WEEKS_PER_MONTH + loanDueMonth() + (state.lastPenalties || 0);
   const H = tresHist().slice(0, 12); if (H.length) N.services += H.reduce((t, m) => t + ((m.d.services || {})['Districts, courant'] || 0), 0) / H.length; // la moyenne de l'année : elles tombent par paquets
   return N;
 }
@@ -136,7 +136,7 @@ function envDue(k) {
 function tresDue(k) {
   const d = gameDate(), left = 1 - (d.getUTCDate() - 1) / new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(), D = {}, add = (l, v) => { if (v > 0) D[l] = (D[l] || 0) + v * left; };
   for (const id in MINISTRY_OPEX) tresSplit(id, opexRunning(id), (x, v) => { if (x === k) add(x === 'regalien' && id === 'interior' ? 'Police' : x === 'imprevu' ? 'Camps, étrangers' : bureauName(id), v); });
-  if (k === 'courant') { add('Intérêts de la dette', debtInterestWeek() * WEEKS_PER_MONTH); add('Prêts des pays', loanDueMonth()); }
+  if (k === 'courant') { add('Intérêts de la dette', stateInterestWeek() * WEEKS_PER_MONTH); add('Prêts des pays', loanDueMonth()); }
   if (k === 'services') { const H = tresHist().slice(0, 12); if (H.length) add('Districts, courant', H.reduce((t, m) => t + ((m.d.services || {})['Districts, courant'] || 0), 0) / H.length); }
   return Object.entries(D).sort((a, b) => b[1] - a[1]);
 }
@@ -171,7 +171,7 @@ function tresWeek(a) {
   const opex = a.opex - (a.adminBudget || 0) + (a.adminBuys || 0), W = {}; let all = 0;
   for (const id in MINISTRY_OPEX) { const v = opexRunning(id); if (v > 0) { W[id] = v; all += v; } }
   if (all > 0) for (const id in W) tresSplit(id, opex * W[id] / all, (k, x) => out(k, x, k === 'imprevu' ? 'Camps, étrangers' : k === 'regalien' && id === 'interior' ? 'Police' : bureauName(id))); else out('courant', opex, 'Ministères');
-  out('courant', a.interest, 'Intérêts de la dette'); out('courant', a.penalties, 'Pénalités'); out('courant', a.loanPaid, 'Prêts des pays'); out('courant', a.foreign, 'Missions à l’étranger');
+  { const v = Math.min(a.interest, houseInterest()); out('courant', a.interest - v, 'Intérêts de la dette'); out('invest', v, 'Intérêts des agences'); } out('courant', a.penalties, 'Pénalités'); out('courant', a.loanPaid, 'Prêts des pays'); out('courant', a.foreign, 'Missions à l’étranger');
   const short = (a.repaidShort || 0); out('courant', short, 'Bons à un an rendus'); out('invest', a.repay - short, 'Emprunts rendus');
   out('services', a.grantsRun, 'Districts, courant'); out('invest', a.districtGrants - a.grantsRun, 'Districts, équipement'); { const v = Math.min(a.subsidies, T.w.ent && T.ws || 0); out('imprevu', a.subsidies - v, 'Subventions'); out('invest', v, 'Pertes des entreprises de l’État'); T.ws = 0; }
   out('invest', a.works, 'Ouvriers'); out('invest', a.stateBuys + a.imports, 'Matériaux et vivres'); out('invest', a.other, 'Études et recherche'); out('invest', (a.capital || 0) + (a.advances || 0), 'Marchés et capital');
@@ -187,6 +187,8 @@ function tresWeek(a) {
     if (T.B[k] >= 0) continue;
     for (const s of k === 'imprevu' ? ['invest', 'courant', 'reserve'] : ['reserve', ...TRES.run.filter(x => x !== k), 'invest', 'imprevu']) { const have = Math.max(0, s === 'reserve' ? T.reserve : T.B[s]), v = Math.min(-T.B[k], have); if (!(v > 0)) continue; if (s === 'reserve') T.reserve -= v; else T.B[s] -= v; T.B[k] += v; if (T.B[k] >= -1e-9) break; }
   }
+  // 4. L'Investissement à découvert : l'argent est déjà parti, les autres comptes ne peuvent pas l'afficher. Sans cela, une levée neuve tombait dans le trou au lieu d'aller à sa caisse (28 décembre 2026)
+  for (const s of ['imprevu', ...TRES.run, 'reserve']) { if (T.B.invest >= 0) break; const v = Math.min(-T.B.invest, Math.max(0, s === 'reserve' ? T.reserve : T.B[s])); if (s === 'reserve') T.reserve -= v; else T.B[s] -= v; T.B.invest += v; }
   T.gap = state.treasury - tresSum(T); // ce qu'aucune ligne n'explique : zéro, à l'arrondi près
   tresSync(); envClose(a);
 }

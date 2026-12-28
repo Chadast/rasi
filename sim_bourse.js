@@ -244,6 +244,16 @@ function siteGlut(f, g) {
   const full = Object.fromEntries(Object.keys(staffUnit(f)).map(q => [q, maxOf(f, q)]));
   return Math.max(0, siteOwn(f)[g] || 0) > BOURSE.glutMonths * Math.max(siteOutputMonth(FACILITIES[f.type], full), siteOut(f, g) * WEEKS_PER_MONTH, 1);
 }
+// Un stock qui dort (Charles, 28 décembre 2026) : les tailleurs gardaient 2 893 tenues plutôt que d'en céder à un pays pour un peu moins que leur coût. Le stock se compte en mois de ventes :
+// au-delà de deux, le plancher du vendeur descend chaque semaine (f.cut), et remonte quand il n'en reste qu'un. Jamais pour les vivres et les outils
+function siteSleepWeek(used) {
+  for (const f of state.facilities) {
+    const g = !f.ruin && !f.acct && FACILITIES[f.type] ? siteGood(f) : null; if (!g || GOODS[g].perishable || SND_FIRST.includes(g)) { if (f.cut) delete f.cut; continue; }
+    const own = Math.max(0, siteOwn(f)[g] || 0), sold = used.get(f.id + '|' + g + '|o') || 0; if (!(own > 1) && !f.cut) continue;
+    const months = own / Math.max(sold, 0.1 * siteOutputMonth(FACILITIES[f.type], Object.fromEntries(Object.keys(staffUnit(f)).map(q => [q, maxOf(f, q)]))), 1), cut = clamp((f.cut || 0) + (months > BOURSE.sleepMonths * (f.cut ? 0.5 : 1) ? 1 : -1) * BOURSE.sleepStep, 0, BOURSE.sleepCut);
+    if (cut > 1e-9) f.cut = cut; else delete f.cut;
+  }
+}
 // Ce qu'une unité coûte au site quand il tourne à plein, aux salaires et aux prix du jour. Un site arrêté faute d'acheteur ne produit presque rien : son coût par unité s'envole, et il demandait
 // quatre à six fois le prix du marché (des planches à 373 pour 58, 24 décembre 2026) : il ne vendait plus, ne repartait plus, et les chantiers attendaient ces mêmes planches
 function fullRunCost(f, g) {
@@ -258,7 +268,7 @@ function askBounds(f, g) {
   let floor = priceBand(g).floor;
   if (siteGlut(f, g)) return { floor, ceil: Math.max(floor, marketPrice(g)) };
   if (g === siteGood(f) && !f.acct && !GOODS[g].perishable && !(siteOut(f, g) > 1e-6) && (siteOwn(f)[g] || 0) > 0.01) return { floor, ceil: Math.max(floor, marketPrice(g) * BOURSE.idleAsk) }; // arrêté avec du stock : ce stock est déjà payé, il repart près du prix du marché
-  if (g === siteGood(f)) { const e = entOf(f), v0 = e ? variableUnitCost(e) : null, nc = v0 > 0 ? fullRunCost(f, g) : null, v = nc ? Math.min(v0, nc) : v0; if (v > 0) floor = Math.max(floor, v * (e.distress || (!f.firm && e.cash <= 0 && siteHasCat(f, 'tenseSell')) ? PRIVATE.fireSaleFloor : 1)); } // en difficulté : vente à prix bas ; une entreprise publique à caisse vide qui vend à flux tendu aussi (fiches de décision 2.6)
+  if (g === siteGood(f)) { const e = entOf(f), v0 = e ? variableUnitCost(e) : null, nc = v0 > 0 ? fullRunCost(f, g) : null, v = nc ? Math.min(v0, nc) : v0; if (v > 0) floor = Math.max(floor, v * Math.min(1 - (f.cut || 0), e.distress || (!f.firm && e.cash <= 0 && siteHasCat(f, 'tenseSell')) ? PRIVATE.fireSaleFloor : 1)); } // en difficulté : vente à prix bas ; une entreprise publique à caisse vide qui vend à flux tendu aussi (fiches de décision 2.6)
   return { floor: Math.min(floor, ceil), ceil };
 }
 function askPrice(f, g) {
@@ -283,7 +293,7 @@ function bourseUpdatePrices(offers, demands) {
     if (!a.f || a.f.acct || a.f.res || !(a.flowMonthly > 0.01)) continue;
     const taken = (a.flowMonthly - a.res) / a.flowMonthly, cur = askPrice(a.f, a.good), st = stepOf(a.good), b = askBounds(a.f, a.good);
     // Trop de stock (lot V4A-1q) : au-delà de BOURSE.stockCoverWeeks semaines de couverture de l'offre, la baisse prend 1 % de plus par tranche de 4 semaines, au plus 5 % par semaine
-    const cover = (a.stockAvail || 0) / (a.flowMonthly / WEEKS_PER_MONTH), dn = GOODS[a.good].perishable ? st : a.f.snd && !SND_FIRST.includes(a.good) && (state.snd.clearance || {})[a.good] ? BOURSE.dropMax : Math.min(BOURSE.dropMax, Math.max(st, Math.ceil((cover - BOURSE.stockCoverWeeks) / BOURSE.stockCoverStep - 1e-9) * 0.01));
+    const cover = (a.stockAvail || 0) / (a.flowMonthly / WEEKS_PER_MONTH), dn = GOODS[a.good].perishable ? st : a.f.snd && !SND_FIRST.includes(a.good) && (state.snd.clearance || {})[a.good] || a.f.cut ? BOURSE.dropMax : Math.min(BOURSE.dropMax, Math.max(st, Math.ceil((cover - BOURSE.stockCoverWeeks) / BOURSE.stockCoverStep - 1e-9) * 0.01));
     const next = taken >= 0.99 ? cur * (1 + st) : taken < 0.5 ? cur * (1 - dn) : cur;
     (a.f.ask = a.f.ask || {})[a.good] = clamp(next, b.floor, b.ceil);
     a.price = a.f.ask[a.good];
@@ -431,6 +441,7 @@ function bourseWeek() {
     used.set(c.siteFrom + '|' + c.good + '|o', (used.get(c.siteFrom + '|' + c.good + '|o') || 0) + c.flowMonthly);
     used.set(c.siteTo + '|' + c.good + '|d', (used.get(c.siteTo + '|' + c.good + '|d') || 0) + c.flowMonthly);
   }
+  siteSleepWeek(used);
   const firmBudget = new Map();
   for (const f of state.facilities) {
     if (f.ruin) continue;
