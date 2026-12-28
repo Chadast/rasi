@@ -2475,3 +2475,9 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - **Parts** : chacun selon ce qu'il avance ; l'entreprise d'ici laisse 5 % de marge en parts. Le district n'en a pas : il n'apporte pas de terre. L'Épargne peut les racheter (`sciMonth`).
 - **Petits paquets** (`renewWeek`) : seulement dans les bourgs qui ont moins de 200 places en bois, ou quand l'année n'a pas de programme (`renewSmall`).
 - `SAVE_VERSION` 136 : les programmes déjà signés reçoivent leur ligne de rénovation.
+
+## Rénovation sans plafond et financement du programme (28 décembre 2026)
+
+- **Règle de l'auteur** : pas de plafond de places par an. `planRen` prend tout le bois des bourgs qui en ont 200 places, dans la limite de ce que les familles peuvent encore rembourser et de l'argent qu'on peut encore trouver après les maisons neuves. Une société garde 200 à 600 places ; un grand bourg peut en avoir plusieurs à la fois, et un tour de table en ouvre autant que l'argent en porte.
+- **Un seul financement** (`planUse`) : caisse, État, levée d'ici, levée des pays (`P.intl`), associés (`P.mates`), puis ce qui reste à trouver. `P.gap` est la part des associés, maisons neuves et rénovation ensemble.
+- Moins de maisons neuves (`planSign`) laisse plus de place à la rénovation : elle se recalcule à la signature. `SAVE_VERSION` 137.

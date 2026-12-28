@@ -43,8 +43,8 @@ const PROG = {
   bond: { years: 10, rate: 0.085, swapAge: 3, swap: 0.06, prime: [0.005, 0.01, 0.02], cover: [1.5, 1], trans: 0.1, buy: 3 },
   // Les places en bois passent à la brique (24 décembre 2026, décision de l'auteur) : la famille prend un crédit, une entreprise fait le travail. L'Office paie s'il a l'argent (appel d'offres) ;
   // sinon un groupe avance tout, ou le reste (société commune avec l'Office), et se rembourse sur les mensualités
-  // sci (Charles, 28 décembre 2026) : un bourg entier passe à la brique en société commune ; places au moins et au plus, places par an, mois de maisons neuves à garder payés avant
-  renew: { years: 20, rate: 0.1, live: 4, share: 0.5, jv: 0.2, sci: { min: 200, max: 600, year: 1800, keep: 3 } }, // crédit ; projets à la fois ; part de ce qui reste du poste logement que les familles peuvent engager ; part de l'Office au moins dans une société commune
+  // sci (Charles, 28 décembre 2026) : un bourg entier passe à la brique en société commune ; places au moins et au plus par société, mois de maisons neuves à garder payés avant
+  renew: { years: 20, rate: 0.1, live: 4, share: 0.5, jv: 0.2, sci: { min: 200, max: 600, keep: 3 } }, // crédit ; projets à la fois ; part de ce qui reste du poste logement que les familles peuvent engager ; part de l'Office au moins dans une société commune
   // Les compagnies des eaux (sim_eaux.js) : cap, le prix plafonné par famille et par mois ; rate, ce que l'argent demande par an (irinRate chez Irin) ; life, la durée d'un réseau en années ; up, upAge, upMax : l'entretien d'un an, en part de la valeur, et ce qu'il gagne avec l'âge ;
   // land, la part du district ; third, ce que l'État peut mettre ; every, les jours entre deux offres ; live, les chantiers à la fois ; leak, mend : ce que le réseau perd en un mois sans entretien, et reprend quand il est payé ; keep, les mois d'entretien gardés en caisse
   eaux: { cap: 3, caps: [2, 3, 4], rate: 0.08, irinRate: 0.06, life: 30, up: 0.015, upAge: 0.001, upMax: 0.04, land: 0.1, third: 1 / 3, every: 120, live: 6, leak: 0.05, mend: 0.02, keep: 3 },

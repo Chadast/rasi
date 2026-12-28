@@ -443,6 +443,12 @@ function migrateMachines() {
 }
 // Version 135 (28 décembre 2026) : l'historique d'un chantier garde ses huit dernières lignes (sa fiche en montre six) ; les anciennes pesaient un cinquième d'une vieille partie
 // Lot du 28 décembre 2026 : la rénovation des bourgs en société commune. Les programmes déjà signés reçoivent leur ligne de rénovation
+// La rénovation n'a plus de plafond par an : les programmes en cours reprennent leur taille, et leur programme de financement compte toutes les levées
+function migrateRenewalOpen() {
+  const o = housingOffice(); if (!o) return;
+  for (const P of [o.plan, o.next]) if (P && (P.status === 'draft' || P.status === 'run' && P.rounds)) { const D = planDraft(o); P.intl = D.intl; P.mates = D.mates; if (P.status === 'draft') Object.assign(P, D); else if (!P.renNo) { P.wood = D.wood; P.renUnit = D.renUnit; P.ren = (P.renAsked || 0) + D.ren; P.renCost = Math.round(P.ren * D.renUnit); P.renAsked = P.renAsked || 0; planGap(P); } }
+  for (const a of affState().open) if (a.kind === 'officePlan') { const x = AFFAIRS.officePlan.check()[0]; if (x) a.d = x.d; }
+}
 function migrateRenewal() {
   const o = housingOffice(); if (!o) return; let n = 0;
   for (const P of [o.plan, o.next]) if (P && P.ren === undefined && (P.status === 'draft' || P.status === 'run' && P.rounds)) { const D = planDraft(o); P.ren = D.ren; P.wood = D.wood; P.renUnit = D.renUnit; P.renCost = D.renCost; P.renAsked = P.renStarted = 0; if (P.status === 'run') n = Math.max(n, P.ren); }
@@ -610,7 +616,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 136; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 137; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -708,6 +714,7 @@ function applyState(s) {
   if (fromVersion < 132) migrateImportLaw();
   if (fromVersion < 133) migrateWorksBooks();
   if (fromVersion < 134) migrateEndowmentFade();
+  if (fromVersion < 137) migrateRenewalOpen();
   if (fromVersion < 136) migrateRenewal();
   if (fromVersion < 135) migrateShortHistory();
   migrateFoundingChoices();
