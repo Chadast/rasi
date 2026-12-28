@@ -1022,6 +1022,7 @@ const POOL = {
     firms: { max: 0.2, name: 'Prêts aux sociétés', safe: 'leurs murs en garantie' },
     shares: { max: 0.15, name: 'Participations', safe: 'seulement des sociétés qui gagnent' },
   },
+  trade: 0.5,             // un seul métier ne prend pas plus de la moitié de ce qu'elle prête aux sociétés (Charles, 28 décembre 2026) : en 1873, les ranchs prenaient tout, et tous les autres dossiers étaient refusés
   one: 0.1, big: 0.2, least: 15000, // sur un même emprunteur ; l'État ou l'Office du logement ; un petit emprunteur passe toujours jusqu'à cette somme
   levyDays: 30,           // un mois de souscription
   longSpread: 0.005,      // une levée de plus de 5 ans : un demi-point de plus

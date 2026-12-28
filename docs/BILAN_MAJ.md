@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · L’Épargne populaire ne prête plus tout à un seul métier : les ranchs ne bloquent plus les autres sociétés, et un dossier refusé dit sa vraie raison.
 - 28/12/2026 · Le jeu se sauvegarde seul à chaque trimestre, ici et en ligne ; une seule fenêtre « Parties » réunit toutes les sauvegardes, et une vieille partie tourne presque deux fois plus vite.
 - 28/12/2026 · La dotation de la Commission baisse d’année en année et s’arrête en 1884 : une base de 240 000 qui perd 20 000 par an, plus 20 % du PIB (600 000 au plus) ; à partir de 1870, un point de PIB et 40 000 de plafond de moins chaque année.
 - 28/12/2026 · Chaque entreprise de travaux ou d’ingénierie a sa fiche : aperçu, chantiers, atelier et équipe, comptes. Un clic sur son nom l’ouvre. Ses comptes suivent l’avancement des chantiers et séparent travaux, atelier et placements ; les anciens étaient faux, l’exercice repart d’aujourd’hui.

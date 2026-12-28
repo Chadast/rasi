@@ -28,6 +28,19 @@ function poolPlaced() {
 const poolTop = k => POOL.ranks[k].max * poolAssets();
 // Ce qu'elle peut encore mettre dans un rang ; on : ce que cet emprunteur lui doit déjà ; big : l'État ou l'Office du logement
 const poolRoom = (k, on = null, big = false) => Math.max(0, Math.min(poolFree(), Math.max(poolTop(k), POOL.least) - poolPlaced()[k], on === null ? Infinity : Math.max((big ? POOL.big : POOL.one) * poolAssets(), POOL.least) - on));
+// Les prêts aux sociétés, par métier : un métier s'arrête à POOL.trade du rang ; ce qu'il doit déjà au-delà ne prend pas la place des autres
+const tradeTop = () => Math.max(poolTop('firms') * POOL.trade, POOL.least);
+const tradeLoans = () => { const T = {}; for (const x of state.firms || []) if (!x.closed && x.loan > 0) T[x.type] = (T[x.type] || 0) + x.loan; return T; };
+const firmsRoom = () => { const top = tradeTop(), over = Object.values(tradeLoans()).reduce((t, v) => t + Math.max(0, v - top), 0); return Math.max(0, Math.min(poolFree(), Math.max(poolTop('firms'), POOL.least) - (poolPlaced().firms - over))); };
+const firmRoom = type => { const owed = tradeLoans()[type] || 0; return Math.max(0, Math.min(firmsRoom(), owed > 0 ? tradeTop() - owed : Infinity)); }; // le premier prêt d'un métier passe, même quand l'Épargne est petite
+// Pourquoi l'Épargne ne prête pas tout ce qu'une société demande (want), en clair
+function firmLendWhy(type, p, want) {
+  const name = FACILITIES[type].name.toLowerCase(), owed = tradeLoans()[type] || 0;
+  if (poolFree() < want) return 'l’Épargne populaire n’a plus d’argent libre au-delà de sa réserve de sécurité';
+  if (owed > 0 && tradeTop() - owed < want) return `l’Épargne a déjà prêté ${fmt(Math.round(owed))} à ce métier (${name}), et s’arrête à ${fmt(Math.round(tradeTop()))} par métier`;
+  if (firmsRoom() < want) return `l’Épargne ne prête pas plus de ${fmtP(POOL.ranks.firms.max * 100)} % de ce qu’elle possède aux sociétés, et elle y est`;
+  return 'le groupe doit déjà beaucoup à l’Épargne';
+}
 // La règle d'emprunt : ce que l'État a déjà levé cette année, et ce que la loi lui laisse
 const levyYear = () => { const y = gameDate().getUTCFullYear(); return (state.levies || []).filter(l => dateOf(l.day).getUTCFullYear() === y).reduce((t, l) => t + (l.status === 'open' ? l.amount : l.got || 0), 0); };
 const levyRoom = () => { const k = fxS('borrowCap', 0); return k ? Math.max(0, k * gdpYear() - levyYear()) : Infinity; };

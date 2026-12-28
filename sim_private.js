@@ -129,7 +129,7 @@ function fundPrivateProjectOverrun(p, amount) {
   if (!firm || !(amount > 0) || !F) return 0;
   const own = Math.min(amount, Math.max(0, firm.cash - protectedCash(firm)));
   const wanted = amount - own;
-  const credit = Math.min(wanted, poolRoom('firms'));
+  const credit = Math.min(wanted, firmRoom(firm.type));
   if (credit + 1e-7 < wanted) addLog(`${firm.name} : le dépassement du chantier va au-delà de la provision de ${fmt(PRIVATE.expansionOverrunShare * 100)} % ; les fonds disponibles ne couvrent qu’une partie du complément.`);
   if (credit > 0) {
     state.debt.reserve -= credit;
@@ -210,8 +210,8 @@ function processPrivateFinanceQueue() {
         else if (state.debt.reserve - total * (1 - (q.jv ? BTP.jv.own : PATRONS.ownShare)) >= floor) {
           // Le patron met sa part ; l'Épargne prête le reste, dans la limite de ce qu'elle met dans un même groupe ; au-delà, le groupe émet des obligations
           const F = q.jv ? jvFund(q, total) : fundSite(q, total, site), alone = F && !firmsOf(F.p).length, quit = () => { if (alone) retire(F.p); };
-          const rest = F ? total - F.own - (F.vc || 0) - (F.ep || 0) - (F.jv ? F.jv.reduce((t, z) => t + z.v, 0) : 0) : 0, lend = F ? Math.min(rest, epRoom(F.p), poolRoom('firms')) : 0, notes = rest - lend;
-          if (!F || notes > 1 && noteRoom(F.p.id) < notes || state.debt.reserve - lend < floor) { state.projects = state.projects.filter(x => x !== p); if (F) quit(); q.status = 'refused'; reason = F ? 'le groupe doit déjà beaucoup, et personne n’achète ses obligations' : q.jv ? 'les associés n’ont pas de quoi mettre leur part' : 'aucun investisseur n’a de quoi mettre sa part'; }
+          const rest = F ? total - F.own - (F.vc || 0) - (F.ep || 0) - (F.jv ? F.jv.reduce((t, z) => t + z.v, 0) : 0) : 0, lend = F ? Math.min(rest, epRoom(F.p), firmRoom(q.type)) : 0, notes = rest - lend;
+          if (!F || notes > 1 && noteRoom(F.p.id) < notes || state.debt.reserve - lend < floor) { state.projects = state.projects.filter(x => x !== p); if (F) quit(); q.status = 'refused'; reason = F ? `${firmLendWhy(q.type, F.p, rest)} ; personne n’achète d’obligations pour le reste` : q.jv ? 'les associés n’ont pas de quoi mettre leur part' : 'aucun investisseur n’a de quoi mettre sa part'; }
           else {
           const own = F.vc ? { got: F.vc, sh: [{ k: 'p:' + F.p.id, s: 1 - PATRONS.vc.stake }, { k: 'vc', s: PATRONS.vc.stake }] } : F.jv ? jvPay(F) : takeOwn(F.p, F.own); if (F.vc) state.vc.cash -= F.vc;
           const firm = newFirm(q.type, `${def.name} ${dePlace(cellAt(site.x, site.y))}`, own.got + lend, lend);
@@ -237,7 +237,7 @@ function processPrivateFinanceQueue() {
             state.projects = state.projects.filter(y => y !== p);
             state.log = (state.log || []).filter(e => !String(e.msg || '').startsWith(`${p.name} : Lancement du chantier`));
             deferred = true;
-          } else if (credit <= 1e-9 || state.debt.reserve - credit >= floor && credit <= Math.min(epRoom(patronById(firm.boss)), poolRoom('firms')) + 1) {
+          } else if (credit <= 1e-9 || state.debt.reserve - credit >= floor && credit <= Math.min(epRoom(patronById(firm.boss)), firmRoom(firm.type)) + 1) {
             if (credit > 0) {
               state.debt.reserve -= credit; spend(credit);
               firm.cash += credit; txn(firm, 'loan', credit, '', 0, 'Épargne populaire'); firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
@@ -252,7 +252,7 @@ function processPrivateFinanceQueue() {
           } else {
             state.projects = state.projects.filter(y => y !== p);
             state.log = (state.log || []).filter(e => !String(e.msg || '').startsWith(`${p.name} : Lancement du chantier`));
-            reason = `financement insuffisant : fonds propres disponibles ${fmt(ownAvailable)}, crédit nécessaire ${fmt(credit)}, épargne mobilisable ${fmt(Math.max(0, state.debt.reserve - floor))}`;
+            reason = `il lui manque ${fmt(Math.round(credit))} : ${firmLendWhy(firm.type, patronById(firm.boss), credit)}`;
           }
         } else reason = err;
       } else reason = 'société ou site indisponible';

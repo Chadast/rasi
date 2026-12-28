@@ -2452,3 +2452,10 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - **Ici** : IndexedDB `rasi-parties` (`savesDb` ; tables `list` et `data`), compressé. Avant, localStorage : une partie de plus de 5 millions de signes n'y tenait pas et la sauvegarde du mois échouait. `savesMove` y passe les anciennes, une fois.
 - **Chaque trimestre** (`quarterSave`, appelé au changement de mois par `payDividends` : janvier, avril, juillet, octobre) : ici et en ligne. `SAVES.quarters` (4) sauvegardes de trimestre gardées par partie, pour les `SAVES.games` (3) dernières parties ici. Celle de janvier (`annuelle`) n'est jamais effacée en ligne ; une sauvegarde faite à la main non plus.
 - **Vitesse** : `hqSites` et `openWorks` gardent les chantiers de sièges et les chantiers ouverts tant que la liste des chantiers est la même ; `stillPrices` cherche chaque route une fois pendant que les affaires se relèvent (rien n'y change l'état) ; l'historique d'un chantier garde 8 lignes. Les résultats sont les mêmes qu'avant, au chiffre près.
+
+## Prêts de l'Épargne aux sociétés, par métier (28 décembre 2026)
+
+- **Règle de l'auteur** : un métier ne prend pas plus de la moitié (`POOL.trade`) de ce que l'Épargne peut prêter aux sociétés (`tradeTop`, 20 % de ce qu'elle possède ; 15 000 au moins). Le premier prêt d'un métier passe, dans la limite du rang.
+- **Ce qu'un métier doit déjà au-delà** ne prend pas la place des autres (`firmsRoom`) : une partie où les ranchs tenaient tout le rang retrouve de la place tout de suite. Le rang peut donc rester au-dessus de 20 % le temps que ces prêts se remboursent.
+- **`firmRoom(type)`** remplace `poolRoom('firms')` pour un site neuf, un agrandissement, un dépassement de chantier et le rachat des droits d'une concession. `firmLendWhy` donne le vrai motif d'un refus : plus d'argent libre, métier au plafond, rang plein, ou groupe trop endetté.
+- **Page** Finances › Épargne populaire › Ordre des placements : les prêts aux sociétés, par métier.
