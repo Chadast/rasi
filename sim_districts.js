@@ -517,7 +517,7 @@ function districtLoansWeek() {
     d.loanTry = key;
     if (districtStop(d)) continue;
     const rel = releaseState(), floor = poolFloor();
-    const room = Math.min(PRIVATE.releaseShare * rel.base - rel.spent, PRIVATE.releaseYearShare * projectedYearReserve(rel) - rel.ySpent, state.debt.reserve - floor, poolRoom('long'));
+    const room = Math.min(PRIVATE.releaseShare * rel.base - rel.spent, PRIVATE.releaseYearShare * projectedYearReserve(rel) - rel.ySpent, state.debt.reserve - floor, poolRoom('long'), debtCap('districts'));
     const unit = privateMonthlyPayment(1, bondRate(), 12 * DISTRICT.loanYears);
     const maxPrincipal = Math.max(0, DISTRICT.loanShare * districtRev12(d) - districtLoanPay(d)) / unit;
     const amount = Math.floor(Math.min(b.loanLeft, room, maxPrincipal));

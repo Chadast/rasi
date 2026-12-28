@@ -497,9 +497,6 @@ function gdpFiscal() {
   const yoy = before.length >= WEEKS_PER_YEAR ? sum(last) / (sum(before) || 1) - 1 : null;
   return { year, ytd, weeks: cur.length, prevTotal, prevSame, growth, projection, yoy };
 }
-// Dette publique : obligations, crédit de trésorerie, prêts étrangers, arriérés et pénalités dues
-const publicDebt = () => state.debt.bonds.reduce((t, b) => t + b.principal, 0) + activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0)
-  + (state.arrears || 0) + (state.penaltiesDue || 0);
 // ---------- Projection du budget sur cinq ans (refaite le 23 décembre 2026) ----------
 // Chaque ligne suit sa cause. Les tendances (habitants, PIB, importations, exportations) se lisent sur les deux dernières années, et s'essoufflent d'année en année.
 // Impôts et dividendes suivent le PIB ; la douane et le quai, les importations ; le droit de sortie, les exportations. Le fonctionnement suit les habitants, les salaires

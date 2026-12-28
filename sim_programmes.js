@@ -382,7 +382,7 @@ function agenciesWeek() {
 function agencyMoney(a) {
   if (a.due > 0) { const v = Math.min(a.due, Math.max(0, spendableCapital('prog'))); if (v > 0.5) { a.due -= v; a.cash += v; txn(a, 'fund', v, '', 0, 'Trésor'); a.in.budget = (a.in.budget || 0) + v; state.pendingCapital += v; envSpend('prog', v, true); const y = gameDate().getUTCFullYear(); state.progPaid = { y, v: (state.progPaid && state.progPaid.y === y ? state.progPaid.v : 0) + v }; } }
   const use = 'agency:' + a.id; for (const L of state.levies || []) if (L.use === use && L.status === 'closed' && !L.settled) { L.settled = true; const s = L.amount - (L.got || 0); if (s > L.amount * 0.05 && a.status === 'works') { a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] = (a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] || 0) + s; a.levyWait = state.day + 90; if ((a.short = (a.short || 0) + 1) >= 3) { a.due += s; a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] -= s; a.short = 0; addLog(`${a.name} : trois levées incomplètes, l’État reprend les ${fmt(Math.round(s))} qui manquent.`); } } }
-  if (!levyOpen(use) && !(a.levyWait > state.day)) for (const k of ['levy', 'intl']) { const v = Math.min((a.toLevy || {})[k] || 0, levyRoom()); if (v >= 1000) { launchLevy(v, PROG.mount.years, use, { kind: k === 'intl' ? 'intl' : 'local' }); a.toLevy[k] -= v; break; } }
+  if (!levyOpen(use) && !(a.levyWait > state.day)) for (const k of ['levy', 'intl']) { const v = Math.min((a.toLevy || {})[k] || 0, levyRoom('prog')); if (v >= 1000) { launchLevy(v, PROG.mount.years, use, { kind: k === 'intl' ? 'intl' : 'local' }); a.toLevy[k] -= v; break; } }
   const monthly = Math.floor(state.day / 30.44) !== Math.floor((state.day - 7) / 30.44); if (!monthly) return;
   for (const p of a.pays || []) { if (!(p.left > 0) || !state.offices.some(o => o.type === p.office && o.x === p.x && o.y === p.y)) continue; const v = Math.min(p.month, a.cash); if (v <= 0) break; a.cash -= v; txn(a, 'staffed', -v, '', 0, (OFFICE_TYPES[p.office] || {}).name || ''); agencySpent(a, v); p.left--; const o = state.offices.find(q => q.type === p.office && q.x === p.x && q.y === p.y), d = o.district && districtById(o.district); if (d) { d.cash += v; districtBook(d, 'grants', v); } else state.treasury += v; }
   for (const c of a.credits) { if (!(c.bal > 0.5)) continue; const [k, id] = c.w.split(':'), o = k === 'firm' ? firmById(Number(id)) : state.enterprises[id]; if (!o || o.closed) { c.bal = 0; continue; } const keep = k === 'firm' ? protectedCash(o) : entSafetyReserve(id), v = Math.min(c.bal, c.herd ? c.of / PROG.herdYears / 12 : Infinity, Math.max(0, o.cash - keep) * PROG.creditShare); if (v > 0.01) { o.cash -= v; c.bal -= v; if (agencyLive(a)) { a.cash += v; txn(a, 'lentback', v, '', 0, o.name || (ENTERPRISES[o.type] || {}).name || ''); } else state.treasury += v; a.in.back = (a.in.back || 0) + v; } }
@@ -441,11 +441,12 @@ const officeDebt = o => (o.bonds || []).reduce((t, b) => t + b.v, 0) + (o.loans 
 const officeIn = o => o.leases.reduce((t, l) => t + (l.left > 0 ? l.week * Math.min(52, l.left) * leaseMine(l) : 0), 0);
 const officeOwes = o => (o.bonds || []).reduce((t, b) => t + b.v * b.rate, 0) + (o.loans || []).reduce((t, l) => t + privateMonthlyPayment(l.of, PATRONS.ep.office.rate, PATRONS.ep.office.years * 12) * 12, 0);
 const officeCover = o => { const d = officeOwes(o); return d > 1 ? officeIn(o) / d : Infinity; };
-const officeRate = (o, swap = false) => { const K = PROG.bond, c = officeCover(o); return (swap ? K.swap : K.rate) + K.prime[c >= K.cover[0] ? 0 : c >= K.cover[1] ? 1 : 2]; };
+const officeRate = (o, swap = false) => { const K = PROG.bond, c = officeCover(o); return (swap ? K.swap : K.rate) - (fxS('guarantee', false) ? 0.01 : 0) + K.prime[c >= K.cover[0] ? 0 : c >= K.cover[1] ? 1 : 2]; };
 // Qui veut bien prêter : l'Épargne populaire, dans la limite de son rang et de cet emprunteur, puis des groupes riches et le fonds des techniciens
 const officeLenders = () => [{ k: 'ep', v: poolRoom('long', poolLoans().office, true) }, ...noteBuyers(null)].filter(b => b.v >= 500);
 // Une émission : chacun verse sa part ; rend ce qui est rentré
-function officeBond(o, v) {
+function officeBond(o, v, roll) { // roll : refaire un emprunt qui arrive à terme ; le reste entre dans la limite de l'année
+  if (!roll) v = Math.min(v, debtCap('office'));
   const h = []; let left = v; for (const b of officeLenders()) { if (left < 1) break; const q = Math.min(left, b.v); h.push({ k: b.k, q }); left -= q; } const got = v - left; if (got < 1000) return 0; const rate = officeRate(o);
   for (const x of h) if (x.k === 'ep') state.debt.reserve -= x.q; else payHolder(x.k, -x.q, false);
   o.cash += got; txn(o, 'loan', got, '', 0, 'obligations'); o.in.credit = (o.in.credit || 0) + got; (o.bonds = o.bonds || []).push({ id: state.nextId++, v: got, rate, day: state.day, end: state.day + PROG.bond.years * 365, late: 0, h: h.map(x => ({ k: x.k, s: x.q / got })) }); return got;
@@ -455,8 +456,9 @@ const bondPay = (b, v, interest) => { for (const h of b.h) { const q = v * h.s; 
 function bondsMonth(o) {
   if (!(o.bonds || []).length) return;
   for (const b of o.bonds.slice()) {
-    const i = b.v * b.rate / 12 + (b.late || 0), a = Math.min(i, Math.max(0, o.cash)); if (a > 0) { o.cash -= a; txn(o, 'interest', -a, '', 0, 'obligations'); bondPay(b, a, true); o.paidBack = (o.paidBack || 0) + a; } b.late = i - a < 0.01 ? 0 : i - a;
-    if (state.day < b.end) continue; const spare = Math.max(0, o.cash - agencyLeft(o) - lotsDue(o)); if (spare < b.v) officeBond(o, Math.ceil(b.v - spare)); const c = Math.min(b.v, Math.max(0, o.cash)); if (c > 0) { o.cash -= c; txn(o, 'repay', -c, '', 0, 'obligations'); bondPay(b, c, false); b.v -= c; o.paidBack = (o.paidBack || 0) + c; }
+    const i = b.v * b.rate / 12 + (b.late || 0), miss = i - Math.max(0, o.cash); if (miss > 0.5 && fxS('guarantee', false) && miss <= spendable()) { o.cash += miss; txn(o, 'fund', miss, '', 0, 'garantie de l’État'); state.pendingSubsidies += miss; state.guarPaid = (state.guarPaid || 0) + miss; } // la loi garantit sa dette : le Trésor paie
+    const a = Math.min(i, Math.max(0, o.cash)); if (a > 0) { o.cash -= a; txn(o, 'interest', -a, '', 0, 'obligations'); bondPay(b, a, true); o.paidBack = (o.paidBack || 0) + a; } b.late = i - a < 0.01 ? 0 : i - a;
+    if (state.day < b.end) continue; const spare = Math.max(0, o.cash - agencyLeft(o) - lotsDue(o)); if (spare < b.v) officeBond(o, Math.ceil(b.v - spare), true); const c = Math.min(b.v, Math.max(0, o.cash)); if (c > 0) { o.cash -= c; txn(o, 'repay', -c, '', 0, 'obligations'); bondPay(b, c, false); b.v -= c; o.paidBack = (o.paidBack || 0) + c; }
     if (b.v < 1) addLog(`Office du logement : une émission de ${dateOf(b.day).getUTCFullYear()} est rendue à ses prêteurs.`);
   }
   o.bonds = o.bonds.filter(b => b.v >= 1);
@@ -560,8 +562,8 @@ function planDraft(o, keep = null) {
   const block = blockPrice() / PROG.house.places, bourg = lotPrice() / TOWN.housing, spots = U.reduce((t, c) => t + Math.floor(officeQuota(o, c) / housePlaces()) * housePlaces(), 0);
   const week = Math.max(0, K.pay * (state.houseLeft || 0) - leaseWeek(going * bourg, K.rate, K.years)), can = Math.floor(week / Math.max(1e-6, leaseWeek(bourg / (1 - K.land), K.rate, K.years)) / 50) * 50, size = Math.min(need, can);
   const first = Math.min(size, spots), cost = first * block + (size - first) * bourg, free = Math.max(0, o.cash - (o.trans || 0) - agencyLeft(o) - lotsDue(o)), rent = o.leases.reduce((t, l) => t + (l.left > 0 ? l.week * Math.min(52, l.left) * leaseMine(l) : 0), 0) - (o.bonds || []).reduce((t, b) => t + b.v * b.rate, 0) - (o.loans || []).reduce((t, l) => t + privateMonthlyPayment(l.of, PATRONS.ep.office.rate, PATRONS.ep.office.years * 12) * 12, 0);
-  const own = Math.round(free + Math.max(0, rent)), levy = Math.round(officeLenders(o).reduce((t, b) => t + b.v, 0));
-  const intl = o.lateDue > 0 ? 0 : Math.round(intlSavers().reduce((t, b) => t + b.v, 0)), mates = Math.round(jvFirmsHome().filter(a => !guestShut(a)).reduce((t, a) => t + jvCan(a), 0) + finLive().reduce((t, id) => t + finLeft(id) * FINS.sci.share, 0) + patrons().filter(z => !z.atelier && !z.country && !z.admin).sort((x, y) => y.purse - x.purse).slice(0, 3).reduce((t, p) => t + p.purse * 0.5, 0)); // ce qu'on peut lever chez les épargnants des pays voisins, et ce que des associés peuvent mettre
+  const own = Math.round(free + Math.max(0, rent)), cap = debtCap('office'), levy = Math.round(Math.min(cap, officeLenders(o).reduce((t, b) => t + b.v, 0)));
+  const intl = o.lateDue > 0 ? 0 : Math.round(Math.min(cap - levy, intlSavers().reduce((t, b) => t + b.v, 0))), mates = Math.round(jvFirmsHome().filter(a => !guestShut(a)).reduce((t, a) => t + jvCan(a), 0) + finLive().reduce((t, id) => t + finLeft(id) * FINS.sci.share, 0) + patrons().filter(z => !z.atelier && !z.country && !z.admin).sort((x, y) => y.purse - x.purse).slice(0, 3).reduce((t, p) => t + p.purse * 0.5, 0)); // ce qu'on peut lever chez les épargnants des pays voisins, et ce que des associés peuvent mettre
   const P = { here: Math.round(here), come: Math.round(come), need, can, size, first, cost: Math.round(cost), unit: size > 0 ? cost / size : bourg, own, levy, intl, mates, pop: Math.round(pop) }; planRen(o, P); return P;
 }
 // La rénovation vient après les sans-logis, sans plafond (Charles, 28 décembre 2026) : tout le bois des bourgs, dans la limite de ce que les familles peuvent encore rembourser et de l'argent qu'on peut encore trouver
@@ -720,6 +722,7 @@ function officeRound(o) {
   const t = ymOf() + PROG.cal.lead, P = planIn(o, t); if (!P || P.rounds.some(r => r.t === t)) return; const due = Math.max(0, P.size * calShare(P.cal, t) - P.asked), busy = {}; const book = w => { for (const f of w.fs || []) busy[f.k] = (busy[f.k] || 0) + f.v; if (w.a) busy['a:' + w.a] = (busy['a:' + w.a] || 0) + w.va; }; for (const r of roundsOpen(o)) for (const w of r.W) if (!w.ok) book(w);
   const r = { t, m: ymOf(), day: state.day, W: [], src: { own: 0, state: 0, levy: 0, intl: 0, fin: 0, ei: 0, local: 0 }, cost: 0, miss: 0 }; P.rounds.push(r); let want = due;
   const cash = officeAvail(o) - roundsHeld(o), free = { own: Math.max(0, cash), state: Math.max(0, (P.state || 0) * calShare(P.cal, t) - P.got.state - roundsOpen(o).reduce((s, x) => s + x.src.state, 0)), levy: Math.max(0, officeLenders().reduce((s, b) => s + b.v, 0) - toDraw(o).levy - roundsOpen(o).filter(x => !x.paid).reduce((s, x) => s + x.src.levy, 0)), intl: o.lateDue > 0 ? 0 : Math.max(0, intlSavers().reduce((s, b) => s + b.v, 0) - toDraw(o).intl - roundsOpen(o).filter(x => !x.paid).reduce((s, x) => s + x.src.intl, 0)) };
+  { const cap = Math.max(0, debtCap('office') - toDraw(o).levy - toDraw(o).intl - roundsOpen(o).filter(x => !x.paid).reduce((s, x) => s + x.src.levy + x.src.intl, 0)); free.levy = Math.min(free.levy, cap); free.intl = Math.min(free.intl, cap - free.levy); } // la limite d'emprunt de l'année
   if (o.lateDue > 0) free.levy = 0; const take = v => { const got = {}; let left = v; for (const k of ['own', 'state', 'levy', 'intl']) { const q = Math.min(left, free[k]); got[k] = q; left -= q; } return { got, left }; }, pay = got => { for (const k in got) { free[k] -= got[k]; r.src[k] += got[k]; } };
   if (cash < -1) { const { got } = take(-cash); pay(got); r.fill = Math.round(Object.values(got).reduce((s, v) => s + v, 0)); } // ce que les bourgs déjà ouverts demandent encore passe d'abord
   // 1. Les lots libres des bourgs : les maisons de l'Office, sur l'argent public et les levées
@@ -742,6 +745,7 @@ function officeRound(o) {
 }
 // Le mois venu : les levées rentrent, puis les chantiers partent. Un chantier que le mois n'a pas pu ouvrir revient au prochain tour
 function officeIntl(o, v) {
+  v = Math.min(v, debtCap('office'));
   const h = []; let left = v; for (const b of intlSavers()) { if (left < 1) break; const q = Math.min(left, b.v); h.push({ k: b.k, q }); left -= q; } const got = v - left; if (got < 1000) return 0; for (const x of h) { payHolder(x.k, -x.q, false); rivalChill(x.k.slice(4), x.q); }
   o.cash += got; txn(o, 'loan', got, '', 0, 'levée des pays'); o.in.intl = (o.in.intl || 0) + got; (o.bonds = o.bonds || []).push({ id: state.nextId++, v: got, rate: officeRate(o) + PROG.cal.intl, day: state.day, end: state.day + PROG.bond.years * 365, late: 0, intl: true, h: h.map(x => ({ k: x.k, s: x.q / got })) }); return got;
 }

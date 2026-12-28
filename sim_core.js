@@ -213,6 +213,7 @@ function tick() {
     ['poolYearWeek', poolYearWeek],       //    l'épargne populaire ferme son année : impôt, dividende, part réinvestie
     ['filieresWeek', filieresWeek],       //    la mémoire des productions, et les embauches votées au 1er janvier
     ['sharesWeek', sharesWeek],           //    ouvertures de capital : les offres arrivent au bout de trois mois
+    ['debtJanuary', debtJanuary],         //    1er janvier : ce que chacun doit, départ de la limite d'emprunt de l'année
     ['leviesWeek', leviesWeek],           //    levées publiques arrivées au bout de leur mois : souscription, obligations
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];

@@ -118,7 +118,7 @@ function sessionBuild(pl) {
   const lines = propsLines(pl, budgetAsks()), lAsk = Object.values(lines).reduce((t, l) => t + l.ask, 0);
   const progs = agencyBudgetYear() + ((pl.props || {}).year || 0), base = own + endowment + cash - debt - reserve - progs, opex = Object.values(rows).reduce((t, x) => t + x.opex, 0), room = base - opex;
   // L'emprunt possible : ce que l'épargne peut donner en quatre levées, sans dépasser la dette que la Commission accepte
-  const cap = levyCapacity(), target = tutorMoney(pl.year).debt / 100 * gdpYear(), able = Math.max(0, Math.min(roll + cap * SESSION.levyYear, Math.max(roll, roll + target - publicDebt())));
+  const cap = levyCapacity(), target = tutorMoney(pl.year).debt / 100 * gdpYear(), able = Math.max(0, Math.min(roll + cap * SESSION.levyYear, roll + debtLimit(), Math.max(roll, roll + target - publicDebt())));
   return { rows, own, endowment, cash, debt, reserve, progs, base, opex, room, able, roll, dAsk, capex: R.total, lines, lAsk };
 }
 // L'avis des Finances : le fonctionnement d'abord, les districts, puis les chantiers par importance tant que l'argent suit ; l'emprunt ne sert qu'à bâtir (et à rendre l'ancien)

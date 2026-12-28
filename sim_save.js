@@ -616,7 +616,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 138; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 139; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -810,6 +810,7 @@ function applyState(s) {
     delete P.oil; delete P.salt; if (state.tradePolicy) state.policyMonth = {};
     addLog('Douane et politique commerciale : les vivres, l’élevage, les cultures pour l’industrie, les aliments intermédiaires et les aliments finis ont chacun leur ligne. Une hausse sur l’une ne touche plus les autres.');
   }
+  if (fromVersion < 139) migrateDebtLaw();
   if (fromVersion < 138) migrateEnvelopes(); // en dernier : il lit les ministères et les comptes
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)
   hover = selected = null;

@@ -69,7 +69,7 @@ const ministryShown = id => founded(id);
 const FX_MUL = ['endowment', 'officeOpex', 'coverage', 'taxCollect', 'worksProd', 'corpsNWage', 'bahariShip', 'continentFlow', 'bahariSkilled',
   'indepYield', 'indepHa', 'loggingOutput', 'forestDepletion', 'fishRegrowth', 'reconCost', 'reconSpeed', 'teamCost'];
 const FX_SET = ['taxRate', 'customsRate', 'taxMax', 'customsMax', 'creditCapMonths', 'reserveMonths', 'jobOrder', 'concessionAuto',
-  'publicLevels', 'privateMining', 'entDoctrine', 'safetyMonths', 'borrowCap', 'buildOnly'];
+  'publicLevels', 'privateMining', 'entDoctrine', 'safetyMonths', 'borrowCap', 'guarantee'];
 let fxCache = null;
 const chosenOption = (m, k) => { const F = (state.foundings || {})[m], C = FOUNDING_CHOICES[m][k], o = F && F.choices && F.choices[k]; return o && C.options[o] ? o : C.keepCurrentUntilChosen ? null : C.default; };
 function fxAll() {

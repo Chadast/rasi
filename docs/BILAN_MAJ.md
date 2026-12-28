@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · Loi sur l’endettement public : ce qui compte dans la dette, une limite dure de 3, 5 ou 7 % du PIB par an pour tous les emprunteurs qui comptent, et la garantie de l’État. Finances › Dette montre qui emprunte, la dette que la loi compte et la dette entière, et le montant de l’année se fixe pour chacun.
 - 28/12/2026 · Comptes du Trésor refaits : pour chaque compte et chaque enveloppe de l’Investissement, ce qui est voté, reçu, payé, engagé projet par projet, et ce qui reste libre. Les plafonds annuels disparaissent : seul l’argent d’une enveloppe l’arrête, et un virement marche tout de suite et reste.
 - 28/12/2026 · L’Office du logement, chaque programme, l’Agence du fleuve et les compagnies des eaux ont leur page « Flux financiers » : la même pyramide que les entreprises, mois par mois, avec chaque opération.
 - 28/12/2026 · Les pièces du conseil nomment la loi en question : article par article, ce qu’elle dit aujourd’hui et ce qui est demandé, avec un bouton « Lire la loi ».

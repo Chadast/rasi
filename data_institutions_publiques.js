@@ -507,7 +507,7 @@ const FOUNDING_STORY = {
 //  additions : attract (attractivité de tous les canaux), compensationPerHa (indemnité par hectare d'emprise d'un nouveau site),
 //    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (1 : quotas tenus par des gardes-pêche), fishRest (1 : repos d'octobre),
 //    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax, landTaxPlace ;
-//  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder,
+//  valeurs : borrowCap (limite d'emprunt, part du PIB), guarantee, taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder,
 //    publicLevels, privateMining, entDoctrine ; relations (une fois, à la fondation).
 const FOUNDING_CHOICES = {
   governor: {
@@ -525,10 +525,20 @@ const FOUNDING_CHOICES = {
       foncier:    { name: 'Foncier', text: 'Un impôt de 1 par mois par hectare cultivé par les indépendants et de 0,5 par place de logement, dans les cases administrées ; impôt sur les revenus 5 % ; douane 8 %.', landTax: 1, landTaxPlace: 0.5, taxRate: 0.05 },
       mixte:      { name: 'Mixte', text: 'Impôt sur les revenus 10 %, réglable jusqu’à 30 % ; douane 8 %, réglable jusqu’à 20 %.' },
     } },
-    emprunt: { name: 'Règle d’emprunt', default: 'libre', options: {
-      libre: { name: 'Libre', text: 'L’État emprunte ce qu’on veut bien lui prêter. Des bons à un an paient jusqu’à 3 mois de dépenses courantes.' },
-      investir: { name: 'Investir seulement', text: 'L’État n’emprunte que pour bâtir. Plus de bons à un an : quand la caisse est vide, les paies attendent.', creditCapMonths: 0, buildOnly: true },
-      plafond: { name: 'Déficit plafonné', text: 'Les levées de l’année ne dépassent pas 3 % du PIB, et les bons à un an un mois de dépenses courantes. En échange, l’épargne demande 1 point d’intérêt de moins.', creditCapMonths: 1, borrowCap: 0.03, bondRate: -0.01 },
+    // La loi sur l'endettement public (Charles, 28 décembre 2026) : une limite dure, pour tous ceux dont la dette compte
+    emprunt: { name: 'Limite d’emprunt', default: 'sept', options: {
+      trois: { name: '3 % du PIB', text: 'Tous ensemble, les emprunteurs publics ne lèvent pas plus de 3 % du PIB par an, une fois déduit ce qu’ils rendent. Des bons à un an paient un mois de dépenses courantes au plus. L’épargne demande 1 point d’intérêt de moins.', borrowCap: 0.03, creditCapMonths: 1, bondRate: -0.01 },
+      cinq: { name: '5 % du PIB', text: 'La limite est à 5 % du PIB par an. Des bons à un an paient deux mois de dépenses courantes au plus. L’épargne demande un demi-point d’intérêt de moins.', borrowCap: 0.05, creditCapMonths: 2, bondRate: -0.005 },
+      sept: { name: '7 % du PIB', text: 'La limite est à 7 % du PIB par an. Des bons à un an paient jusqu’à trois mois de dépenses courantes.', borrowCap: 0.07, creditCapMonths: 3 },
+    } },
+    dette: { name: 'Ce qui compte dans la dette', default: 'etat', quiet: true, options: {
+      etat: { name: 'L’État seul', text: 'Seuls les emprunts de l’État et de ses programmes comptent, pour la limite et devant la Commission. L’Office du logement et les districts empruntent à côté. La Commission peut l’apprendre.' },
+      garantie: { name: 'Ce que l’État garantit', text: 'L’Office du logement compte aussi si la loi garantit sa dette. Les districts restent à côté.' },
+      tout: { name: 'Tout', text: 'L’État, ses programmes, l’Office du logement et les districts comptent tous, pour la limite et devant la Commission.' },
+    } },
+    garantie: { name: 'Garantie de l’État', default: 'non', quiet: true, options: {
+      non: { name: 'Aucune', text: 'Une agence qui ne paie plus ses prêteurs les fait attendre. Elle emprunte au taux du marché.' },
+      oui: { name: 'L’État garantit', text: 'L’Office du logement emprunte 1 point moins cher. S’il ne peut plus payer un coupon, le Trésor le paie à sa place.', guarantee: true },
     } },
     reserve: { name: 'Réserve de sécurité', default: 'trois', quiet: true, options: {
       un:    { name: 'Un mois de revenu', text: 'L’épargne commune garde un mois de revenu des habitants. Plus d’argent à prêter ; une mauvaise année peut vider la caisse.', safetyMonths: 1 },
@@ -1173,7 +1183,7 @@ const MINISTRIES = {
     ['Trésorerie', [['Trésorerie', ['@fn:finTreasury']]]],
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
     ['Budget', [['Année exécutée', ['@fn:finYear']], ['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']]]],
-    ['Dette', [['Dette', ['@fn:finDebt']], ['Levées internationales', ['@fn:intlLevies']]]],
+    ['Dette', [['Endettement public', ['@fn:debtTable']], ['Dette de l’État', ['@fn:finDebt']], ['Levées internationales', ['@fn:intlLevies']]]],
     ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Ordre des placements', ['@fn:poolRanks']], ['Compte de résultat', ['@fn:poolResult']], ['Obligations', ['@fn:poolBondsPage']], ['Crédits', ['@fn:poolCredits']], ['Participations', ['@fn:poolStakes']], ['Appel à projets', ['@fn:poolCall']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],
     ['Fonction publique', [['Personnel des ministères', ['@fn:civilService']]]],
@@ -1333,7 +1343,8 @@ const COUNCIL_LAWS = [
   { id: 'fonciere', type: 'eco', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Propriété de la terre']] },
   { id: 'nationalite', type: 'gens', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Droit d’entrer'], ['interior.statut', 'Priorité à l’embauche'], ['interior.refugies', 'Accueil des réfugiés']] },
   { id: 'ressources', type: 'eco', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'Propriété du sous-sol'], ['agriculture.forets', 'Coupe de la forêt'], ['agriculture.peche', 'Règles de pêche']] },
-  { id: 'finances', type: 'argent', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Emprunts de l’État'], ['finance.reserve', 'Ce que l’épargne garde']] },
+  { id: 'finances', type: 'argent', name: 'Loi sur l’épargne populaire', ministry: 'finance', volets: [['finance.reserve', 'Ce que l’épargne garde']] },
+  { id: 'endettement', type: 'argent', name: 'Loi sur l’endettement public', ministry: 'finance', volets: [['finance.dette', 'Ce qui compte dans la dette'], ['finance.emprunt', 'Limite d’emprunt par an'], ['finance.garantie', 'Garantie de l’État']] },
   { id: 'impots', type: 'argent', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt']] },
   { id: 'importations', type: 'eco', name: 'Loi sur les importations', ministry: 'commerce', volets: [['commerce.monopole', 'Qui tient le monopole'], ['commerce.derogations', 'Qui d’autre peut importer']] },
   { id: 'entreprises', type: 'eco', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Direction des entreprises']] },
@@ -1372,7 +1383,9 @@ const COUNCIL_SHORT = {
   'economy.sousSol': { etat: 'Aucune mine privée.', mixte: 'Le fer à l’État, le reste ouvert.', concessions: 'Tout ouvert, contre 10 % des ventes.' },
   'agriculture.forets': { libre: 'On coupe ce qu’il faut.', reglees: '15 % de bois en moins, avec des gardes.', reserves: 'Un tiers jamais coupé, avec des gardes.' },
   'agriculture.peche': { libre: 'Chacun prend ce qu’il peut.', quotas: 'Une prise maximale, avec des gardes.', repos: 'La mer fermée en octobre.' },
-  'finance.emprunt': { libre: 'Ce qu’on veut bien lui prêter.', investir: 'Pour bâtir, jamais pour les paies.', plafond: '3 % du PIB par an, un point moins cher.' },
+  'finance.emprunt': { trois: 'Peu de dette, un point moins cher.', cinq: 'Un demi-point moins cher.', sept: 'De la place pour bâtir.' },
+  'finance.dette': { etat: 'Les autres empruntent à côté.', garantie: 'L’État, et l’Office s’il est garanti.', tout: 'Office et districts compris.' },
+  'finance.garantie': { non: 'Chacun répond de sa dette.', oui: 'L’Office paie 1 point de moins, le Trésor répond.' },
   'finance.reserve': { un: 'Plus de prêts, plus de risque.', trois: 'Trois mois jamais prêtés.', six: 'Solide, mais peu de prêts.' },
   'finance.base': { douanes: 'Tout pèse sur le port.', capitation: 'Trois par mois et par actif.', foncier: 'Les champs et les logements paient.', mixte: 'Revenus et douane, un peu de tout.' },
   'commerce.monopole': { public: 'La Société reste à l’État.', concession: 'Dix ans, avec l’argent d’un autre.' },
@@ -1472,9 +1485,16 @@ const COUNCIL_STAKES = {
     quotas: { terre: [-6, 'Les pêcheurs en trop resteront à terre.'], savoir: [4, 'Les bancs ont une chance de tenir.'] },
     repos: { terre: [-2], travail: [-2], savoir: [6, 'Un mois de repos, et la mer se refait.'] } },
   'finance.emprunt': {
-    libre: { capital: [-3, 'L’État puise dans l’épargne avant les sociétés.'], travail: [3], armee: [3] },
-    investir: { capital: [4, 'L’argent emprunté laisse des murs.'], travail: [-6, 'Une caisse vide, et nos paies attendent.'], armee: [-5, 'Une solde ne se paie pas avec des murs.'], districts: [2] },
-    plafond: { capital: [7, 'L’État ne vit pas à crédit.'], savoir: [3], travail: [-3], districts: [-4, 'Moins d’argent pour les pistes et les marchés.'], armee: [-4, 'Les demandes de l’armée attendront.'] } },
+    trois: { capital: [8, 'L’argent des prêteurs ira aux sociétés.'], savoir: [-6, 'On ne bâtit pas d’écoles avec si peu.'], travail: [-7, 'Moins d’emprunts, moins de chantiers.'], districts: [-4, 'Moins d’argent pour les pistes et les marchés.'], armee: [-4, 'Les demandes de l’armée attendront.'] },
+    cinq: { capital: [2], travail: [-1], savoir: [-1] },
+    sept: { capital: [-7, 'L’État puise dans l’épargne avant les sociétés.'], travail: [7, 'Des chantiers, donc du travail.'], savoir: [6, 'De quoi bâtir des écoles et des dispensaires.'], districts: [3], armee: [3] } },
+  'finance.dette': {
+    etat: { capital: [-4, 'Un prêteur veut savoir ce que le pays doit.'], savoir: [-5, 'Un compte qui cache n’est pas un compte.'], districts: [3] },
+    garantie: { capital: [2], savoir: [2] },
+    tout: { capital: [5, 'Enfin un compte entier.'], savoir: [7, 'Le pays saura ce qu’il doit.'], travail: [-4, 'Moins de maisons à bâtir.'], districts: [-5, 'Nos emprunts prendront sur la part de l’État.'] } },
+  'finance.garantie': {
+    non: { capital: [-2] },
+    oui: { capital: [7, 'Un prêt garanti ne se perd pas.'], travail: [3, 'Des maisons moins chères.'], savoir: [-4, 'Le Trésor paiera pour les autres.'], foi: [-3] } },
   'finance.reserve': {
     un: { commerce: [3], capital: [6, 'Plus d’argent pour bâtir.'], travail: [-5, 'Une mauvaise année, et nos économies ne sont plus là.'], foi: [-4, 'Les économies des familles servent à d’autres.'], districts: [4, 'Il restera de quoi prêter aux districts.'], terre: [-3] },
     trois: {},

@@ -2498,3 +2498,11 @@ Remplace les plafonds annuels (Travaux publics, entreprises, recherche, réserve
 - Un programme signé en cours d'année est dû en entier : son enveloppe le reçoit.
 - Un virement du joueur (`tresMove`) marche tout de suite et reste : vers une enveloppe, il s'ajoute au voté ; vers un compte courant, le partage des recettes et la fin du mois en tiennent compte (`T.keep`).
 - Libre = en caisse + reste à recevoir du budget − engagé. Les pertes payées à une entreprise publique sortent de l'enveloppe des entreprises, plus de l'imprévu.
+
+## L'endettement public (28 décembre 2026)
+
+Les emprunteurs publics (État, programmes et agences, Office du logement, districts) lèvent seuls, sans feu vert emprunt par emprunt (`DEBT_WHO`, `debtOwe`, `debtNet`, `debtCap`, `sim_epargne.js`).
+- La loi sur l'endettement public a trois volets. Ce qui compte (`finance.dette`) : l'État seul, ce que l'État garantit, tout. La limite (`finance.emprunt`) : 3, 5 ou 7 % du PIB par an, pour tous ceux qui comptent ensemble, ce qui est levé moins ce qui est rendu depuis le 1er janvier ; atteinte, plus personne ne lève avant janvier, sauf pour remplacer un emprunt qui arrive à terme. À 3 %, l'épargne demande 1 point de moins ; à 5 %, un demi-point ; les bons à un an suivent (un, deux, trois mois). La garantie (`finance.garantie`) : l'Office paie 1 point de moins, et le Trésor paie un coupon qu'il ne peut pas payer.
+- `publicDebt` est la dette que la loi compte et que la Commission juge ; `wholeDebt` est la dette entière. Quand l'écart dépasse 10 % du PIB, la Commission l'apprend une fois sur trois en janvier.
+- Le joueur fixe, s'il veut, le montant de l'année de chaque emprunteur (`state.debtPlan`).
+- Une partie antérieure garde sa situation : seul l'État compte. « Libre » devient 7 %, « Investir seulement » 5 %, « Déficit plafonné » 3 %.
