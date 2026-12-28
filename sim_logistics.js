@@ -54,7 +54,7 @@ const portQuays = P => P.quays != null ? P.quays : (P.unloadTPerWeek >= 400 ? 3 
 const quayLimit = P => { const d = depotById(P.depotId); return Math.max(1, Math.floor(quayShoreM(cellOf(d)) / QUAY.lengthM)); };
 const portWild = P => Math.min(P.wild || 0, portQuays(P)); // les quais sauvages du port (60 t, 2 dockers, ni équipement ni abri)
 const quayShed = P => (portQuays(P) - portWild(P)) * QUAY_SHEDS.perQuay; // planches par mois des abris du quai
-function setQuays(P, n) { P.quays = n; P.wild = Math.min(P.wild || 0, n); const reg = n - P.wild; P.unloadTPerWeek = n ? P.wild * QUAY.wildT + reg * QUAY.tPerWeek : QUAY.beachT; P.built = n >= 1; P.cats = (P.cats || []).slice(0, reg); while (P.cats.length < reg) P.cats.push(null); }
+function setQuays(P, n) { P.quays = n; P.wild = Math.min(P.wild || 0, n); const reg = n - P.wild; P.unloadTPerWeek = n ? P.wild * QUAY.wildT + reg * QUAY.tPerWeek : QUAY.beachT; P.built = n >= 1; P.cats = (P.cats || []).slice(0, reg); while (P.cats.length < reg) P.cats.push(null); P.mat = (P.mat || []).slice(0, reg); while (P.mat.length < reg) P.mat.push('w'); } // mat : la matière de chaque quai ordinaire, w bois ou s pierre (28 décembre 2026)
 // Lot V4-L1 : les équipements de quai (une catégorie par quai) ; le débit en plus pour une catégorie suit les dockers pourvus comme le quai
 const quayCats = P => (P.cats || []).filter(Boolean);
 const quayGearBusy = P => { const d = depotById(P.depotId); return state.projects.some(p => p.type === 'quayGear' && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status)); };
@@ -65,7 +65,10 @@ function quayBonus(P, c) { const n = quayCats(P).filter(x => x === c).length, r 
 const portAcct = P => centralAcct('port:' + P.depotId, 'Autorité portuaire de ' + ((depotById(P.depotId) || {}).name || 'port'));
 const quayStaffWeek = P => { const w = portWild(P), reg = portQuays(P) - w; return (reg * (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) + w * QUAY.wildStaff.N * WAGES.N + quayCats(P).reduce((t, c) => t + QUAY_CATS[c].N * WAGES.N, 0)) / WEEKS_PER_MONTH; };
 function portDue(P, fee, owner) { tradeYear().fee += fee; if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else { const a = portAcct(P); a.cash += fee; txn(a, 'dues', fee); plAdd(a, 'dues', fee); } }
+// Un quai en travaux perd son métier le temps du chantier (28 décembre 2026) : il tourne au débit de base
+function quayWorksWeek() { for (const p of state.projects) if (p.type === 'quayGear' && p.status === 'active' && p.quay !== undefined) { const P = allPorts().find(x => { const d = depotById(x.depotId); return d && d.x === p.x && d.y === p.y; }); if (P && P.cats && P.cats[p.quay]) P.cats[p.quay] = null; } }
 function portAuthWeek() {
+  quayWorksWeek();
   for (const P of allPorts()) {
     const a = centralState().accts['port:' + P.depotId];
     if (!a || a.advance > 0) continue; // d'abord rembourser l'avance du Trésor (centralesWeek)
@@ -1279,7 +1282,7 @@ function tradeNote(out, g, q, v, who, land) {
   R[out ? 2 : 0] += t; R[out ? 3 : 1] += v; m[out ? 'et' : 'it'] += t; m[out ? 'ev' : 'iv'] += v;
 }
 const tradeIn = (s, q) => tradeNote(false, s.good, q, q * (s.unitCost || importParity(s.good) || 0), tradeFor(s), s.route || 'bahari');
-function quayNote(g, depotId, un, lo) { if (!(un + lo > 0)) return; const Y = tradeYear(), q = Y.q[g] = Y.q[g] || [0, 0], p = Y.p[depotId] = Y.p[depotId] || [0, 0]; q[0] += un; q[1] += lo; p[0] += un; p[1] += lo; }
+function quayNote(g, depotId, un, lo) { if (!(un + lo > 0)) return; const Y = tradeYear(), q = Y.q[g] = Y.q[g] || [0, 0], p = Y.p[depotId] = Y.p[depotId] || [0, 0]; { const Q = Y.pq = Y.pq || {}, z = Q[depotId] = Q[depotId] || {}; z[g] = (z[g] || 0) + un + lo; } q[0] += un; q[1] += lo; p[0] += un; p[1] += lo; }
 // La semaine des quais : ce qu'ils pouvaient manier, ce qu'ils ont débarqué et chargé, ce qui attend au large
 function quayLogWeek() {
   const L = tradeLog(), Y = tradeYear(), W = shipsWaiting(); let cap = 0, un = 0, lo = 0; for (const P of allPorts()) { cap += quayCapacity(P) || 0; un += P.lastUnloadedT || 0; lo += (state.quayLoaded || {})[P.depotId] || 0; Y.pay += quayStaffWeek(P); }

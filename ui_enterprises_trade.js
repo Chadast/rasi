@@ -358,21 +358,14 @@ const portPlLast = a => (a.pl && a.pl.hist && a.pl.hist[0]) || (a.pl && a.pl.mon
 function portAuthSheetHtml(depotId) {
   const P = allPorts().find(x => x.depotId === depotId), d = depotById(depotId);
   if (!P || !d) return `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>Port disparu</h2>${button('close', '✕', 'class="close" title="Fermer"')}</div>`;
-  const a = centralState().accts['port:' + depotId] || { cash: 0, advance: 0 }, cost = portQuayCost(PORT_EXPAND.kind), use = P.quayUse || 0;
-  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>Autorité portuaire de ${d.name}</h2><span class="sub">Entreprise publique · ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} · ${cityName(d)}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
-  html += kpis([
-    ['Caisse', fmt(a.cash), a.cash < 0 ? 'neg' : ''], ['Avance du Trésor', fmt(a.advance || 0), a.advance > 0 ? 'neg' : ''],
-    ['Quai utilisé', fmt(use * 100) + ' %', use >= PORT_EXPAND.growFill ? 'neg' : ''], ['Débit', fmt(quayCapacity(P)) + ' t / sem.'],
-    ['Dockers', fmt(quayStaffWeek(P) * WEEKS_PER_MONTH) + ' / mois'], ['Droit de déchargement', fmt(quayFeePerT(P)) + ' / t'],
-  ]);
+  const a = centralState().accts['port:' + depotId] || { cash: 0, advance: 0 }, cost = portQuayCost(PORT_EXPAND.kind), use = P.quayUse || 0, F = portFig(P), l = portPlLast(a);
+  const html = `<div class="bureau-head">${goBtn('← Les ports', 'transport', 'Ports')}<h2>${esc(d.name)}</h2><span class="sub">Société de gestion du port, à l’État · ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} · ${cityName(d)}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body"><h3>Aperçu</h3>`;
   const lim = quayLimit(P), building = state.projects.some(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status));
-  const grow = portQuays(P) >= lim ? 'la côte ne permet plus de quai'
-    : building ? 'un quai est en chantier'
-    : use >= PORT_EXPAND.growFill ? `quai saturé depuis ${fmt(P.fillWeeks || 0)} semaine${(P.fillWeeks || 0) > 1 ? 's' : ''} sur ${fmt(PORT_EXPAND.growWeeks)} ; ${a.cash >= cost ? 'la caisse couvre un quai' : `il manque ${fmt(cost - a.cash)} à la caisse`}`
-    : `rien à bâtir : le quai tourne sous ${fmt(PORT_EXPAND.growFill * 100)} %`;
-  html += `<p>Croissance : ${grow}. Un quai en bois coûte environ ${fmt(cost)}. ${goBtn('Ses quais, aux Transports', 'transport', 'Ports')}</p><p>Docks : ${eN(stockTons(d))} t sur ${eN(capacityOf(d))}. ${warehouseExpandCell(d)}</p>${d.id === portDepot().id ? `<p>${warehouseSummary(d)} ${button('card-open', 'Biens et réserves', `data-card="wh:${d.id}"`)}</p>` : ''}`;
-  html += plHtml(a, 'port') + cashBookHtml(a);
-  return html + '</div>';
+  const grow = portQuays(P) >= lim ? 'la côte ne permet plus de quai' : building ? 'un quai est en chantier' : use >= PORT_EXPAND.growFill ? `saturé depuis ${fmt(P.fillWeeks || 0)} semaine${(P.fillWeeks || 0) > 1 ? 's' : ''} sur ${fmt(PORT_EXPAND.growWeeks)} ; ${a.cash >= cost ? 'la caisse couvre un quai' : `il manque ${fmt(Math.round(cost - a.cash))} à la caisse`}` : `rien à bâtir, sous ${fmtP(PORT_EXPAND.growFill * 100)} %`;
+  const head = finTile([['Caisse', fmt(Math.round(a.cash)), a.cash < 0 ? 'neg' : ''], ['Résultat du mois', fmtSigned(Math.round(F.inc - F.pay)) || '0', F.inc < F.pay ? 'neg' : ''], ['Débit par semaine', `${eN(F.cap)} t`], ['Quais utilisés', `${fmtP(use * 100)} %`, use >= PORT_EXPAND.growFill ? 'neg' : ''], ['Navires en attente', F.wait.length ? fmt(F.wait.length) : 'aucun', F.wait.length ? 'neg' : ''], ['Docks remplis', `${fmtP(stockTons(d) / (capacityOf(d) || 1) * 100)} %`, P.full ? 'neg' : '']]);
+  const one = `<h4>Ce qu’il gagne, le mois dernier</h4><table>${row('Droits de quai', eN(l.dues || 0))}${row('Droits de stationnement', eN(l.holdFees || 0))}${row('Marchandises saisies, vendues', eN(l.liquidations || 0))}${row('Paie des dockers', eN(-(l.dockers || 0)))}${row('Rendu au Trésor', eN(l.reversed || 0))}${(a.advance || 0) >= 1 ? row('Avance du Trésor, à rendre', `<span class="warn">${eN(a.advance)}</span>`) : ''}</table>`;
+  const two = `<h4>Son activité</h4><table>${row('Dockers', fmtP(portDockers(P)))}${row('Droit de déchargement', `${fmt(quayFeePerT(P))} par tonne`)}${row('Un quai de plus', grow)}</table>${allPorts().length > 1 ? `<p>${demolishPortBtn(P)}</p>` : ''}`;
+  return html + head + finSplit(one, two, 'half') + `<h3>Quais</h3>${portQuaysHtml(P)}<h3>Docks</h3>${finTile([['En stock', `${eN(stockTons(d))} t`], ['Place', `${eN(capacityOf(d))} t`]])}<p>${warehouseExpandCell(d)}</p>${d.id === portDepot().id ? `<p>${warehouseSummary(d)} ${button('card-open', 'Biens et réserves', `data-card="wh:${d.id}"`)}</p>` : ''}` + plHtml(a, 'port') + cashBookHtml(a) + '</div>';
 }
 // Fiche de la Société nationale de transport
 function sntSheetHtml() {

@@ -48,8 +48,8 @@ function onAction(btn, ev) {
     case 'friche-demolish': toast(demolish(facilityById(id)) || 'Friche démolie'); break;
     case 'demolish-site': { const f = facilityById(id); if (!f || !confirm(`Démolir ${facilityName(f)} pour ${fmt(DEMOLITION.cost)} ? On ne peut pas revenir en arrière.`)) return; toast(demolishBuilding('site', id) || 'Site démoli'); break; }
     case 'demolish-warehouse': case 'demolish-port': { const w = depotById(id); if (!w || !confirm(`Démolir ${w.name} pour ${fmt(DEMOLITION.cost)} ? Son stock restera sur place, ses charrettes iront à l’entrepôt le plus proche. On ne peut pas revenir en arrière.`)) return; toast(demolishBuilding('warehouse', id) || 'Bâtiment démoli'); break; }
-    case 'equip-port': toast(equipPort(allPorts().find(P => P.depotId === id), btn.dataset.cat) || 'Équipement lancé'); break; // lot V4-L1
-    case 'expand-port': toast(expandPort(allPorts().find(P => P.depotId === id), btn.dataset.kind) || 'Quai lancé'); break; // lot V4-L1
+    case 'equip-port': toast(equipPort(allPorts().find(P => P.depotId === id), btn.dataset.cat, Number(btn.dataset.quay)) || 'Travaux lancés'); ui.quayPick = ''; break; // lot V4-L1
+    case 'expand-port': toast(expandPort(allPorts().find(P => P.depotId === id), btn.dataset.kind, btn.dataset.redo === undefined ? undefined : btn.dataset.redo === 'wild' ? 'wild' : Number(btn.dataset.redo)) || 'Quai lancé'); break; // lot V4-L1
     case 'sign-accord': toast(signTradeAccord(btn.dataset.id) || 'Accord de commerce signé'); break; // lot V4-T1
     case 'build-post': toast(buildPost(btn.dataset.id) || 'Poste juxtaposé lancé'); break;
     case 'expand-post': toast(expandPost(btn.dataset.id) || 'Agrandissement du poste lancé'); break;

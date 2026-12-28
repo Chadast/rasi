@@ -553,6 +553,10 @@ function migrateChantiersAutonomesV4A1b() {
 }
 // Lot V4-L1 (correction du 7 décembre 2026) : le quai sauvage revient. Un port que la migration 59 avait converti d'un ancien quai sauvage (son dépôt s'appelle « Quai sauvage … »
 // ou « Plage de débarquement » rebaptisée) redevient un quai sauvage de 60 t ; un quai en bois bâti depuis reste en bois.
+function migrateQuayStone() { // SAVE_VERSION 140 : la matière de chaque quai, retrouvée dans l'histoire des chantiers ; à défaut, du bois
+  for (const P of allPorts()) { const d = depotById(P.depotId); if (!d) continue; P.mat = []; setQuays(P, portQuays(P)); const H = state.projects.filter(p => ['port', 'jetty'].includes(p.type) && p.status === 'done' && p.x === d.x && p.y === d.y).sort((a, b) => (a.endDay || 0) - (b.endDay || 0)), n = P.mat.length; H.slice(-n).forEach((p, i, L) => { if (p.type === 'port') P.mat[n - L.length + i] = 's'; }); }
+  addLog('Ports : chaque quai a sa matière. Un quai sauvage ou en bois se refait en pierre ; un quai en pierre change de spécialisation, à la fiche de son port.');
+}
 function migrateWildQuaysV4L1() {
   const names = [];
   for (const P of allPorts()) {
@@ -616,7 +620,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 139; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 140; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -810,6 +814,7 @@ function applyState(s) {
     delete P.oil; delete P.salt; if (state.tradePolicy) state.policyMonth = {};
     addLog('Douane et politique commerciale : les vivres, l’élevage, les cultures pour l’industrie, les aliments intermédiaires et les aliments finis ont chacun leur ligne. Une hausse sur l’une ne touche plus les autres.');
   }
+  if (fromVersion < 140) migrateQuayStone();
   if (fromVersion < 139) migrateDebtLaw();
   if (fromVersion < 138) migrateEnvelopes(); // en dernier : il lit les ministères et les comptes
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

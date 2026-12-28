@@ -2506,3 +2506,10 @@ Les emprunteurs publics (État, programmes et agences, Office du logement, distr
 - `publicDebt` est la dette que la loi compte et que la Commission juge ; `wholeDebt` est la dette entière. Quand l'écart dépasse 10 % du PIB, la Commission l'apprend une fois sur trois en janvier.
 - Le joueur fixe, s'il veut, le montant de l'année de chaque emprunteur (`state.debtPlan`).
 - Une partie antérieure garde sa situation : seul l'État compte. « Libre » devient 7 %, « Investir seulement » 5 %, « Déficit plafonné » 3 %.
+
+## Les quais, un par un (28 décembre 2026)
+
+Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dans l'histoire des chantiers pour une partie antérieure. À la fiche du port (`portAuthSheetHtml`, `portQuaysHtml`) :
+- « Refaire en pierre » : un quai sauvage ou en bois, sur place, au prix d'un quai en pierre (`expandPort(P, 'stone', redo)`).
+- « Changer la spécialisation » : seulement un quai en pierre, parmi les six métiers (`equipPort(P, métier, quai)`). Pendant les travaux, il tourne au débit de base (`quayWorksWeek`). Un quai en bois déjà spécialisé le reste.
+- La part de chaque métier vient des tonnes maniées dans l'année à ce port (`tradeYear().pq`).

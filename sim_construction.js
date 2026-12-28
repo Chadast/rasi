@@ -186,7 +186,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'market' && !(isCapital(c) || townsAt(c).length)) return 'Il faut le terrain de marché d’un bourg officiel ou de la capitale.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
-  if (tpl.effect && tpl.effect.quay && portHere && portQuays(portHere) >= quayLimit(portHere)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(portHere))} quai${quayLimit(portHere) > 1 ? 's' : ''} de ${fmt(QUAY.lengthM)} m).`;
+  if (tpl.effect && tpl.effect.quay && portHere && !(self && self.redo !== undefined) && portQuays(portHere) >= quayLimit(portHere)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(portHere))} quai${quayLimit(portHere) > 1 ? 's' : ''} de ${fmt(QUAY.lengthM)} m).`;
   if (tpl.effect && tpl.effect.quay && !portHere && c.terrain !== 'beach' && !lagoonPort(c)) return 'Un port se bâtit sur la plage du sud, ou au bord de la lagune près d’un canal de mer.'; // l'auteur, 22 décembre 2026 ; ceux qui existent déjà ailleurs restent
   if (tpl.effect && tpl.effect.quay && !portHere && quayShoreM(c) < QUAY.lengthM) return 'La côte de cette case est trop courte pour un quai de 100 m.';
   if (tpl.site === 'limestone' && c.found !== 'limestone') return 'Il faut un gisement de calcaire confirmé : faire une étude détaillée d’abord.';
@@ -898,7 +898,7 @@ function completeProject(p) {
 function gearQuay(p) {
   const P = allPorts().find(x => { const q = depotById(x.depotId); return q && q.x === p.x && q.y === p.y; }), c = QUAY_CATS[p.gear], d = P && depotById(P.depotId);
   if (!P || !c) return;
-  const i = (P.cats || []).findIndex(x => !x);
+  const i = p.quay !== undefined && p.quay < (P.cats || []).length ? p.quay : (P.cats || []).findIndex(x => !x); // le quai choisi par le joueur
   if (i < 0) { addLog(`${d.name} : l’équipement (${c.gear}) n’a plus de quai libre à spécialiser.`); return; }
   P.cats[i] = p.gear;
   addLog(`${d.name} : le quai ${fmt(i + 1)} est équipé pour ${c.name.toLowerCase()} (${c.gear}) : +${fmt(c.gain * 100)} % de débit pour ces biens, ${fmt(c.N)} dockers de plus.`);
@@ -907,9 +907,13 @@ function gearQuay(p) {
 function buildQuay(p, kind) {
   const d = depotById(p.depotId), what = kind === 'stone' ? 'en pierre' : kind === 'wild' ? 'sauvage' : 'en bois';
   const P = allPorts().find(x => x.depotId === d.id);
+  if (P && p.redo !== undefined) { // un quai refait en pierre, sur place
+    if (p.redo === 'wild' && portWild(P)) { P.wild = portWild(P) - 1; setQuays(P, portQuays(P)); P.mat[P.mat.length - 1] = 's'; } else if (P.mat[p.redo]) P.mat[p.redo] = 's';
+    addLog(`${d.name} : un quai est refait en pierre. Il peut maintenant se spécialiser.`); return;
+  }
   if (P) {
     if (kind === 'wild') P.wild = portWild(P) + 1;
-    setQuays(P, portQuays(P) + 1);
+    setQuays(P, portQuays(P) + 1); if (kind === 'stone') P.mat[P.mat.length - 1] = 's';
     if (P === state.port && d.name === PORT.name) d.name = `${PORT.builtName} ${dePlace(cellOf(d))}`;
     addLog(`${d.name} : quai ${what} achevé, ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} (${fmt(P.unloadTPerWeek)} t par semaine à quai, entrepôt de ${fmt(capacityOf(d))} t).`);
     return;
@@ -920,7 +924,7 @@ function buildQuay(p, kind) {
   d.name = `Port ${dePlace(cellAt(d.x, d.y))}`;
   state.extraPorts = state.extraPorts || [];
   const NP = { depotId: d.id, quays: 0, unloadTPerWeek: 0, anchorage: lagoonAnchor(d) || findAnchorage(state.cells, d), lastUnloadedT: 0, built: true, wild: kind === 'wild' ? 1 : 0 };
-  setQuays(NP, 1);
+  setQuays(NP, 1); if (kind === 'stone') NP.mat[0] = 's';
   state.extraPorts.push(NP);
   addLog(`${d.name} ouvert : un quai ${what}, ${fmt(quayCapacity(NP))} t par semaine. Il importe et il exporte ; affectez-lui des charrettes.`);
 }
