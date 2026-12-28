@@ -442,6 +442,13 @@ function migrateMachines() {
   addLog('Machines : presses, manèges et voies coûtent deux fois plus cher, la grosse mécanique trois fois, la vapeur cinq fois, surtout en fer et en outils. Les commandes déjà signées gardent leur prix. Au palier 5 de son métier, un site à feu passe désormais au charbon minéral et n’en revient que s’il manque.');
 }
 // Version 135 (28 décembre 2026) : l'historique d'un chantier garde ses huit dernières lignes (sa fiche en montre six) ; les anciennes pesaient un cinquième d'une vieille partie
+// Lot du 28 décembre 2026 : la rénovation des bourgs en société commune. Les programmes déjà signés reçoivent leur ligne de rénovation
+function migrateRenewal() {
+  const o = housingOffice(); if (!o) return; let n = 0;
+  for (const P of [o.plan, o.next]) if (P && P.ren === undefined && (P.status === 'draft' || P.status === 'run' && P.rounds)) { const D = planDraft(o); P.ren = D.ren; P.wood = D.wood; P.renUnit = D.renUnit; P.renCost = D.renCost; P.renAsked = P.renStarted = 0; if (P.status === 'run') n = Math.max(n, P.ren); }
+  for (const a of affState().open) if (a.kind === 'officePlan') { const x = AFFAIRS.officePlan.check()[0]; if (x) a.d = x.d; }
+  if (n) addLog(`Office du logement : les maisons en bois se refont en briques bourg par bourg, en société commune. Son programme en prend ${fmtP(n)} places.`);
+}
 function migrateShortHistory() {
   for (const p of state.projects) if (p.history && p.history.length > 8) p.history.length = 8;
   addLog('Sauvegardes : le jeu garde maintenant la partie seul au début de janvier, avril, juillet et octobre (menu Partie, « Parties et sauvegardes »).');
@@ -603,7 +610,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 135; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 136; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -701,6 +708,7 @@ function applyState(s) {
   if (fromVersion < 132) migrateImportLaw();
   if (fromVersion < 133) migrateWorksBooks();
   if (fromVersion < 134) migrateEndowmentFade();
+  if (fromVersion < 136) migrateRenewal();
   if (fromVersion < 135) migrateShortHistory();
   migrateFoundingChoices();
   migrateResearchPrograms();

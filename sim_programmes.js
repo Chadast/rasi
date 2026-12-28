@@ -484,14 +484,22 @@ const renewing = o => agencyProjects(o).filter(p => p.type === 'houseRenew');
 const leaseWeek = (v, r, y) => { const i = r / 52, n = y * 52; return v * i / (1 - Math.pow(1 + i, -n)); };
 // Assez de lots de dix maisons pour valoir PROG.minProject, au prix d'une entreprise ou au devis de l'Office
 const renewLots = () => Math.max(1, Math.ceil(PROG.minProject / Math.max(1, typeCost('houseRenew') * (worksOpen() ? worksRatio() : 1)) - 1e-9));
+// La rénovation d'un bourg en société commune (Charles, 28 décembre 2026) : tout son bois d'un coup, le même tour de table que les bourgs neufs, une seule entreprise, trois chantiers de quarante maisons à la fois
+const renewBlock = (c = null) => typeCost('houseRenew') * kindRatio('houseRenew') + (c ? haulOf('houseRenew', c) : 0); // dix maisons
+const renewLot = (o, c) => (o.lots || []).some(L => L.ren && lotLive(L) && L.x === c.x && L.y === c.y);
+const renewLeft = (o, c) => renewLot(o, c) ? 0 : Math.max(0, woodPlaces(c) - renewing(o).filter(p => p.x === c.x && p.y === c.y).reduce((t, p) => t + (p.lots || 1) * PROG.house.places, 0));
+// Un paquet de dix maisons ne sert plus que là où il y a trop peu de bois pour une société, ou quand l'année n'a pas de programme
+const renewSmall = (o, c) => !worksOpen() || !renewLot(o, c) && (woodPlaces(c) < PROG.renew.sci.min || !(o.plan && o.plan.status === 'run' && o.plan.rounds));
+const renewSites = o => { const K = PROG.renew.sci, held = roundsOpen(o).flatMap(r => r.W.filter(w => w.ren && !w.ok)); return settled().filter(c => urbanCell(c) && !held.some(w => w.x === c.x && w.y === c.y)).map(c => ({ c, n: Math.floor(Math.min(K.max, renewLeft(o, c)) / PROG.house.places + 1e-9) * PROG.house.places })).filter(z => z.n >= K.min).sort((a, b) => b.n - a.n); };
+const renewTrans = o => roundsOpen(o).reduce((t, r) => t + r.W.reduce((s, w) => s + (w.ok ? 0 : w.tr || 0), 0), 0); // la réserve de rénovation déjà promise
 function renewWeek(o) {
   const K = PROG.renew, n = renewLots(), size = n * PROG.house.places, L = renewing(o); o.renewWhy = '';
   if (L.length >= K.live) return; if (quayRoom() < 40) { o.renewWhy = 'le quai est trop chargé'; return; }
-  const c = settled().filter(c => urbanCell(c) && woodPlaces(c) - L.filter(p => p.x === c.x && p.y === c.y).length * size >= size).sort((a, b) => woodPlaces(b) - woodPlaces(a))[0]; if (!c) { o.renewWhy = 'plus assez de maisons en bois dans les bourgs'; return; }
+  const c = settled().filter(c => urbanCell(c) && renewSmall(o, c) && woodPlaces(c) - L.filter(p => p.x === c.x && p.y === c.y).length * size >= size).sort((a, b) => woodPlaces(b) - woodPlaces(a))[0]; if (!c) { o.renewWhy = 'plus assez de maisons en bois dans les bourgs'; return; }
   const est = typeCost('houseRenew') * n, wk = v => leaseWeek(v, K.rate, K.years), booked = L.reduce((t, p) => t + wk(fullPrice(p) || est), 0); if (wk(est * 1.3) + booked > K.share * (state.houseLeft || 0)) { o.renewWhy = 'les familles ne peuvent pas rembourser davantage'; return; }
   const T = PROJECTS.houseRenew, labor = JSON.parse(JSON.stringify(T.labor)); for (const q in labor) { labor[q].monthMen *= n; labor[q].max *= n; }
   const homes = n * PROG.house.homes, p = newProjectRecord({ type: 'houseRenew', name: `${fmt(homes)} maisons à passer en briques`, ministry: 'interior', agency: o.id, x: c.x, y: c.y, lots: n, materials: Object.fromEntries(Object.entries(T.materials).map(([g, q]) => [g, q * n])), labor });
-  const free = Math.max(Math.min(o.trans || 0, o.cash), o.cash - agencyLeft(o) - (planLeft(o) >= housePlaces() ? Infinity : planMoney(o))), R = projectRegion(p), P0 = projectPlan(p), plan = { ...P0, total: P0.total * worksRatio(), base: P0.total }, bidsRaw = s => worksOpen() ? btpAll().map(a => btpBid(a, p, plan, R, btpAll().length, s)).filter(Boolean) : [], bidsAt = s => rankBids(bidsRaw(s), 'agence');
+  const free = Math.max(Math.min(Math.max(0, (o.trans || 0) - renewTrans(o)), o.cash), o.cash - agencyLeft(o) - (planLeft(o) >= housePlaces() ? Infinity : planMoney(o))), R = projectRegion(p), P0 = projectPlan(p), plan = { ...P0, total: P0.total * worksRatio(), base: P0.total }, bidsRaw = s => worksOpen() ? btpAll().map(a => btpBid(a, p, plan, R, btpAll().length, s)).filter(Boolean) : [], bidsAt = s => rankBids(bidsRaw(s), 'agence');
   const start = (bids, s, by) => { state.projects.push(p); p.btpShare = s; if (by) p.leaseBy = by; if (awardTender(p, bids[0], bids, plan, R)) { o.trans = Math.max(0, (o.trans || 0) - bids[0].price * s); return true; } state.projects = state.projects.filter(x => x !== p); return false; };
   const full = bidsAt(1), price = full.length ? full[0].price : 0;
   if (full.length && free >= price * 1.05) { if (start(full, 1)) { o.renewHow = 'offre'; addLog(`Office du logement : ${p.name} à ${cityName(c)}, sur appel d’offres.`); } return; }
@@ -506,6 +514,12 @@ function renewWeek(o) {
 function renewDone(p) {
   const o = housingOffice(true), K = PROG.renew, k = idx(p.x, p.y), n = (p.lots || 1) * PROG.house.places, v = fullPrice(p) || p.spent || typeCost('houseRenew') * (p.lots || 1), by = p.leaseBy && (p.btp || p.leaseBy.k.startsWith('p:')) ? { ...p.leaseBy, got: 0 } : null; // une entreprise qui abandonne perd ce qu'elle avait avancé
   state.placesDurable = state.placesDurable || {}; state.placesDurable[k] = Math.min(placesAt(cellAt(p.x, p.y)), (state.placesDurable[k] || 0) + n);
+  const J = p.jv && lotById(p.jv);
+  if (J) { // en société commune : à chacun sa part de ce qu'il a avancé ; l'entreprise d'ici laisse sa marge en parts. Le district n'apporte pas de terre
+    const exec = J.xb && p.btp === J.xb ? PROG.sci.exec : 0, w = v / (1 - exec), put = (J.fs || []).map(f => ({ k: f.k, s: f.s * (1 - exec), got: 0, paid: w * f.s * (1 - exec), due: leaseWeek(w, K.rate, K.years) * K.years * 52 * f.s * (1 - exec) })); if (J.a && p.btp) put.unshift({ k: 'a:' + J.a, s: J.e, got: 0 });
+    J.done += p.lots || 1; if (o.plan) o.plan.renDone = (o.plan.renDone || 0) + n; o.renewed = (o.renewed || 0) + (p.lots || 1) * PROG.house.homes;
+    o.leases.push({ week: leaseWeek(w, K.rate, K.years), left: K.years * 52, r: K.rate, x: p.x, y: p.y, homes: (p.lots || 1) * PROG.house.homes, renew: true, jv: J.id, by: put[0] || null, ...(put.length > 1 ? { more: put.slice(1) } : {}), d: null, ex: exec ? { k: 'a:' + J.xb, s: exec, got: 0 } : null }); return;
+  }
   o.leases.push({ week: leaseWeek(v, K.rate, K.years), left: K.years * 52, r: K.rate, x: p.x, y: p.y, homes: (p.lots || 1) * PROG.house.homes, renew: true, by }); o.renewed = (o.renewed || 0) + (p.lots || 1) * PROG.house.homes;
 }
 // ---------- Le programme annuel de l'Office (décisions de l'auteur, 25 décembre 2026) ----------
@@ -516,7 +530,7 @@ const lotLive = L => L.st === 'town' || L.st === 'homes';
 const lotsLive = o => (o.lots || []).filter(lotLive);
 const loosePend = (o, c) => agencyProjects(o).filter(p => p.type === 'houseBlock' && !p.jv && p.x === c.x && p.y === c.y).reduce((t, p) => t + (p.lots || 1) * PROG.house.places, 0);
 const lotPlaces = (o, c) => (o.lots || []).filter(L => L.town && L.x === c.x && L.y === c.y).length * TOWN.housing; // les lots des bourgs bâtis en société commune sur cette case
-const heldHere = (o, c) => loosePend(o, c) + (o.lots || []).filter(L => L.st === 'homes' && L.x === c.x && L.y === c.y).reduce((t, L) => t + (L.n - L.done) * PROG.house.places, 0);
+const heldHere = (o, c) => loosePend(o, c) + (o.lots || []).filter(L => !L.ren && L.st === 'homes' && L.x === c.x && L.y === c.y).reduce((t, L) => t + (L.n - L.done) * PROG.house.places, 0);
 const freeLots = (o, c) => Math.max(0, lotsAt(c) - placesAt(c) - (o ? heldHere(o, c) : 0));
 // Ce que l'Office peut encore prendre dans un bourg ordinaire
 const officeQuota = (o, c) => Math.max(0, Math.min(freeLots(o, c), (1 - PROG.plan.families) * (lotsAt(c) - (o ? lotPlaces(o, c) : 0)) - (o ? (o.at || {})[idx(c.x, c.y)] || 0 : 0) - (o ? loosePend(o, c) : 0)));
@@ -527,7 +541,7 @@ const officeSpots = () => { const o = housingOffice(); return settled().filter(c
 // Les prix d'aujourd'hui, au coût réel des chantiers du pays : un bourg, dix maisons
 const townPrice = () => typeCost('town') * kindRatio('town'), blockPrice = () => typeCost('houseBlock') * kindRatio('houseBlock');
 const lotHaul = c => haulOf('town', c) + PROG.plan.blocks * haulOf('houseBlock', c), lotPrice = (c = null) => townPrice() + PROG.plan.blocks * blockPrice() + (c ? lotHaul(c) : 0);
-const lotLeft = L => (L.town ? 0 : L.st === 'town' && L.ids.length ? 0 : townPrice()) + (L.n - L.begun) * blockPrice(); // ce qui n'est pas encore commandé dans un bourg de société commune
+const lotLeft = L => L.ren ? Math.max(0, L.n - L.begun) * renewBlock(cellAt(L.x, L.y)) : (L.town ? 0 : L.st === 'town' && L.ids.length ? 0 : townPrice()) + (L.n - L.begun) * blockPrice(); // ce qui n'est pas encore commandé dans un bourg de société commune
 const lotsDue = o => lotsLive(o).reduce((t, L) => t + lotLeft(L) * (1 - (L.a ? L.e : 0)), 0);
 const planMoney = o => lotsDue(o) + (planLeft(o) > 0 ? planLeft(o) * o.plan.unit * (1 - (o.plan.e || 0)) : 0);
 // Les entreprises d'ingénierie qui proposent des sociétés communes, et ce que chacune peut encore y mettre
@@ -539,13 +553,15 @@ const jvCan = a => Math.min(jvRoom(a), Math.max(0, btpFree(a)) + btpLine(a)); //
 const jvFirmsHome = () => ateliers().filter(a => (tasteOf(a) || {}).jv);
 // Le brouillon de l'année : les sans-logis des villes et ceux qui vont arriver, ce que les familles peuvent payer, ce que l'Office a, ce qu'il peut lever, et le vide
 function planDraft(o, keep = null) {
-  const K = PROG.plan, U = settled().filter(urbanCell), going = agencyProjects(o).filter(p => p.type === 'houseBlock' && !p.jv).reduce((t, p) => t + (p.lots || 1) * PROG.house.places, 0) + lotsLive(o).reduce((t, L) => t + (L.n - L.done) * PROG.house.places, 0);
+  const K = PROG.plan, U = settled().filter(urbanCell), going = agencyProjects(o).filter(p => p.type === 'houseBlock' && !p.jv).reduce((t, p) => t + (p.lots || 1) * PROG.house.places, 0) + lotsLive(o).reduce((t, L) => t + (L.ren ? 0 : (L.n - L.done) * PROG.house.places), 0);
   const here = U.reduce((t, c) => t + dNoRoof(c), 0), pop = U.reduce((t, c) => t + c.pop, 0), last = o.urban, tot = totalPopulation(), come = keep !== null ? keep : last && last.tot && state.day - last.day > 200 ? Math.max(0, (tot - last.tot) * 365 / (state.day - last.day) * pop / Math.max(1, tot)) : 0, need = Math.max(0, Math.round((here + come - going) / 50) * 50);
   const block = blockPrice() / PROG.house.places, bourg = lotPrice() / TOWN.housing, spots = U.reduce((t, c) => t + Math.floor(officeQuota(o, c) / housePlaces()) * housePlaces(), 0);
   const week = Math.max(0, K.pay * (state.houseLeft || 0) - leaseWeek(going * bourg, K.rate, K.years)), can = Math.floor(week / Math.max(1e-6, leaseWeek(bourg / (1 - K.land), K.rate, K.years)) / 50) * 50, size = Math.min(need, can);
   const first = Math.min(size, spots), cost = first * block + (size - first) * bourg, free = Math.max(0, o.cash - (o.trans || 0) - agencyLeft(o) - lotsDue(o)), rent = o.leases.reduce((t, l) => t + (l.left > 0 ? l.week * Math.min(52, l.left) * leaseMine(l) : 0), 0) - (o.bonds || []).reduce((t, b) => t + b.v * b.rate, 0) - (o.loans || []).reduce((t, l) => t + privateMonthlyPayment(l.of, PATRONS.ep.office.rate, PATRONS.ep.office.years * 12) * 12, 0);
+  // La rénovation vient après les sans-logis : ce que les familles peuvent encore payer, dans les bourgs qui ont assez de maisons en bois
+  const rb = renewBlock() / PROG.house.places, rgo = lotsLive(o).reduce((t, L) => t + (L.ren ? (L.n - L.done) * PROG.house.places : 0), 0), rweek = PROG.renew.share * (state.houseLeft || 0) - leaseWeek(going * bourg + size * (size > 0 ? cost / size : 0) / (1 - K.land) + rgo * rb, K.rate, K.years), rcan = Math.max(0, Math.floor(rweek / Math.max(1e-6, leaseWeek(rb, PROG.renew.rate, PROG.renew.years)) / 50) * 50), rsum = renewSites(o).reduce((t, z) => t + z.n, 0), ren0 = Math.min(rsum, rcan, PROG.renew.sci.year), ren = ren0 >= PROG.renew.sci.min ? ren0 : 0;
   const own = Math.round(free + Math.max(0, rent)), levy = Math.round(officeLenders(o).reduce((t, b) => t + b.v, 0));
-  return { here: Math.round(here), come: Math.round(come), need, can, size, first, cost: Math.round(cost), unit: size > 0 ? cost / size : bourg, own, levy, gap: Math.max(0, Math.round(cost - own - levy)), pop: Math.round(pop) };
+  return { here: Math.round(here), come: Math.round(come), need, can, size, first, cost: Math.round(cost), unit: size > 0 ? cost / size : bourg, own, levy, gap: Math.max(0, Math.round(cost - own - levy)), pop: Math.round(pop), wood: Math.round(rsum), ren, renUnit: rb, renCost: Math.round(ren * rb) };
 }
 // En mars, quand la levée s'annonce, l'Office annonce son programme de réalisation et de versements ; jusque-là, celui de l'année passée continue. Sans signature au bout de deux mois, il fait ce qu'il peut payer seul
 function officeYear() {
@@ -554,8 +570,8 @@ function officeYear() {
   if (totalPopulation() < PROG.minPop) return; // comme les grands programmes
   officeNeedNote(y);
   if (gameDate().getUTCMonth() < PATRONS.ep.callMonth) return;
-  if (!had && settled().filter(urbanCell).reduce((t, c) => t + dNoRoof(c), 0) < PROG.plan.min0) return; if (!had && officeWaits(y)) return; const o = housingOffice(true); o.lots = o.lots || []; o.at = o.at || {};
-  const D = planDraft(o); o.urban = { day: state.day, pop: D.pop, tot: totalPopulation() }; o.next = { y, day: state.day, ...D, started: 0, done: 0, got: { levy: 0, jv: 0, state: 0 }, state: 0, status: D.size >= PROG.plan.min0 ? 'draft' : 'none', why: D.need < PROG.plan.min0 ? 'personne ne manque de logement en ville' : D.size < PROG.plan.min0 ? 'les familles ne peuvent pas payer de nouvelles maisons' : '' };
+  if (!had && settled().filter(urbanCell).reduce((t, c) => t + dNoRoof(c), 0) < PROG.plan.min0) return; if (!had && officeWaits(y)) return;  const o = housingOffice(true); o.lots = o.lots || []; o.at = o.at || {};
+  const D = planDraft(o); o.urban = { day: state.day, pop: D.pop, tot: totalPopulation() }; o.next = { y, day: state.day, ...D, started: 0, done: 0, got: { levy: 0, jv: 0, state: 0 }, state: 0, status: D.size >= PROG.plan.min0 || D.ren > 0 ? 'draft' : 'none', why: D.need < PROG.plan.min0 ? 'personne ne manque de logement en ville' : D.size < PROG.plan.min0 ? 'les familles ne peuvent pas payer de nouvelles maisons' : '' };
 }
 // Il ouvre un an après le mars où il pourrait naître : ses chantiers prennent le quai, le pays doit d'abord produire son bois et ses vivres
 function officeWaits(y) { if (state.officeFrom === undefined) { state.officeFrom = y + PROG.officeWait; addLog(`Des gens manquent de logement en ville. L’Office du logement ouvrira en mars ${state.officeFrom} : d’ici là, le pays doit produire son bois et ses vivres.`); } return y < state.officeFrom; }
@@ -568,21 +584,22 @@ function officeNeedNote(y) {
 // Le programme signé en mars commence en août : celui d'avant finit en juillet
 function planTurn(o) {
   if (!o || !o.next || o.next.status === 'draft') return; const N = o.next, P = o.plan, from = N.cal ? N.cal.from : N.y * 12 + PROG.cal.from; if (ymOf() < from) return;
-  if (P && P.size > 0) { (o.past = o.past || []).unshift({ y: P.y, need: P.need, size: P.size, started: P.started, done: P.done || 0, jv: Math.round(P.got.jv), why: P.started < P.size ? P.why || '' : '' }); o.past.length = Math.min(o.past.length, 8); }
+  if (P && (P.size > 0 || P.renStarted)) { (o.past = o.past || []).unshift({ y: P.y, need: P.need, size: P.size, started: P.started, done: P.done || 0, jv: Math.round(P.got.jv), ren: P.renStarted || 0, why: P.started < P.size ? P.why || '' : '' }); o.past.length = Math.min(o.past.length, 8); }
   if (N.cal) N.cal.spent0 = o.spent || 0; o.plan = N; delete o.next;
 }
 const planPaper = o => !o ? null : o.next && o.next.status === 'draft' ? o.next : null; // le programme qui attend une signature
 const officeOpens = () => !housingOffice() && state.officeFrom > gameDate().getUTCFullYear() ? state.officeFrom : 0; // l'année de son ouverture, s'il attend
 // La taille choisie : tout, ce que l'Office paie seul, la moitié, rien ; l'État peut combler le vide
 function planSign(how, alone = false) {
-  const o = housingOffice(), P = planPaper(o); if (!P) return 'Le programme de l’année est déjà arrêté.'; const D = planDraft(o, P.come); Object.assign(P, D); const K = PROG.plan, money = P.own + P.levy;
-  if (how === 'none') { P.status = 'none'; P.why = 'aucun programme cette année'; P.size = 0; addLog('Office du logement : pas de programme cette année.'); return null; }
-  if (how === 'own' || how === 'half') { const s = how === 'half' ? P.size / 2 : Math.min(P.size, money / Math.max(1, P.unit)); P.size = Math.floor(s / 50) * 50; P.cost = Math.round(P.size * P.unit); P.gap = Math.max(0, P.cost - money); if (P.size < K.min0) { P.status = 'none'; P.why = 'l’Office n’a pas de quoi bâtir'; P.size = 0; return null; } }
+  const o = housingOffice(), P = planPaper(o); if (!P) return 'Le programme de l’année est déjà arrêté.'; const D = planDraft(o, P.come); Object.assign(P, D); const K = PROG.plan, money = P.own + P.levy; if (P.renNo) P.ren = P.renCost = 0; P.renAsked = P.renStarted = 0; if (P.size < K.min0) { how = how === 'none' ? 'none' : 'all'; P.size = P.cost = P.gap = P.first = 0; if (!(P.ren > 0)) how = 'none'; }
+  if (how === 'none' && P.ren > 0) { P.size = P.cost = P.gap = P.first = 0; }
+  else if (how === 'none') { P.status = 'none'; P.why = 'aucun programme cette année'; P.size = 0; addLog('Office du logement : pas de programme cette année.'); return null; }
+  if (how === 'own' || how === 'half') { const s = how === 'half' ? P.size / 2 : Math.min(P.size, money / Math.max(1, P.unit)); P.size = Math.floor(s / 50) * 50; P.cost = Math.round(P.size * P.unit); P.gap = Math.max(0, P.cost - money); if (P.size < K.min0) { P.size = 0; if (!(P.ren > 0)) { P.status = 'none'; P.why = 'l’Office n’a pas de quoi bâtir'; return null; } } }
   if (how === 'state') { P.state = planState(P); P.gap = Math.max(0, P.gap - P.state); }
   // L'argent public et la levée servent de base : chaque bourg neuf s'ouvre en société commune, et l'associée apporte le reste, un cinquième au moins
   const lots = planLots(P); P.solo = how === 'own' && !alone; P.e = P.solo || !(lots > 0) ? 0 : clamp(P.gap / lots, K.min, K.max); P.jv = Math.round(P.e * lots); P.status = 'run'; P.signed = state.day;
   P.cal = { from: P.y * 12 + PROG.cal.from, n: 12, spent0: o.spent || 0, log: [] }; P.rounds = []; P.asked = 0; P.askedFirst = 0;
-  addLog(`Office du logement, programme de ${P.y}${alone ? ' (arrêté sans vous, sur ce qu’il peut payer seul)' : ''} : ${fmtP(P.size)} places pour ${fmt(P.cost)}${P.jv > 0 ? `, dont ${fmt(P.jv)} à trouver en sociétés communes` : ''}, mois par mois, de ${ymName(P.cal.from)} à ${ymName(P.cal.from + P.cal.n - 1)}. Chaque mois, le tour de table des chantiers de dans trois mois.`); return null;
+  addLog(`Office du logement, programme de ${P.y}${alone ? ' (arrêté sans vous, sur ce qu’il peut payer seul)' : ''} : ${P.size > 0 ? `${fmtP(P.size)} places pour ${fmt(P.cost)}${P.jv > 0 ? `, dont ${fmt(P.jv)} à trouver en sociétés communes` : ''}` : 'pas de maisons neuves'}${P.ren > 0 ? `, et ${fmtP(P.ren)} places en bois à refaire en briques, pour ${fmt(P.renCost)}` : ''}, mois par mois, de ${ymName(P.cal.from)} à ${ymName(P.cal.from + P.cal.n - 1)}. Chaque mois, le tour de table des chantiers de dans trois mois.`); return null;
 }
 // Le prix des bourgs neufs du programme, et ce que l'État doit mettre pour que les associées n'apportent que leur part minimale
 const planLots = P => Math.max(0, P.size - Math.min(P.first, P.size)) * P.unit;
@@ -603,7 +620,7 @@ function planLevy(o) {
 }
 // Où ouvrir un bourg : là où il manque le plus de lots, s'il reste de la terre
 function lotCell(o) {
-  const T = PROJECTS.town, miss = c => dNoRoof(c) - freeLots(o, c) - heldHere(o, c) - (state.projects.filter(p => p.type === 'town' && !p.jv && p.x === c.x && p.y === c.y && ['planned', 'queued', 'active'].includes(p.status)).length + lotsLive(o).filter(L => !L.town && L.x === c.x && L.y === c.y).length) * TOWN.housing;
+  const T = PROJECTS.town, miss = c => dNoRoof(c) - freeLots(o, c) - heldHere(o, c) - (state.projects.filter(p => p.type === 'town' && !p.jv && p.x === c.x && p.y === c.y && ['planned', 'queued', 'active'].includes(p.status)).length + lotsLive(o).filter(L => !L.ren && !L.town && L.x === c.x && L.y === c.y).length) * TOWN.housing;
   const C = settled().map(c => ({ c, m: miss(c) })).filter(x => x.m >= TOWN.housing / 2).sort((a, b) => urbanCell(b.c) - urbanCell(a.c) || b.m - a.m); return { any: C.length > 0, c: (C.find(x => !siteError(T, x.c, AG) && lotHaul(x.c) <= lotPrice() * PROG.haulMax) || {}).c || null };
 }
 // La terre du bourg : le district la prend à ses occupants et l'apporte ; il paie l'indemnité de la loi foncière, l'Office complète
@@ -614,7 +631,7 @@ function landTake(o, L, c) {
 // Un ouvrage de la société commune : son entreprise le bâtit au prix de revient, l'Office paie sa part au fil du chantier. Sans associé, l'ouvrage part en appel d'offres
 function lotBuild(o, L, type, n) {
   const T = PROJECTS[type], labor = JSON.parse(JSON.stringify(T.labor || {})); for (const q in labor) { labor[q].monthMen *= n; labor[q].max *= n; }
-  const p = newProjectRecord({ type, name: type === 'town' ? T.laterName : `${fmt(n * PROG.house.homes)} maisons`, ministry: 'interior', agency: o.id, x: L.x, y: L.y, jv: L.id, materials: Object.fromEntries(Object.entries(T.materials).map(([g, q]) => [g, q * n])), labor, ...(type === 'houseBlock' ? { lots: n } : {}) });
+  const p = newProjectRecord({ type, name: type === 'town' ? T.laterName : `${fmt(n * PROG.house.homes)} maisons${type === 'houseRenew' ? ' à passer en briques' : ''}`, ministry: 'interior', agency: o.id, x: L.x, y: L.y, jv: L.id, materials: Object.fromEntries(Object.entries(T.materials).map(([g, q]) => [g, q * n])), labor, ...(type !== 'town' ? { lots: n } : {}) });
   if (T.stoneSwap) { p.stoneT = (T.materials[BUILDING.stone.infrastructure] || 0) * n; placeStone(p); } const a = L.a ? btpFirm(L.a) : L.xb ? (z => z && homeSpace(z) >= 1 && btpMax(z) >= projectPlan(p).total ? z : null)(btpFirm(L.xb)) : null, drop = () => { state.projects = state.projects.filter(x => x !== p); };
   if (!a) { state.projects.push(p); const e = launchProject(p); if (e) { drop(); return e; } L.ids.push(p.id); return null; }
   const e = jvAward(o, a, L.a ? L.e : 0, p); if (e) return e; L.ids.push(p.id); return null;
@@ -626,7 +643,7 @@ function jvAward(o, a, s, p) {
   homeSend(a, Math.min(btpLine(a), est * s)); state.projects.push(p); p.btpShare = 1 - s; if (!awardTender(p, win, [win], { total: est, base: P0.total }, R)) { drop(); return 'le terrain ne convient plus'; } return null;
 }
 // « SCI Briques B2 Uzola lot 1 » : la matière, le numéro du bourg dans la ville, la ville, la tranche
-const sciName = (o, c) => `SCI Briques B${(o.lots || []).filter(L => L.x === c.x && L.y === c.y && L.st !== 'fail').length + 1} ${cityName(c)} lot 1`;
+const sciName = (o, c) => `SCI Briques B${(o.lots || []).filter(L => !L.ren && L.x === c.x && L.y === c.y && L.st !== 'fail').length + 1} ${cityName(c)} lot 1`;
 // Une société à quatre : une entreprise d'ici bâtit et laisse sa marge en parts, un financeur avance l'argent, le district apporte la terre, l'Office met le reste
 function sciFour(o, all) {
   const K = PROG.sci, a = nationals().filter(z => homeSpace(z) >= 1 && btpMax(z) >= blockPrice()).sort((x, y) => homeSpace(y) - homeSpace(x))[0]; if (!a) return null;
@@ -635,11 +652,20 @@ function sciFour(o, all) {
   const g = jvFirmsHome().filter(z => !guestShut(z) && jvCan(z) >= all * PROG.plan.min).sort((x, y) => jvCan(y) - jvCan(x))[0]; return g ? { a, k: 'a:' + g.id, e: Math.floor(Math.min(K.max, Math.max(PROG.plan.min, (o.plan || {}).e || 0), jvCan(g) / all) * 100) / 100 } : null;
 }
 const finTitle = k => { const p = k.startsWith('p:') && patronById(k.slice(2)); return p && p.immo ? p.immo : holderThe(k); }; // la filiale immobilière d'un groupe d'ici
+// Ce que les financeurs d'une société versent à l'ouverture
+function lotPaid(o, L) { const sum = L.fs.reduce((t, f) => t + f.v, 0); for (const f of L.fs) { const g = f.k.startsWith('a:') && btpFirm(f.k.slice(2)); if (g) homeSend(g, Math.min(btpLine(g), f.v)); payHolder(f.k, -f.v, false); } o.cash += sum; o.in.groups = (o.in.groups || 0) + sum; return sum; }
+// Une société de rénovation : le bois d'un bourg, la même entreprise du début à la fin
+function renewOpen(o, w, c, a, e, all) {
+  const P = o.plan, n = Math.min(w.n, Math.floor(renewLeft(o, c) / PROG.house.places) * PROG.house.places); if (n < PROG.house.places * PROG.plan.per) return 'il ne reste plus assez de maisons en bois';
+  const k = (o.lots || []).filter(L => L.ren && L.x === c.x && L.y === c.y).length + 1, fs = w.fs || [], L = { id: state.nextId++, ren: 1, year: P.y, name: `SCI Rénovation ${cityName(c)}${k > 1 ? ` ${k}` : ''}`, x: c.x, y: c.y, a: a ? a.id : null, e: a ? e : 0, ...(fs.length ? { x4: 1, xb: a ? null : w.xb, fs: fs.map(f => ({ k: f.k, v: f.v, s: f.v / all })) } : { xb: a ? null : w.xb || null }), n: n / PROG.house.places, begun: 0, done: 0, ids: [0], st: 'homes', day: state.day };
+  (o.lots = o.lots || []).push(L); o.trans = Math.max(0, (o.trans || 0) - (w.tr || 0)); P.renStarted = (P.renStarted || 0) + n; P.got.jv += (a ? e * all : 0) + (fs.length ? lotPaid(o, L) : 0); const xb = L.xb && btpFirm(L.xb);
+  addLog(`${L.name} : ${fmt(L.n * PROG.house.homes)} maisons en bois à refaire en briques ${atCell(c)}. ${a ? `${a.name} bâtit et avance ${fmtP(e * 100)} % de l’argent. ` : xb ? `${xb.name} bâtit. ` : ''}${fs.length ? `${affList(fs.map(f => cap1(finTitle(f.k))))} avance${fs.length > 1 ? 'nt' : ''} ${fmt(Math.round(fs.reduce((t, f) => t + f.v, 0)))}. ` : ''}Personne ne part ; les familles paient en ${fmt(PROG.renew.years)} ans.`); return null;
+}
 function lotOpen(o, c, a, e, four = null) {
   if (four && !four.fs) four.fs = [{ k: four.k, v: four.e * lotPrice(c) }]; // l'ancien montage à quatre : un seul financeur
   const P = o.plan, L = { id: state.nextId++, year: P.y, name: sciName(o, c), x: c.x, y: c.y, a: a ? a.id : null, e: a ? e : 0, ...(four ? { x4: 1, xb: a ? null : four.a ? four.a.id : null, fs: four.fs.map(f => ({ k: f.k, v: f.v, s: f.v / lotPrice(c) })) } : {}), n: PROG.plan.blocks, begun: 0, done: 0, ids: [], st: 'town', day: state.day }; (o.lots = o.lots || []).push(L);
   const err = lotBuild(o, L, 'town', 1); if (err) { o.lots = o.lots.filter(x => x !== L); return err; } landTake(o, L, c); P.started += L.n * PROG.house.places; if (a) P.got.jv += L.e * lotPrice(c);
-  if (four) { const sum = L.fs.reduce((t, f) => t + f.v, 0); for (const f of L.fs) { const g = f.k.startsWith('a:') && btpFirm(f.k.slice(2)); if (g) homeSend(g, Math.min(btpLine(g), f.v)); payHolder(f.k, -f.v, false); } o.cash += sum; o.in.groups = (o.in.groups || 0) + sum; P.got.jv += sum; addLog(`${L.name} : ${affList(L.fs.map(f => finTitle(f.k)))} avance${L.fs.length > 1 ? 'nt' : ''} ${fmt(Math.round(sum))}, ${a ? `${a.name} bâtit et avance ${fmtP(L.e * 100)} % de l’argent` : four.a ? `${four.a.name} bâtit et laisse sa marge en parts` : 'le chantier part en appel d’offres'}, l’Office du logement met le reste.`); return null; }
+  if (four) { const sum = lotPaid(o, L); P.got.jv += sum; addLog(`${L.name} : ${affList(L.fs.map(f => finTitle(f.k)))} avance${L.fs.length > 1 ? 'nt' : ''} ${fmt(Math.round(sum))}, ${a ? `${a.name} bâtit et avance ${fmtP(L.e * 100)} % de l’argent` : four.a ? `${four.a.name} bâtit et laisse sa marge en parts` : 'le chantier part en appel d’offres'}, l’Office du logement met le reste.`); return null; }
   addLog(a ? `${L.name} : ${a.name}${L.d ? `, ${districtById(L.d).name}` : ''} et l’Office du logement ouvrent un bourg de ${fmt(L.n * PROG.house.homes)} maisons ${atCell(c)}. ${a.name} avance ${fmtP(L.e * 100)} % de l’argent.` : `L’Office du logement ouvre un bourg de ${fmt(L.n * PROG.house.homes)} maisons ${atCell(c)}, sur son argent.`); return null;
 }
 function lotsWeek(o) {
@@ -647,8 +673,8 @@ function lotsWeek(o) {
   for (const L of lotsLive(o)) {
     if (L.st === 'town') { const p = projectById(L.ids[0]); if (!p || p.status === 'stopped') { L.st = 'fail'; L.why = 'le bourg n’a pas pu être tracé'; for (const f of L.fs || (L.fv > 0 ? [{ k: L.f, v: L.fv }] : [])) { payHolder(f.k, f.v, false); o.cash -= f.v; o.in.groups -= f.v; } L.fs = null; L.fv = 0; if (o.plan && o.plan.y === L.year) o.plan.started = Math.max(0, o.plan.started - L.n * PROG.house.places); continue; } if (p.status !== 'done') continue; const T = townsAt(cellAt(L.x, L.y)).filter(t => !(o.lots || []).some(z => z.town === t.name)); L.town = T.length ? T[T.length - 1].name : 'Bourg'; L.townCost = p.btpPrice || p.spent || 0; L.st = 'homes'; }
     const X = L.ids.slice(1).map(projectById).filter(Boolean); L.begun = L.done + X.filter(p => !['done', 'stopped'].includes(p.status)).reduce((t, p) => t + (p.lots || 1), 0);
-    if (L.done >= L.n) { L.st = 'done'; L.end = state.day; addLog(`${L.town} : ses ${fmt(L.n * PROG.house.homes)} maisons sont livrées. Les familles les paient en ${fmt(K.years)} ans.`); continue; }
-    if (X.filter(p => !['done', 'stopped'].includes(p.status)).length >= 3 || L.begun >= L.n) continue; const n = Math.min(K.per, L.n - L.begun, L.xb && btpFirm(L.xb) ? Math.max(1, Math.floor(btpMax(btpFirm(L.xb)) / Math.max(1, blockPrice()))) : K.per), v = n * blockPrice() * (1 - (L.a ? L.e : 0)); if (o.cash - agencyLeft(o) < v) { L.wait = 'l’Office attend ses rentrées'; continue; } L.wait = lotBuild(o, L, 'houseBlock', n) || ''; if (!L.wait) L.begun += n;
+    if (L.done >= L.n) { L.st = 'done'; L.end = state.day; addLog(L.ren ? `${L.name} : ses ${fmt(L.n * PROG.house.homes)} maisons sont en briques. Les familles les paient en ${fmt(PROG.renew.years)} ans.` : `${L.town} : ses ${fmt(L.n * PROG.house.homes)} maisons sont livrées. Les familles les paient en ${fmt(K.years)} ans.`); continue; }
+    if (X.filter(p => !['done', 'stopped'].includes(p.status)).length >= 3 || L.begun >= L.n) continue; if (L.ren && quayRoom() < 40) { L.wait = 'le quai est trop chargé'; continue; } const bp = L.ren ? renewBlock(cellAt(L.x, L.y)) : blockPrice(), n = Math.min(K.per, L.n - L.begun, L.xb && btpFirm(L.xb) ? Math.max(1, Math.floor(btpMax(btpFirm(L.xb)) / Math.max(1, bp))) : K.per), v = n * bp * (1 - (L.a ? L.e : 0)); if (o.cash - agencyLeft(o) < v) { L.wait = 'l’Office attend ses rentrées'; continue; } L.wait = lotBuild(o, L, L.ren ? 'houseRenew' : 'houseBlock', n) || ''; if (!L.wait) L.begun += n;
   }
 }
 // ---------- Le tour de table du mois : les chantiers de dans trois mois ----------
@@ -660,10 +686,10 @@ const roundsOpen = o => [o.plan, o.next].flatMap(P => P && P.rounds ? P.rounds.f
 const toDraw = o => o.toDraw || (o.toDraw = { levy: 0, intl: 0 });
 const officeAvail = o => o.cash - (o.trans || 0) - agencyLeft(o) - lotsDue(o) + toDraw(o).levy + toDraw(o).intl;
 function officeDraw(o) {
-  const D = toDraw(o), P = o.plan; const homes = P && P.rounds ? P.rounds.filter(r => !r.done && r.t <= ymOf()).reduce((t, r) => t + r.W.reduce((s, w) => s + (w.home && !w.ok ? w.cost : 0), 0), 0) : 0; let need = agencyLeft(o) + homes * 1.05 + lotsDue(o) / 4 - (o.cash - (o.trans || 0)); if (need < 1000 || D.levy + D.intl < 1000) return; // les chantiers ouverts, et un quart de ce qui reste à bâtir
+  const D = toDraw(o), P = o.plan; const homes = P && P.rounds ? P.rounds.filter(r => !r.done && r.t <= ymOf()).reduce((t, r) => t + r.W.reduce((s, w) => s + (w.home && !w.ok ? w.cost : 0), 0), 0) : 0; const due = lotsDue(o), step = PROG.plan.per * Math.max(blockPrice(), renewBlock()) * 1.15; let need = agencyLeft(o) + homes * 1.05 + Math.max(due / 4, Math.min(due, step * Math.max(1, Math.min(3, lotsLive(o).length)))) - (o.cash - (o.trans || 0)); if (need < 1000 || D.levy + D.intl < 1000) return; // les chantiers ouverts, et un quart de ce qui reste à bâtir, de quoi lancer le prochain chantier au moins
   if (D.levy >= 1000) { const v = officeBond(o, Math.round(Math.min(D.levy, need))); D.levy -= v; need -= v; if (P) P.got.levy += v; if (!v) D.levy = 0; } if (need >= 1000 && D.intl >= 1000) { const v = officeIntl(o, Math.round(Math.min(D.intl, need))); D.intl -= v; if (P) P.got.intl = (P.got.intl || 0) + v; if (!v) D.intl = 0; } // un prêteur à sec : sa promesse tombe, le prochain tour cherchera
 }
-const roundsHeld = o => roundsOpen(o).reduce((t, r) => t + r.src.own, 0); // la caisse déjà promise aux mois qui viennent
+const roundsHeld = o => roundsOpen(o).reduce((t, r) => t + r.src.own - r.W.reduce((s, w) => s + (w.tr || 0), 0), 0); // la caisse déjà promise aux mois qui viennent
 function intlSavers() { // ce que les épargnants de chaque pays voisin peuvent encore prêter à l'Office
   const o = housingOffice(); return levyTakers({ kind: 'intl', rate: POOL.intl.rate }).map(x => { const c = x.w.slice(4), held = o ? officeBondsOf(x.w) : 0; return { k: x.w, v: Math.max(0, (x.base ?? x.max) * 0.5 * landLend(c) - held) }; }).filter(b => b.v >= 1000).sort((a, b) => b.v - a.v);
 }
@@ -689,6 +715,12 @@ function officeRound(o) {
     let { got, left } = take(lc), w = null; if (left > 1) { w = P.solo ? null : roundPartners(o, left, lc, busy); if (!w) { r.miss += lc; break; } const put = w.va + w.fs.reduce((t, f) => t + f.v, 0); if (put > left) { let cut = put - left; for (const k of ['intl', 'levy', 'state', 'own']) { const q = Math.min(cut, got[k]); got[k] -= q; cut -= q; } } }
     pay(got); if (w) { book(w); r.src.ei += w.va; for (const f of w.fs) r.src[f.k.startsWith('fi:') ? 'fin' : 'local'] += f.v; } r.W.push({ n: lp, cost: lc, ...(w || {}) }); r.cost += lc; want -= lp; P.asked += lp;
   }
+  // 3. La rénovation, une société par tour, avec ce qui reste une fois mis de côté les maisons neuves des mois qui viennent
+  const ask = (P.ren || 0) - (P.renAsked || 0), site = !r.miss && ask >= PROG.renew.sci.min ? renewSites(o).map(z => ({ c: z.c, n: Math.min(z.n, ask) }))[0] : null; if (site) {
+    const cost = site.n / PROG.house.places * renewBlock(site.c) * 1.02, tr = Math.min(cost, Math.max(0, Math.min(o.trans || 0, o.cash) - renewTrans(o))); let hold = Math.min(Math.max(0, P.size - P.asked), P.size * PROG.renew.sci.keep / P.cal.n) * P.unit * (1 - (P.e || 0)); const F = {}; for (const k of ['own', 'levy', 'intl']) { const h = Math.min(hold, free[k]); hold -= h; F[k] = free[k] - h; }
+    const got = {}; let left = cost - tr; for (const k in F) { got[k] = Math.min(left, F[k]); left -= got[k]; } let w = null; if (left > 1) { w = P.solo ? null : roundPartners(o, left, cost, busy); if (w) { let cut = w.va + w.fs.reduce((t, f) => t + f.v, 0) - left; for (const k of ['intl', 'levy', 'own']) { const q = Math.min(Math.max(0, cut), got[k]); got[k] -= q; cut -= q; } } }
+    if (left > 1 && !w) r.short = 1; else { pay(got); r.src.own += tr; if (w) { book(w); r.src.ei += w.va; for (const f of w.fs) r.src[f.k.startsWith('fi:') ? 'fin' : 'local'] += f.v; } else { const z = nationals().filter(z => homeSpace(z) >= 1 && btpMax(z) >= renewBlock(site.c)).sort((x, y) => homeSpace(y) - homeSpace(x))[0]; w = { xb: z ? z.id : null }; } r.W.push({ ren: 1, x: site.c.x, y: site.c.y, n: site.n, cost, tr, ...w }); r.cost += cost; P.renAsked = (P.renAsked || 0) + site.n; }
+  }
   r.late = r.miss > 0; if (r.W.length || r.miss) { const H = Object.entries(r.src).filter(([, v]) => v >= 1), who = [...new Set(r.W.flatMap(w => [...(w.fs || []).map(f => f.k), ...(w.a ? ['a:' + w.a] : [])]))].map(holderThe); addLog(`Office du logement, tour de table des chantiers ${/^[aeiouéâ]/i.test(ymName(t)) ? 'd’' : 'de '}${ymName(t)} : ${r.W.length ? `${fmtP(r.W.reduce((s, w) => s + w.n, 0))} places, ${fmt(Math.round(r.cost))} trouvés${who.length ? `, avec ${affList(who)}` : ''}` : 'rien de financé'}${r.miss ? ` ; ${fmt(Math.round(r.miss))} manquent et passent au mois suivant` : ''}.`); }
 }
 // Le mois venu : les levées rentrent, puis les chantiers partent. Un chantier que le mois n'a pas pu ouvrir revient au prochain tour
@@ -703,13 +735,13 @@ function roundsRun(o) {
     if (r.done || r.t > now) continue;
     for (const w of r.W) {
       if (w.ok) continue; if (w.home) { if (officeAvail(o) < w.cost || o.cash - (o.trans || 0) - agencyLeft(o) < w.cost) { P.why = 'l’Office attend ses rentrées'; continue; } const c = officeSpots().find(c => c.pop > placesAt(c) + loosePend(o, c)); if (!c) { P.why = 'plus de lots libres'; continue; } if (!officeStart(o, c)) { w.ok = true; P.started += w.n; } continue; }
-      const S = lotCell(o); if (!S.c) { P.why = S.any ? 'plus de terre libre, ou trop de route, là où les gens manquent de maisons' : 'les bourgs ont encore des lots libres'; continue; }
-      const all = lotPrice(S.c), fs = w.fs || [], ef = fs.reduce((t, f) => t + f.v, 0) / all, e = w.a ? Math.min(PROG.plan.max, w.va / all) : 0; if (officeAvail(o) < Math.max(0, 1 - e - ef) * all * 0.9) { P.why = 'l’Office attend ses rentrées pour mettre sa part'; continue; }
+      const S = w.ren ? { c: cellAt(w.x, w.y) } : lotCell(o); if (!S.c) { P.why = S.any ? 'plus de terre libre, ou trop de route, là où les gens manquent de maisons' : 'les bourgs ont encore des lots libres'; continue; }
+      const all = w.ren ? w.cost : lotPrice(S.c), fs = w.fs || [], ef = fs.reduce((t, f) => t + f.v, 0) / all, e = w.a ? Math.min(PROG.plan.max, w.va / all) : 0; if (officeAvail(o) + (w.tr || 0) < Math.max(0, 1 - e - ef) * all * 0.9) { P.why = 'l’Office attend ses rentrées pour mettre sa part'; continue; }
       const a = w.a ? btpFirm(w.a) : null, ok = (!w.a || a && !guestShut(a) && jvCan(a) >= w.va * 0.9) && fs.every(f => f.k.startsWith('fi:') ? finLeft(f.k.slice(3)) >= f.v * 0.98 : (patronById(f.k.slice(2)) || { purse: 0 }).purse >= f.v); for (const f of fs) if (ok && f.k.startsWith('p:')) immoName(patronById(f.k.slice(2)));
-      const err = !ok ? 'un associé n’a plus l’argent' : lotOpen(o, S.c, a, e, fs.length ? { a: w.xb ? btpFirm(w.xb) : null, fs } : null);
+      const err = !ok ? 'un associé n’a plus l’argent' : w.ren ? renewOpen(o, w, S.c, a, e, all) : lotOpen(o, S.c, a, e, fs.length ? { a: w.xb ? btpFirm(w.xb) : null, fs } : null);
       if (err) P.why = err; else w.ok = true;
     }
-    if (r.W.every(w => w.ok)) r.done = true; else if (now > r.t + 1) { const back = r.W.filter(w => !w.ok); P.asked -= back.reduce((t, w) => t + w.n, 0); r.back = back.reduce((t, w) => t + w.n, 0); r.done = true; } // deux mois sans pouvoir partir : ses places reviennent au tour suivant
+    if (r.W.every(w => w.ok)) r.done = true; else if (now > r.t + 1) { const back = r.W.filter(w => !w.ok); P.asked -= back.reduce((t, w) => t + (w.ren ? 0 : w.n), 0); P.renAsked = (P.renAsked || 0) - back.reduce((t, w) => t + (w.ren ? w.n : 0), 0); r.back = back.reduce((t, w) => t + w.n, 0); r.done = true; } // deux mois sans pouvoir partir : ses places reviennent au tour suivant
   }
 }
 function officeWeek(o) {
@@ -773,17 +805,18 @@ const progList = () => Object.keys(PROGRAMMES).filter(progPending).map(k => ({ k
 Object.assign(AFFAIRS, {
   officePlan: {
     subject: 'interior', ministry: 'interior', with: 'finance', sort: () => 'budget',
-    check() { const o = housingOffice(), P = planPaper(o); return P ? [{ key: 'officePlan:' + P.y, prio: 72, v: P.size, d: { y: String(P.y), n: fmtP(P.need), c: fmt(P.cost), s: fmtP(P.size) } }] : []; },
+    check() { const o = housingOffice(), P = planPaper(o); return P ? [{ key: 'officePlan:' + P.y, prio: 72, v: P.size, d: { y: String(P.y), o: `${P.size >= PROG.plan.min0 ? `il manque ${fmtP(P.need)} places en ville pour cette année. L’Office propose d’en bâtir ${fmtP(P.size)}, pour ${fmt(P.cost)}, d’août à juillet.` : 'personne ne manque de logement en ville cette année.'}${P.ren > 0 ? ` Et ${fmtP(P.ren)} places en bois peuvent passer à la brique, pour ${fmt(P.renCost)}.` : ''}` } }] : []; },
     title: a => `L’Office du logement annonce son programme, d’août ${a.d.y} à juillet ${Number(a.d.y) + 1}`,
-    open: ['il manque {n} places en ville pour cette année. L’Office propose d’en bâtir {s}, pour {c}, d’août à juillet.'],
+    open: ['{o}'],
     cause(a) { const o = housingOffice(), P = planPaper(o); if (!P) return ''; const J = jvFirmsHome().filter(x => !guestShut(x)), room = J.reduce((t, x) => t + jvRoom(x), 0), small = P.size - P.first < TOWN.housing / 2; return `${P.size < P.need ? `Les familles ne peuvent pas payer plus de ${fmtP(P.can)} places de plus cette année. ` : ''}${P.gap > 0 ? `Il reste ${fmt(P.gap)} à trouver. ${small ? 'Ces maisons vont sur les lots libres des bourgs : c’est trop peu pour ouvrir un bourg en société commune.' : J.length ? `${affList(J.map(x => x.name))} ${J.length > 1 ? 'proposent' : 'propose'} des sociétés communes : ${J.length > 1 ? 'elles avancent' : 'elle avance'} l’argent, jusqu’à ${fmt(Math.round(room))}, et bâti${J.length > 1 ? 'ssent' : 't'} le bourg avec ses maisons.` : 'Aucune entreprise étrangère ne propose encore de société commune.'}` : `Sa caisse et ses obligations suffisent.${!small && J.length ? ` ${affList(J.map(x => x.name))} ${J.length > 1 ? 'mettront' : 'mettra'} quand même un cinquième de chaque bourg neuf.` : ''}`}`; },
     after: () => [['Sans signature', `au bout de ${fmt(PROG.plan.sign)} mois, l’Office bâtit ce qu’il peut payer seul`]],
-    head: 'La taille du programme', sum() { const o = housingOffice(), P = planPaper(o); return P ? { title: 'Ses financements', rows: [['Sa caisse et ses mensualités', fmt(P.own)], ['Ses obligations, un douzième par mois', fmt(P.levy)], ['Le vide à remplir', fmt(P.gap)], ['En tout', fmt(P.cost)]] } : null; },
+    head: 'Maisons neuves, et rénovation', sum() { const o = housingOffice(), P = planPaper(o); return P ? { title: 'Ses financements', rows: [['Sa caisse et ses mensualités', fmt(P.own)], ['Ses obligations, un douzième par mois', fmt(P.levy)], ...(P.size >= PROG.plan.min0 ? [['Maisons neuves', fmt(P.cost)], ['Le vide à remplir', fmt(P.gap)]] : []), ...(P.ren > 0 ? [['Rénovation, après elles', fmt(P.renCost)]] : [])] } : null; },
     options() { const o = housingOffice(), P = planPaper(o); if (!P) return []; const mo = 12, pace = v => `, environ ${fmtP(Math.round(v / mo / 10) * 10)} par mois`, st = planState(P), pl = v => `${fmtP(Math.floor(v / 50) * 50)} places${pace(v)}`, alone = Math.min(P.size, (P.own + P.levy) / Math.max(1, P.unit)), J = P.size - P.first >= TOWN.housing / 2 && jvFirmsHome().some(x => !guestShut(x)), full = P.gap <= 0 || J;
-      return [{ id: 'all', x: 'pl', on: full, label: 'Tout le programme', when: 'Mois par mois, d’août à juillet', text: `${pl(P.size)}.${P.gap > 0 ? J ? ` Chaque bourg neuf s’ouvre en société commune, à ${fmtP(PROG.plan.rate * 100)} % par an, sans marge sur la construction.` : ' Rien ne remplit le vide aujourd’hui ; ce qui n’est pas payé est reporté à l’an prochain.' : ''}`, run: () => planSign('all') },
+      const N = P.size >= PROG.plan.min0, R = P.ren > 0 ? [{ id: 'ren', x: 'rn', on: true, label: `Rénover ${fmtP(P.ren)} places en bois`, when: 'Après les maisons neuves, d’août à juillet', text: `Une société commune par bourg, ${fmtP(PROG.renew.sci.min)} à ${fmtP(PROG.renew.sci.max)} places d’un coup. Mêmes financeurs que les bourgs neufs. Personne ne part ; une famille paie environ ${fmt(Math.round(leaseWeek(P.renUnit * PROG.house.places / PROG.house.homes, PROG.renew.rate, PROG.renew.years) * WEEKS_PER_MONTH))} par mois pendant ${fmt(PROG.renew.years)} ans. Il reste ${fmtP(P.wood)} places en bois à refaire ainsi.`, run: () => N ? null : planSign('all') }, { id: 'norn', x: 'rn', label: 'Pas de rénovation cette année', when: 'Tout de suite', text: 'Les bourgs où il reste peu de bois continuent par petits paquets.', run: () => { const X = housingOffice(), z = [X.next, X.plan].find(q => q && q.y === P.y); if (!z) return null; z.renNo = true; z.ren = z.renCost = 0; if (!N || !(z.size > 0)) { z.status = 'none'; z.size = 0; z.why = 'aucun programme cette année'; } addLog('Office du logement : pas de rénovation cette année.'); return null; } }] : [];
+      if (!N) return R; return [{ id: 'all', x: 'pl', on: full, label: 'Tout le programme', when: 'Mois par mois, d’août à juillet', text: `${pl(P.size)}.${P.gap > 0 ? J ? ` Chaque bourg neuf s’ouvre en société commune, à ${fmtP(PROG.plan.rate * 100)} % par an, sans marge sur la construction.` : ' Rien ne remplit le vide aujourd’hui ; ce qui n’est pas payé est reporté à l’an prochain.' : ''}`, run: () => planSign('all') },
         P.gap > 0 && alone >= PROG.plan.min0 && { id: 'own', x: 'pl', on: !full, label: 'Ce que l’Office paie seul', when: 'Mois par mois, d’août à juillet', text: `${pl(alone)}, sans associé.`, run: () => planSign('own') },
         st > 0 && { id: 'state', x: 'pl', label: 'Tout, avec l’argent de l’État', when: 'Un versement par mois, d’août à juillet', text: `${pl(P.size)}. Le Trésor verse ${fmt(st)} en tout, environ ${fmt(Math.round(st / mo))} par mois. Les entreprises associées n’apportent plus qu’un cinquième. L’argent revient à l’Office, qui bâtira d’autres maisons.`, run: () => planSign('state') },
-        { id: 'half', x: 'pl', label: 'La moitié', when: 'Mois par mois, d’août à juillet', text: `${pl(P.size / 2)}.`, run: () => planSign('half') }, { id: 'none', x: 'pl', label: 'Rien cette année', when: 'Tout de suite', text: 'Les familles bâtissent elles-mêmes, là où il reste des lots.', run: () => planSign('none') }].filter(Boolean); },
+        { id: 'half', x: 'pl', label: 'La moitié', when: 'Mois par mois, d’août à juillet', text: `${pl(P.size / 2)}.`, run: () => planSign('half') }, { id: 'none', x: 'pl', label: 'Rien cette année', when: 'Tout de suite', text: 'Les familles bâtissent elles-mêmes, là où il reste des lots.', run: () => planSign('none') }, ...R].filter(Boolean); },
   },
   officeSwap: {
     subject: 'interior', ministry: 'interior', with: 'finance', sort: () => 'budget',

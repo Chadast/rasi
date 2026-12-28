@@ -2466,3 +2466,12 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - **Un seul proposant par bien** : `goodTaken(g)` (programme signé qui fait ce bien, ou programme à proposer, dans l'ordre de `GOOD_PROGS`). Les objectifs de l'année, les notes de substitution et les autres programmes se taisent alors. `goodOnWay` compte aussi les sites qu'un programme signé va ouvrir.
 - **Fournisseurs d'un programme** (affaire `supply`) : pacte seul, ou pacte avec 10 % de parts nouvelles (`pactSignStake`). L'Office paie sur sa caisse et garde ses parts ; pour un autre programme, le Trésor paie et les parts sont à l'État.
 - **Levée internationale** : page Finances › Dette › Levées internationales, `launchLevy(…, { kind: 'intl' })`, plafonnée à ce que les pays peuvent prêter.
+
+## La rénovation des bourgs en société commune (28 décembre 2026)
+
+- **Règle de l'auteur** : un bourg qui a 200 places en bois ou plus passe à la brique d'un coup, en société commune (`L.ren` dans `o.lots`, `renewOpen`), 600 places au plus par société (`PROG.renew.sci`). Une seule entreprise, trois chantiers de quarante maisons à la fois. Personne ne part ; les familles paient en 20 ans, à 10 %.
+- **Programme de l'année** : `planDraft` calcule `ren` après les maisons neuves (ce que les familles peuvent encore payer, 1 800 places au plus). La pièce de mars a deux choix : les maisons neuves, et la rénovation.
+- **Tour de table** (`officeRound`) : une société de rénovation par mois au plus, après les maisons neuves, et seulement si trois mois de maisons neuves restent payés. D'abord la réserve de rénovation de l'Office, puis sa caisse, ses levées, et les associés (`roundPartners`).
+- **Parts** : chacun selon ce qu'il avance ; l'entreprise d'ici laisse 5 % de marge en parts. Le district n'en a pas : il n'apporte pas de terre. L'Épargne peut les racheter (`sciMonth`).
+- **Petits paquets** (`renewWeek`) : seulement dans les bourgs qui ont moins de 200 places en bois, ou quand l'année n'a pas de programme (`renewSmall`).
+- `SAVE_VERSION` 136 : les programmes déjà signés reçoivent leur ligne de rénovation.

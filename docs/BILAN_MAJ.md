@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · L'Office du logement refait un bourg entier du bois à la brique en société commune : 200 à 600 places d'un coup, avec les mêmes financeurs que les bourgs neufs ; le programme de l'année a une ligne de rénovation, à signer en mars.
 - 28/12/2026 · Un Q sans poste prend un poste N resté vide, au salaire du poste (de même T et D) ; un programme peut prendre 10 % de son fournisseur avec le pacte ; une levée internationale s'ouvre depuis les Finances ; un bien qu'un programme fait déjà n'est plus proposé ailleurs.
 - 28/12/2026 · L’Épargne populaire ne prête plus tout à un seul métier : les ranchs ne bloquent plus les autres sociétés, et un dossier refusé dit sa vraie raison.
 - 28/12/2026 · Le jeu se sauvegarde seul à chaque trimestre, ici et en ligne ; une seule fenêtre « Parties » réunit toutes les sauvegardes, et une vieille partie tourne presque deux fois plus vite.
