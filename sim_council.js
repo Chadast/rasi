@@ -437,8 +437,8 @@ function councilOpenSession() {
     C.papers = C.papers.filter(p => p.type !== 'voeu');
     if (ask) {
       C.asked[ask.key + ':' + ask.o] = state.day;
-      councilPaper({ type: 'voeu', seat: ask.seat, law: ask.law, changes: { [ask.key]: ask.o }, title: `Vœu du siège ${COUNCIL_SEATS[ask.seat].of} : ${voletOption(ask.key, ask.o).name.toLowerCase()}`,
-        text: `${councilPick('hello:' + councilTone(ask.seat), COUNCIL_TEXTS.hello[councilTone(ask.seat)])} ${councilSituation(ask.seat).say} Nous demandons un changement : « ${voletOption(ask.key, ask.o).name} ». ${ask.why} Rien ne vous y oblige : la loi, pour l’instant, c’est vous.`.replace(/ {2,}/g, ' ') });
+      councilPaper({ type: 'voeu', seat: ask.seat, law: ask.law, changes: { [ask.key]: ask.o }, title: `${councilLaw(ask.law).name} : vœu du siège ${COUNCIL_SEATS[ask.seat].of}`,
+        text: `${councilPick('hello:' + councilTone(ask.seat), COUNCIL_TEXTS.hello[councilTone(ask.seat)])} ${councilSituation(ask.seat).say} Nous demandons de changer un article de la ${lowerFirst(councilLaw(ask.law).name)}. Pour « ${councilLaw(ask.law).volets.find(v => v[0] === ask.key)[1]} », nous voulons « ${voletOption(ask.key, ask.o).name} ». ${ask.why} Rien ne vous y oblige : la loi, pour l’instant, c’est vous.`.replace(/ {2,}/g, ' ') });
     }
     return;
   }

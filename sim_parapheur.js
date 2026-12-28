@@ -158,7 +158,7 @@ function paraList() {
   const cs = concessionsDue();
   if (cs.length) { const day = Math.min(...cs.map(concessionDay)); add('conc:' + day, 'conc', day, 'concessions', 'governor', day, `Demandes de concession du mois : ${fmt(cs.length)} à régler`, false); }
   // Conseil local : lettres, vœux et avis à trancher, programme et votes à lire
-  for (const c of councilState().papers) { add('cou:' + c.id, 'council', c.id, 'council', 'governor', c.day, c.title, false); const o = out[out.length - 1]; o.read = COUNCIL_READ.includes(c.type); o.urgent = c.type === 'avis'; }
+  for (const c of councilState().papers) { add('cou:' + c.id, 'council', c.id, 'council', 'governor', c.day, c.type === 'voeu' ? `${councilLaw(c.law).name} : vœu du siège ${COUNCIL_SEATS[c.seat].of}` : c.title, false); const o = out[out.length - 1]; o.read = COUNCIL_READ.includes(c.type); o.urgent = c.type === 'avis'; }
   // Lot BV4-8 : une seule liasse par trimestre pour les notes non lues
   const unread = P.notes.filter(n => !n.read);
   for (const q of [...new Set(unread.map(paraNoteQ))]) { const ns = unread.filter(n => paraNoteQ(n) === q); add('notes:' + q, 'notes', q, 'notes', 'governor', ns[0].day, `Notes du ${ns[0].q}`, false); }
@@ -317,7 +317,9 @@ function paraBuild(p) {
     Object.assign(out, { src: c, text: c.text, watch: c.type === 'avis' || c.type === 'voeu' ? ['treasury', 'discontent', 'unemp'] : [], rows: c.rows || null, byline: m && c.type !== 'avis' ? `${m.name}, siège ${S.of}` : '',
       proposal: { lettre: 'Lui répondre, ou aller plus loin à la page Session : une audience, un point cédé, une promesse. Sans réponse avant le vote, il s’en souviendra.', voeu: 'Faire droit au vœu : la loi change tout de suite, par ordonnance. Ou le refuser.',
         avis: c.ok ? 'Suivre le conseil et signer la loi, ou renoncer.' : 'Renoncer, comme le conseil le demande, ou signer malgré lui : ceux qui s’y opposent s’en souviendront.', programme: 'Prendre connaissance du programme.', votes: 'Prendre connaissance des votes.', regle: 'Prendre connaissance de la nouvelle règle.' }[c.type] });
-    if (c.changes) out.facts = Object.entries(c.changes).map(([k, o]) => [L.volets.find(v => v[0] === k)[1], `${voletOption(k, o).name} (aujourd’hui : ${voletOption(k, voletCur(k)).name.toLowerCase()})`]);
+    // La loi dont on parle, article par article (28 décembre 2026) : ce qu'elle dit aujourd'hui, ce qui est demandé
+    const it = c.item && councilItemById(c.item), ch = c.changes || (it && it.changes);
+    if (L && ch) out.law = { name: L.name, rows: Object.entries(ch).map(([k, o]) => ({ n: L.volets.find(v => v[0] === k)[1], now: voletOption(k, voletCur(k)), want: voletOption(k, o) })) };
     if (c.type === 'voeu') out.stakes = councilOpen().map(s => councilOpinion({ from: 'gov', law: c.law, changes: c.changes }, s)).filter(o => Math.abs(o.interest) >= COUNCIL.lean).map(o => ({ who: COUNCIL_SEATS[o.seat].name, kind: 'Conseil', stance: o.interest > 0 ? 'pour' : 'contre', line: o.why, figure: '' }));
     if (c.type === 'avis') out.stakes = c.against.map(s => ({ who: COUNCIL_SEATS[s].name, kind: 'Conseil', stance: 'contre', line: 'A voté contre.', figure: '' }));
   } else if (p.kind === 'notes') {

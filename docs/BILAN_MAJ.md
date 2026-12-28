@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · Les pièces du conseil nomment la loi en question : article par article, ce qu’elle dit aujourd’hui et ce qui est demandé, avec un bouton « Lire la loi ».
 - 28/12/2026 · La rénovation des bourgs n'a plus de plafond : elle va aussi loin que l'argent levable et ce que les familles peuvent rembourser, une fois les sans-logis servis ; le programme de l'Office a un seul financement, maisons neuves et rénovation ensemble.
 - 28/12/2026 · L'Office du logement refait un bourg entier du bois à la brique en société commune : 200 à 600 places d'un coup, avec les mêmes financeurs que les bourgs neufs ; le programme de l'année a une ligne de rénovation, à signer en mars.
 - 28/12/2026 · Un Q sans poste prend un poste N resté vide, au salaire du poste (de même T et D) ; un programme peut prendre 10 % de son fournisseur avec le pacte ; une levée internationale s'ouvre depuis les Finances ; un bien qu'un programme fait déjà n'est plus proposé ailleurs.

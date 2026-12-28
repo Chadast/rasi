@@ -78,7 +78,7 @@ function pfDecisions(p) {
 // Où le ministère traite la pièce, s'il y a une page
 function paraLinkHtml(p) {
   if (p.kind === 'dossier' && SECRETARIATS[p.ministry]) { const sec = DOSSIER_SEC[p.d.type] || 'Secrétariat général'; return button('open-sec', `Voir : ${bureauName(p.ministry)}`, `data-id="${p.ministry}" data-sec="${esc(sec)}" class="pf-btn"`); }
-  if (p.kind === 'council') return goBtn('Voir les lois', 'council', undefined, undefined, 'Lois');
+  if (p.kind === 'council') return p.law ? button('goto', 'Lire la loi', `data-id="council" data-page="Lois" data-law="${p.src.law}" class="pf-btn"`) : goBtn('Voir les lois', 'council', undefined, undefined, 'Lois');
   if (p.kind === 'offer') return goBtn('Voir les offres', 'foreign', 'Offres');
   if (p.kind === 'works') return goBtn('Voir les chantiers', 'construction', undefined, undefined, 'Projets');
   if (p.kind === 'aff') return goBtn('Voir ' + (p.ministry === 'governor' ? 'le Cabinet' : 'le ministère'), p.ministry);
@@ -177,9 +177,10 @@ function pfPageHtml(p) {
   // Les autres pièces : la lettre du ministère, ses chiffres, les avis ; une carte par décision
   const facts = p.facts.filter(f => !['Coût', 'Délai', 'Si refus', 'Autre choix'].includes(f[0])).slice(0, 5), read = p.read, conc = p.kind === 'conc';
   const table = p.kind === 'council' && p.rows ? pfRows(p.rows.map(r => [r.from, `<b>${esc(r.name)}</b> : ${esc(r.status)}${r.count ? ` (${esc(r.count)})` : ''}`])) : '';
+  const law = p.law ? `<table class="grid even free lt pf-law"><tr><th>Article</th><th>Aujourd’hui</th><th>Ce qui est demandé</th></tr>${p.law.rows.map(r => `<tr><td>${esc(r.n)}</td>${[r.now, r.want].map(o => `<td><b>${esc(o.name)}</b><br><small>${esc(o.text || '').replace(/ %/g, '\u00a0%')}</small></td>`).join('')}</tr>`).join('')}</table>` : '';
   const act = read ? table || `<p class="pf-none">${esc(p.proposal)}</p>` : pfDecisions(p), map = p.viz && p.viz.kind === 'map' && !read ? paraMapSvg(p.viz.x, p.viz.y) : '';
   return page({ band: sort === 'courant' ? p.genreName : sort === 'urgent' ? S.band : p.genre === 'renewal' ? 'Renouvellement d’un accord' : S.band, date: p.stamp || (p.kind === 'offer' ? `valable jusqu’au ${shortDate(p.src.expiresDay)}` : shortDate(p.day)), by: p.byline ? `${p.byline} · ${shortDate(p.day)}` : undefined,
-    secs: pfSec(p.kind === 'council' ? 'La lettre' : 'Ce qui se passe', `<p>${esc(p.text)}</p>`) + (read ? '' : pfSec('Les textes', table)) + (map ? `<section class="pf-map">${map}<small>${esc(placeLabel(cellAt(p.viz.x, p.viz.y)))} et ses environs</small></section>` : '') + pfSec('Les avis', pfAvis(p)), sign: p.kind === 'council' ? (p.byline ? `<footer>${esc(p.byline)}</footer>` : '') : pfSign(p.ministry),
+    secs: (law ? pfSec(esc(p.law.name), law) : '') + pfSec(p.kind === 'council' ? 'La lettre' : 'Ce qui se passe', `<p>${esc(p.text)}</p>`) + (read ? '' : pfSec('Les textes', table)) + (map ? `<section class="pf-map">${map}<small>${esc(placeLabel(cellAt(p.viz.x, p.viz.y)))} et ses environs</small></section>` : '') + pfSec('Les avis', pfAvis(p)), sign: p.kind === 'council' ? (p.byline ? `<footer>${esc(p.byline)}</footer>` : '') : pfSign(p.ministry),
     head: read ? table ? 'Les textes' : 'À savoir' : 'Ce qu’on peut faire', choices: act, sumTitle: 'En bref', rows: [...facts.map(([a, b]) => [a, esc(String(b))]), ...(facts.length < 3 ? [['Reçue le', shortDate(p.day)], ['Pièce', `n° ${fmt(p.no)}`]] : []), ...(p.cost > 0 ? [['En caisse', fmt(Math.round(Math.max(0, state.treasury)))]] : [])],
     foot: `${paraLinkHtml(p)}<span></span>${read ? pfButton('para-read', 'Lu', `data-key="${esc(p.key)}"`, true) : ''}${conc && p.rows.length > 1 ? `${button('conc-decide', 'Tout refuser', 'data-id="all" data-choice="refuse" class="pf-btn"')}${button('conc-decide', 'Tout accorder', 'data-id="all" data-choice="accept" class="pf-main"')}` : ''}` });
 }

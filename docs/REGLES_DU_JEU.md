@@ -2481,3 +2481,7 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - **Règle de l'auteur** : pas de plafond de places par an. `planRen` prend tout le bois des bourgs qui en ont 200 places, dans la limite de ce que les familles peuvent encore rembourser et de l'argent qu'on peut encore trouver après les maisons neuves. Une société garde 200 à 600 places ; un grand bourg peut en avoir plusieurs à la fois, et un tour de table en ouvre autant que l'argent en porte.
 - **Un seul financement** (`planUse`) : caisse, État, levée d'ici, levée des pays (`P.intl`), associés (`P.mates`), puis ce qui reste à trouver. `P.gap` est la part des associés, maisons neuves et rénovation ensemble.
 - Moins de maisons neuves (`planSign`) laisse plus de place à la rénovation : elle se recalcule à la signature. `SAVE_VERSION` 137.
+
+## La loi dans les pièces du conseil (28 décembre 2026)
+
+Au parapheur, un vœu, une lettre ou un avis du conseil montre d'abord la loi : son nom, puis chaque article touché, avec ce qu'il dit aujourd'hui et ce qui est demandé (`out.law`, `sim_parapheur.js` ; `pfPageHtml`, `ui_parapheur.js`). Le vœu porte le nom de la loi dans son titre. « Lire la loi » ouvre Conseil › Lois sur elle.

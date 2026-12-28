@@ -235,7 +235,7 @@ function onAction(btn, ev) {
     case 'accept-offer': toast(parapheurDecide('offer', id, 'accept') || 'Offre acceptée'); break;
     case 'reject-offer': parapheurDecide('offer', id, 'refuse'); break;
     case 'sp-preset': ui.spGood = btn.dataset.good; ui.spQty = Math.max(1, Math.round(Number(btn.dataset.qty) || 1)); // commande spéciale préparée, puis comme « goto »
-    case 'goto': {
+    case 'goto': { if (btn.dataset.law) { ui.councilLaw = btn.dataset.law; ui.councilDraft = null; }
       const m = btn.dataset.id;
       ui.project = null; ui.enterprise = null; ui.cellView = null;
       ui.bureau = m; ui.tab = 0;
