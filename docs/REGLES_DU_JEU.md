@@ -2564,3 +2564,11 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - Plus de ministère `mines` : `DIRECTIONS.industry` porte « Mines et carrières », les chantiers et les programmes miniers sont à l’Industrie, le bâtiment « Service des mines » ne se bâtit plus.
 - `migrateMines` (`sim_save.js`), en tête des reprises : les chiffres des Mines s’ajoutent à ceux de l’Industrie ; si l’Industrie a déjà son ministre, celui des Mines rend son portefeuille ; sinon il prend l’Industrie. Un Service des mines déjà bâti compte comme Bureau de l’industrie.
 - La Prospection est une page de l’Industrie, reprise par la Société des concessions (`HOUSE_PAGES`). Au vote, cette agence reçoit sur l’argent de l’Industrie la part de ses propres chantiers (`voteSplit`, `of` et `types`).
+
+## La session budgétaire en sept pages (28 décembre 2026)
+
+- `PLAN_PAGES` (`ui_dialogs.js`) : Reste du programme, Objectifs, Programmes, Les quatre zones, Districts, Comptes, Budget arrêté.
+- Reste du programme (`planRestHtml`, `planRestSet`) : un chantier en file se garde, se reporte d’un an ou s’abandonne (`pl.drop`, annulé quand le budget est arrêté) ; un chantier ouvert se finit.
+- Le logement n’est pas dans les programmes tant que l’Office existe ; il a sa ligne, et son programme se signe en mars.
+- Comptes (`planAccountsHtml`, `voteAccounts`) : une ligne par compte du Trésor. L’État emprunte à l’épargne d’ici (`session.borrow`) et aux pays amis (`session.abroad`, `V.abroad`) ; la pièce du trimestre propose d’abord ce que le budget prévoit aux pays (`levyAway`). `pl.debt` : ce que chaque autre emprunteur peut lever, appliqué le 1er janvier (`state.debtPlan`).
+- Les bilans quittent la session : Cabinet › Bilans, dès le 1er septembre.

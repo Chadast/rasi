@@ -24,6 +24,7 @@ function setupUi() {
   document.getElementById('planDialog')?.addEventListener('cancel', e => e.preventDefault());
   document.getElementById('planDialog')?.addEventListener('change', e => {
     if (e.target.dataset.pick) { sessionSet(e.target.dataset.pick, 'pick', e.target.checked ? 1 : 0); refreshPlanDialog(); return; }
+    if (e.target.dataset.planDebt) { const pl = state.planning, v = String(e.target.value).trim(); if (pl) { pl.debt = pl.debt || {}; if (v === '') delete pl.debt[e.target.dataset.planDebt]; else pl.debt[e.target.dataset.planDebt] = Math.max(0, Math.round(Number(v) || 0)); } refreshPlanDialog(); return; } // ce que chacun peut emprunter l'an prochain
     if (e.target.dataset.planDgrant) { planSetDistrictGrant(Number(e.target.dataset.planDgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDefcap) { planSetDefenseCap(e.target.dataset.planDefcap, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.session) { sessionSet(e.target.dataset.session, e.target.dataset.f, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }

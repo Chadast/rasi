@@ -151,14 +151,15 @@ function sessionState(pl) {
 // Les comptes de la page : l'enveloppe, ce qui est accordé, ce qui reste ; un ministère qui n'a pas été touché suit les Finances
 function sessionSums(pl) {
   const S = sessionBuild(pl), Z = sessionState(pl);
+  Z.borrow = Math.min(Z.borrow, Math.ceil(S.able)); // la limite a pu bouger depuis
   for (const m in S.rows) if (!Z.grant[m]) Z.grant[m] = { opex: Math.round(S.rows[m].opex), capex: 0 };
   for (const m in Z.grant) if (!S.rows[m]) delete Z.grant[m];
   const D = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year).reduce((t, d) => t + clamp(pl.dgrants[d.id] ?? d.budget.ask, 0, d.budget.ask) + clamp((pl.ogrants || {})[d.id] ?? d.budget.opAsk ?? 0, 0, d.budget.opAsk || 0), 0);
-  const opex = Object.values(Z.grant).reduce((t, g) => t + g.opex, 0), capex = Object.values(Z.grant).reduce((t, g) => t + g.capex, 0), envelope = S.base + Z.borrow;
+  const opex = Object.values(Z.grant).reduce((t, g) => t + g.opex, 0), capex = Object.values(Z.grant).reduce((t, g) => t + g.capex, 0), envelope = S.base + Z.borrow + (Z.abroad || 0);
   if (S.lines.reserve) Z.lines.reserve = S.lines.reserve.items.filter(x => Z.pick[x.g]).reduce((t, x) => t + x.cost + x.storeCost, 0);
   for (const k in Z.lines) if (!S.lines[k]) delete Z.lines[k];
   const L = Object.values(Z.lines).reduce((t, v) => t + v, 0);
-  return { ...S, D, gLines: L, given: opex + capex + D + L, gOpex: opex, gCapex: capex, envelope, left: envelope - opex - capex - D - L, borrow: Z.borrow };
+  return { ...S, D, gLines: L, given: opex + capex + D + L, gOpex: opex, gCapex: capex, envelope, left: envelope - opex - capex - D - L, borrow: Z.borrow, abroad: Z.abroad || 0, away: Math.max(0, Math.min(levyCapacity('intl'), S.roll + debtLimit() - Z.borrow)) };
 }
 // Une année où les Finances elles-mêmes ne bouclent pas : leur avis reste possible, et la caisse manquera
 function sessionFloor(pl) { const S = sessionBuild(pl), A = sessionAdvise(pl); return Math.min(0, S.base + A.borrow - A.districts - Object.values(A.lines).reduce((t, v) => t + v, 0) - Object.values(A.grant).reduce((t, g) => t + g.opex + g.capex, 0)); }
@@ -166,6 +167,7 @@ function sessionFollow(pl) { pl.session = null; pl.dgrants = {}; pl.ogrants = {}
 function sessionSet(m, f, v) {
   const pl = state.planning, Z = pl && sessionState(pl), S = pl && sessionBuild(pl).rows[m]; if (!Z || !isFinite(v)) return;
   if (m === 'borrow') { Z.borrow = clamp(Math.round(v), 0, Math.ceil(sessionBuild(pl).able)); return; }
+  if (m === 'abroad') { Z.abroad = clamp(Math.round(v), 0, Math.ceil(sessionSums(pl).away)); return; }
   if (f === 'env') { const N = groupSums(pl, m); groupPropose(pl, m, clamp(Math.round(v), 0, Math.ceil(N.ask))); return; }
   { const k = groupOf(f === 'line' ? BUDGET_LINES[m].ministry : f === 'pick' ? 'commerce' : m); if (k) delete Z.ok[k]; }
   if (f === 'line') { const l = sessionBuild(pl).lines[m]; if (l) Z.lines[m] = clamp(Math.round(v), 0, l.ask); return; }
@@ -382,7 +384,7 @@ function sessionVoteOf(pl) {
   for (const k of budgetKeys()) if (k !== 'works') { const l = X.lines[k], items = k === 'reserve' && l ? l.items.filter(x => Z.pick[x.g]).map(x => ({ g: x.g, weeks: x.weeks, cost: x.cost, store: x.store })) : null, st = k === 'reserve' && l ? l.items.filter(x => Z.pick[x.g]).reduce((t, x) => t + x.storeCost, 0) : 0; stores += st;
     lines[k] = { ask: l ? Math.round(l.ask) : 0, given: Math.round((Z.lines[k] || 0) - st), ...(items ? { items, drop: l.items.filter(x => x.had && !Z.pick[x.g]).map(x => x.g) } : {}) };
     if (l) { const m = BUDGET_LINES[k].ministry, b = by[m] = by[m] || { ask: 0, given: 0, opex: 0, opexAsk: 0, capex: 0 }; b.ask += Math.round(l.ask); b.given += Math.round(Z.lines[k] || 0); } }
-  return { year: pl.year, by, lines, limits: {}, works: Math.round((X.gCapex + ((pl.props || {}).small || 0)) * (1 + SESSION.worksMargin) + stores), borrow: Math.round(X.borrow), reserve: Math.round(X.reserve), envelope: Math.round(X.envelope), progs: Math.round(X.progs || 0), dcap: Math.round(groupDistricts(pl).reduce((t, d) => t + clamp(pl.dgrants[d.id] ?? d.budget.ask, 0, d.budget.ask), 0)), left: Math.round(X.left), districts: Math.round(X.D), dAsk: Math.round(X.dAsk), levied: 0, council: null, late: state.day > sessionDay(pl.year - 1, SESSION.wanted) };
+  return { year: pl.year, by, lines, limits: {}, works: Math.round((X.gCapex + ((pl.props || {}).small || 0)) * (1 + SESSION.worksMargin) + stores), borrow: Math.round(X.borrow + X.abroad), abroad: Math.round(X.abroad), debt: { ...(pl.debt || {}) }, reserve: Math.round(X.reserve), envelope: Math.round(X.envelope), progs: Math.round(X.progs || 0), dcap: Math.round(groupDistricts(pl).reduce((t, d) => t + clamp(pl.dgrants[d.id] ?? d.budget.ask, 0, d.budget.ask), 0)), left: Math.round(X.left), districts: Math.round(X.D), dAsk: Math.round(X.dAsk), levied: 0, council: null, late: state.day > sessionDay(pl.year - 1, SESSION.wanted) };
 }
 // Le 1er janvier : le budget voté, ou l'ancien reconduit sans chantier nouveau
 function sessionApply(y) {
@@ -391,7 +393,7 @@ function sessionApply(y) {
   if (P && !P.vote) return; // programme arrêté avant la session budgétaire
   if (P && P.vote) { budgetVoteDay(P, true); const C = P.vote.council; if (C && C.kind === 'vote' && !C.done) { P.refused = true; C.done = true; } } // refusé et resté sans réponse : pas de budget
   if (P && P.vote && !P.refused) {
-    state.vote = P.vote;
+    state.vote = P.vote; if (P.vote.debt && Object.keys(P.vote.debt).length) { state.debtPlan = null; debtYear(); state.debtPlan = { y, v: { ...P.vote.debt } }; } // ce que chacun peut emprunter, fixé pendant la session
     for (const m of Object.keys(P.vote.by)) { const x = P.vote.by[m], k = x.ask > 0 ? x.given / x.ask : 1; if (k < 1 - SESSION.hurt) changeLoyalty(m, -Math.round((1 - k) * 15), 'le budget lui a refusé une bonne part de ses demandes'); else if (k > 0.98 && x.ask > 0) changeLoyalty(m, LOYALTY.full, 'son budget a été accordé en entier'); }
     reserveFromVote(P.vote);
     if (P.vote.late) tutorFact('finance', -0.05, `Le budget ${y} a été arrêté après le 1er novembre.`);

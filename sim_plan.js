@@ -437,8 +437,9 @@ function carryOver() {
   const end = Date.UTC(planYearNow(), 11, 31), weeks = Math.max(0, (end - gameDate().getTime()) / (7 * 86400000));
   let capLeft = Math.max(0, budgetLeft('works')), running = 0;
   const slots = worksSlots().n, out = [];
+  const drop = (state.planning || {}).drop || {}; // ce que le Gouverneur abandonne pendant la session
   for (const p of worksOrder()) {
-    const left = projectLeft(p), plan = projectPlan(p);
+    if (drop[p.id]) continue; const left = projectLeft(p), plan = projectPlan(p);
     let can = 0;
     const runs = p.status === 'active' ? !(p.hold && ['cap', 'plan'].includes(p.hold.kind)) : running < slots;
     if (runs && !(p.hold && p.hold.kind === 'treasury')) { can = Math.min(left, plan.total / Math.max(1, plan.minWeeks) * weeks, capLeft); running++; }
@@ -477,7 +478,7 @@ function openPlanning(year) {
   state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false, dgrants: {}, ogrants: {} };
   computePlanSteps(state.planning);
   bilanWrite(year); // les quatre dossiers du 1er septembre (sim_bilan.js)
-  addLog(`Budget ${year} : les quatre groupes remettent leur bilan, et les ministères présentent leurs demandes. Leurs propositions viennent le 15 septembre, l’arbitrage le 1er octobre.`);
+  addLog(`Budget ${year} : les quatre groupes remettent leur bilan, et les ministères présentent leurs demandes. Leurs propositions viennent le 15 septembre, la session s’ouvre le 1er octobre. Les bilans se lisent au Cabinet.`);
 }
 // Retirer ou reprendre un objectif (les échéances de la commission restent), changer sa cible, en ajouter un
 function planToggleObjective(id) {
@@ -566,6 +567,7 @@ function validatePlanning() {
   computePlanSteps(pl);
   sessionState(pl);
   { const X = sessionSums(pl); if (X.left < -Math.max(100, X.envelope * 0.01) && X.left < sessionFloor(pl) - 100) return `Il manque ${fmt(Math.round(-X.left))} : coupez, ou empruntez.`; }
+  for (const id in pl.drop || {}) { const p = projectById(Number(id)); if (p && p.status === 'queued' && !p.tender) { p.status = 'stopped'; p.endDay = state.day; } }
   const year = pl.year, objs = pl.objectives.filter(o => o.keep), order = [], paid = sessionPaid(pl, programRows(pl).rows), vote = sessionVoteOf(pl);
   for (const k of pl.order) {
     if (k.startsWith('s:') && !paid.has(k)) continue; // pas d'argent cette année : le ministère le redemandera
@@ -720,7 +722,7 @@ function annualPlanOpen() {
   const y = planYearNow(), first = y > ANNUAL_PLAN.firstYear || (y === ANNUAL_PLAN.firstYear && gameDate().getUTCMonth() >= SESSION.asks[0]);
   if (first && state.day >= sessionDay(y, SESSION.asks) && (state.planDoneFor || 0) < y + 1 && !state.planning) openPlanning(y + 1);
   propsDay();
-  if (state.planning && !state.planning.show && !state.planning.later && gameDate().getUTCMonth() >= ANNUAL_PLAN.month) { state.planning.show = true; if (!bilanLeft(y + 1).length || state.planning.props) state.planning.page = propsLeft(state.planning).length ? 1 : 2; } // le 1er octobre, la conférence s'ouvre d'elle-même
+  if (state.planning && !state.planning.show && !state.planning.later && gameDate().getUTCMonth() >= ANNUAL_PLAN.month) { state.planning.show = true; state.planning.page = 0; } // le 1er octobre, la conférence s'ouvre d'elle-même
 }
 
 // ---------- Objectifs annuels, lot 2 : budget prévisionnel et exécuté, bilan du 1er janvier, exceptions en dossiers ----------

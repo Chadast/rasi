@@ -85,21 +85,19 @@ function districtMoneyHtml(d) {
 }
 
 // ---------- Lot A2 ----------
-// Page 5 de la session d'octobre : une dotation par district, une seule somme pour l'année ; elle couvre d'abord son fonctionnement, puis ses chantiers
+// La session des districts (Charles, 28 décembre 2026) : chaque chef avec ses chiffres d'aujourd'hui, sa cible, ses projets et ce qu'il demande ; une seule somme pour l'année, son fonctionnement d'abord
+const DIST_ITEM = { marketShops: 'boutiques de marché', marketFood: 'étals de vivres', marketDepots: 'entrepôts de marché', marketBase: 'marché', road: 'piste' };
+function distItems(P) {
+  const G = {}; for (const it of P.items || []) { const nm = PROJECTS[it.type] ? PROJECTS[it.type].name : (MARKET_EXT || {})[it.type] || DIST_ITEM[it.type] || it.market, g = G[nm] = G[nm] || { nm, n: 0, v: 0 }; g.n += it.n || 1; g.v += (it.n || 1) * it.unit; } return Object.values(G).sort((a, b) => b.v - a.v);
+}
 function planDistrictsHtml(pl) {
-  const Ds = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year);
-  let html = '<p>Une somme par district, pour l’année, versée chaque mois. Elle paie d’abord ce que ses recettes ne couvrent pas (bureaux, voies, mensualités), puis ses chantiers.</p>';
-  if (!Ds.length) return html + '<p>Aucun district n’a de budget à présenter.</p>';
-  html += '<table class="grid even free plan"><tr><th>District</th><th>Recettes propres</th><th>Fonctionnement et mensualités</th><th>Chantiers prévus</th><th>Caisse libre</th><th>Demande</th><th>Accordé</th></tr>';
-  let total = 0, asked = 0;
-  for (const d of Ds) {
-    const b = d.budget, op = b.opAsk || 0, g = clamp(Math.round(pl.dgrants[d.id] ?? b.ask), 0, b.ask), og = clamp(Math.round((pl.ogrants || {})[d.id] ?? op), 0, op), v = g + og, L = districtLoanCalc(d, b, g), say = [];
-    total += v; asked += b.ask + op;
-    if (og < op - 1) say.push(`<span class="warn">Il manquera ${eN(op - og)} à son fonctionnement : il fermera des bureaux, le dernier ouvert d’abord.</span>`);
-    if (L.loan >= 1) say.push(`Il empruntera ${eN(L.loan)}, à rendre en ${fmt(DISTRICT.loanYears)} ans.`);
-    if (L.cutN > 0) say.push(`<span class="warn">Il renoncera à ${fmt(L.cutN)} chantier${L.cutN > 1 ? 's' : ''}.</span>`);
-    if (v > b.rev12 && v >= 1) say.push('Il recevra plus de l’État qu’il ne gagne : un commerçant, une entreprise ou l’Épargne paiera ses marchés d’avance et en touchera les loyers.');
-    html += `<tr><td><b>${esc(dTitle(d))}</b></td><td>${eN(b.rev12)}</td><td>${eN((b.services || 0) + (b.pay12 || 0))}</td><td>${b.program.n ? `${fmt(b.program.n)} <small>pour ${eN(b.program.cost)}</small>` : '—'}</td><td>${eN(b.free)}</td><td>${eN(b.ask + op)}</td><td><input type="number" class="small wide" min="0" max="${b.ask + op}" step="1000" value="${v}" data-plan-dgrant="${d.id}"></td></tr>${say.length ? `<tr class="sub-row"><td colspan="7"><small>${say.join(' ')}</small></td></tr>` : ''}`;
-  }
-  return html + `<tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td></td><td>${eN(asked)}</td><td><b>${eN(total)}</b></td></tr></table>`;
+  const Ds = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year), n = v => eN(v); if (!Ds.length) return '<div class="bil prop-wait"><p class="big">Aucun district n’a de budget à présenter.</p></div>';
+  const per = 4, pages = Math.ceil(Ds.length / per), page = clamp(ui.distPage || 0, 0, pages - 1), sumOf = f => Ds.reduce((t, d) => t + f(d), 0), giveOf = d => clamp(Math.round(pl.dgrants[d.id] ?? d.budget.ask), 0, d.budget.ask) + clamp(Math.round((pl.ogrants || {})[d.id] ?? d.budget.opAsk ?? 0), 0, d.budget.opAsk || 0);
+  const card = d => { const b = d.budget, op = b.opAsk || 0, og = clamp(Math.round((pl.ogrants || {})[d.id] ?? op), 0, op), g = giveOf(d) - og, L = districtLoanCalc(d, b, g), pop = districtPop(d), no = districtCells(d).reduce((t, c) => t + dNoRoof(c), 0), I = distItems(b.program), say = [], dl = (k, v, c = '') => `<div><dt>${k}</dt><dd class="${c}">${v}</dd></div>`;
+    if (og < op - 1) say.push(`<span class="neg">Il manquera ${n(op - og)} à son fonctionnement : il fermera des bureaux, le dernier ouvert d’abord.</span>`); if (L.loan >= 1) say.push(`Il empruntera ${n(L.loan)}, à rendre en ${fmt(DISTRICT.loanYears)} ans.`); if (L.cutN > 0) say.push(`<span class="neg">Il renoncera à ${fmt(L.cutN)} chantier${L.cutN > 1 ? 's' : ''}.</span>`);
+    return `<section class="sess-card"><header><b>${esc(dTitle(d))}</b><small>${esc(d.chief.name)}, chef du district</small></header>
+      <dl class="dist-now">${dl('Habitants', fmtP(pop))}${dl(`Attendus fin ${pl.year}`, fmtP(Math.round(pop * (b.growth || 1))))}${dl('Sans logement', no >= 1 ? fmtP(no) : 'aucun', no >= 1 ? 'neg' : '')}${dl('Ses recettes', n(b.rev12))}${dl('Son fonctionnement', n((b.services || 0) + (b.pay12 || 0)))}</dl>
+      <h4>Il veut bâtir</h4>${I.length ? `<p>${I.slice(0, 4).map(x => `${esc(x.nm)}${x.n > 1 ? ` × ${fmt(x.n)}` : ''} <small>${n(x.v)}</small>`).join(' ; ')}${I.length > 4 ? ` ; ${fmt(I.length - 4)} autres` : ''}.</p>` : '<p>Rien cette année.</p>'}
+      <div class="dist-ask"><span>Il demande <b>${n(b.ask + op)}</b></span><label>Accordé <input type="number" min="0" max="${b.ask + op}" step="1000" value="${giveOf(d)}" data-plan-dgrant="${d.id}"></label></div>${say.length ? `<small>${say.join(' ')}</small>` : ''}</section>`; };
+  return `<div class="sess-groups dist">${Ds.slice(page * per, page * per + per).map(card).join('')}</div><p class="sess-fin">${pages > 1 ? `${Array.from({ length: pages }, (_, i) => button('dist-page', fmt(i + 1), `data-n="${i}" class="small${i === page ? ' active' : ''}"`)).join(' ')} ` : ''}<b>Tous les districts</b> : ${n(sumOf(d => d.budget.ask + (d.budget.opAsk || 0)))} demandés, ${n(sumOf(giveOf))} accordés. La somme se verse chaque mois, et paie d’abord le fonctionnement.</p>`;
 }

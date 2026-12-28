@@ -125,16 +125,20 @@ function onAction(btn, ev) {
     case 'secretary-set': toast(setSecretary(btn.dataset.k, btn.dataset.m) || 'Secrétaire nommé'); break;
     case 'session-follow-page': if (state.planning) sessionFollow(state.planning); refreshPlanDialog(); return;
     case 'session-follow': if (state.planning) { sessionFollow(state.planning); groupOk(null); const err = validatePlanning(); toast(err || 'Budget arrêté, selon l’avis des Finances'); } break;
-    case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 2; } break;
-    case 'props-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 1; ui.propK = null; ui.propStep = undefined; } break;
+    case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 0; } break;
+    case 'props-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 2; ui.propK = null; ui.propStep = undefined; } break;
     case 'prop-open': case 'prop-step': case 'prop-page': case 'prop-pick': case 'prop-prog': case 'prop-row': case 'prop-ok': { const d = btn.dataset, D = document.getElementById('planDialog'), a = d.action;
       if (a === 'prop-open') { ui.propK = d.k; ui.propStep = undefined; ui.propPage = 0; } else if (a === 'prop-step') { ui.propStep = Number(d.n); ui.propPage = 0; } else if (a === 'prop-page') ui.propPage = Number(d.n);
       else if (a === 'prop-pick') propsPick(d.k, d.q, Number(d.i)); else if (a === 'prop-prog') propsProg(d.p, d.st); else if (a === 'prop-row') propsToggle(d.keys ? d.keys.split('~') : [], d.on === '1', d.line || null);
-      else { propsOk(d.k); ui.propK = null; ui.propStep = undefined; ui.propPage = 0; if (state.planning && !propsLeft(state.planning).length) state.planning.page = 2; }
+      else { propsOk(d.k); ui.propK = null; ui.propStep = undefined; ui.propPage = 0; }
       const y = D.scrollTop; refreshPlanDialog(); D.scrollTop = ['prop-pick', 'prop-prog', 'prop-row'].includes(a) ? y : 0; return; }
-    case 'bilans-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 0; ui.bilTwo = false; ui.bilK = null; } break;
-    case 'bilan-open': case 'bilan-page': { if (btn.dataset.k) { ui.bilK = btn.dataset.k; ui.bilTwo = false; } else ui.bilTwo = !!btn.dataset.two; const D = document.getElementById('planDialog'); if (D && D.open) { refreshPlanDialog(); D.scrollTop = 0; return; } break; }
-    case 'bilan-read': { const pl = state.planning; if (!pl) break; bilanRead(pl.year, btn.dataset.k); const next = bilanLeft(pl.year)[0]; ui.bilTwo = false; ui.bilK = next || null; if (!next) pl.page = 1; refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return; }
+    case 'bilans-open': { const D = document.getElementById('planDialog'); if (D && D.open) D.close(); if (state.planning) { state.planning.show = false; state.planning.later = true; } ui.paraOpen = false; ui.project = null; ui.enterprise = null; ui.bodySee = ''; ui.bureau = 'governor'; ui.pages.governor = 'Bilans'; ui.bilTwo = false; ui.bilY = null; ui.bilK = state.planning ? bilanLeft(state.planning.year)[0] || null : null; if (ui.bilK) bilanRead(state.planning.year, ui.bilK); saveUiPrefs(); break; }
+    case 'rest-set': planRestSet(btn.dataset.ids.split(',').map(Number), btn.dataset.v); refreshPlanDialog(); return;
+    case 'dist-page': ui.distPage = Number(btn.dataset.n); refreshPlanDialog(); return;
+    case 'order-page': ui.orderPage = Number(btn.dataset.n); refreshPlanDialog(); return;
+    case 'rest-page': ui.restPage = Number(btn.dataset.n); refreshPlanDialog(); return;
+    case 'zone-projs': ui.zoneView = btn.dataset.k; ui.sessGroup = null; ui.propPage = 0; refreshPlanDialog(); return;
+    case 'bilan-open': case 'bilan-page': { if (btn.dataset.k) { ui.bilK = btn.dataset.k; ui.bilTwo = false; if (state.planning) bilanRead(state.planning.year, ui.bilK); } else ui.bilTwo = !!btn.dataset.two; const D = document.getElementById('planDialog'); if (D && D.open) { refreshPlanDialog(); D.scrollTop = 0; return; } break; }
     case 'plan-later': if (state.planning) { state.planning.show = false; state.planning.later = true; } document.getElementById('planDialog').close(); toast('La session reste au parapheur'); break;
     case 'plan-ok': { const W = state.planning ? groupsLeft(state.planning) : []; if (W.length) { toast(`Reste à valider : ${affList(W.map(k => SECRETARIES[k].name))}.`); return; } const err = validatePlanning(); if (err) { toast(err); return; } document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
     case 'priv-by': ui.privBy = btn.dataset.by; break; // chantiers privés : la répartition par secteur, case ou propriétaire

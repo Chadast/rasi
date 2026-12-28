@@ -263,7 +263,7 @@ function closeLevy(L) {
   if (L.to && !ag) levySplit(L, got); // le Gouverneur a dit où va l'argent
   else if (L.use === 'refund' && !ag) { const T = tresSync(); T.B.invest -= got; T.B.courant += got; } // pour solder des paies ou des bons : au compte courant
   if (L.use.startsWith('debt:')) levyClears(L, got);
-  if (!/^(agency|debt|house):/.test(L.use)) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) B.levied = (B.levied || 0) + got; }
+  if (!/^(agency|debt|house):/.test(L.use)) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) { B.levied = (B.levied || 0) + got; if (L.kind === 'intl') B.abroadGot = (B.abroadGot || 0) + got; } }
   addLog(`Levée close : ${fmt(got)} souscrits sur ${fmt(L.amount)} (${Object.entries(L.by).map(([k, v]) => `${{ pool: 'épargne des habitants', ent: 'entreprises publiques', firm: 'sociétés', ext: 'pays étrangers' }[k]} ${fmt(v)}`).join(', ')}).`);
 }
 // Où va l'argent d'une levée : { courant : montant, caisse : montant } ; s'il en manque, chacun reçoit sa part. Il y reste : le partage du vote n'y touche pas
@@ -290,6 +290,7 @@ function affLevy(amount, years, use, o = {}) {
 }
 
 // ---------- La levée du trimestre : une pièce, à confirmer, réduire ou sauter ----------
+const levyAway = () => { const V = voteNow(); return V ? Math.max(0, (V.abroad || 0) - (V.abroadGot || 0)) : 0; }; // ce que le budget prévoit encore de lever aux pays
 const bondsDue = days => state.debt.bonds.filter(b => b.maturityDay <= state.day + days).reduce((t, b) => t + b.principal, 0);
 const quarterKey = () => { const d = gameDate(); return d.getUTCFullYear() * 10 + Math.floor(d.getUTCMonth() / 3) + 1; };
 // Ce que le programme d'emprunt prévoit pour ce trimestre ; sans budget voté, ce qui manque aux chantiers déjà ouverts
@@ -313,12 +314,12 @@ Object.assign(AFFAIRS, {
   },
   levy: {
     subject: 'treasury', ministry: 'finance', sort: () => 'budget',
-    check() { const Q = quarterLevy(), k = quarterKey(); return state.debt.open && Q.amount >= 1000 && !levyOpen('works') && (state.levyQ || 0) !== k ? [{ key: 'levy:' + k, prio: 88, v: Math.round(Q.amount), d: { a: fmt(Math.round(Q.amount / 500) * 500), l: fmt(Math.round(Q.left)) } }] : []; },
+    check() { const Q = quarterLevy(), k = quarterKey(); return (state.debt.open || levyAway() >= 1000) && Q.amount >= 1000 && !levyOpen('works') && (state.levyQ || 0) !== k ? [{ key: 'levy:' + k, prio: 88, v: Math.round(Q.amount), d: { a: fmt(Math.round(Q.amount / 500) * 500), l: fmt(Math.round(Q.left)) } }] : []; },
     title: () => 'La levée du trimestre',
     open: ['il nous faut {a} ce trimestre. J’attends votre accord pour ouvrir la levée.', 'voici la levée du trimestre : {a}. Vous pouvez la confirmer, la réduire ou la sauter.', 'pour tenir nos chantiers, je vous propose de lever {a} ce trimestre.'],
     cause() { const n = heldProjects('treasury').length, F = poolFree(); return `L’épargne commune a ${fmt(Math.round(F))} à prêter, une fois mise de côté la réserve de sécurité (${fmt(Math.round(poolFloor()))}). ${n ? `${fmt(n)} chantier${n > 1 ? 's attendent' : ' attend'} cet argent.` : quarterLevy().voted ? 'Cet argent ira aux chantiers votés, pas aux salaires.' : 'Il servira surtout à rendre des emprunts qui arrivent à terme.'}`; },
     after: () => [['Sans levée', 'les chantiers avancent avec les seules recettes'], ['L’an prochain', 'rien à rendre de plus']],
-    options(a) { const v = a.v; return [affLevy(v, 5, 'works', { on: true }), affLevy(v, 10, 'works', { text: 'Plus long, un peu plus cher.' }), affLevy(v / 2, 5, 'works', { label: `La moitié seulement : ${fmt(Math.round(v / 1000) * 500)}`, text: 'Le reste attendra le trimestre prochain.' })]; },
+    options(a) { const v = a.v, x = Math.min(v, levyAway()); return [x >= 1000 && affLevy(x, 10, 'works', { kind: 'intl', on: true, label: `Lever ${fmt(Math.floor(x / 500) * 500)} aux pays amis`, text: 'Prévu au budget, en or.' }), affLevy(v, 5, 'works', { on: x < 1000 }), affLevy(v, 10, 'works', { text: 'Plus long, un peu plus cher.' }), affLevy(v / 2, 5, 'works', { label: `La moitié seulement : ${fmt(Math.round(v / 1000) * 500)}`, text: 'Le reste attendra le trimestre prochain.' })]; },
   },
   levyshort: {
     subject: 'treasury', ministry: 'finance', sort: () => 'budget',

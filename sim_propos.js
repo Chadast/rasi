@@ -70,7 +70,7 @@ function propsQuestions(k) {
     finish();
   }
   if (k === 'politics') {
-    const lg = open('logement'), et = open('etat'), ok = can('logement'), go = can('logement', true) || can('etat', true), slum = h && h.housing ? h.housing.total : 0; if (go) Q.push({ id: 'roof', w: 56, title: 'Maisons et bureaux', sec: `${lg ? `${bP(slum)} personnes vivent sous un abri de fortune.` : 'Presque tout le monde a un toit.'} ${et ? et.why + ' ' : ''}${ok ? 'Je propose le toit d’abord. Un bureau se fait attendre, la pluie non.' : lg && !et ? 'Il faudrait bâtir, mais les bras manquent cette année.' : `${lg ? 'Pour bâtir, les bras manquent cette année. ' : ''}Je propose d’ouvrir ces bureaux : on ne gouverne pas des gens qu’on n’a pas inscrits.`}`,
+    const lg = open('logement'), et = open('etat'), ok = can('logement'), go = can('logement', true) || can('etat', true), slum = h && h.housing ? h.housing.total : 0; if (go && !housingOffice()) Q.push({ id: 'roof', w: 56, title: 'Maisons et bureaux', sec: `${lg ? `${bP(slum)} personnes vivent sous un abri de fortune.` : 'Presque tout le monde a un toit.'} ${et ? et.why + ' ' : ''}${ok ? 'Je propose le toit d’abord. Un bureau se fait attendre, la pluie non.' : lg && !et ? 'Il faudrait bâtir, mais les bras manquent cette année.' : `${lg ? 'Pour bâtir, les bras manquent cette année. ' : ''}Je propose d’ouvrir ces bureaux : on ne gouverne pas des gens qu’on n’a pas inscrits.`}`,
       foe: ok ? ['interior', 'Une ville sans police ni registre, c’est un camp. Bâtissez les maisons, mais envoyez-moi avec.'] : ['finance', 'Un bureau se paie tous les mois, pas une fois. Demandez-moi plutôt où sont les techniciens qui le tiendront.'], adv: ok || !et ? 0 : 1,
       opts: [{ label: 'Le toit d’abord', text: 'Des bourgs et des maisons, que les familles paient chaque mois.', fx: { prog: { logement: 'yes', etat: 'later' } } }, { label: 'Les bureaux d’abord', text: 'Police, état civil et juge de paix dans les districts.', fx: { prog: { logement: 'later', etat: 'yes' } } }, { label: 'Un peu des deux', text: 'La moitié de chaque programme.', fx: { prog: { logement: 'small', etat: 'small' } } }] });
     const J = justiceFounded() ? justiceState() : null; if (J && J.delay > JUSTICE.fairMonths * 1.5) Q.push({ id: 'judge', w: 45, title: 'Juges et police', sec: `Un jugement prend ${bP(J.delay)} mois. Passé ${bP(JUSTICE.fairMonths)}, on ne croit plus au juge. Je propose une salle de plus.`, foe: ['interior', 'Un juge ne court après personne. Donnez-moi des agents, et il aura moins de monde à juger.'], adv: 0,
@@ -151,14 +151,15 @@ function propsRefresh(pl) { // après chaque réponse : les chantiers, les progr
 function propsOpen(pl) {
   if (!pl || pl.props) return; pl.props = { day: state.day, by: {}, prog: {}, off: {}, ok: {}, year: 0, small: 0 };
   for (const k in SECRETARIES) pl.props.by[k] = { Q: propsQuestions(k).map(q => ({ ...q })), list: [] };
-  const cand = Object.keys(PROGRAMMES).filter(progPending).map(k => ({ k, c: progCheap(k) })).filter(x => x.c && progGroup(x.k));
+  const cand = Object.keys(PROGRAMMES).filter(k => k !== 'logement' || !housingOffice()).filter(progPending) /* le logement est à l'Office, son programme se signe en mars */.map(k => ({ k, c: progCheap(k) })).filter(x => x.c && progGroup(x.k));
   for (const g in SECRETARIES) { const named = k => pl.props.by[g].Q.some(q => q.opts.some(o => o.fx && o.fx.prog && o.fx.prog[k])); pl.props.by[g].list = cand.filter(x => progGroup(x.k) === g && (() => { const D = progDraft(x.k, progMeans(pl, x.k)); return D && D.R.length && D.cost > 300; })()).sort((a, b) => named(b.k) - named(a.k) || b.c.v - a.c.v).slice(0, PROPS.progs).map(x => x.k); }
   propsRefresh(pl); addLog(`Budget ${pl.year} : les quatre groupes présentent leurs propositions. Vous choisissez les orientations, puis ce qui en sort ; l’arbitrage se tient le 1er octobre.`);
 }
 const propsDay = () => { const pl = state.planning; if (pl && !pl.props && state.day >= sessionDay(pl.year - 1, PROPS.day)) propsOpen(pl); };
 function propsPick(k, id, i) { const pl = state.planning, q = propsReady(pl) && propsOf(pl, k).Q.find(x => x.id === id); if (!q || !q.opts[i]) return; q.sel = i; const P = q.opts.flatMap(o => Object.keys((o.fx || {}).prog || {})); for (const p of P) delete pl.props.prog[p]; delete pl.props.ok[k]; propsRefresh(pl); }
 function propsProg(p, st) { const pl = state.planning; if (!propsReady(pl)) return; pl.props.prog[p] = st; delete pl.props.ok[progGroup(p)]; propsRefresh(pl); }
-const propsLeft = pl => propsReady(pl) ? Object.keys(SECRETARIES).filter(k => !pl.props.ok[k]) : [];
+const propsHas = (pl, k) => propsOf(pl, k).Q.length + propsOf(pl, k).list.length > 0; // un groupe sans question ni programme n'a rien à faire choisir
+const propsLeft = pl => propsReady(pl) ? Object.keys(SECRETARIES).filter(k => !pl.props.ok[k] && propsHas(pl, k)) : [];
 const propsOk = k => { const pl = state.planning; if (propsReady(pl)) pl.props.ok[k] = state.day + 1; };
 
 // ---------- Les projets des ministères ----------

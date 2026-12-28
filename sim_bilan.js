@@ -193,7 +193,7 @@ Object.assign(AFFAIRS, {
     title: () => `Les bilans de l’année`,
     open: ['les quatre groupes ont remis leur bilan de {y}. Il en reste {n} à lire.', 'avant de parler de l’an prochain, voici ce que {y} a donné. Dossiers à lire : {n}.'],
     cause: () => 'Chaque dossier tient en deux pages : le récit de l’année, puis les ministères un par un.',
-    after: () => [['15 septembre', 'les propositions des quatre groupes'], ['1er octobre', 'l’arbitrage']], afterTitle: 'Le calendrier',
+    after: () => [['15 septembre', 'les propositions des quatre groupes'], ['1er octobre', 'la session budgétaire']], afterTitle: 'Le calendrier',
     table: () => { const pl = state.planning; if (!pl) return []; const D = bilanWrite(pl.year); return Object.keys(SECRETARIES).map(k => [SECRETARIES[k].name, esc(D.by[k].big)]); }, options: () => [], empty: '', head: 'En une phrase', keep: true, foot: 'bilans',
     sum() { const pl = state.planning, R = pl ? bilanState().read[pl.year] || {} : {}; return { title: 'La lecture', rows: Object.keys(SECRETARIES).map(k => [SECRETARIES[k].name, R[k] ? `lu le ${shortDate(R[k])}` : 'à lire']) }; },
   },
