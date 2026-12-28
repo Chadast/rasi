@@ -59,7 +59,7 @@ Ce fichier décrit **comment le jeu fonctionne aujourd'hui**, système par syst�
 
 - **Étalon** : revenu d’un travailleur non qualifié (N) = **100 par mois**. Montant hebdomadaire = mensuel ÷ 4,33.
 - **Salaires** : N 100, Q 160, T 250, D 400 par mois.
-- **Départ (1860)** : 800 colons (fondateurs : 200 actifs, dont 168 N, et 600 personnes à charge ; épargne 60 000, soit 3 mois de revenu N par actif), premier navire : 300 sacs de vivres et 30 caisses d'outils ; un passager pèse 115 kg ; trésorerie 240 000, dotation de la commission : une base de 240 000 plus 20 % du PIB de l'année civile d'avant, au plus 600 000 ( `ENDOWMENT`, `currentEndowment`, `endowmentForecast` ; fixée au 1er janvier dans `state.endowBase`, le choix fondateur `endowment` s'y applique ; les années à venir des projections se calculent sur le PIB des 12 derniers mois ; lot R9a).
+- **Départ (1860)** : 800 colons (fondateurs : 200 actifs, dont 168 N, et 600 personnes à charge ; épargne 60 000, soit 3 mois de revenu N par actif), premier navire : 300 sacs de vivres et 30 caisses d'outils ; un passager pèse 115 kg ; trésorerie 240 000, dotation de la commission : une base de 240 000 qui baisse, plus une part du PIB de l'année civile d'avant, plafonnée ( `ENDOWMENT`, `currentEndowment`, `endowmentForecast` ; fixée au 1er janvier dans `state.endowBase`, le choix fondateur `endowment` s'y applique ; les années à venir des projections se calculent sur le PIB des 12 derniers mois ; lot R9a).
 - **Coûts de fonctionnement indicatifs** : préfecture ~1 750 par mois, poste de police ~900 par mois.
 - **Prix de référence** (par kg sauf mention) : vivres 134,4 le sac de 100 kg ; poisson 2 ; bois brut 8/t ; planches 34/t ; calcaire 5/t ; briques 30 les 1 000 (prix mondiaux, `GOODS` ; vivres +5 % et planches 28 → 34 le 21 novembre 2026, voir « Industries en perte au départ »).
 - **Temps de trajet** : 30 km par jour de marche.
@@ -1955,7 +1955,7 @@ Décision de l’auteur. Cette section remplace « Deux zones au marché » et l
 ## La dotation de la Commission (25 décembre 2026, `ENDOWMENT`)
 
 - **À l'arrivée** : 240 000 en caisse (`START.treasury`).
-- **Chaque année** (`endowmentBaseFor`) : une base de 240 000, plus 20 % du PIB de l'année d'avant, au plus 600 000. La base reste d'une année à l'autre ; avant, elle disparaissait dès 1861. Partie en cours (SAVE_VERSION 112) : la dotation de l'année est recalculée au chargement.
+- **Chaque année** (`endowmentBaseFor`) : voir « La dotation de la Commission baisse » (28 décembre 2026), en fin de fichier. Partie en cours (SAVE_VERSION 112) : la dotation de l'année est recalculée au chargement.
 - **La loi « Qui bâtit pour l'État »** se choisit à la fondation des Travaux publics. Les lois que la cérémonie ne demande pas sont nommées au récapitulatif, avec leur usage de départ.
 
 ## Les cinq comptes du Trésor et la réserve d'un mois (25 décembre 2026, `sim_tresor.js`, valeurs dans `TRES`)
@@ -2439,3 +2439,9 @@ Cette section l'emporte sur les lignes plus anciennes qui disent autrement (comm
 - Trois activités : travaux, atelier et usines, placements ; puis frais fixes, usure, intérêts, impôt. Les bons de chantier ne comptent qu’une fois. Les comptes de sa maison d’origine se lisent à part.
 - `bookSite` dit si un achat de la bourse va à un stock de chantier (travaux) ou à l’atelier.
 - Migration 133 : l’exercice repart du jour du chargement, les années closes d’avant sont effacées.
+
+## La dotation de la Commission baisse (28 décembre 2026)
+
+- Règle de l’auteur, `endowmentRule(année)` : la base, 240 000 en 1860, perd 20 000 par an (finie en 1872). S’y ajoute une part du PIB de l’année d’avant : 20 %, 600 000 au plus. À partir de la 11e année (1870), cette part perd un point et son plafond 40 000 chaque année : 19 % et 560 000 en 1870, plus rien en 1884 (`endowmentEnd`).
+- Le choix fondateur et l’avis de la Commission multiplient toujours le tout. La page Commission montre la dotation prévue pour l’an prochain et l’année où elle s’arrête.
+- Migration 134 : la dotation de l’année en cours ne change pas, la règle joue au 1er janvier suivant.

@@ -800,9 +800,9 @@ const ROAD = {
   repairBelow: 0.95,
 };
 
-// Dotation annuelle de la commission (lot R9a ; base revue le 25 décembre 2026, décision de l'auteur) : une base de 240 000 (120 000 jusqu'à la version 20261446), tous les ans, plus 20 % du PIB de l'année civile d'avant,
-// au plus 600 000. Avant, la base disparaissait dès la deuxième année. Le multiplicateur « endowment » du choix fondateur s'applique par-dessus. À l'arrivée, la caisse reçoit 240 000 (START.treasury).
-const ENDOWMENT = { base: 240000, gdpShare: 0.20, annualCap: 600000 };
+// Dotation annuelle de la commission (lot R9a ; base revue le 25 décembre 2026, décision de l'auteur) : une base de 240 000 la première année,
+// 20 000 de moins chaque année, plus 20 % du PIB de l'année civile d'avant, 600 000 au plus. À partir de la 11e année (1870), un point de PIB et 40 000 de plafond de moins chaque année : plus rien en 1884 (règle de l'auteur, 28 décembre 2026). Le multiplicateur « endowment » du choix fondateur s'applique par-dessus. À l'arrivée, la caisse reçoit 240 000 (START.treasury).
+const ENDOWMENT = { base: 240000, baseStep: 20000, gdpShare: 0.20, annualCap: 600000, fadeFrom: 1870, shareStep: 0.01, capStep: 40000 };
 // Ancien calendrier (avant R9a) : sert aux parties d'avant et aux relevés anciens qui n'ont pas gardé leur dotation
 const ENDOWMENT_LEGACY = [
   { upToYear: 5, amount: 40000 },

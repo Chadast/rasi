@@ -69,7 +69,9 @@ function gdpOfYear(year) {
   return H.length >= WEEKS_PER_YEAR ? t : t / H.length * WEEKS_PER_YEAR;
 }
 // Dotation de base d'une année (sans le choix fondateur) : fixée au 1er janvier, d'après le PIB de l'année d'avant
-const endowmentBaseFor = (year, gdp) => Math.min(ENDOWMENT.annualCap, ENDOWMENT.base + (year <= START.year ? 0 : Math.max(0, gdp) * ENDOWMENT.gdpShare));
+function endowmentRule(year) { const E = ENDOWMENT, n = Math.max(0, year - E.fadeFrom + 1); return { base: Math.max(0, E.base - E.baseStep * (year - START.year)), share: Math.max(0, E.gdpShare - E.shareStep * n), cap: Math.max(0, E.annualCap - E.capStep * n) }; }
+const endowmentBaseFor = (year, gdp) => { const R = endowmentRule(year); return R.base + (year <= START.year ? 0 : Math.min(R.cap, Math.max(0, gdp) * R.share)); };
+const endowmentEnd = () => { let y = START.year; while (endowmentBaseFor(y, 1e12) > 0) y++; return y; }; // la première année sans dotation
 function currentEndowment() {
   const year = gameDate().getUTCFullYear();
   if (!state.endowBase || state.endowBase.year !== year) state.endowBase = { year, amount: endowmentBaseFor(year, year <= START.year ? 0 : gdpOfYear(year - 1)) };

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 27/12/2026 · La dotation de la Commission baisse d’année en année et s’arrête en 1884 : une base de 240 000 qui perd 20 000 par an, plus 20 % du PIB (600 000 au plus) ; à partir de 1870, un point de PIB et 40 000 de plafond de moins chaque année.
 - 27/12/2026 · Chaque entreprise de travaux ou d’ingénierie a sa fiche : aperçu, chantiers, atelier et équipe, comptes. Un clic sur son nom l’ouvre. Ses comptes suivent l’avancement des chantiers et séparent travaux, atelier et placements ; les anciens étaient faux, l’exercice repart d’aujourd’hui.
 - 27/12/2026 · La page « Actifs » de l’Office du logement liste tout ce qu’il a fait bâtir, fini ou en chantier : bourgs en société commune, maisons ordinaires, bois refait en briques. Son bilan et ses dettes ont leur propre page.
 - 27/12/2026 · La page de l’Office du logement ne plante plus entre l’annonce de son premier programme, en mars, et ses premiers chantiers, en août.
