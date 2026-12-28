@@ -291,6 +291,31 @@ function kpis(items) {
   return '<div class="kpis even">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
 }
 
+// Les missions de cinq ans (page du Cabinet) : la force de bâtir en tête, puis les six missions, leurs cibles et leurs chantiers (sim_quinquennat.js)
+function fiveHtml() {
+  const A = fiveAhead(), i = fiveIndex(), G = fiveGroups(), n = v => fmt(Math.round(v)), P = fiveState().past[0], held = fiveHeld().length;
+  const card = k => {
+    const m = fiveMission(k), S = fiveSecretary(k), W = G.filter(g => g.k === k), s = f => W.reduce((t, g) => t + g[f], 0), bar = v => `<i class="fvb"><i style="width:${Math.round(v * 100)}%"></i></i>`;
+    return `<section class="fv"><h4>${m.M.name}<b>${fmtP(Math.floor(m.v * 100))} %</b></h4><p class="sub">${S.name ? `${esc(S.name)}, secrétaire ${SECRETARIES[S.G].short}` : 'Suivie par le Cabinet, faute de secrétaire'}</p>`
+      + m.L.map(x => { const t = x.l.build && !x.ok && x.l.build(); return `<div class="fvl"><span>${x.l.name}</span><b class="${x.ok ? 'pos' : ''}">${x.l.say(x.now)} <small>${x.l.max ? 'au plus' : 'sur'} ${x.l.say(x.want)}</small></b>${bar(x.v)}${x.ok ? '<em class="pos">tenu</em>' : t ? `<a href="#" class="lk" data-action="prepare" data-type="${t}">Bâtir</a>` : x.l.go ? goBtn('Voir', ...x.l.go.slice(1)) : '<em></em>'}</div>`; }).join('')
+      + `<p class="fvw">${W.length ? `Chantiers : ${fmtP(s('done'))} finis, ${fmtP(s('going'))} en cours, ${fmtP(s('wait'))} en attente${s('held') ? `, <span class="warn">${fmtP(s('held'))} retenus</span>` : ''}` : 'Aucun chantier'}</p></section>`;
+  };
+  return `<h3>Missions</h3>` + (A ? finTile([['Recettes par mois', n(A.inc)], ['Fonctionnement par mois', n(A.run)], ['Reste pour bâtir', n(A.left), A.left < A.floor ? 'warn' : ''], ['Après les chantiers partis', n(A.after), A.after < A.floor ? 'warn' : ''], ['Seuil des secrétaires', n(A.floor)], ['Chantiers retenus', fmtP(held), held ? 'warn' : '']]) : '')
+    + `<p class="sub">De ${FIVE.from + i * FIVE.years} à ${fiveEnd(i)}. ${P ? `Avant : ${fmtP(Object.values(P.res).filter(v => v >= 0.9995).length)} missions tenues sur ${fmtP(Object.keys(FIVE_MISSIONS).length)}. ` : ''}Un chantier qui laisserait moins du tiers des recettes pour bâtir est retenu. Vous pouvez passer outre.</p><div class="fvs">${Object.keys(FIVE_MISSIONS).map(card).join('')}</div>`;
+}
+// Le suivi des chantiers : une ligne par bâtiment, tous ses chantiers comptés ; le détail au clic
+function fiveWorksHtml() {
+  const G = fiveGroups(), n = v => v >= 1 ? fmt(Math.round(v)) : '—', g = G.find(x => x.type === ui.fiveType), c = v => v ? fmtP(v) : '—';
+  const why = x => { const L = x.L.filter(p => p.status !== 'done' && (p.blockers || []).length && !p.working), R = {}; for (const p of L) { const t = p.fiveHold ? 'retenu par un secrétaire' : plainText(p.blockers[0]).split(/ : |, | \(/)[0]; R[t] = (R[t] || 0) + 1; } const [t] = Object.entries(R).sort((a, b) => b[1] - a[1]); return t ? `${cap1(t[0])}${t[1] > 1 ? ` (${fmtP(t[1])})` : ''}` : ''; };
+  const name = t => t === 'road' ? 'Pistes et routes' : PROJECTS[t].name, tot = f => G.reduce((t, x) => t + x[f], 0);
+  if (g) return `<h3>Suivi des chantiers</h3><p><a href="#" class="lk" data-action="five-see" data-type="${g.type}">Tous les chantiers</a></p><h4>${name(g.type)} : ${fmtP(g.L.length)}</h4>${g.held > 1 ? `<p>${button('five-over', `Passer outre pour les ${fmtP(g.held)} retenus`, `data-type="${g.type}" class="small"`)}</p>` : ''}<table class="grid even free" data-limit="14"><tr><th>Lieu</th><th>État</th><th>Reste à payer</th><th>Ensuite, par mois</th><th>Ce qui bloque</th><th></th></tr>${g.L.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done')).map(p => `<tr class="${p.status === 'done' ? 'old' : ''}"><td><a href="#" class="lk" data-action="open-project" data-id="${p.id}">${p.type === 'road' ? esc(p.name) : cityName(cellAt(p.x, p.y))}</a></td><td>${p.status === 'active' ? `${fmtP((p.progress || 0) * 100)} %${p.eta ? `, vers le ${shortDate(p.eta)}` : ''}` : statusText(p)}</td><td>${p.status === 'done' ? '—' : n(projectLeft(p))}</td><td>${n(fiveRun(p))}</td><td>${p.status === 'done' || p.working ? '' : cap1((p.blockers || [])[0] || '')}</td><td>${p.fiveHold ? button('five-over', 'Passer outre', `data-id="${p.id}" class="small"`) : ''}</td></tr>`).join('')}</table>`;
+  return `<h3>Suivi des chantiers</h3>${G.length ? `<table class="grid even free" data-limit="16"><tr><th>Programme</th><th>Mission</th><th>Finis</th><th>En cours</th><th>En attente</th><th>Retenus</th><th>Reste à payer</th><th>Ensuite, par mois</th><th>Ce qui bloque</th></tr>${G.map(x => `<tr><td><a href="#" class="lk" data-action="five-see" data-type="${x.type}">${name(x.type)}</a></td><td>${FIVE_MISSIONS[x.k].short}</td><td>${c(x.done)}</td><td>${c(x.going)}</td><td>${c(x.wait)}</td><td class="${x.held ? 'warn' : ''}">${c(x.held)}</td><td>${n(x.cost)}</td><td>${n(x.run)}</td><td>${why(x)}</td></tr>`).join('')}<tr class="tot"><td><b>En tout</b></td><td></td>${['done', 'going', 'wait', 'held'].map(f => `<td><b>${c(tot(f))}</b></td>`).join('')}<td><b>${n(tot('cost'))}</b></td><td><b>${n(tot('run'))}</b></td><td></td></tr></table>` : ''}${note(`${G.length ? '' : 'Aucun chantier depuis le début de la période. '}Les chantiers payés par l’État depuis janvier ${FIVE.from + fiveIndex() * FIVE.years}. Ceux des agences, des districts et des sociétés sont chez eux.`)}`;
+}
+// Ce qu'une commande enlève à la force de bâtir, dans la fiche de commande
+function fiveOrderHtml(type, qty, p) {
+  const A = fiveAhead(), run = fiveRun({ ...(p || {}), type }) * qty; if (!A || run < 1) return '';
+  const left = A.after - run, bad = left < A.floor && !fiveAsked().has(type); return `<p><small${bad ? ' class="warn"' : ''}>Ensuite, ${fmt(Math.round(run))} par mois pour le faire tourner. Il restera ${fmt(Math.round(left))} par mois pour bâtir${bad ? `, sous le seuil de ${fmt(Math.round(A.floor))} : ${fiveSecretary(fiveOf(type)).who} le retiendra` : ''}.</small></p>`;
+}
 // Le Mandat (page fixe du Cabinet) : le calendrier de la Commission, une demande à la fois (MANDATE, sim_commission.js), puis, en une ligne, les sièges qu'elle n'exige pas
 function urgentMissionsHtml() {
   const now = mandateNow(), M = mandateState(), letter = now && affState().open.some(a => a.key === 'mandate:' + now.id);
@@ -332,7 +357,7 @@ function governorSummary() {
     const v = viewOf('foreign').sections;
     html = SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
   }
-  return urgentMissionsHtml() + agencyCabinetHtml() + secretariesHtml() + bilansArchiveHtml() + registreHtml() + decisionsHtml() + functioningReportsHtml() + annualReportsHtml() + html;
+  return fiveHtml() + fiveWorksHtml() + urgentMissionsHtml() + agencyCabinetHtml() + secretariesHtml() + bilansArchiveHtml() + registreHtml() + decisionsHtml() + functioningReportsHtml() + annualReportsHtml() + html;
 }
 // Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
 function foundingStateHtml() {

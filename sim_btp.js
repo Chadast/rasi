@@ -344,7 +344,7 @@ function btpWeek() {
     if (!state.ateliers) ateliersInit();
     for (const a of ateliers()) if (!a.btp && !a.local) btpOpen(a);
     officeWeekWorks(); guestsWeek();
-    const Q = worksOrder().filter(p => p.status === 'queued' && !waitsRoad(p)); state.worksCells = state.worksCells || {};
+    fiveSweep(); const Q = worksOrder().filter(p => p.status === 'queued' && !p.fiveHold && !waitsRoad(p)); state.worksCells = state.worksCells || {};
     if (!state.worksCellsSet) for (const p of Q) { const R = projectRegion(p); if (!worksCells(R) && !stateOwn(p)) setCells(R, 1); }
     batchMend(); stateDirect(Q); tendersOpen(Q.filter(p => p.status === 'queued')); tendersClose();
   } else for (const p of state.projects) if (p.tender) delete p.tender;

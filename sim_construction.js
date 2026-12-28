@@ -24,7 +24,7 @@ function worksSlots() {
 }
 // Lance les chantiers en attente tant qu'il reste de la place, dans l'ordre de priorité
 function startQueued() {
-  roadsTidy();
+  roadsTidy(); fiveSweep(); // ce que le pays peut porter (sim_quinquennat.js)
   const slots = worksSlots();
   let running = worksOrder().filter(p => p.status === 'active' && !(p.hold && p.hold.kind === 'plan')).length; // suspendu jusqu'au 1er janvier : sa place se libère
   let openRoom = tresOpenRoom(); const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
@@ -32,6 +32,7 @@ function startQueued() {
     if (p.status !== 'queued') continue;
     if (waitsRoad(p)) { const r = projectById(p.waitRoad); p.blockers = [`attend sa piste (${fmtP((r.progress || 0) * 100)} %) : il démarre quand elle arrive`]; continue; }
     if (p.tender) continue; // ses offres arrivent
+    if (p.fiveHold) continue; // un secrétaire le retient
     if (worksOffice()) { if (!/^attend|^appel d’offres|^offres|terrain|tracé/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : stateOwn(p) ? 'attend l’Office de construction' : 'attend son appel d’offres']; continue; }
     if ((worksLaw() === 'entreprises' || tenderDue(p) && (cellsLiveIn(projectRegion(p)) > 0 || batchOf(p) && !state.worksCells)) && !(p.noBid > state.day)) { if (!/^appel d’offres|^offres/.test(p.blockers[0] || '')) p.blockers = [noFunds ? 'attend des fonds : le compte Investissement est vide' : worksCapLeft() <= 0 ? 'attend de l’argent : l’enveloppe des Travaux publics est vide' : cellsLiveIn(projectRegion(p)) ? 'attend une place dans une cellule de marchés publics' : 'attend une cellule de marchés publics dans sa région']; continue; } // la loi, ou plus de 5 000 : un appel d'offres ; la régie reprend ce que personne ne veut, et ce qu'aucune cellule ne peut suivre
     if (noFunds) { p.blockers = ['en file d’attente : fonds (compte Investissement vide, des chantiers suspendus attendent avant lui)']; continue; }

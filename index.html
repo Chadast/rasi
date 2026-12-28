@@ -408,6 +408,8 @@
   #bureau table.mandate { table-layout: fixed; } #bureau table.mandate th:nth-child(1) { width: 12%; } #bureau table.mandate th:nth-child(2) { width: 23%; } #bureau table.mandate th:nth-child(4) { width: 18%; } #bureau table.mandate th:nth-child(5) { width: 11.5%; } #bureau table.mandate td:first-child { white-space: nowrap; } #bureau table.mandate tr.now td { background: var(--folder); } #bureau table.mandate tr.old td, #bureau table.mandate tr.old b { color: var(--muted); font-weight: 400; }
   .bureau-body { margin-top: 6px; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 28px; }
+  .fvs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 28px; } .fv { border-top: 2px solid var(--ink); padding-top: 6px; } .fv h4 { display: flex; justify-content: space-between; margin: 0; } .fv > .sub { margin: 0 0 4px; }
+  .fvl { display: grid; grid-template-columns: 1fr 132px; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--folder-edge); font-size: 14.5px; } .fvl b { white-space: nowrap; text-align: right; } .fvl b small { color: var(--muted); font-weight: 400; } .fvl em { font-style: normal; } .fvl > :last-child { text-align: right; } .fvb { display: block; align-self: center; height: 5px; background: var(--folder-edge); } .fvb i { display: block; height: 5px; background: var(--ink); } .fvw { margin: 6px 0 0; font-size: 14px; }
   .kpis { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 6px 0 8px; }
   .kpis div { display: flex; flex-direction: column; }
   .kpis span { font: 13px var(--sans); text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
@@ -892,7 +894,7 @@
     <div class="sv-files"><span>Fichiers :</span> <button id="export" title="Garder la partie en cours dans un fichier">Exporter la partie</button> <button id="import">Importer une partie</button> <button id="choices" title="Tous vos choix, avec l’état du pays à chaque choix (CSV, pour un tableur)">Journal des choix</button></div></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261519';
+    const VERSION = '20261520';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -949,7 +951,7 @@
       'sim_session.js', 'sim_bilan.js', 'sim_propos.js',
       'sim_programmes.js',
       'sim_financeurs.js', 'sim_chaines.js', 'sim_btp.js', 'sim_locales.js', 'sim_groupes.js', 'sim_incitations.js', 'sim_eaux.js', 'sim_fleuve.js',
-      'sim_council.js', 'sim_commission.js',
+      'sim_council.js', 'sim_commission.js', 'sim_quinquennat.js',
       'sim_cloud.js',
       'ui_clock_view.js',
       'ui_dialogs.js',

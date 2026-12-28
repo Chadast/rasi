@@ -2520,3 +2520,10 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - `SND_FIRST` : les vivres et les outils passent d’abord et peuvent prendre toute la caisse. Toute autre commande prend au plus le tiers de la caisse.
 - Quand la couverture des familles est sous 97 %, le manque de vivres s’importe sans attendre les 8 semaines.
 - Soldes : un bien soldé perd jusqu’à 5 % par semaine et descend jusqu’à 30 % sous son coût (`DISTRIBUTION.clearanceDiscount`) ; les vivres et les outils, jamais sous leur coût. Un solde dure jusqu’à ce que le stock retombe à trois mois de ventes.
+
+## Missions de cinq ans et force de bâtir (28 décembre 2026, `sim_quinquennat.js`, valeurs `FIVE`)
+
+- Six missions par période de cinq ans depuis 1860 : administration, économie, logement, défense, santé et école, ouverture. Chacune a des lignes mesurées (`now`, `want`) et le secrétaire de son groupe ; à la fin, la période s’inscrit au journal.
+- Force de bâtir, par mois, sur un trimestre : recettes propres et dotation, moins le fonctionnement. `fiveRun` : ce qu’un bâtiment coûtera chaque mois au Trésor une fois ouvert.
+- `fiveSweep`, avant chaque départ de la file : un chantier payé par l’État est retenu s’il laisserait moins du tiers des recettes pour bâtir, ou si les chantiers ouverts dépassent l’argent des Travaux publics plus un an de cette force. Ce que la Commission demande et ce que le Gouverneur force (`p.over`) passent. Rien n’est retenu les deux premiers mois.
+- Une mission ne commande rien et ne donne pas de récompense.

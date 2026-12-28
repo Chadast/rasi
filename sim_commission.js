@@ -187,7 +187,7 @@ function tutorAsks() {
 function tutorDay() {
   const T = tutorState(), d = gameDate(), y = d.getUTCFullYear();
   if (d.getUTCDate() === 1) tutorAsks();
-  if (state.day % 7 === 0) mandateWeek();
+  if (state.day % 7 === 0) { mandateWeek(); fiveWeek(); }
   if (y < TUTOR.first) return;
   if (state.day === tutorDate(TUTOR.due) && T.sent !== y) { T.sent = y; T.report = {}; tutorFact('diplomacy', -TUTOR.unsigned, 'Le rapport de l’année est arrivé sans votre signature.'); addLog('Commission : le Cabinet envoie le rapport annuel sans la signature du Gouverneur.'); }
   if (state.day === tutorDate(TUTOR.meet) && T.skip !== y && !(T.opinions[0] && T.opinions[0].year === y)) tutorMeeting();
