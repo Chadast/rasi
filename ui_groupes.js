@@ -12,7 +12,7 @@ function tenderStep(p) {
   if (ministryPaused(p.ministry)) return ['1', 'Son ministère est en pause', true, ''];
   if (state.fundsShort || heldProjects('treasury').length) return ['1', 'Le compte Investissement est vide', true, goBtn('Le Trésor', 'finance', 'Comptes du Trésor')];
   if (stateOwn(p)) return worksOffice() ? ['1', cap1(p.blockers[0] || 'attend l’Office de construction'), /technicien|avancer|fonds/.test(p.blockers[0] || ''), goBtn('L’Office', 'works', 'Office de construction')] : ['1', `Sous ${fmt(BTP.from)} : les Travaux publics le bâtissent à leur tour`, false, ''];
-  if (worksCapLeft() <= 0) return ['1', 'Le plafond des travaux de ce mois est atteint', true, ''];
+  if (worksCapLeft() <= 0) return ['1', 'L’enveloppe des Travaux publics est vide', true, goBtn('Comptes du Trésor', 'finance', 'Comptes du Trésor')];
   if (!worksCells(R)) return ['1', 'Aucune cellule dans cette région', true, plus];
   if (!cellsLiveIn(R)) return ['1', 'La cellule n’a pas de technicien', true, ''];
   if (cellRoom(R) < 1) return ['1', `La cellule suit déjà ${fmt(cellLoad(R))} marchés`, true, plus];

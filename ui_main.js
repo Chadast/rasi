@@ -22,7 +22,6 @@ function setupUi() {
   document.getElementById('foundingDialog')?.addEventListener('cancel', e => e.preventDefault()); // la cérémonie va jusqu'au bout
   // Objectifs annuels : l'écran va jusqu'à la validation ; la cible d'un objectif se change dans sa case
   document.getElementById('planDialog')?.addEventListener('cancel', e => e.preventDefault());
-  document.getElementById('capDialog')?.addEventListener('input', e => { if (e.target.dataset.capRange) document.getElementById('capOut').textContent = fmt(Number(e.target.value)); }); // la limite se lit pendant qu'on la règle
   document.getElementById('planDialog')?.addEventListener('change', e => {
     if (e.target.dataset.pick) { sessionSet(e.target.dataset.pick, 'pick', e.target.checked ? 1 : 0); refreshPlanDialog(); return; }
     if (e.target.dataset.planDgrant) { planSetDistrictGrant(Number(e.target.dataset.planDgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
@@ -109,7 +108,7 @@ function setupUi() {
       const X = visiwaniShare(e.target.dataset.field, Number(e.target.value)), box = e.target.closest('.slides'), put = (f, v) => { const r = box.querySelector(`[data-field="${f}"]`); r.value = v; r.nextElementSibling.textContent = fmtP(v); }, left = X.max - X.n - X.q * IMMIGRATION.visiwani.qualPlaces, say = box.parentElement.querySelector('.slide-left') || drawer.querySelector('.slide-left');
       put('quotaPerYear', X.n); put('qualPerYear', X.q); if (say) say.textContent = left > 0 ? `Il en reste ${fmtP(left)}.` : 'Tout est pris.';
     }
-    if (e.target.type === 'range' && e.target.dataset.tres) { const L = [...drawer.querySelectorAll('input[data-tres]')], t = L.reduce((s, x) => s + Number(x.value), 0) || 1; for (const x of L) x.nextElementSibling.textContent = `${fmtP(Number(x.value) / t * 100)} %`; } // les parts du Trésor se lisent ensemble
+    if (e.target.type === 'range' && e.target.dataset.tres) { const L = [...drawer.querySelectorAll('input[data-tres]')], t = L.reduce((s, x) => s + Number(x.value), 0) || 1; for (const x of L) (x.parentElement.querySelector('b') || x).textContent = `${fmtP(Number(x.value) / t * 100)} %`; } // les parts du Trésor se lisent ensemble
   });
   drawer.addEventListener('change', e => {
     if ('bilanYear' in e.target.dataset) { ui.bilY = e.target.value; render(); return; }

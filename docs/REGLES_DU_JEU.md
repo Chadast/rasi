@@ -2489,3 +2489,12 @@ Au parapheur, un vœu, une lettre ou un avis du conseil montre d'abord la loi : 
 ## Le livre de caisse des agences (28 décembre 2026)
 
 L'Office du logement, les agences de programme, l'Agence du fleuve et les compagnies des eaux tiennent le même livre de caisse que les entreprises (`bookHolders`, `txn`, `cashBookHtml`). Natures ajoutées : versé par le Trésor (`fund`), rendu au Trésor (`fundback`), payé par les familles (`families`), argent des associés (`mates`), personnel de ses bâtiments (`staffed`), prêté aux entreprises et rendu (`lent`, `lentback`). Le relevé commence à la mise à jour : les mois d'avant n'ont pas été inscrits. L'Épargne populaire et la réserve stratégique n'en ont pas : l'une a son compte de résultat, l'autre dépense sur le Trésor.
+
+## Les enveloppes du compte Investissement (28 décembre 2026)
+
+Remplace les plafonds annuels (Travaux publics, entreprises, recherche, réserve). Un seul verrou, l'argent (`ENV`, `envRoom`, `envFill`, `envClose`, `sim_tresor.js`). Sept enveloppes dans l'Investissement : Travaux publics, Programmes et agences, Entreprises de l'État (pertes et agrandissements), Acquisitions, Recherche, Réserve stratégique, Équipement des districts ; le reste est « Non affecté » et paie les achats décidés au coup par coup.
+- Le vote dit ce que chacune reçoit ; l'argent y entre chaque semaine, à proportion de ce qui leur manque, et la réserve pour imprévus du budget reste à part. Le 1er janvier, le reste redevient commun. Avant le premier budget voté, tout est commun.
+- Une dépense au-delà de son enveloppe est prise à ce qui n'est à aucune ; une enveloppe vide arrête ses chantiers, sa recherche ou ses achats, et la fiche le dit.
+- Un programme signé en cours d'année est dû en entier : son enveloppe le reçoit.
+- Un virement du joueur (`tresMove`) marche tout de suite et reste : vers une enveloppe, il s'ajoute au voté ; vers un compte courant, le partage des recettes et la fin du mois en tiennent compte (`T.keep`).
+- Libre = en caisse + reste à recevoir du budget − engagé. Les pertes payées à une entreprise publique sortent de l'enveloppe des entreprises, plus de l'imprévu.

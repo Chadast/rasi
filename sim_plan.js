@@ -436,7 +436,7 @@ function projectLeft(p) {
 // une place aux Travaux publics. Ce qui ne tient pas passe à l'année suivante (carry).
 function carryOver() {
   const end = Date.UTC(planYearNow(), 11, 31), weeks = Math.max(0, (end - gameDate().getTime()) / (7 * 86400000));
-  let capLeft = Math.max(0, worksCapLeft()), running = 0;
+  let capLeft = Math.max(0, budgetLeft('works')), running = 0;
   const slots = worksSlots().n, out = [];
   for (const p of worksOrder()) {
     const left = projectLeft(p), plan = projectPlan(p);
@@ -678,7 +678,7 @@ function offProgramImpact(cost) {
   const list = [];
   let capLeft;
   if (P && P.launched) {
-    capLeft = Math.max(0, worksCapLeft());
+    capLeft = Math.max(0, budgetLeft('works'));
     for (const p of worksOrder()) list.push({ name: p.name, cost: projectLeft(p), prog: p.status === 'queued' && (p.planYear === y || p.carriedTo === y) });
   } else {
     capLeft = N.cap;

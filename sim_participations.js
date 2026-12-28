@@ -125,7 +125,7 @@ function moveDue(ids, to) {
   const F = ids.map(facilityById).filter(f => f && !f.firm && !f.ruin && entKeyOf(f) !== to);
   return [...new Set(F.map(entKeyOf))].reduce((s, k) => s + sitesValue(k, F.filter(f => entKeyOf(f) === k)) * outShare(state.enterprises[k]), 0);
 }
-const roomNow = () => Math.max(0, spendableCapital() - (state.pendingCapital || 0));
+const roomNow = () => Math.max(0, spendableCapital());
 const moveRefusal = (ids, to) => { const d = moveDue(ids, to); return d > roomNow() ? `Il faut payer ${fmt(Math.round(d))} aux actionnaires de ces sites, et le Trésor ne le peut pas.` : null; };
 // Le Trésor paie les actionnaires d'une société, chacun selon ses actions
 function payHolders(e, v) { if (!(v > 0.5)) return; shareOut(e, v / outShare(e), false); state.pendingCapital += v; }
@@ -234,8 +234,8 @@ function restrMeasures(t, D = restrDiag(t)) {
   if (D.bad.length) { const G = D.bad.filter(x => !(siteGood(x.f) === 'food' && state.hh && state.hh.coverage < 0.95)), men = G.reduce((a, x) => a + Object.values(x.f.workers).reduce((s, n) => s + n, 0), 0);
     if (G.length) out.push({ id: 'close', on: G.length < D.S.length, gain: G.reduce((a, x) => a + (x.r.cost - x.r.amort - x.r.made), 0), cost: G.length * DEMOLITION.cost, label: `Fermer ${G.length > 1 ? `les ${fmt(G.length)} mauvais sites` : 'le mauvais site'}`, text: `${G.slice(0, 3).map(x => facilityName(x.f)).join(', ')}${G.length > 3 ? '…' : ''}. ${fmtP(men)} ouvriers à recaser.`, say: G.length === D.S.length ? `Alors il ne reste rien de ${name}.` : 'Ils ne couvrent même pas leur paie. Les bons sites payent pour eux.', run: () => { let err = null; for (const x of G) err = demolishBuilding('site', x.f.id) || err; return err; } }); }
   { const z = officeTakes(t)[0]; if (z) out.push({ id: 'office', on: false, gain: z.loss, label: `Céder à l’Office de construction : ${fmt(z.ids.length)} site${z.ids.length > 1 ? 's' : ''}`, text: `L’Office use de ${GOODS[z.g].name.toLowerCase()} et la paie au marché : il l’aurait à prix coûtant, et ces sites un client sûr.`, say: 'Nous perdons un métier, il gagne un fournisseur.', run: () => officeTake(z) }); }
-  { const v = Math.min(Math.round(e.lossCash || 0), entLinked(t, 'opex') ? Math.max(0, entCapLeft()) : 0);
-    if (v >= 50) out.push({ id: 'aid', on: false, gain: null, cost: v, label: `Payer ses pertes : ${fmt(v)}`, text: `Pris sur le budget voté pour les entreprises publiques. Cela ne corrige rien, cela donne du temps.${isMixed(e) ? ' L’État reçoit des actions neuves.' : ''}`, say: 'Sans autre mesure, je reviendrai vous voir dans six mois.', run: () => { if (v > spendableCapital()) return NO_CAPITAL; stateBrings(t, v); e.cash += v; e.subsidies = (e.subsidies || 0) + v; state.pendingSubsidies += v; noteEntCap(t, 'subsidy', v); return null; } }); }
+  { const v = Math.min(Math.round(e.lossCash || 0), entLinked(t, 'opex') ? Math.max(0, envRoom('ent', true)) : 0);
+    if (v >= 50) out.push({ id: 'aid', on: false, gain: null, cost: v, label: `Payer ses pertes : ${fmt(v)}`, text: `Pris sur le budget voté pour les entreprises publiques. Cela ne corrige rien, cela donne du temps.${isMixed(e) ? ' L’État reçoit des actions neuves.' : ''}`, say: 'Sans autre mesure, je reviendrai vous voir dans six mois.', run: () => { if (v > envRoom('ent', true)) return NO_CAPITAL; stateBrings(t, v); e.cash += v; e.subsidies = (e.subsidies || 0) + v; state.pendingSubsidies += v; noteEntCap(t, 'subsidy', v); state.tres.ws = (state.tres.ws || 0) + v; return null; } }); }
   return out;
 }
 function runRestr(t, ids) {

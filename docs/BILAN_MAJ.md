@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · Comptes du Trésor refaits : pour chaque compte et chaque enveloppe de l’Investissement, ce qui est voté, reçu, payé, engagé projet par projet, et ce qui reste libre. Les plafonds annuels disparaissent : seul l’argent d’une enveloppe l’arrête, et un virement marche tout de suite et reste.
 - 28/12/2026 · L’Office du logement, chaque programme, l’Agence du fleuve et les compagnies des eaux ont leur page « Flux financiers » : la même pyramide que les entreprises, mois par mois, avec chaque opération.
 - 28/12/2026 · Les pièces du conseil nomment la loi en question : article par article, ce qu’elle dit aujourd’hui et ce qui est demandé, avec un bouton « Lire la loi ».
 - 28/12/2026 · La rénovation des bourgs n'a plus de plafond : elle va aussi loin que l'argent levable et ce que les familles peuvent rembourser, une fois les sans-logis servis ; le programme de l'Office a un seul financement, maisons neuves et rénovation ensemble.

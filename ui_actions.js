@@ -156,7 +156,7 @@ function onAction(btn, ev) {
     case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1, btn.dataset.action === 'prio-up' && !!ev && (ev.shiftKey || ev.ctrlKey)); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
-    case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
+    case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); break; }
     // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
     case 'fin-per': ui.finPer = btn.dataset.k; break;
     case 'tres-move': { const v = id => document.getElementById(id).value, e = tresMove(v('tresFrom'), v('tresTo'), Number(String(v('tresSum')).replace(/\s/g, '')) || 0); toast(e || 'Virement fait'); break; }
@@ -167,11 +167,6 @@ function onAction(btn, ev) {
     case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'bookLong', 'firmTab', 'yearSee', 'caseSee', 'defNote', 'planT', 'planHow', 'holdSee', 'callSee', 'founderSee', 'votesSee', 'stakeSee', 'famT', 'prodGood', 'prodTab', 'pvTab', 'pvType', 'needK', 'tbYear', 'tbDir', 'tbGood'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'book-pick': ui.bookMonth = btn.dataset.m; ui.bookKind = btn.dataset.k; break;
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
-    case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
-    case 'cap-open': openCapDialog(btn.dataset.k); return;
-    case 'cap-close': document.getElementById('capDialog').close(); return;
-    case 'cap-set': { const k = btn.dataset.k, v = Number(document.getElementById('capRange').value), err = setBudgetLimit(k, v); toast(err || `Limite : ${fmt(Math.round(budgetLimit(k)))}`); if (!err) { recordChoice('Finances', `limite, ${BUDGET_LINES[k].name.toLowerCase()}`, fmt(Math.round(budgetLimit(k)))); document.getElementById('capDialog').close(); } break; }
-    case 'cap-more': { const v = Math.round(Number(document.getElementById('capMore').value) || 0); if (!(v >= 100)) { toast('Demandez au moins 100.'); return; } state.moreAsk = { k: btn.dataset.k, amount: v, day: state.day }; affairsWeek(); document.getElementById('capDialog').close(); paraOpen(); { const p = parapheurQueue().find(x => x.key && String(x.key).includes('extra:') && String(x.key).endsWith(btn.dataset.k)); if (p) { ui.paraKey = p.key; render(); } } return; }
     case 'min-pause': { const m = btn.dataset.id, err = pauseMinistry(m); toast(err || `${bureauName(m)} : un mois de pause`); if (!err) recordChoice('Finances', `pause, ministère ${duMinistere(m)}`, 'investissements arrêtés un mois'); break; }
     case 'min-resume': resumeMinistry(btn.dataset.id); toast(`${bureauName(btn.dataset.id)} : les chantiers reprennent`); break;
     case 'road-work': toast(startRoadWork(id, btn.dataset.work) || 'Travaux commandés'); break; // inventaire des voies (ui_secretariats.js)

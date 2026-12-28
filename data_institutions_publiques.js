@@ -1162,7 +1162,6 @@ const OBJECTIVES = {
 // comme un dossier. Une partie est le titre d'une section de la vue du ministère, « ministère:titre » (la section d'un autre ministère), ou « @… » :
 // @kpis, @dossiers, @totals, @opex, @capex, @reforms, ou @fn:nom[:argument] (SEC_FN, ui_secretariats.js). Une direction à une seule page garde
 // le nom de la direction. Une page n'est jamais découpée en plusieurs : pour en ajouter une, l'écrire ici (ui_bureaux.js, secretariatPage, la montre).
-// « Plafonds annuels » est ENT_CAP_PAGE (sim_finance.js) : les liens du jeu l'écrivent par cette constante.
 const MINISTRY_HEAD = ['@kpis', '@dossiers', '@totals'];
 // Une branche : ses sites et pourquoi ils s'arrêtent, ce qu'il manque au pays, de quoi bâtir (ui_filieres.js) ; l'Agriculture a une page propre à chaque branche
 const directionEntry = (m, d) => [d.name, [[d.name, [{ agroforestry: '@fn:forestPage', farms: '@fn:farmPage', livestock: '@fn:ranchPage', fisheries: '@fn:fishPage' }[d.id] || '@fn:branchPage:' + m + ':' + d.id]]]];
@@ -1170,10 +1169,10 @@ const BRANCH_HEAD = ['@fn:branchHead', '@fn:askList', '@fn:branchSummary'];
 const MINISTRIES = {
   finance: [
     ['Secrétariat général', [['Résumé', ['@fn:finRecs', '@dossiers', '@fn:treasuryDefault', '@fn:finSummary']]]],
-    ['Comptes du Trésor', [['Les cinq comptes', ['@fn:tresPage']]]],
+    ['Comptes du Trésor', [['Comptes', ['@fn:tresPage']]]],
     ['Trésorerie', [['Trésorerie', ['@fn:finTreasury']]]],
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
-    ['Budget', [['Année exécutée', ['@fn:finYear']], ['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
+    ['Budget', [['Année exécutée', ['@fn:finYear']], ['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']]]],
     ['Dette', [['Dette', ['@fn:finDebt']], ['Levées internationales', ['@fn:intlLevies']]]],
     ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Ordre des placements', ['@fn:poolRanks']], ['Compte de résultat', ['@fn:poolResult']], ['Obligations', ['@fn:poolBondsPage']], ['Crédits', ['@fn:poolCredits']], ['Participations', ['@fn:poolStakes']], ['Appel à projets', ['@fn:poolCall']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],

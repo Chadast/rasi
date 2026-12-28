@@ -664,7 +664,7 @@ function unlockExpansionSlot(t, s) {
   const real = tenderCost(p);
   if (real > s.cost + 0.5) {
     const over = real - s.cost;
-    if (entLinked(t, 'capex') && over <= spendableCapital() && over <= entCapexLeft()) { stateBrings(t, over); ent.cash += over; txn(ent, 'recap', over, '', 0, 'Trésor'); ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
+    if (entLinked(t, 'capex') && over <= entCapexLeft()) { stateBrings(t, over); ent.cash += over; txn(ent, 'recap', over, '', 0, 'Trésor'); ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
     else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor)' : over > entCapexLeft() ? ' (budget des agrandissements dépensé)' : ''}.`);
   }
   s.status = 'launched'; s.projectId = p.id; s.realCost = real;
@@ -693,7 +693,7 @@ function entOwnStep(t, f) {
   const ent = enterpriseFor(t), cost = specCost(g.spec) > BTP.from && worksOpen() ? buildCost(specCost(g.spec)) : specCost(g.spec);
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
   const free = Math.max(0, ent.cash - entSafetyReserve(t) - locked);
-  const room = () => entLinked(t, 'capex') ? Math.min(spendableCapital() - state.pendingCapital, entCapexLeft()) : 0;
+  const room = () => entLinked(t, 'capex') ? entCapexLeft() : 0;
   const need = Math.max(0, cost - free);
   if (need > room() + 1e-9) {
     f.targetWhy = `la caisse de l’entreprise ne suffit pas (${fmt(free)} au-delà de sa réserve, pour ${fmt(cost)}) et le Trésor ne peut pas apporter les ${fmt(need)} qui manquent${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor : elle s’agrandit sur sa seule caisse)' : need > entCapexLeft() ? ' (budget des agrandissements dépensé)' : ' (Trésor insuffisant)'}`;
@@ -862,7 +862,7 @@ function recapitalizeEnt(t, loan = false) {
   const e = t === 'snt' ? state.snt : state.enterprises[t];
   if (!e) return 'Entreprise introuvable.';
   const v = ENT_RECAP;
-  if (v > spendableCapital()) return NO_CAPITAL;
+  if (v > envRoom('ent', true)) return NO_CAPITAL;
   if (loan) { e.cash += v; txn(e, 'advance', v, '', 0, 'Trésor'); e.advance = (e.advance || 0) + v; state.pendingAdvances = (state.pendingAdvances || 0) + v; addLog(`Le Trésor prête ${fmt(v)} : ${ENTERPRISES[t].name}. Elle le rend dès que sa caisse le permet.`); return null; }
   stateBrings(t, v);
   e.cash += v; txn(e, 'recap', v, '', 0, 'Trésor'); e.capital = (e.capital || 0) + v; state.pendingCapital += v; plAdd(e, 'recap', v); // décision du joueur : hors du robinet annuel, qui reste aux avances

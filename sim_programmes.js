@@ -243,7 +243,7 @@ function progBirth(k, m, half) { // half : la moitié des ouvrages (sim_propos.j
 // Sous la barre : le ministère commande les mêmes ouvrages, sans agence
 function progSmall(k, m, half, year) { // year : prévalidé au programme de l'année
   const D = progDraft(k, m); let n = 0, why = ''; if (!D) return 'Ce chantier n’a plus d’objet.';
-  for (const it of (half ? halfOf(D.R) : D.R).flatMap(R => R.items)) { if (it.t !== 'p' && it.t !== 'road') continue; const p = createProject(it.type || 'road'); if (year) p.planYear = year; Object.assign(p, it.t === 'p' ? { x: it.x, y: it.y } : { from: it.from, dest: it.dest, paved: !!it.paved, x: it.from.x, y: it.from.y }); if (it.t === 'road') planRoad(p); const dd = it.t === 'p' && DISTRICT_ONLY.includes(it.type) && districtOf(cellAt(it.x, it.y)); let paid = 0; if (dd) { paid = Math.round(tenderCost(p) * DISTRICT.safetyMargin); if (paid > spendableCapital() - (state.pendingCapital || 0)) { why = NO_CAPITAL; state.projects = state.projects.filter(x => x !== p); continue; } p.district = dd.id; } /* sur un territoire de district, c'est lui qui bâtit, avec l'argent de l'État */ const e = launchProject(p); if (dd && !e) { dd.cash += paid; districtBook(dd, 'grants', paid); state.pendingCapital += paid; } if (e) { why = e; state.projects = state.projects.filter(x => x !== p); } else n++; }
+  for (const it of (half ? halfOf(D.R) : D.R).flatMap(R => R.items)) { if (it.t !== 'p' && it.t !== 'road') continue; const p = createProject(it.type || 'road'); if (year) p.planYear = year; Object.assign(p, it.t === 'p' ? { x: it.x, y: it.y } : { from: it.from, dest: it.dest, paved: !!it.paved, x: it.from.x, y: it.from.y }); if (it.t === 'road') planRoad(p); const dd = it.t === 'p' && DISTRICT_ONLY.includes(it.type) && districtOf(cellAt(it.x, it.y)); let paid = 0; if (dd) { paid = Math.round(tenderCost(p) * DISTRICT.safetyMargin); if (paid > spendableCapital('prog')) { why = NO_CAPITAL; state.projects = state.projects.filter(x => x !== p); continue; } p.district = dd.id; } /* sur un territoire de district, c'est lui qui bâtit, avec l'argent de l'État */ const e = launchProject(p); if (dd && !e) { dd.cash += paid; districtBook(dd, 'grants', paid); state.pendingCapital += paid; envSpend('prog', paid, true); } if (e) { why = e; state.projects = state.projects.filter(x => x !== p); } else n++; }
   if (n) { (state.progDay = state.progDay || {})[k] = state.day + 365; progMemo.k = ''; } return n ? null : why || 'Aucun chantier n’a pu partir.';
 }
 // Un round dont les ouvrages dépendent du précédent (la mine, une fois le gisement trouvé)
@@ -380,7 +380,7 @@ function agenciesWeek() {
 }
 // La caisse : la part de l'État quand le Trésor le peut, les levées, les crédits qui rentrent, le partenaire, les salaires des services ouverts
 function agencyMoney(a) {
-  if (a.due > 0) { const v = Math.min(a.due, Math.max(0, spendableCapital() - (state.pendingCapital || 0))); if (v > 0.5) { a.due -= v; a.cash += v; txn(a, 'fund', v, '', 0, 'Trésor'); a.in.budget = (a.in.budget || 0) + v; state.pendingCapital += v; const y = gameDate().getUTCFullYear(); state.progPaid = { y, v: (state.progPaid && state.progPaid.y === y ? state.progPaid.v : 0) + v }; } }
+  if (a.due > 0) { const v = Math.min(a.due, Math.max(0, spendableCapital('prog'))); if (v > 0.5) { a.due -= v; a.cash += v; txn(a, 'fund', v, '', 0, 'Trésor'); a.in.budget = (a.in.budget || 0) + v; state.pendingCapital += v; envSpend('prog', v, true); const y = gameDate().getUTCFullYear(); state.progPaid = { y, v: (state.progPaid && state.progPaid.y === y ? state.progPaid.v : 0) + v }; } }
   const use = 'agency:' + a.id; for (const L of state.levies || []) if (L.use === use && L.status === 'closed' && !L.settled) { L.settled = true; const s = L.amount - (L.got || 0); if (s > L.amount * 0.05 && a.status === 'works') { a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] = (a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] || 0) + s; a.levyWait = state.day + 90; if ((a.short = (a.short || 0) + 1) >= 3) { a.due += s; a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] -= s; a.short = 0; addLog(`${a.name} : trois levées incomplètes, l’État reprend les ${fmt(Math.round(s))} qui manquent.`); } } }
   if (!levyOpen(use) && !(a.levyWait > state.day)) for (const k of ['levy', 'intl']) { const v = Math.min((a.toLevy || {})[k] || 0, levyRoom()); if (v >= 1000) { launchLevy(v, PROG.mount.years, use, { kind: k === 'intl' ? 'intl' : 'local' }); a.toLevy[k] -= v; break; } }
   const monthly = Math.floor(state.day / 30.44) !== Math.floor((state.day - 7) / 30.44); if (!monthly) return;
@@ -622,8 +622,8 @@ const planState = P => Math.max(0, Math.round(P.gap - planLots(P) * PROG.plan.mi
 const planDue = P => P.size * calShare(P.cal);
 // Chaque mois, l'État verse sa part au rythme du calendrier ; ce que le Trésor n'a pas pu verser passe au mois suivant
 function planPublic(o) {
-  const P = o.plan; if (!P || P.status !== 'run' || !(P.state > P.got.state + 1)) return; const v = Math.min(P.state * calShare(P.cal) - P.got.state, Math.max(0, spendableCapital() - (state.pendingCapital || 0))); if (v < 1) return;
-  o.cash += v; txn(o, 'fund', v, '', 0, 'Trésor'); o.in.budget = (o.in.budget || 0) + v; P.got.state += v; state.pendingCapital += v;
+  const P = o.plan; if (!P || P.status !== 'run' || !(P.state > P.got.state + 1)) return; const v = Math.min(P.state * calShare(P.cal) - P.got.state, Math.max(0, spendableCapital('prog'))); if (v < 1) return;
+  o.cash += v; txn(o, 'fund', v, '', 0, 'Trésor'); o.in.budget = (o.in.budget || 0) + v; P.got.state += v; state.pendingCapital += v; envSpend('prog', v, true);
 }
 // Un programme signé avant le calendrier (26 décembre 2026) : il court de ce mois à février
 function planOld(o) { const P = o.plan; if (!P || P.cal || P.status !== 'run') return; const n = Math.max(1, 12 - (ymOf() - PATRONS.ep.callMonth) % 12); P.state = P.got.state; P.solo = false; const lots = planLots(P); P.e = lots > 0 ? clamp((P.gap || 0) / lots, PROG.plan.min, PROG.plan.max) : 0; P.jv = Math.max(P.got.jv, Math.round(P.e * lots)); P.cal = { from: ymOf() - (12 - n), n: 12, spent0: o.spent || 0, log: [] }; }
@@ -782,8 +782,8 @@ function officeWeek(o) {
 
 // L'office bâtit où l'on veut (24 décembre 2026) : sur sa caisse, et le Trésor peut la garnir ; ses maisons se rendent chaque mois, l'argent resservira
 function officeFund(v) {
-  if (!(v > 0)) return 'Une somme, d’abord.'; if (!housingOffice()) return officeOpens() ? `L’Office ouvre en mars ${officeOpens()}.` : 'L’Office n’est pas encore ouvert.'; if (v > spendableCapital()) return NO_CAPITAL;
-  const o = housingOffice(true); o.cash += v; txn(o, 'fund', v, '', 0, 'Trésor'); o.in.budget = (o.in.budget || 0) + v; state.pendingCapital += v; addLog(`Le Trésor verse ${fmt(v)} à l’office du logement.`); return null;
+  if (!(v > 0)) return 'Une somme, d’abord.'; if (!housingOffice()) return officeOpens() ? `L’Office ouvre en mars ${officeOpens()}.` : 'L’Office n’est pas encore ouvert.'; if (v > envRoom('prog', true)) return NO_CAPITAL;
+  const o = housingOffice(true); o.cash += v; txn(o, 'fund', v, '', 0, 'Trésor'); o.in.budget = (o.in.budget || 0) + v; state.pendingCapital += v; envSpend('prog', v, true); addLog(`Le Trésor verse ${fmt(v)} à l’office du logement.`); return null;
 }
 function officeBuild(x, y) {
   const o = housingOffice(), c = cellAt(x, y); if (!o) return 'L’office n’existe pas encore : garnissez d’abord sa caisse.'; if (!officeSpots().includes(c)) return 'Plus assez de lots sur cette case.';

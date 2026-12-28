@@ -108,9 +108,9 @@ const cartsInService = w => w ? Math.floor((w.carts || 0) + 1e-9) : warehouses()
 // une dépense en capital (chantier, matériaux, prospection, dossier d'équipement, recapitalisation) ne se finance que par
 // la trésorerie : ce que les recettes, les levées et les prêts étrangers y ont mis. Pas de court pour du long.
 const spendable = () => { const T = tresSync(); return state.treasury - T.reserve - Math.max(0, T.B.imprevu) - state.pendingImports - state.pendingOther + shortRoom(); }; // ni la réserve d'un mois, ni l'imprévu (sim_tresor.js)
-const spendableCapital = () => Math.min(tresCash('invest'), state.treasury) - state.pendingImports - state.pendingOther - (state.heldWorks || 0); // le compte Investissement, et lui seul ; l'épargne commune ne paie plus un chantier toute seule : il faut une levée (sim_epargne.js)
+const spendableCapital = k => envRoom(k); // le compte Investissement, et lui seul, par enveloppe (28 décembre 2026, sim_tresor.js) ; sans nom : ce qui n'est à aucune enveloppe ; l'épargne commune ne paie plus un chantier toute seule : il faut une levée (sim_epargne.js)
 const NO_MONEY = 'Trésorerie et crédit épuisés : l’épargne privée ne peut plus rien prêter.';
-const NO_CAPITAL = 'Dépense en capital impossible : le compte Investissement du Trésor ne suffit pas. Il faut un virement d’un autre compte, une levée ou un prêt d’un pays (mission « crédit »).';
+const NO_CAPITAL = 'Dépense en capital impossible : ce qui n’est à aucune enveloppe de l’Investissement ne suffit pas. Il faut un virement (Finances, Comptes du Trésor), une levée ou un prêt d’un pays.';
 const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
 
 // Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors dépenses ponctuelles
@@ -222,7 +222,7 @@ function holdForFunds() {
   } else resumeHeldProjects('treasury', Math.min(resumeFunds(), worksCapLeft())); // dans la limite des fonds et du plafond des Travaux publics
 }
 // Fonds disponibles pour reprendre des chantiers : le compte Investissement, moins ce qui reste dû
-const resumeFunds = () => spendableCapital() - (state.pendingCapital || 0) - (state.arrears || 0) - (state.penaltiesDue || 0);
+const resumeFunds = () => spendableCapital('works') - (state.arrears || 0) - (state.penaltiesDue || 0);
 
 // ---------- Chantiers suspendus faute de fonds (correctifs avant la v3, lot 2) ----------
 // Un chantier suspendu garde sa place dans la liste et son avancement, ne prend ni ouvriers, ni salaires, ni vivres,
@@ -277,15 +277,10 @@ function worksCapState() {
 // Le plafond de l'année selon le mode. Modes relatifs : fixés pour l'année sur l'année close (dépenses publiques ou PIB) ;
 // la première année, faute d'année close, ils suivent les 12 derniers mois (annualisés), et la valeur absolue avant 4 semaines
 function worksCapAmount() {
-  const v = votedLimit('works'); if (v !== null) return v; // le montant voté pour les chantiers, ou moins si le Gouverneur a freiné (sim_session.js)
-  const c = worksCapCfg(), b = worksCapState().base;
-  if (c.mode === 'absolute') return c.absolute;
-  if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
-  if (state.history.filter(r => r.gdp !== undefined).length < WORKS_CAP.minStatWeeks) return c.absolute;
-  return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
+  const v = votedLimit('works'); return v !== null ? v + envAdd('works') : worksCapState().spent + Math.max(0, envRoom('works')); // plus de plafond à côté de l'argent (28 décembre 2026) ; le montant voté pour les chantiers, ou moins si le Gouverneur a freiné (sim_session.js)
 }
-const worksCapLeft = () => { const W = worksCapState(); return (W.cap || worksCapAmount()) - W.spent; };
-const noteWorksSpend = (v, m) => { if (v > 0) { worksCapState().spent += v; if (m) noteMinistry(m, 'capex', v); } };
+const worksCapLeft = () => envRoom('works'); // l'argent de l'enveloppe, rien d'autre
+const noteWorksSpend = (v, m, cap) => { if (v > 0) { worksCapState().spent += v; envSpend('works', v, cap); if (m) noteMinistry(m, 'capex', v); } };
 // Chaque semaine, avant la file : changement d'exercice (bilan gardé, compteur remis à zéro), puis plafond atteint
 // (chantiers publics en cours suspendus) ou place sous le plafond (chantiers suspendus au plafond repris, le plus ancien d'abord)
 function worksCapWeek() {
@@ -299,17 +294,17 @@ function worksCapWeek() {
   }
   W.cap = worksCapAmount();
   const left = W.cap - W.spent;
-  if (left <= 0) {
+  if (left <= 0 && voteNow() && envRoom('works') <= 0) {
     const list = state.projects.filter(p => p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold);
     if (!list.length) return;
-    for (const p of list) holdProject(p, 'cap', 'plafond annuel des Travaux publics atteint');
+    for (const p of list) holdProject(p, 'cap', 'l’enveloppe des Travaux publics est dépensée');
     W.suspensions = (W.suspensions || 0) + 1;
-    addLog(`Plafond annuel des Travaux publics atteint (${fmt(W.spent)} dépensés sur ${fmt(W.cap)}) : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} suspendu${list.length > 1 ? 's' : ''} jusqu’au nouvel exercice, rien ne démarre de la file.`);
+    addLog(`L’enveloppe des Travaux publics est dépensée (${fmt(W.spent)} sur ${fmt(W.cap)}) : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} suspendu${list.length > 1 ? 's' : ''} jusqu’à un virement ou au nouvel exercice, rien ne démarre de la file.`);
     return;
   }
   // Trésor en défaut : un chantier libéré du plafond attend la trésorerie avec les autres
   if (heldProjects('treasury').length) { for (const p of heldProjects('cap')) p.hold = { kind: 'treasury', cause: 'compte Investissement vide', day: state.day }; return; }
-  resumeHeldProjects('cap', left, newYear ? `nouvel exercice ${y} des Travaux publics` : 'le plafond des Travaux publics le permet');
+  resumeHeldProjects('cap', Math.min(left, envRoom('works')), newYear ? `nouvel exercice ${y} des Travaux publics` : 'l’enveloppe des Travaux publics a de l’argent');
 }
 // ---------- Plafonds annuels de la recherche et de la réserve stratégique (lot R8), sur le modèle des Travaux publics ----------
 // Les quatre plafonds annuels sont réglés aux Finances (Budget › Plafonds annuels) : Travaux publics, avances aux entreprises
@@ -323,15 +318,10 @@ function annualCapState(key) {
   return C[key];
 }
 function annualCapAmount(key) {
-  const v = votedLimit(key); if (v !== null) return v;
-  const c = annualCapCfg(key), b = annualCapState(key).base;
-  if (c.mode === 'absolute') return c.absolute;
-  if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
-  if (state.history.filter(r => r.gdp !== undefined).length < WORKS_CAP.minStatWeeks) return c.absolute;
-  return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
+  const v = votedLimit(key); return v !== null ? v + envAdd(key) : annualCapState(key).spent + Math.max(0, envRoom(key));
 }
-const annualCapLeft = key => { if (ministryPaused(BUDGET_LINES[key].ministry)) return 0; const S = annualCapState(key); return (S.cap || annualCapAmount(key)) - S.spent; };
-const noteAnnualCapSpend = (key, v) => { if (v > 0) annualCapState(key).spent += v; };
+const annualCapLeft = key => { if (ministryPaused(BUDGET_LINES[key].ministry)) return 0; return envRoom(key); };
+const noteAnnualCapSpend = (key, v) => { if (v > 0) { annualCapState(key).spent += v; envSpend(key, v); } };
 // Chaque semaine : changement d'exercice (bilan gardé, compteur remis à zéro), plafond de l'année
 function annualCapsWeek() {
   const y = gameDate().getUTCFullYear();
@@ -349,7 +339,6 @@ function annualCapsWeek() {
 // ---------- Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics ----------
 // Ce que le Trésor verse sur l'année civile aux entreprises publiques de production : avances de trésorerie, compléments des
 // chantiers programmés. Lot R10 : une entreprise ne paie plus ses ouvriers que de sa caisse (chômage technique sinon), plus de réduction d'effectif par le robinet.
-const ENT_CAP_PAGE = 'Plafonds annuels'; // la page des quatre plafonds annuels, aux Finances › Budget (lot R8)
 const entCapCfg = () => state.entCapCfg || (state.entCapCfg = { mode: ENT_CAP.mode, absolute: ENT_CAP.absolute, publicShare: ENT_CAP.publicShare, gdpShare: ENT_CAP.gdpShare });
 function entCapState() {
   const y = gameDate().getUTCFullYear();
@@ -358,24 +347,19 @@ function entCapState() {
 }
 // Le plafond de l'année selon le mode (mêmes règles que les Travaux publics : modes relatifs fixés sur l'année close)
 function entCapAmount() {
-  const v = votedLimit('entOpex'); if (v !== null) return v;
-  const c = entCapCfg(), b = entCapState().base;
-  if (c.mode === 'absolute') return c.absolute;
-  if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
-  if (state.history.filter(r => r.gdp !== undefined).length < WORKS_CAP.minStatWeeks) return c.absolute;
-  return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
+  const v = votedLimit('entOpex'); return v !== null ? v : entCapState().spent + Math.max(0, envRoom('ent'));
 }
-const entCapLeft = () => { const E = entCapState(); return (E.cap || entCapAmount()) - E.spent; };
+const entCapLeft = () => envRoom('ent');
 // Deux robinets (8 décembre 2026, décision de l'auteur) : le premier (ci-dessus) pour l'exploitation (subventions de perte, avances de paie),
 // le second pour les apports aux agrandissements (capex), avec son propre plafond annuel ; un agrandissement ne vide plus le robinet de l'exploitation.
 // Chaque entreprise peut être débranchée de l'un ou de l'autre (entLinked).
-const entCapexCfgAmount = () => votedLimit('entCapex') ?? state.entCapexCap ?? ENT_CAP.capexAbsolute;
+const entCapexCfgAmount = () => { const v = votedLimit('entCapex'); return v !== null ? v + envAdd('ent') : entCapexState().spent + Math.max(0, envRoom('ent')); };
 function entCapexState() {
   const y = gameDate().getUTCFullYear();
   if (!state.entCapex || state.entCapex.year !== y) state.entCapex = { year: y, spent: 0, by: {} };
   return state.entCapex;
 }
-const entCapexLeft = () => ministryPaused('holdings') ? 0 : entCapexCfgAmount() - entCapexState().spent;
+const entCapexLeft = () => ministryPaused('holdings') ? 0 : envRoom('ent');
 const entLinked = (t, kind) => !(state.entLinks && state.entLinks[t] && state.entLinks[t][kind] === false);
 function toggleEntLink(t, kind) {
   const L = state.entLinks = state.entLinks || {}, x = L[t] = L[t] || {};
@@ -385,7 +369,7 @@ function toggleEntLink(t, kind) {
 }
 // Un versement du Trésor à une entreprise publique, compté au robinet de l'année (par entreprise et par nature)
 function noteEntCap(t, kind, v) {
-  if (!(v > 0)) return;
+  if (!(v > 0)) return; envSpend('ent', v, kind === 'topup');
   if (kind === 'topup') { const C = entCapexState(); C.spent += v; C.by[t] = (C.by[t] || 0) + v; return; } // robinet des agrandissements
   const E = entCapState(), b = E.by[t] = E.by[t] || { advance: 0, topup: 0 };
   E.spent += v; b[kind] = (b[kind] || 0) + v;
@@ -552,7 +536,7 @@ function budgetProjection(years = 5) {
     r.endowment = (i ? endowmentBaseFor(y, gdpBefore) * fxM('endowment') * tutorFactor(y) : currentEndowment()) * share;
     r.opex = base.opex * (1 + (k.pop - 1) * PROJ.popOpex) * k.wage * share + openings.reduce((t, o) => t + o.v * Math.max(0, to - Math.max(from, o.day)) / 365.25, 0);
     const P = planOf(y), next = i && P && P.vote ? P.vote : null, usual = capexShare * gdp0 * k.gdp * share;
-    if (!i) r.invest = V ? budgetKeys().reduce((t, x) => t + Math.max(0, Math.min(budgetLeft(x), x === 'works' ? Infinity : usual)), 0) : Math.min(open, Math.max(0, worksCapLeft()), Math.max(usual, open * share));
+    if (!i) r.invest = V ? budgetKeys().reduce((t, x) => t + Math.max(0, Math.min(budgetLeft(x), x === 'works' ? Infinity : usual)), 0) : Math.min(open, Math.max(0, budgetLeft('works')), Math.max(usual, open * share));
     else r.invest = next ? next.works + Object.values(next.lines || {}).reduce((t, l) => t + l.given, 0) : usual;
     open = Math.max(0, open - r.invest);
     if (!i && V) r.borrow = Math.max(0, (V.borrow || 0) - (V.levied || 0)); else if (next) r.borrow = next.borrow || 0;

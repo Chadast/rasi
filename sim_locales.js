@@ -190,7 +190,7 @@ const officePay = a => btpTechs(a).home * WAGES.T; // ses techniciens, payés to
 const officeKeep = a => officePay(a) * BTP.office.months;
 const officeCapital = () => { const c = state.corps || {}; return Math.round(BTP.office.months * (Math.max(BTP.office.minT, state.worksTechs || 0) * WAGES.T + Object.keys(c).reduce((t, q) => t + (c[q] || 0) * WAGES[q], 0))); };
 function officeFound() {
-  const K = BTP.office, need = officeCapital(), v = Math.min(need, Math.max(0, spendableCapital() - (state.pendingCapital || 0))); if (v < need * K.least) return;
+  const K = BTP.office, need = officeCapital(), v = Math.min(need, Math.max(0, spendableCapital())); if (v < need * K.least) return;
   const a = { id: OFFICE_ID, num: 9001, national: true, public: true, guest: true, name: 'Office de construction', origin: 'Rasi', from: 'fondé par l’État', profile: 'workers', margin: K.margin, markup: K.margin, wage: 1, productivity: 1, boss: 0, born: state.day, firmId: state.nextId++, week: emptyAccounts(), cum: emptyAccounts(), unsold: {}, cash: v, capital: v, loan: 0, maxT: Math.max(K.maxT, state.worksTechs || 0), months: [],
     btp: { regions: [], cls: BTP.sizes.length - 1, done: 0, onTime: 0, streak: 0, sales: 0, cost: 0, penalties: 0, born: state.day, names: {}, techs: { home: 0, far: 0 } } };
   state.pendingCapital += v; (state.btpGuests = state.btpGuests || []).push(a); officeShift(a); updateLabor();
@@ -209,7 +209,7 @@ function officeWeekWorks() {
 // ---------- De gré à gré : tout ce que l'Office bâtit seul, ce que personne n'a voulu, et les petits chantiers de l'État, au moins cher de l'Office et des entreprises d'ici ----------
 function stateDirect(Q) {
   const a = worksOffice(), seul = officeAlone(); if (a) a.btp.waitN = 0; if (!corpsGone() || state.fundsShort || heldProjects('treasury').length) return;
-  let cash = spendableCapital() - (state.pendingCapital || 0);
+  let cash = spendableCapital('works');
   for (const p of Q) {
     if (p.status !== 'queued' || p.tender || ministryPaused(p.ministry) || worksCapLeft() <= 0) continue; const kind = workKind(p); if (kind === 'equip') continue;
     const orphan = !!a && p.noBid > state.day, small = !batchOf(p) && !tenderDue(p) && kind !== 'turnkey'; if (!seul && !orphan && !small) continue;
@@ -217,7 +217,7 @@ function stateDirect(Q) {
     const plan = lotPlan([p]), R = projectRegion(p), W = seul || orphan ? [a] : [...(a ? [a] : []), ...nationals()];
     const B = (kind === 'turnkey' ? turnkeyBids([p], plan, R).filter(b => b.a === a) : W.map(x => btpBid(x, p, plan, R, W.length)).filter(Boolean)).sort((x, y) => x.price - y.price), win = B[0];
     if (!win) { if (seul || orphan) { const full = homeSpace(a) < 1; if (full) a.btp.waitN++; p.blockers = [full ? `attend un technicien de l’Office de construction : il en a ${fmtP(btpTechs(a).home)}, et chacun suit ${fmt(BTP.sitesPerT)} chantiers` : kind === 'turnkey' && !ateliers().some(s => shopCan(s, [p])) ? 'aucun atelier ne peut fournir ses machines' : 'l’Office de construction n’a pas de quoi avancer les travaux']; } continue; }
-    const hold = win.price * BTP.hold; if (hold > cash) { p.blockers = [`attend des fonds : il faut bloquer ${fmt(Math.round(hold))} au compte Investissement (80 %), il en reste ${fmt(Math.round(Math.max(0, cash)))}`]; continue; }
+    const hold = win.price * BTP.hold; if (hold > cash) { p.blockers = [`attend des fonds : il faut bloquer ${fmt(Math.round(hold))} dans l’enveloppe des Travaux publics (80 %), il en reste ${fmt(Math.round(Math.max(0, cash)))}`]; continue; }
     if (awardTender(p, { ...win, kind: kind === 'direct' ? 'works' : kind }, B, plan, R)) { cash -= hold; p.noBid = 0; }
   }
 }
@@ -331,7 +331,7 @@ Object.assign(AFFAIRS, {
     cause() { const a = worksOffice(); if (!a) return ''; const W = homeWeak(a).filter(w => w.loss >= 1)[0], idle = btpTechs(a).home - Math.ceil(btpLots(a).length / BTP.sitesPerT); return `${idle >= 1 ? `${fmtP(idle)} technicien${idle > 1 ? 's' : ''} de trop pour son carnet. ` : ''}${W ? `Il paie ${GOODS[W.g].name.toLowerCase()} ${fmt(Math.round(W.mine))} ; ${W.by.name} ${fmt(Math.round(W.best))}. ` : ''}On jugera dans six mois.`; },
     after: () => [['Si vous classez cette pièce', 'sa caisse se vide, et ses chantiers s’arrêtent']],
     options() { const a = worksOffice(); if (!a) return []; const mark = l => { a.restr = { day: state.day, due: state.day + RESTR.reviewDays, done: [...(a.restr && a.restr.day === state.day ? a.restr.done : []), l] }; a.months = []; return null; }, n = Math.max(1, Math.ceil(btpLots(a).length / BTP.sitesPerT)), cut = Math.floor(btpTechs(a).home) - n, z = officeNext(a), cost = z ? Math.round((buildCost(typeCost(facilityTemplate(z.type))) * 1.1 + Object.entries(FACILITIES[z.type].start).reduce((s, [q, k]) => s + k * WAGES[q], 0) * ENTERPRISE.capitalMonths) / 100) * 100 : 0, aid = Math.round(officeKeep(a) / 100) * 100;
-      const put = v => { if (v > spendableCapital() - (state.pendingCapital || 0)) return NO_CAPITAL; a.cash += v; txn(a, 'recap', v, '', 0, 'Trésor'); a.capital += v; state.pendingCapital += v; return null; };
+      const put = v => { if (v > spendableCapital()) return NO_CAPITAL; a.cash += v; txn(a, 'recap', v, '', 0, 'Trésor'); a.capital += v; state.pendingCapital += v; return null; };
       return [cut >= 1 && { id: 'cut', on: true, label: `${fmtP(cut)} technicien${cut > 1 ? 's' : ''} de moins`, when: 'Cette semaine', month: -Math.round(cut * WAGES.T), monthBy: 'l’Office', text: 'Il garde de quoi suivre son carnet. Les autres iront dans les entreprises.', run: () => { a.maxT = n; btpTechs(a).home = n; updateLabor(); return mark('moins de techniciens'); } },
         (a.markup || BTP.office.margin) < BTP.marginMin - 1e-9 && { id: 'price', on: false, label: `Répondre plus cher : ${fmt(BTP.marginMin * 100)} % de marge`, when: 'Dès le prochain chantier', text: 'Il gagnera moins de marchés, et plus sur chacun.', run: () => { a.markup = BTP.marginMin; return mark('une marge plus haute'); } },
         z && { id: 'sup', on: !cut, label: `Un fournisseur à lui : ${FACILITIES[z.type].name.toLowerCase()}`, when: 'Le mois prochain', cost, text: 'L’État verse de quoi la bâtir ; l’Office aura ce bien à prix coûtant.', run: () => put(cost) || mark(`un fournisseur : ${FACILITIES[z.type].name.toLowerCase()}`) },

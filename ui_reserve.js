@@ -13,7 +13,7 @@ function reserveHtml() {
   }
   const cap = annualCapState('reserve'), capV = cap.cap || annualCapAmount('reserve');
   let lostV = 0; for (const g in R.goods) { const y = R.goods[g].year; if (y && y.y === gameDate().getUTCFullYear()) lostV += y.lostValue; }
-  html = finTile([['Valeur de la réserve', fmt(Math.round(reserveValue()))], [`Dépensé en ${cap.year}`, capV > 0 ? `${fmt(Math.round(cap.spent))} sur ${fmt(Math.round(capV))}` : 'aucun budget', capV <= 0 || cap.spent >= capV ? 'neg' : ''], ['Perdu en stockage cette année', fmt(Math.round(lostV))], ['Budget', goBtn('Plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)]]);
+  html = finTile([['Valeur de la réserve', fmt(Math.round(reserveValue()))], [`Dépensé en ${cap.year}`, capV > 0 ? `${fmt(Math.round(cap.spent))} sur ${fmt(Math.round(capV))}` : 'aucun budget', capV <= 0 || cap.spent >= capV ? 'neg' : ''], ['Perdu en stockage cette année', fmt(Math.round(lostV))], ['Budget', goBtn('Plafonds annuels', 'finance', 'Comptes du Trésor')]]);
   const goods = Object.keys(R.goods), q = (g, v) => v < 0.05 ? '—' : `${eQ(v)} ${GOODS[g].unit}`;
   // Ce que dit la bourse, en mots ; le chiffre est au survol (sans demande, il n'a pas de sens)
   const mood = g => { const e = (state.spread || {})[g], thr = spreadThreshold(g); if (!e || e.spread === null) return '—'; const tip = `Demande moins offre, sur la demande : ${e.spread < -1 ? 'plus de deux fois trop d’offre' : fmtSigned(Math.round(e.spread * 100)) + ' %'}. Elle agit au-delà de ${fmt(thr * 100)} %.`;

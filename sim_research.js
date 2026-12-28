@@ -178,7 +178,7 @@ function startProgram(k, teams, pace = 'normal') {
   if (!RESEARCH.paces[pace]) return 'Rythme inconnu.';
   const miss = teamMissing(k, n);
   if (miss) return `Il manque ${miss} pour ${teamsLabel(n)} : un programme ne part qu’avec des équipes au complet, et les garde.`;
-  if (annualCapLeft('research') <= 0) if (ministryPaused('research')) return 'La Recherche est en pause pour un mois.'; else return `Budget de la recherche dépensé (${fmt(annualCapState('research').spent)} dépensés sur ${fmt(annualCapState('research').cap)}) : aucun nouveau programme avant le 1er janvier, sauf rallonge (Finances › Budget › Plafonds annuels).`;
+  if (annualCapLeft('research') <= 0) if (ministryPaused('research')) return 'La Recherche est en pause pour un mois.'; else return `L’enveloppe de la recherche est vide (${fmt(annualCapState('research').spent)} dépensés cette année) : il faut un virement (Finances, Comptes du Trésor) ou une rallonge.`;
   const plan = programPlan(k, n, pace);
   if (plan.crew.newHead) (R_().heads = R_().heads || {})[sectorOf(k)] = plan.crew.newHead;
   const p = { id: state.nextId++, tech: k, teams: n, held: n, leadD: plan.crew.led, pace, startDay: state.day, spent: 0, cost: plan.cost };
@@ -275,7 +275,7 @@ function idleProgram(p, why) {
     addLog(`Recherche : l’équipe de « ${TECHS[p.tech].name} » (${fmtP(n)} personnes) est partie chercher du travail ailleurs, faute de budget. Ce qui est trouvé est gardé : le programme peut se relancer.`); return;
   }
   const half = wageWeek(teamCrew(p.held, p.leadD || 0)) * RESEARCH.idlePay;
-  if (half > spendableCapital()) return;
+  if (half > spendableCapital('research')) return;
   state.pendingOther += half; p.spent += half; p.wagesPaid = (p.wagesPaid || 0) + half; p.lastSpend = half; noteAnnualCapSpend('research', half);
 }
 function researchWeek() {
@@ -320,7 +320,7 @@ function researchWeek() {
     const got = Object.keys(need).reduce((t, g) => t + mix[g] * has(g), 0);
     const wages = (wageWeek(crew) + wageWeek({ [R.heads[sector]]: 1 }) / Math.max(1, mates)) * paceWageFactor(P) * share;
     const estGoods = Object.entries(need).reduce((t, [g, q]) => t + q * has(g) * trialPrice(g), 0);
-    if (estGoods + wages > spendableCapital()) { idleProgram(p, 'trésorerie insuffisante'); continue; }
+    if (estGoods + wages > spendableCapital('research')) { idleProgram(p, 'enveloppe de la recherche insuffisante'); continue; }
     p.paused = null; delete p.idleSince;
     p.staffed = true;
     p.working = can;
