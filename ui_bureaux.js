@@ -105,7 +105,7 @@ function bureauHtml(id) {
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
-    <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
+    <div class="bureau-body${id === 'council' ? ' plain' : ''}">${bureauTabHtml(id, ui.tab)}</div>`;
 }
 
 // Un seul gabarit pour tous les bureaux : chaque bureau n'apporte que ses données.

@@ -10,14 +10,19 @@ function councilView() {
   return { C, N: C.next, items: I, item: I.find(i => i.id === ui.councilItem) || I[0] || null, seat: open.includes(ui.councilSeat) ? ui.councilSeat : open[0], law: councilLaw(ui.councilLaw) || COUNCIL_LAWS[0] };
 }
 const councilHead = name => `<h3>${name}</h3>`;
+// Le bandeau de chiffres, comme à la Commission
+function councilBand() {
+  const C = councilState(), O = councilOpen(), rel = f => fmtP(O.filter(s => f(C.rel[s])).length), T = C.next.items.filter(i => Object.keys(i.changes).length).length;
+  return finTile([['Qui fait la loi', { seul: 'Vous seul', avis: 'Vous, après avis', vote: 'Le vote du conseil' }[C.maker]], ['Prochain vote', C.maker === 'seul' ? '—' : shortDate(C.next.vote)], ['Textes sur la table', fmtP(T)], ['Sièges occupés', `${fmtP(O.length)} sur ${fmtP(COUNCIL_IDS.length)}`], ['Vous font confiance', rel(r => r >= 62)], ['Se méfient de vous', rel(r => r <= 38), O.some(s => C.rel[s] <= 38) ? 'warn' : '']]);
+}
 const councilWhen = d => { const n = Math.max(0, d - state.day), w = Math.round(n / 7); return n === 0 ? 'aujourd’hui' : n < 14 ? `dans ${fmtP(n)} jour${n > 1 ? 's' : ''}` : n < 75 ? `dans ${fmtP(w)} semaines` : `dans ${fmtP(n / 30.4)} mois`; };
-const councilStageText = N => N.stage === 'calme' ? `Travaux à partir du ${shortDate(N.open)}` : N.stage === 'travaux' ? `Travaux en cours, programme le ${shortDate(N.prog)}` : `Programme sorti, vote le ${shortDate(N.vote)}`;
+const councilStageText = N => N.stage === 'calme' ? N.open > state.day ? `Travaux à partir du ${shortDate(N.open)}` : `Vote le ${shortDate(N.vote)}` : N.stage === 'travaux' ? `Travaux en cours, programme le ${shortDate(N.prog)}` : `Programme sorti, vote le ${shortDate(N.vote)}`;
 
 // ---------- Conseil local : la salle ----------
 const COUNCIL_PLACES = [[8, 60], [11.5, 33], [23, 13], [36.5, 5], [50, 2.5], [63.5, 5], [77, 13], [88.5, 33], [92, 60]];
 function councilRoomHtml() {
   const { C, N, items, item, seat } = councilView(), alone = C.maker === 'seul';
-  let html = councilHead('Conseil local') + '<div class="co-room"><div class="co-hemi">';
+  let html = councilHead('Conseil local') + councilBand() + '<div class="co-room"><div class="co-hemi">';
   COUNCIL_IDS.forEach((s, i) => {
     const m = C.members[s], [x, y] = COUNCIL_PLACES[i], at = `style="left:${x}%;top:${y}%"`;
     if (!m) { html += `<div class="co-seat empty" ${at}><span class="co-void">vide</span><b>${COUNCIL_SEATS[s].name}</b><small>s’ouvre ${COUNCIL_OPENS[s]}</small></div>`; return; }
@@ -91,7 +96,7 @@ function councilSessionHtml() {
     + items.map(i => `<button class="co-subject${i === item ? ' on' : ''}" data-action="council-item" data-id="${i.id}"><small>${councilItemFrom(i)}</small><b>${councilLaw(i.law).name}</b>${councilStatus(councilTally(i).status)}</button>`).join('')
     + (mine || N.stage === 'programme' ? '' : `<div class="co-subject add"><small>Votre sujet</small><b>Rien pour l’instant</b>${goBtn('Choisir une loi', 'council', undefined, undefined, 'Lois')}</div>`) + '</div>'
     + (item ? councilAdvice(item).map(([w, t]) => `<div class="co-advice"><h4>${w}</h4>« ${esc(t).replace(/ ([:;?!])/g, '\u00a0$1')} »</div>`).join('') : '') + '</div>';
-  if (!item) return html + `<div class="co-law co-idle"><h2>Rien sur la table</h2><p>Une session peut se tenir sans rien changer. ${N.stage === 'calme' ? `Le ${shortDate(N.open)}, le siège le plus mécontent pourra déposer son texte.` : ''}</p></div><div class="co-tally">${councilVotesHtml(true)}</div></div>`;
+  if (!item) return html + `<div class="co-law co-idle"><h2>Rien sur la table</h2><p>Une session peut se tenir sans rien changer. ${N.stage === 'calme' && N.open > state.day ? `Le ${shortDate(N.open)}, le siège le plus mécontent pourra déposer son texte.` : ''}</p></div><div class="co-tally">${councilVotesHtml(true)}</div></div>`;
   const target = councilOpen().includes(ui.councilSeat) ? ui.councilSeat : null, S = target && COUNCIL_SEATS[target];
   let foot;
   if (item.from === 'gov') foot = N.stage === 'programme' ? `<small>Le texte ne change plus. Vote le ${shortDate(N.vote)}.</small>${button('council-withdraw', 'Retirer le texte', `data-id="${item.id}"`)}` : `<small>Le programme sort le ${shortDate(N.prog)} : après, le texte ne change plus.</small><span>${button('council-edit', 'Modifier', `data-id="${item.id}"`)} ${button('council-withdraw', 'Retirer', `data-id="${item.id}"`)}</span>`;
