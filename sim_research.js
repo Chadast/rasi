@@ -276,7 +276,7 @@ function idleProgram(p, why) {
   }
   const half = wageWeek(teamCrew(p.held, p.leadD || 0)) * RESEARCH.idlePay;
   if (half > spendableCapital('research')) return;
-  state.pendingOther += half; p.spent += half; p.wagesPaid = (p.wagesPaid || 0) + half; p.lastSpend = half; noteAnnualCapSpend('research', half);
+  state.pendingOther += half; p.spent += half; p.wagesPaid = (p.wagesPaid || 0) + half; p.lastSpend = half; noteAnnualCapSpend('research', half, TECHS[p.tech].name);
 }
 function researchWeek() {
   const R = R_();
@@ -342,7 +342,7 @@ function researchWeek() {
     p.waiting = got < 0.999 ? `manque ${lack.map(g => GOODS[g].name.toLowerCase()).join(' et ') || 'de biens'} : ${fmt(got * 100)} % des essais de la semaine` : null;
     state.pendingOther += wages;  // salaires des équipes, primes comprises (payés par le Trésor) : des gens du pays
     p.spent += paid + wages;
-    noteAnnualCapSpend('research', paid + wages);
+    noteAnnualCapSpend('research', paid + wages, TECHS[p.tech].name);
     p.wagesPaid = (p.wagesPaid || 0) + wages;
     p.goodsPaid = (p.goodsPaid || 0) + paid;
     p.lastSpend = paid + wages;

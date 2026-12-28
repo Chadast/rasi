@@ -99,6 +99,11 @@ function fiveSweep() {
     left -= run; cost += price;
   }
 }
+// Ce que l'État a commandé et ce qu'il peut payer : l'argent des Travaux publics aujourd'hui, plus un an de ce qui reste chaque mois
+function fiveMoney(plus = 0) {
+  const L = fiveWorks().filter(p => ['active', 'queued', 'planned'].includes(p.status)), cost = L.reduce((t, p) => t + projectLeft(p), 0) + plus, now = Math.max(0, envRoom('works')) + (state.heldWorks || 0), F = fiveForce(), year = F ? FIVE.ahead * Math.max(0, F.left) : 0;
+  return { n: L.length, cost, now, year, short: Math.max(0, cost - now), never: Math.max(0, cost - now - year) };
+}
 const fiveHeld = () => worksOrder().filter(p => p.status === 'queued' && p.fiveHold);
 function fiveOver(L) { for (const p of L) { p.over = true; delete p.fiveHold; } recordChoice('Cabinet', 'chantiers retenus par un secrétaire', `passer outre : ${fmtP(L.length)}`); startQueued(); return null; }
 
@@ -130,6 +135,21 @@ Object.assign(AFFAIRS, {
     cause: () => `${Object.values(FIVE_MISSIONS).map(M => M.name).join(', ')}. Un bâtiment se paie une fois, son personnel se paie chaque mois : ce qu’il coûte ensuite est de l’argent en moins pour bâtir. Un secrétaire retient donc un chantier qui laisserait à l’État moins du tiers de ses recettes pour bâtir. Vous pouvez passer outre.`,
     after: () => [['Au Cabinet', 'la page Missions donne les cibles, la page Suivi des chantiers compte tout']],
     options: () => [{ id: 'ok', x: 'c', label: 'Lancer les missions', when: 'Tout de suite', on: true, text: 'Rien n’est commandé d’avance : vous choisissez toujours les chantiers.', run: () => { fiveState().seen = fiveIndex(); return null; } }],
+  },
+  fiveMoney: {
+    subject: 'treasury', ministry: 'finance', with: 'works', sort: () => 'urgent', worse: true,
+    check() { const X = fiveMoney(); return X.n > 1 && X.short > Math.max(5000, X.cost * 0.25) ? [{ prio: 78, v: Math.round(X.short), d: { s: fmt(Math.round(X.short)), c: fmt(Math.round(X.cost)) } }] : []; },
+    title: () => 'Des chantiers sans financement',
+    open: ['{c} de chantiers sont prévus ou commandés, et {s} n’ont pas de financement.', 'il manque {s} pour payer les chantiers prévus ou commandés. Sans cet argent, ils ne partiront pas.'],
+    cause: () => { const X = fiveMoney(), F = fiveForce(); return `Les Travaux publics ont ${fmt(Math.round(X.now))} aujourd’hui.${F ? ` Il reste à l’État ${fmtSigned(Math.round(F.left))} par mois une fois son fonctionnement payé.` : ''}${X.never >= 1 ? ` À ce rythme, il manquerait encore ${fmt(Math.round(X.never))} dans un an.` : ''}`; },
+    after: () => [['Sans argent', 'les chantiers restent dans la file, et rien ne se bâtit']],
+    options() {
+      const X = fiveMoney(), Q = fiveWorks().filter(p => p.status === 'queued' && !p.tender && !fiveAsked().has(p.type)).sort((a, b) => prioOf(b) - prioOf(a)), cut = []; let v = 0; for (const p of Q) { if (v >= X.short) break; cut.push(p); v += projectLeft(p); }
+      const free = Math.floor(Math.min(X.short, Math.max(0, envRoom() - envNow(tresState(), 'acq'))));
+      return [voteNow() && free >= 1000 && { id: 'move', x: 'm', label: `Virer ${fmt(free)} aux Travaux publics`, when: 'Tout de suite', on: true, text: 'Pris sur ce qui n’est affecté à rien.', run: () => tresMove('free', 'works', free) },
+        cut.length > 0 && { id: 'cut', x: 'c', label: cut.length > 1 ? `Annuler ${fmtP(cut.length)} chantiers` : 'Annuler un chantier', when: 'Tout de suite', on: false, text: `Les derniers de la file, pas encore commencés : ${fmt(Math.round(v))} de moins à payer.`, run: () => { for (const p of cut) { p.status = 'stopped'; p.endDay = state.day; } recordChoice('Finances', 'chantiers sans financement', `annulés : ${fmtP(cut.length)}`); return null; } },
+        { id: 'wait', x: 'c', label: 'Les laisser attendre', when: 'Tout de suite', on: !(voteNow() && free >= 1000), text: 'Ils partent un par un, quand l’argent arrive.', run: () => null }].filter(Boolean);
+    },
   },
   fiveHold: {
     subject: 'works', ministry: 'governor', sort: () => 'courant', worse: true,

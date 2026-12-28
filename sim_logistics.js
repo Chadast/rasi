@@ -1370,7 +1370,7 @@ function payOrderFee(o, fee) {
   if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else if (o.project) haulBill(projectById(o.project), fee); else sndCarry(o.good, fee, NATIONAL_TRANSPORT.name);
 }
 // Une livraison à un chantier : son maître d'ouvrage la paie
-function haulBill(p, fee) { if (!p) { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); return; } siteSpent(p, fee); payProject(p, fee); if (statePaid(p) && !p.btp) noteWorksSpend(fee, p.ministry); }
+function haulBill(p, fee) { if (!p) { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); return; } siteSpent(p, fee); payProject(p, fee); if (statePaid(p) && !p.btp) noteWorksSpend(fee, p.ministry, false, p); }
 // Le poids d'une unité d'un ordre : celui du bien, ou celui d'une machine (13 décembre 2026 : une charrette entière pour la pièce lourde, indivisible,
 // et le reste compté 1,5 fois, encombrant)
 const tonsOf = o => o.tonsEach || GOODS[o.good].tons;

@@ -705,7 +705,7 @@ function workSites() {
     p.blockMat = blockMat; // les biens qui manquent, avec leur étape dans la chaîne (alertes par cause)
     p.qBlockedWeeks = blockers.some(b => b.includes('ouvrier Q')) ? (p.qBlockedWeeks || 0) + 1 : 0;
 
-    if (!selfBuilt(p)) noteWorksSpend((p.spent || 0) - spent0, p.ministry);
+    if (!selfBuilt(p)) noteWorksSpend((p.spent || 0) - spent0, p.ministry, false, p);
     if (p.type === 'segment') moveFront(p, d);
     if (p.progress >= 1 - 1e-9) completeProject(p);
     else estimateEta(p, d);

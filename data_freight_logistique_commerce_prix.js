@@ -33,7 +33,6 @@ const ROUTES = {
   visiwani: { name: 'Visiwani',        mode: 'sea',  weeks: 1, freightPerTon: 6,  sells: { cotton: 1, palmOil: 1 } },
   bahari:   { name: 'Bahari',          mode: 'sea',  weeks: 4, freightPerTon: 22, sells: 'all' },
   irin:     { name: 'Irin',            mode: 'land', weeks: 4, freightPerTon: 20, sells: { iron: 0.85, tools: 0.85, clothes: 1, furniture: 0.9, appliances: 0.85 }, transit: true }, // par la terre, à travers le col : seulement avec un accord de transit
-  far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { clothes: 0.9 } },
   baraka:   { name: 'Baraka',          mode: 'sea',  weeks: 2, freightPerTon: 14, sells: { food: 1, saltFish: 1 } },
   ugwu:     { name: 'Ugwu',            mode: 'sea',  weeks: 2, freightPerTon: 14, sells: { sawnWood: 1, ironOre: 1, furniture: 1 } },
   mashakiri: { name: 'Mashakiri',      mode: 'sea',  weeks: 5, freightPerTon: 27, sells: { tools: 1, furniture: 1, iron: 1, appliances: 1 } },
@@ -182,7 +181,7 @@ const quayCatOf = g => Object.keys(QUAY_CATS).find(c => QUAY_CATS[c].goods.inclu
 const PORT_FEES = { authKeepWeeks: 26, margin: 0.10, storageFreeWeeks: 2, storagePerTWeek: 0.5, liquidateWeeks: 26, liquidateShare: 0.5 };
 // Fret selon le port d'arrivée : un port proche du côté d'où vient le navire paie moins de fret et attend moins
 // (côté de la carte par route maritime ; jusqu'à ±15 % de fret, une semaine de plus pour le côté opposé)
-const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'south' };
+const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west' };
 const PORT_FREIGHT = { near: 0.85, far: 1.15, extraWeekBeyond: 0.6 };
 // Cabotage : petit navire côtier entre deux ports, fret bas par tonne
 const CABOTAGE = { freightPerTon: 3, weeks: 1 };

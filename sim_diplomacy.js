@@ -5,7 +5,7 @@
 // ================= Missions commerciales (jalon 9) =================
 const freeDiplomats = () => state.diplomats - envoyMissions().length; // une question portée par une maison ne prend pas d'envoyé
 const between = (r, [a, b]) => a + (b - a) * r();
-// Une offre reste à la mesure de Rasi : le débouché d'un pays est un plafond (sans limite au Marché lointain), jamais ce qu'il demande. Vaut pour nos missions comme pour les leurs
+// Une offre reste à la mesure de Rasi : le débouché d'un pays est un plafond, jamais ce qu'il demande. Vaut pour nos missions comme pour les leurs
 const offerVolume = (r, vMin, vMax) => Math.max(1, Math.round(between(r, [vMin, Math.min(vMax, vMin * 10)])));
 // Une mission part : un envoyé et deux assistants, pour une durée et un coût tirés dans la fourchette de la destination
 // mandate : { kind: 'explore' | 'sell' | 'buy', good, monthly, price } — ce que l'envoyé doit obtenir
@@ -228,7 +228,7 @@ const agreementText = o => o.lines.map(l => l.side === 'buy'
   : `vend ${GOODS[l.good].name.toLowerCase()} à ${fmt(l.factor * GOODS[l.good].importPrice)}${l.monthly ? ` (au plus ${cargo(l.good, l.monthly)} / mois)` : ''}`).join(' ; ')
   + (o.customsCut ? ` ; droits de douane réduits de ${fmt(o.customsCut * 100)} % sur ces produits (≈ −${fmt(o.estLoss)} par mois de douane)` : '');
 // Ce qu'un prêteur peut prêter à Rasi (lot R4) : capacité du prêteur = une petite part de son PIB, moins ce qu'il a déjà prêté et qui reste dû ;
-// taille de Rasi = une part de son PIB annuel (au moins le montant minimal) ; plafond nominal. Le marché lointain n'a que son plafond fixe.
+// taille de Rasi = une part de son PIB annuel (au moins le montant minimal) ; plafond nominal.
 function loanRoom(country) {
   const L = LENDERS[country];
   if (!L || L.creditCapacityShare === undefined || !FOREIGN_PROFILE[country]) return null;
@@ -904,10 +904,7 @@ function refreshMarkets() {
       }
     }
   }
-  for (const c of ['far']) for (const g of DEMAND.unlimitedGoods) {
-    const old = MARKETS[c].buys[g];
-    MARKETS[c].buys[g] = [old ? old[0] : 10, DEMAND.unlimited, ...(old ? [old[2], old[3]] : [1, 1.1])];
-  }
+  MARKETS.mashakiri.buys.hides = DEMAND.hides.slice();
 }
 // Accord de transit en vigueur (vers Irin) ; la guerre peut fermer la route d'Aarin
 const activeTransit = () => state.transit && state.transit.endDay > state.day ? state.transit : null;

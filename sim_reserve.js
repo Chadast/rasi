@@ -165,7 +165,7 @@ function reserveOrder(g, qty) {
   qty = Math.floor(qty); if (!(qty > 0)) return 'Quantité invalide.'; if (!reserveState().agency) return 'Il faut d’abord l’agence de la réserve stratégique.'; if (!reserveStoreOf(g)) return `La réserve n’a pas d’entrepôt pour ce bien (${GOODS[g].name.toLowerCase()}).`;
   if (GOODS[g].localOnly || !bestRoute(g)) return 'Aucun pays ne nous en vend.'; const room = reserveOrderMax(g); if (qty > room) return `Il reste de la place pour ${cargo(g, room)}.`;
   const cost = importQuote(g, qty).cost, left = annualCapLeft('reserve'); if (cost > left) return `Il faut ${fmt(Math.round(cost))}, et il reste ${fmt(Math.round(Math.max(0, left)))} au budget de la réserve.`;
-  const err = placeImport(g, qty, false, 'state', null, null, null, { forReserve: true }); if (err) return err; noteAnnualCapSpend('reserve', cost); reserveGood(g).notFound = 0; return null;
+  const err = placeImport(g, qty, false, 'state', null, null, null, { forReserve: true }); if (err) return err; noteAnnualCapSpend('reserve', cost, `${GOODS[g].name}, importé`); reserveGood(g).notFound = 0; return null;
 }
 // Cargaison importée pour la réserve (dossier accepté) : elle entre dans son entrepôt, à son prix d'achat
 function reserveReceive(s, n) {

@@ -2527,3 +2527,10 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - Force de bâtir, par mois, sur un trimestre : recettes propres et dotation, moins le fonctionnement. `fiveRun` : ce qu’un bâtiment coûtera chaque mois au Trésor une fois ouvert.
 - `fiveSweep`, avant chaque départ de la file : un chantier payé par l’État est retenu s’il laisserait moins du tiers des recettes pour bâtir, ou si les chantiers ouverts dépassent l’argent des Travaux publics plus un an de cette force. Ce que la Commission demande et ce que le Gouverneur force (`p.over`) passent. Rien n’est retenu les deux premiers mois.
 - Une mission ne commande rien et ne donne pas de récompense.
+
+## Détail des comptes, chantiers sans financement, fin du marché lointain (28 décembre 2026, SAVE_VERSION 142)
+
+- `envSpend(k, v, cap, who)` garde le détail de l’année (`T.pd`), chantier par chantier ; `envPaid(k)` le lit. À droite de la page Comptes : Payé, Engagé, Virement (`ui.tresTab`).
+- `fiveMoney` : ce qui est prévu ou commandé par l’État, face à l’argent des Travaux publics. La pièce `fiveMoney` part quand plus du quart n’a pas de financement.
+- Le pays `far` n’existe plus : contrats, navires et prêts passent à Mashakiri aux mêmes conditions (`migrateFar`), qui achète aussi les peaux de bête.
+- La pièce d’une offre d’achat compte ce que le pays consomme et ce qui est déjà promis avant de dire que le contrat est couvert.

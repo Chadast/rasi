@@ -248,8 +248,8 @@ function centralCover() {
     if (k === 'stf' || k.startsWith('rail:') || k.startsWith('boat:')) { const A = transportOwner(k); if (A) { A.cash -= need; e.cash = 0; continue; } } // une compagnie de transport paie ses achats sur sa caisse // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
     if (houseCountry(k)) { const h = houseOf(houseCountry(k)); if (h) houseMoney(h, need); continue; } // une maison de commerce à découvert : son pays lui envoie de l'argent
     if (k === 'etat') { flow('reserveSales', -need); e.cash = 0; continue; } // le charroi de ses commandes : le Trésor
-    if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
-    if (bp) { payProject(bp, need); siteSpent(bp, need); if (!selfBuilt(bp)) noteWorksSpend(need, bp.ministry); e.cash = 0; continue; }
+    if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need, 'Achats à la bourse'); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
+    if (bp) { payProject(bp, need); siteSpent(bp, need); if (!selfBuilt(bp)) noteWorksSpend(need, bp.ministry, false, bp); e.cash = 0; continue; }
     if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ce que ses achats ont dépassé de sa caisse (${fmt(need)}). L’avance se rembourse sur ses ventes.`);
     e.cash = 0; txn(e, 'advance', need, '', 0, 'Trésor'); e.advance = (e.advance || 0) + need; e.advanced = (e.advanced || 0) + need;
     state.pendingAdvances = (state.pendingAdvances || 0) + need; flow('inputAdvances', need);

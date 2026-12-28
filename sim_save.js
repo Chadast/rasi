@@ -620,7 +620,14 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 141; // à augmenter quand la forme de l'état change
+function migrateFar() { // SAVE_VERSION 142 : le marché lointain n'existe plus ; ce qui était signé avec lui, ses navires et ses prêts passent à Mashakiri
+  const K = new Set(['country', 'partner', 'route', 'lender', 'arg']); let n = 0;
+  const walk = o => { if (Array.isArray(o)) { for (const x of o) if (x && typeof x === 'object') walk(x); return; } for (const k in o) { const v = o[k]; if (v === 'far' && K.has(k)) { o[k] = 'mashakiri'; n++; } else if (v && typeof v === 'object') walk(v); } };
+  for (const k in state) if (k !== 'history' && state[k] && typeof state[k] === 'object') walk(state[k]);
+  for (const o of [state.relations, state.suppliers, state.marketFiles]) if (o) delete o.far;
+  addLog(`Le marché lointain disparaît : au-delà des mers, on traite avec Mashakiri.${n ? ' Nos contrats, nos navires et nos prêts en cours passent chez elle, aux mêmes conditions.' : ''}`);
+}
+const SAVE_VERSION = 142; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -814,6 +821,7 @@ function applyState(s) {
     delete P.oil; delete P.salt; if (state.tradePolicy) state.policyMonth = {};
     addLog('Douane et politique commerciale : les vivres, l’élevage, les cultures pour l’industrie, les aliments intermédiaires et les aliments finis ont chacun leur ligne. Une hausse sur l’une ne touche plus les autres.');
   }
+  if (fromVersion < 142) migrateFar();
   if (fromVersion < 141) { // 28 décembre 2026 : les biens promis à l'étranger que le pays ne produit pas sortent de la demande déjà relevée
     for (const c of state.contracts) if (c.endDay > state.day && state.spread && state.spread[c.good] && localOutput(c.good) * WEEKS_PER_MONTH < c.monthly) state.spread[c.good] = { hist: [], over: 0, spread: null };
     addLog('Société de distribution : elle n’importe plus pour servir nos contrats de vente. Les vivres et les outils passent d’abord, et un stock qui dort se solde.');

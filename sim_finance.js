@@ -280,7 +280,7 @@ function worksCapAmount() {
   const v = votedLimit('works'); return v !== null ? v + envAdd('works') : worksCapState().spent + Math.max(0, envRoom('works')); // plus de plafond à côté de l'argent (28 décembre 2026) ; le montant voté pour les chantiers, ou moins si le Gouverneur a freiné (sim_session.js)
 }
 const worksCapLeft = () => envRoom('works'); // l'argent de l'enveloppe, rien d'autre
-const noteWorksSpend = (v, m, cap) => { if (v > 0) { worksCapState().spent += v; envSpend('works', v, cap); if (m) noteMinistry(m, 'capex', v); } };
+const noteWorksSpend = (v, m, cap, p) => { if (v > 0) { worksCapState().spent += v; envSpend('works', v, cap, p && '#' + btpTop(p).id); if (m) noteMinistry(m, 'capex', v); } };
 // Chaque semaine, avant la file : changement d'exercice (bilan gardé, compteur remis à zéro), puis plafond atteint
 // (chantiers publics en cours suspendus) ou place sous le plafond (chantiers suspendus au plafond repris, le plus ancien d'abord)
 function worksCapWeek() {
@@ -321,7 +321,7 @@ function annualCapAmount(key) {
   const v = votedLimit(key); return v !== null ? v + envAdd(key) : annualCapState(key).spent + Math.max(0, envRoom(key));
 }
 const annualCapLeft = key => { if (ministryPaused(BUDGET_LINES[key].ministry)) return 0; return envRoom(key); };
-const noteAnnualCapSpend = (key, v) => { if (v > 0) { annualCapState(key).spent += v; envSpend(key, v); } };
+const noteAnnualCapSpend = (key, v, who) => { if (v > 0) { annualCapState(key).spent += v; envSpend(key, v, false, who); } };
 // Chaque semaine : changement d'exercice (bilan gardé, compteur remis à zéro), plafond de l'année
 function annualCapsWeek() {
   const y = gameDate().getUTCFullYear();

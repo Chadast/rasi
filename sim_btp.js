@@ -485,7 +485,7 @@ function contractPay(p, k, cut = 0) {
   const can = who === 'etat' ? k === 0 || max || spendableCapital('works') + heldFor(p) >= v : who === 'district' ? (districtById(p.district) || { cash: Infinity }).cash >= v : who === 'agence' ? max || (agencyById(p.agency) || { cash: Infinity }).cash >= v || k === 0 : who === 'prive' ? !!o && (max || k === 0 || o.cash >= v) : max || k === 0 || !o || o.cash >= v;
   if (!can) { p.btpWait = late + 1; if (L) L.payLate = (L.payLate || 0) + 1; return false; }
   p.btpWait = 0; p.btpStep = k + 1; { const g = p.via && btpFirm(p.via), gv = g ? v * (p.viaGap || 0) / fullPrice(p) : 0; if (gv > 0) { g.cash += gv; txn(g, 'sale', gv, '', 0, 'marché revendu'); g.btp.sales += gv; g.btp.gain = (g.btp.gain || 0) + gv; g.btp.resaleGain = (g.btp.resaleGain || 0) + gv; p.viaPaid = (p.viaPaid || 0) + gv; } a.cash += v - gv; txn(a, 'sale', v - gv, '', 0, p.name); a.btp.sales += v - gv; p.btpPaid += v - gv; } p.spent = (p.spent || 0) + v; if (L) L.pays.push([state.day, Math.round(v)]);
-  if (who === 'etat') { state.pendingCapital += v; noteWorksSpend(v, p.ministry, true); heldRefresh(); } else { const b = p.btp; p.btp = null; payProject(p, v); p.btp = b; }
+  if (who === 'etat') { state.pendingCapital += v; noteWorksSpend(v, p.ministry, true, p); heldRefresh(); } else { const b = p.btp; p.btp = null; payProject(p, v); p.btp = b; }
   bonRepay(p, k === 2); return true;
 }
 // La fin d'un marché en consortium : chacun reprend sa mise, avec sa part du gain ou de la perte

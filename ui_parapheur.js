@@ -103,11 +103,12 @@ function pfOffer(p) {
   const weigh = [], think = [];
   if (o.kind === 'buyer') {
     const n = contractNeeds(o.good, t.monthly), usual = exportPrice(o.good, o.country), tons = t.monthly * G.tons, quay = nominalQuay() * WEEKS_PER_MONTH;
-    weigh.push(['Production', n.cover >= 1 ? `nous en sortons ${affQ(o.good, n.prod)} par mois : le contrat est couvert` : n.prod < 0.5 ? 'nous n’en produisons presque rien aujourd’hui' : `nous n’en sortons que ${affQ(o.good, n.prod)} par mois`]);
+    const gm = goodMonth(o.good), due = state.contracts.filter(k => k.good === o.good && k.endDay > state.day && k.id !== o.renewOf).reduce((s, k) => s + k.monthly, 0), left = Math.max(0, n.prod - gm.use - due); // ce qui reste à vendre, une fois le pays servi et les autres contrats tenus
+    weigh.push(['Production', n.prod >= 0.5 && (gm.use >= 0.5 || due >= 0.5) ? `nous en sortons ${affQ(o.good, n.prod)} par mois ; le pays en prend ${affQ(o.good, gm.use)}${due >= 0.5 ? `, ${affQ(o.good, due)} sont déjà promis` : ''} : ${left >= t.monthly ? 'le contrat est couvert' : left < 0.5 ? 'il ne reste rien à vendre' : `il ne reste que ${affQ(o.good, left)}`}` : n.cover >= 1 ? `nous en sortons ${affQ(o.good, n.prod)} par mois : le contrat est couvert` : n.prod < 0.5 ? 'nous n’en produisons presque rien aujourd’hui' : `nous n’en sortons que ${affQ(o.good, n.prod)} par mois`]);
     if (n.cover < 1 && n.workers) weigh.push(['Travail', `environ ${fmtP(n.workers)} ouvriers pour le servir`]);
     weigh.push(['Port', quay > 0 ? `${fmt(Math.round(tons))} t par mois, ${fmt(Math.round(tons / quay * 100))} % de nos quais` : 'aucun quai pour charger']);
     think.push(t.price < usual * 0.95 ? `Le prix est bas : ce pays paie d’ordinaire ce bien autour de ${fmt(Math.round(usual))}.` : t.price > usual * 1.05 ? `Le prix est bon : d’ordinaire, ce pays paie autour de ${fmt(Math.round(usual))}.` : 'Le prix est celui que ce pays paie d’ordinaire.');
-    if (n.cover < 0.8) think.push(`Un mois mal livré coûte une pénalité : demandez moins de volume, ou un préavis plus long, jusqu’à ${fmt(NEGOTIATION.noticeMonths[1])} mois.`);
+    if (left < t.monthly * 0.8) think.push(`Un mois mal livré coûte une pénalité : demandez moins de volume, ou un préavis plus long, jusqu’à ${fmt(NEGOTIATION.noticeMonths[1])} mois.`);
   } else if (o.kind === 'supplier') {
     const land = (G.importPrice * t.factor + ROUTES[o.country].freightPerTon * G.tons) * (1 + customsGood(o.good)), mk = marketPrice(o.good), b = goodMonth(o.good);
     weigh.push(['Rendu à Rasi', `${fmt(Math.round(land))} l’unité, contre ${fmt(Math.round(mk))} sur notre marché`]); weigh.push(['Besoin', `le pays en consomme ${affQ(o.good, Math.max(b.use, b.imp))} par mois`]);

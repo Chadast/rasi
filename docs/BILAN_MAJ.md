@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · Comptes du Trésor : un clic sur un compte montre à droite ce qu’il a payé, ce qui est engagé et le virement ; le Suivi des chantiers et la commande disent ce qui est sans financement ; le marché lointain disparaît, Mashakiri le remplace.
 - 28/12/2026 · Le Conseil prend le style de la Commission : un bandeau de chiffres en tête, des cartes claires, plus de fond ocre ; l’hémicycle reste.
 - 28/12/2026 · Six missions de cinq ans au Cabinet, chacune avec son secrétaire et ses cibles ; un chantier dit ce qu’il coûtera ensuite chaque mois, et un secrétaire le retient s’il ôte au pays de quoi bâtir ; la page Suivi des chantiers compte tout, bâtiment par bâtiment.
 - 28/12/2026 · La Société de distribution n’importe plus pour servir un contrat de vente à l’étranger : elle achète d’abord les vivres et les outils, une autre commande prend au plus le tiers de sa caisse, et un stock qui dort se solde.

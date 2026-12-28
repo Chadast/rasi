@@ -9,7 +9,6 @@
 // buys et sells : [volMin, volMax, facteurMin, facteurMax] par mois (même gabarit des deux côtés)
 // Lot R4 : pour les pays du profil (FOREIGN_PROFILE), les tables sont recalculées chaque mois par refreshMarkets (demande tirée de la
 // population, de la richesse et des parts importées ; prix d'achat tiré de la productivité, de la demande et du niveau de vie) ;
-// seul le marché lointain garde ses tables fixes.
 const MARKETS = {
   visiwani: { name: 'Visiwani', role: 'nation insulaire, importe presque tout', buys: {}, sells: {} },
   bahari: { name: 'Bahari', role: 'puissance maritime, tutelle', buys: {}, sells: {} },
@@ -20,9 +19,6 @@ const MARKETS = {
   baraka: { name: 'Baraka', role: 'théocratie de la côte ouest, vend son grain et son poisson', buys: {}, sells: {} },
   ugwu: { name: 'Ugwu', role: 'ploutocratie de la côte est, vend son bois scié et son minerai', buys: {}, sells: {} },
   mashakiri: { name: 'Mashakiri', role: 'puissance financière d’outre-mer, vend des outils et des machines, place son argent partout', buys: {}, sells: {} },
-  far: { name: 'Marché lointain', role: 'au-delà des mers',
-    buys: { palmOil: [20, 60, 1, 1.15], hides: [50, 200, 1, 1.1] }, // lot R5 : les peaux de l'abattoir s'exportent telles quelles
-    sells: { clothes: [50, 150, 0.8, 0.9] } },
 };
 // ---------- Pays voisins et marchés extérieurs (v2 finale, lot 8 ; lot R4 : un profil par pays) ----------
 // Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines à l'intérieur. Rasi : 10 000 km², au bout d'un cap.
@@ -75,8 +71,7 @@ const DEMAND = {
   baseShare: { visiwani: 0.20, miji: 0.10, aarin: 0.10, agba: 0.05, baraka: 0.08, ugwu: 0.1, irin: 0.02, bahari: 0.02, mashakiri: 0.03 }, // part captable de base
   shareCapMult: 3,          // la part est plafonnée à 3 fois la part de base
   minOfferShare: 0.02,      // une offre propose au moins 2 % du débouché
-  unlimited: 100000,        // le marché lointain : sans limite pratique (le quai de Rasi limite)
-  unlimitedGoods: ['palmOil', 'soap'], // lot R5 : plus de poisson (ni importé ni exporté)
+  hides: [50, 200, 1, 1.1], // les peaux de l'abattoir, prises telles quelles par Mashakiri depuis que le marché lointain n'existe plus (28 décembre 2026)
 };
 // ================= Les pays voisins : une économie complète, un pas par an (sim_pays.js, 25 décembre 2026) =================
 // Chaque pays a ses familles, qui vivent du même panier que les nôtres (BASKET), ses terres, ses ouvriers et sa technique. Ce qu'il fait mal ou cher, il l'achète au
@@ -180,17 +175,15 @@ const MISSIONS = {
   mashakiri: { months: [5, 7], cost: [7000, 10000] },
   bahari: { months: [4, 6], cost: [6000, 9000] },
   irin: { months: [4, 6], cost: [6000, 9000] },
-  far: { months: [5, 7], cost: [8000, 10000] },
 };
 // Crédit bilatéral : ce que chaque pays peut prêter (montant au plus), à quel taux annuel, sur combien d'années.
 // Garanties possibles : une part des droits de douane affectée au prêteur, ou un contrat d'exportation à prix réduit envers lui.
 const LENDERS = {
   // Lot R4 : le plafond d'un prêt dépend de la capacité du prêteur (une petite part de son PIB, moins ce qu'il a déjà prêté à Rasi), de la taille
-  // de Rasi (une part de son PIB, au moins minAmount) et d'un plafond nominal max. Le marché lointain garde son plafond fixe.
+  // de Rasi (une part de son PIB, au moins minAmount) et d'un plafond nominal max. 
   bahari:   { max: 350000, minAmount: 30000, borrowerShareCap: 0.28, creditCapacityShare: 0.0017, rate: 0.05, years: [5, 10] },
   mashakiri: { max: 400000, minAmount: 40000, borrowerShareCap: 0.3, creditCapacityShare: 0.003, rate: 0.045, years: [3, 6] }, // pleine d'argent : moins cher que Bahari, mais court, et Bahari s'en souvient
   irin:     { max: 300000, minAmount: 30000, borrowerShareCap: 0.26, creditCapacityShare: 0.001648, rate: 0.055, years: [4, 8] },
-  far:      { max: 30000, rate: 0.06, years: [3, 6] },
   visiwani: { max: 50000, minAmount: 15000, borrowerShareCap: 0.12, creditCapacityShare: 0.000259, rate: 0.07, years: [2, 5] },
   miji:     { max: 65000, minAmount: 18000, borrowerShareCap: 0.14, creditCapacityShare: 0.000106, rate: 0.08, years: [2, 4] },
   agba:     { max: 60000, minAmount: 15000, borrowerShareCap: 0.12, creditCapacityShare: 0.000037, rate: 0.09, years: [2, 3] },

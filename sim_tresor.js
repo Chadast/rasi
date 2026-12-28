@@ -66,7 +66,7 @@ function tresState() {
 
 // ---------- Les enveloppes ----------
 const envKeys = () => Object.keys(ENV), envZero = () => Object.fromEntries(envKeys().map(k => [k, 0]));
-function envInit(T) { T.y = gameDate().getUTCFullYear(); T.E = envZero(); T.got = envZero(); T.paid = envZero(); T.add = envZero(); T.w = {}; T.wc = 0; T.keep = {}; }
+function envInit(T) { T.y = gameDate().getUTCFullYear(); T.E = envZero(); T.got = envZero(); T.paid = envZero(); T.add = envZero(); T.pd = {}; T.w = {}; T.wc = 0; T.keep = {}; }
 const envNow = (T, k) => Math.max(0, T.E[k] - (T.w[k] || 0)); // moins ce que la semaine en a déjà dépensé
 const envAdd = k => tresState().add[k] || 0; // virements du joueur, dans l'année
 // Le compte Investissement, moins tout ce que la semaine a engagé
@@ -78,7 +78,18 @@ function envRoom(k, plus) {
   return Math.min(base, (k === 'works' ? Math.max(0, envNow(T, k) - held) : envNow(T, k)) + (plus || !voteNow() ? free : 0));
 }
 // Une dépense d'une enveloppe, dite au moment où elle se fait (cap : payée en capital)
-function envSpend(k, v, cap) { const T = tresState(); if (!(v > 0) || !ENV[k]) return; T.w[k] = (T.w[k] || 0) + v; if (cap) T.wc += v; }
+// who : à quoi, ou à qui (« #12 » : le chantier 12) ; le détail de l'année, compte par compte
+function envSpend(k, v, cap, who) { const T = tresState(); if (!(v > 0) || !ENV[k]) return; T.w[k] = (T.w[k] || 0) + v; if (cap) T.wc += v; if (who) { const D = (T.pd = T.pd || {})[k] = T.pd[k] || {}; D[who] = (D[who] || 0) + v; } }
+// Ce qu'une enveloppe a payé depuis janvier : [nom, montant, chantier]
+function envPaid(k) {
+  const T = tresState(), y = gameDate().getUTCFullYear(), D = {}, add = (n, v) => { if (v > 0.5) D[n] = (D[n] || 0) + v; };
+  if (k === 'ent') { const a = entCapState(), b = entCapexState(), n = t => t === 'snt' ? NATIONAL_TRANSPORT.name : (ENTERPRISES[t] || {}).name || t; for (const t in a.by || {}) add(n(t), Object.values(a.by[t]).reduce((s, v) => s + v, 0)); for (const t in b.by || {}) add(n(t), b.by[t]); }
+  else if (k === 'districts') for (const d of state.districts || []) add(d.name, d.ytd && d.ytd.y === y ? d.ytd.grants || 0 : 0);
+  else for (const n in (T.pd || {})[k] || {}) add(n, T.pd[k][n]);
+  const all = T.paid[k] + (T.w[k] || 0), sum = Object.values(D).reduce((t, v) => t + v, 0), L = Object.entries(D).sort((a, b) => b[1] - a[1]).map(([n, v]) => { const p = n[0] === '#' && projectById(Number(n.slice(1))); return [p ? `${p.name}${p.type !== 'road' && p.x !== undefined ? `, ${cityName(cellAt(p.x, p.y))}` : ''}` : n[0] === '#' ? 'Un chantier retiré' : n, v, p ? p.id : null]; });
+  if (all - sum > 0.5) L.push(['Sans détail', all - sum]);
+  return L;
+}
 // Ce qu'une enveloppe doit recevoir dans l'année : le voté, plus les virements. Un programme signé en cours d'année est dû en entier
 function envTarget(k) {
   const V = voteNow(), T = tresState(); if (!V) return T.add[k];
