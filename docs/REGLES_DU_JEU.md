@@ -2513,3 +2513,10 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - « Refaire en pierre » : un quai sauvage ou en bois, sur place, au prix d'un quai en pierre (`expandPort(P, 'stone', redo)`).
 - « Changer la spécialisation » : seulement un quai en pierre, parmi les six métiers (`equipPort(P, métier, quai)`). Pendant les travaux, il tourne au débit de base (`quayWorksWeek`). Un quai en bois déjà spécialisé le reste.
 - La part de chaque métier vient des tonnes maniées dans l'année à ce port (`tradeYear().pq`).
+
+## Ce que la Société importe d’abord (28 décembre 2026)
+
+- Un bien promis à un pays étranger (centrale d’export) ne compte dans la demande de la bourse que pour ce que le pays en produit (`spreadWeek`, `expQ`). Son prix n’entre plus dans `netHi`.
+- `SND_FIRST` : les vivres et les outils passent d’abord et peuvent prendre toute la caisse. Toute autre commande prend au plus le tiers de la caisse.
+- Quand la couverture des familles est sous 97 %, le manque de vivres s’importe sans attendre les 8 semaines.
+- Soldes : un bien soldé perd jusqu’à 5 % par semaine et descend jusqu’à 30 % sous son coût (`DISTRIBUTION.clearanceDiscount`) ; les vivres et les outils, jamais sous leur coût. Un solde dure jusqu’à ce que le stock retombe à trois mois de ventes.

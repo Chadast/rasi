@@ -230,7 +230,7 @@ function centralDemands(bourses, used, demands) {
       const price = bidPrice(z, s.g);
       const a = newAnnonce('demand', { actor: 'cen:' + z.kind, site: z.id, good: s.g, flowMonthly: s.flowMonthly, price, kind: s.kind, week: state.week });
       a.res = Math.max(0, s.flowMonthly - (used.get(z.id + '|' + s.g + '|d') || 0)); a.b = bx; a.f = z; a.depot = d; a.full = s.flowMonthly;
-      if (!z.house) weekOfBourse(bx.B, s.g).demandQ += s.flowMonthly;
+      if (!z.house) { const w = weekOfBourse(bx.B, s.g); w.demandQ += s.flowMonthly; if (z.kind === 'exp') w.expQ = (w.expQ || 0) + s.flowMonthly; }
       demands.push(a);
     }
   }

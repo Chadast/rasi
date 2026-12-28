@@ -620,7 +620,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 140; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 141; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -813,6 +813,10 @@ function applyState(s) {
     const P = state.tradePolicy || {}; for (const [f, from] of [['livestock', ['food']], ['foodEnd', ['food', 'salt']], ['crops', ['consumer']], ['foodMid', ['oil', 'salt']]]) { const o = from.find(k => P[k]); if (o && !P[f]) P[f] = { ...P[o] }; }
     delete P.oil; delete P.salt; if (state.tradePolicy) state.policyMonth = {};
     addLog('Douane et politique commerciale : les vivres, l’élevage, les cultures pour l’industrie, les aliments intermédiaires et les aliments finis ont chacun leur ligne. Une hausse sur l’une ne touche plus les autres.');
+  }
+  if (fromVersion < 141) { // 28 décembre 2026 : les biens promis à l'étranger que le pays ne produit pas sortent de la demande déjà relevée
+    for (const c of state.contracts) if (c.endDay > state.day && state.spread && state.spread[c.good] && localOutput(c.good) * WEEKS_PER_MONTH < c.monthly) state.spread[c.good] = { hist: [], over: 0, spread: null };
+    addLog('Société de distribution : elle n’importe plus pour servir nos contrats de vente. Les vivres et les outils passent d’abord, et un stock qui dort se solde.');
   }
   if (fromVersion < 140) migrateQuayStone();
   if (fromVersion < 139) migrateDebtLaw();

@@ -786,7 +786,7 @@ function sndForecastImports() {
   snd.soldWeek = {};
   // Soldes : ce qui dort se vend moins cher, pour libérer la caisse
   // (seulement ce qui dépasse les réserves des entrepôts et les besoins des chantiers, camps et ateliers : cela, l'État l'attend)
-  snd.clearance = {};
+  const was = snd.clearance || {}; snd.clearance = {}; // un solde ouvert dure jusqu'à ce que le stock retombe à trois mois de ventes
   const reserved = {}, kept = {}; // kept : ce que l'État attend, sans les volumes à exporter (ceux-là, le vieux stock peut les servir)
   for (const t of stockTargets()) { reserved[t.good] = (reserved[t.good] || 0) + t.qty; if (!t.noImport) kept[t.good] = (kept[t.good] || 0) + t.qty; }
   snd.reservedLast = kept;
@@ -795,10 +795,11 @@ function sndForecastImports() {
     if (q <= 0.01 || GOODS[g].well || (PERISHABLE.skipClearance && GOODS[g].perishable)) continue; // un périssable ne se solde pas : il est perdu (lot R10, partie 8)
     const free = q - (reserved[g] || 0);
     const weekly = snd.salesHist.reduce((t, h) => t + (h[g] || 0), 0) / Math.max(1, snd.salesHist.length);
-    if (snd.salesHist.length >= D.forecastWeeks && free > 0 && free > weekly * D.clearanceWeeks) snd.clearance[g] = D.clearanceDiscount;
+    if (snd.salesHist.length >= D.forecastWeeks && free > 0 && free > weekly * D.clearanceWeeks * (was[g] ? 0.5 : 1)) snd.clearance[g] = D.clearanceDiscount;
   }
   snd.rules = {};
-  for (const g of Object.keys(state.spread || {})) sndImportRule(g);
+  // Les vivres et les outils passent d'abord ; une autre commande ne prend jamais plus du tiers de la caisse (28 décembre 2026)
+  for (const g of [...SND_FIRST, ...Object.keys(state.spread || {}).filter(g => !SND_FIRST.includes(g))]) sndImportRule(g);
 }
 // Le délai réel d'un bien, mesuré sur ses dernières livraisons (de la commande au déchargement), en semaines ; à défaut, le délai prévu de la route
 const sndDelayWeeks = (g, route) => { const h = (state.snd.delays || {})[g]; const lead = orderedLeadWeeks(route); return h && h.length ? Math.min(h.reduce((t, x) => t + x, 0) / h.length / 7, lead + SPREAD.delayMarginWeeks) : lead; }; // la mesure est plafonnée au trajet plus 4 semaines : un mouillage long ne gonfle pas le stock visé
@@ -808,6 +809,7 @@ function retailMonth(g) {
   let q = 0; for (const m of Object.values(state.markets || {})) { const H = (m.tradeHist || []).slice(0, 4); if (H.length) q += H.reduce((t, w) => t + ((w[g] || {}).demand || 0), 0) / H.length; }
   const R = state.goodsHist || []; return (q * 1.05 + (R.length ? R.reduce((t, w) => t + ((w[g] || {}).research || 0), 0) / R.length : 0)) * WEEKS_PER_MONTH + (g === 'appliances' ? 10 : 0);
 }
+const SND_FIRST = ['food', 'tools'];
 function sndImportRule(g) {
   const snd = state.snd, e = state.spread[g], R = snd.rules[g] = { rule: null, why: '' };
   if (!e || !importableGood(g)) return;
@@ -824,8 +826,8 @@ function sndImportRule(g) {
   else if (spreadProduced(g)) {
     const thr = spreadThreshold(g), rg = reserveState().goods[g];
     Object.assign(R, { rule: 'spread', spread: e.spread, thr, weeks: e.over });
-    const young = SHELF_GOODS.includes(g) || ['cotton', 'cloth', 'leather'].includes(g); // le premier atelier du pays ne doit pas vider les boutiques : pour ces biens, on importe tout de suite ce qu'il ne fait pas encore
-    if (!young && e.over < SPREAD.importAfterWeeks) { R.why = e.over ? `le spread est au-dessus du seuil depuis ${fmt(e.over)} semaine${e.over > 1 ? 's' : ''} (il en faut ${fmt(SPREAD.importAfterWeeks)})` : 'le spread est sous le seuil : la bourse suffit'; return; }
+    const hungry = g === 'food' && state.hh && state.hh.coverage < 0.97, young = SHELF_GOODS.includes(g) || ['cotton', 'cloth', 'leather'].includes(g); // le premier atelier du pays ne doit pas vider les boutiques : pour ces biens, on importe tout de suite ce qu'il ne fait pas encore
+    if (!young && !hungry && e.over < SPREAD.importAfterWeeks) { R.why = e.over ? `le spread est au-dessus du seuil depuis ${fmt(e.over)} semaine${e.over > 1 ? 's' : ''} (il en faut ${fmt(SPREAD.importAfterWeeks)})` : 'le spread est sous le seuil : la bourse suffit'; return; }
     if (reserveState().agency && reserveStoreOf(g) && rg && rg.qty > 0.5) { R.why = 'la réserve de ce bien a du stock : elle vend d’abord'; return; }
     const shortage = young ? Math.max(0, (SHELF_GOODS.includes(g) ? retailMonth(g) : e.demandMonth) - localOutput(g) * WEEKS_PER_MONTH) : Math.max(0, e.demandMonth - e.offerMonth);
     R.shortage = shortage; R.target = shortage * (1 + lead / WEEKS_PER_MONTH);
@@ -847,7 +849,7 @@ function sndImportRule(g) {
   if (regimeOf(g) === 'capped') qty = Math.min(qty, Math.floor(capLeft(g)));
   { const unit = Math.max(1e-9, importQuote(g, 1, b.route).cost), afford = Math.floor(Math.max(0, snd.cash) / unit); // lot « manque de capital » : ce que la caisse a empêché de commander, en quantité et en valeur
     if (afford < qty) { R.cashShort = qty - afford; R.cashShortValue = (qty - afford) * unit; } }
-  qty = Math.min(qty, Math.floor(Math.max(0, snd.cash) / Math.max(1e-9, importQuote(g, 1, b.route).cost)));
+  qty = Math.min(qty, Math.floor(Math.max(0, snd.cash) * (SND_FIRST.includes(g) ? 1 : 1 / 3) / Math.max(1e-9, importQuote(g, 1, b.route).cost)));
   if (!(qty > 0) || qty * GOODS[g].importPrice < TRADERS.minImportValue) { R.blocked = qty > 0 ? 'commande trop petite : elle attend que l’écart grandisse' : 'caisse de la Société insuffisante'; return; }
   const err = placeImport(g, qty, true, 'snd', b.route, null, ROUTES[b.route].mode === 'sea' ? b.entry.id : null, { forTraders: true });
   if (err) { R.blocked = err; return; }

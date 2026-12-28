@@ -253,7 +253,7 @@ function fullRunCost(f, g) {
 function askBounds(f, g) {
   if (f.etat) { const p = statePrice(g); return { floor: p, ceil: p }; } // l'État vend ses commandes au prix de la bourse
   if (f.house) { const p = housePrice(f.house, g); return { floor: p, ceil: p }; } // une maison de commerce fixe son prix elle-même (sim_maisons.js)
-  if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); const low = cost * (1 + ((state.snd.clearance || {})[g] ? 0 : sndMargin() / 2)); return { floor: low, ceil: Math.max(low, sndTop(g)) }; } // la Société : jamais sous son coût rendu et la moitié de sa marge ; un stock qui dort part au coût
+  if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); const cl = (state.snd.clearance || {})[g], low = cost * (cl ? SND_FIRST.includes(g) ? 1 : 1 - cl : 1 + sndMargin() / 2); return { floor: low, ceil: Math.max(low, sndTop(g)) }; } // la Société : jamais sous son coût rendu et la moitié de sa marge ; un stock qui dort part jusqu’à 30 % sous son coût, pour rendre de l’argent à la caisse (28 décembre 2026) ; les vivres et les outils, jamais sous leur coût : les fermes d’ici n’y survivraient pas
   const ceil = Infinity; // 13 décembre 2026 : le prix d'un vendeur n'est plus plafonné à la parité d'import ; l'acheteur prend le moins cher
   let floor = priceBand(g).floor;
   if (siteGlut(f, g)) return { floor, ceil: Math.max(floor, marketPrice(g)) };
@@ -283,7 +283,7 @@ function bourseUpdatePrices(offers, demands) {
     if (!a.f || a.f.acct || a.f.res || !(a.flowMonthly > 0.01)) continue;
     const taken = (a.flowMonthly - a.res) / a.flowMonthly, cur = askPrice(a.f, a.good), st = stepOf(a.good), b = askBounds(a.f, a.good);
     // Trop de stock (lot V4A-1q) : au-delà de BOURSE.stockCoverWeeks semaines de couverture de l'offre, la baisse prend 1 % de plus par tranche de 4 semaines, au plus 5 % par semaine
-    const cover = (a.stockAvail || 0) / (a.flowMonthly / WEEKS_PER_MONTH), dn = GOODS[a.good].perishable ? st : Math.min(BOURSE.dropMax, Math.max(st, Math.ceil((cover - BOURSE.stockCoverWeeks) / BOURSE.stockCoverStep - 1e-9) * 0.01));
+    const cover = (a.stockAvail || 0) / (a.flowMonthly / WEEKS_PER_MONTH), dn = GOODS[a.good].perishable ? st : a.f.snd && !SND_FIRST.includes(a.good) && (state.snd.clearance || {})[a.good] ? BOURSE.dropMax : Math.min(BOURSE.dropMax, Math.max(st, Math.ceil((cover - BOURSE.stockCoverWeeks) / BOURSE.stockCoverStep - 1e-9) * 0.01));
     const next = taken >= 0.99 ? cur * (1 + st) : taken < 0.5 ? cur * (1 - dn) : cur;
     (a.f.ask = a.f.ask || {})[a.good] = clamp(next, b.floor, b.ceil);
     a.price = a.f.ask[a.good];
@@ -491,7 +491,7 @@ function bourseWeek() {
   for (const a of demands) {
     if (a.f.house) continue; // ce qu'une maison achète pour l'étranger n'est pas un besoin du pays
     const w = weekOfBourse(a.b.B, a.good); w.bidHi = Math.max(w.bidHi ?? 0, a.price);
-    if (a.res > 0.01) w.netHi = Math.max(w.netHi ?? -Infinity, a.price); // lot V4E-2 : le plus offrant des acheteurs sans preneur ; sa borne est déjà la parité import (bidBound)
+    if (a.res > 0.01 && a.f.kind !== 'exp') w.netHi = Math.max(w.netHi ?? -Infinity, a.price); // lot V4E-2 : le plus offrant des acheteurs sans preneur ; sa borne est déjà la parité import (bidBound)
   }
   for (const B of allBourses()) for (const g in B.week) { const w = B.week[g]; if (w.lo === null && Number.isFinite(w.askLo)) w.lo = w.askLo; if (w.hi === null && w.bidHi > 0) w.hi = w.bidHi; }
   state.bourseNeeds = [];
@@ -722,8 +722,10 @@ const setExchangeRate = v => { exchange().rate = clamp(v, BOURSE.commissionMin, 
 const spreadThreshold = g => MERCHANTS.specialties.food.includes(g) ? SPREAD.foodThreshold : SPREAD.threshold;
 function spreadWeek() {
   const S = state.spread = state.spread || {}, tot = {};
-  for (const B of allBourses()) for (const g in B.week) { const w = B.week[g], t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += w.demandQ; t.o += w.offerQ; if (w.netHi !== undefined) t.n = Math.max(t.n ?? -Infinity, w.netHi); }
-  for (const g in S) if (!tot[g]) tot[g] = { d: 0, o: 0 };
+  for (const B of allBourses()) for (const g in B.week) { const w = B.week[g], t = tot[g] || (tot[g] = { d: 0, o: 0, x: 0 }); t.d += w.demandQ; t.x += w.expQ || 0; t.o += w.offerQ; if (w.netHi !== undefined) t.n = Math.max(t.n ?? -Infinity, w.netHi); }
+  for (const g in S) if (!tot[g]) tot[g] = { d: 0, o: 0, x: 0 };
+  // Ce qu'on a promis à un pays étranger n'est pas un besoin du pays : il ne compte que pour ce que le pays produit (28 décembre 2026 : la Société importait 7 700 kg de poisson salé pour servir un contrat de vente)
+  for (const g in tot) { const t = tot[g]; if (t.x > 0) t.d -= Math.max(0, t.x - localOutput(g) * WEEKS_PER_MONTH); }
   for (const g in tot) {
     const e = S[g] || (S[g] = { hist: [], over: 0, spread: null });
     e.hist.unshift({ d: tot[g].d, o: Math.max(0, tot[g].o + (e.extra || 0)), n: tot[g].n ?? null });

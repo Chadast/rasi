@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/12/2026 · La Société de distribution n’importe plus pour servir un contrat de vente à l’étranger : elle achète d’abord les vivres et les outils, une autre commande prend au plus le tiers de sa caisse, et un stock qui dort se solde.
 - 28/12/2026 · Chaque port a la fiche des autres sociétés, avec ses quais un par un : un quai sauvage ou en bois se refait en pierre, un quai en pierre change de spécialisation, avec le gain, le prix, la durée et la part de ces biens dans ce qui passe au port.
 - 28/12/2026 · Loi sur l’endettement public : ce qui compte dans la dette, une limite dure de 3, 5 ou 7 % du PIB par an pour tous les emprunteurs qui comptent, et la garantie de l’État. Finances › Dette montre qui emprunte, la dette que la loi compte et la dette entière, et le montant de l’année se fixe pour chacun.
 - 28/12/2026 · Comptes du Trésor refaits : pour chaque compte et chaque enveloppe de l’Investissement, ce qui est voté, reçu, payé, engagé projet par projet, et ce qui reste libre. Les plafonds annuels disparaissent : seul l’argent d’une enveloppe l’arrête, et un virement marche tout de suite et reste.
