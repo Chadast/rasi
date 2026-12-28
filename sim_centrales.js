@@ -515,9 +515,10 @@ const centralCash = () => state.centrales ? Object.values(state.centrales.accts)
 function centralesDividend() {
   const C = state.centrales;
   if (!C) return 0;
-  let total = 0;
+  let total = 0; dealMonth();
   for (const k in C.accts) {
     const e = C.accts[k];
+    if (k === 'exp' && !tradeIdle()) continue; // l'Agence de commercialisation garde son surplus pour les contrats (28 décembre 2026)
     if (e.advance > 0 || e.cash <= 0 || houseCountry(k) || k.startsWith('river:')) continue; // la caisse d'une maison de commerce n'est pas à l'État ; un port fluvial garde ses recettes pour ses appontements (riverPortsWeek)
     const month = C.sites.filter(z => z.acct === k).reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0);
     const pay = e.cash - Math.max(month, 1);

@@ -30,7 +30,7 @@ const BOURSE = {
 };
 // Les centrales de la bourse (lot V4A-1c)
 const CENTRALES = {
-  capName: 'Centrale d’achat public', expName: 'Centrale d’export', villeName: 'Centrales d’achat de ville',
+  capName: 'Centrale d’achat public', expName: 'Agence de commercialisation', villeName: 'Centrales d’achat de ville',
   exportBufferWeeks: 2,  // la centrale d'export garde deux semaines de ses ventes au port
   keepMonths: 0,         // une caisse de centrale rembourse tout de suite l'avance du Trésor : elle ne garde rien (un découvert se couvre la semaine suivante)
   exportMargin: 0.02,    // la centrale d'export, intermédiaire, ne garde que sa marge : 2 % du prix du contrat étranger (proposition)

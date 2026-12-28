@@ -51,13 +51,29 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
   }
   return `<section class="sec-page${all ? ' all' : ''}">${all ? `<h2 class="sec-title">${title}</h2>` : ''}<div class="sec-grid">${out.join('') || note('Rien pour l’instant.')}</div></section>`;
 }
+// Une page chez une agence ouverte n'est plus chez son ministère : { k, tab, sub }, ou null si elle est restée
+function movedTo(m, sec, sub) {
+  sec = SEC_RENAMED[m + '|' + sec] || sec; for (const k in HOUSE_PAGES) { if (!bodyOpen(k)) continue; const F = HOUSE_PAGES[k], i = F.take.findIndex(t => t[0] === m && t[1] === sec && (!t[2] || t[2].includes(sub))); if (i < 0) continue; const pages = houseTake(F.take[i]); return F.flat ? { k, tab: `t${i}:${Math.max(0, pages.findIndex(p => p[0] === sub))}` } : { k, tab: 't' + i, sub }; } return null;
+}
+const houseTake = t => { const s = (SECRETARIATS[t[0]] || []).find(([n]) => n === t[1]), P = s ? dirPages(s) : []; return t[2] ? t[2].map(n => P.find(p => p[0] === n)).filter(Boolean) : P; };
+const goHouse = z => { ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'governor'; ui.tab = 0; ui.pages.governor = 'Agences'; ui.bodySee = z.k; ui.bodyTab = z.tab; if (z.sub) { ui.subs = ui.subs || {}; ui.subs[`house|${z.k}|${z.tab}`] = z.sub; } saveUiPrefs(); };
+const ministrySecs = id => SECRETARIATS[id].filter(([n]) => (n !== 'Corps des ouvriers' || !corpsGone()) && !movedTo(id, n)).map(s => { const P = dirPages(s).filter(p => !movedTo(id, s[0], p[0])); return P.length === dirPages(s).length ? s : [s[0], P]; });
+// Une agence est une maison : son nom, ses onglets, les pages qu'elle a reprises aux ministères
+function houseHtml(k) {
+  for (const x in viewCache) delete viewCache[x]; const F = HOUSE_PAGES[k], v = houseView(k), own = F.own.map(t => [t, { board: 'Tableau de bord', prog: 'Programme', firms: 'Marchés et fournisseurs', book: 'Comptes' }[t]]);
+  const took = F.take.flatMap((t, i) => F.flat ? houseTake(t).map((p, j) => [`t${i}:${j}`, p[0]]) : [['t' + i, t[3] || t[1]]]), tabs = ['part', 'btp', 'reserve'].includes(k) ? [...took, ...own] : [...own, ...took], cur = tabs.find(t => t[0] === ui.bodyTab) || tabs[0]; let sub = '', body = '';
+  if (cur[0][0] === 't' && /^t\d/.test(cur[0])) { const [i, j] = cur[0].slice(1).split(':'), t = F.take[Number(i)], P = houseTake(t), key = `house|${k}|${cur[0]}`, p = j !== undefined ? P[Number(j)] : P.find(p => p[0] === (ui.subs || {})[key]) || P[0]; if (j === undefined && P.length > 1) sub = `<nav class="sub-tabs">${P.map(([n]) => `<button data-action="open-sub" data-key="${key}" data-sub="${n}" class="${n === p[0] ? 'active' : ''}">${n}</button>`).join('')}</nav>`; body = secretariatPage(t[0], t[1], p[1], false, false); }
+  else body = `<section class="sec-page"><div class="sec-grid"><div class="sec-wide">${bodyHtml(v, cur[0])}</div></div></section>`;
+  return `<div class="bureau-head"><a href="#" class="lk" data-action="eco-set" data-k="bodySee" data-v="">← Agences</a><h2>${v.H.name}</h2><span class="sub">${v.H.pays}${v.dir ? ` · ${esc(v.dir.name)}` : ''}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div>
+    <div class="bureau-body binder"><nav class="sec-tabs">${tabs.map(([t, n]) => `<button data-action="eco-set" data-k="bodyTab" data-v="${t}" class="${t === cur[0] ? 'active' : ''}">${n}</button>`).join('')}</nav>${sub}<div class="sec-content">${body}</div></div>`;
+}
 function ministryHtml(host) {
   for (const k in viewCache) delete viewCache[k];
   // Grand ministère fusionné : ses portefeuilles (le sien, puis ceux des ministères sans siège qu'il porte), chacun avec ses pages
   const ports = [...portfoliosOf(host), ...MINISTRY_HQ.light.filter(m => ministryHost(m) === host && state.offices.some(o => OFFICE_TYPES[o.type].ministry === m))]; // une école ou un tribunal ouverts sans ministère : leurs pages sont chez leur hôte
   ui.portfolio = ui.portfolio || {};
   const id = ports.includes(ui.portfolio[host]) ? ui.portfolio[host] : host;
-  const b = BUREAUS.find(x => x.id === host), secs = SECRETARIATS[id].filter(([n]) => (n !== 'Corps des ouvriers' || !corpsGone()) && (n !== 'Ports' || !bodyOpen('infra'))); // les entreprises seules : plus de corps à régler
+  const b = BUREAUS.find(x => x.id === host), secs = ministrySecs(id); // les entreprises seules : plus de corps à régler
   const cur = secs.find(([n]) => n === ui.secs[id]) ? ui.secs[id] : secs.find(([n]) => n === SEC_RENAMED[id + '|' + ui.secs[id]]) ? SEC_RENAMED[id + '|' + ui.secs[id]] : secs[0][0];
   const n = ports.reduce((t, p) => t + visibleDossiers(p).length, 0);
   const portTabs = ports.length > 1 ? `<nav class="portfolios"><span>Portefeuilles</span>${ports.map(p => { const k = visibleDossiers(p).length;
@@ -91,6 +107,7 @@ function ministryHtml(host) {
 
 function bureauHtml(id) {
   if (id === 'construction') return constructionHtml();
+  if (id === 'governor' && ui.pages.governor === 'Agences' && HOUSE_PAGES[ui.bodySee] && bodyOpen(ui.bodySee)) return houseHtml(ui.bodySee);
   if (SECRETARIATS[id]) return ministryHtml(id);
   const b = BUREAUS.find(x => x.id === id);
   // Une institution : un dossier dont chaque section est une page (pas d'OPEX ni de CAPEX propres)

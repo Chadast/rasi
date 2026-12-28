@@ -1,7 +1,7 @@
 'use strict';
 // Rasi – les sept agences de l'État (28 décembre 2026, demande de l'auteur) : chacune a sa caisse, une enveloppe fermée du compte Investissement (ENV, sim_tresor.js).
 // Trois se créent ici (infrastructures, concessions, capital humain) : un directeur payé par le ministère de tutelle, et les chantiers de leurs ministères à leur charge.
-// Les quatre autres existent déjà : participations, Office du logement, Office de construction, réserve stratégique. État : state.bodies = { clé : { day, dir } }.
+// Les cinq autres existent déjà : participations, Office du logement, Office de construction, réserve stratégique, et l'ancienne centrale d'export, devenue Agence de commercialisation. État : state.bodies = { clé : { day, dir } }.
 
 const HOUSES_STATE = {
   infra: { name: 'Société des infrastructures logistiques', pays: 'Routes, ports, eaux, fleuve', mins: ['works', 'transport'], host: 'works', env: ['infra'] },
@@ -11,10 +11,23 @@ const HOUSES_STATE = {
   office: { name: 'Office du logement', pays: 'Bourgs et logements', env: ['office'], see: ['L’Office', 'interior', 'Office du logement'] },
   btp: { name: 'Office de construction', pays: 'Les chantiers qu’il bâtit lui-même', env: [], see: ['L’Office', 'works', 'Office de construction'] },
   reserve: { name: 'Réserve stratégique', pays: 'Vivres, outils et matériaux de réserve', env: ['reserve'], see: ['La réserve', 'commerce', 'Réserve stratégique'] },
+  trade: { name: 'Agence de commercialisation', pays: 'Contrats de vente à l’étranger', env: [] },
+};
+// Les pages qu'une agence reprend à un ministère dès qu'elle existe (Charles, 28 décembre 2026 : « des agences, pas des tableaux de bord ») : [ministère, direction, pages (toutes si vide), nom de l'onglet].
+// own : ses onglets à elle ; flat : chaque page reprise est un onglet
+const HOUSE_PAGES = {
+  infra: { own: ['board', 'prog', 'firms', 'book'], take: [['transport', 'Ports'], ['transport', 'Manutention'], ['transport', 'Fleuve et rail'], ['transport', 'Agence du fleuve'], ['works', 'Routes'], ['works', 'Eaux']] },
+  conc: { own: ['board', 'prog', 'firms', 'book'], take: [['economy', 'Filières', ['Lots en concession', 'Incitations'], 'Concessions'], ['mines', 'Prospection']] },
+  human: { own: ['board', 'prog', 'firms', 'book'], take: [['school', 'Écoles et élèves', ['Les écoles', 'Ce qu’il faut bâtir'], 'Écoles'], ['health', 'Hôpitaux'], ['health', 'Dispensaires'], ['health', 'Paludisme', ['La quinine'], 'Quinine'], ['interior', 'Réfugiés']] },
+  part: { own: ['book'], take: [['holdings', 'Entreprises publiques'], ['holdings', 'Participations'], ['holdings', 'Comptes annuels'], ['holdings', 'Restructuration'], ['holdings', 'Capital'], ['holdings', 'Friches']] },
+  office: { own: [], flat: true, take: [['interior', 'Office du logement']] },
+  btp: { own: ['prog', 'book'], take: [['works', 'Office de construction']] },
+  reserve: { own: ['prog', 'book'], take: [['commerce', 'Réserve stratégique']] },
+  trade: { own: ['board', 'prog', 'firms', 'book'], take: [] },
 };
 const AGENCY_NEW = ['infra', 'conc', 'human'];
 const houseBook = () => state.bodies || (state.bodies = {});
-const bodyOpen = k => k === 'part' ? Object.keys(state.enterprises || {}).length > 0 : k === 'office' ? !!housingOffice() : k === 'btp' ? !!worksOffice() : k === 'reserve' ? !!reserveState().agency : !!houseBook()[k];
+const bodyOpen = k => k === 'part' ? Object.keys(state.enterprises || {}).length > 0 : k === 'office' ? !!housingOffice() : k === 'btp' ? !!worksOffice() : k === 'reserve' ? !!reserveState().agency : k === 'trade' ? !!tradeAcct() || tradeDeals().length > 0 : !!houseBook()[k];
 // Quelle caisse paie un chantier de l'État : celle de l'agence de son ministère, sinon celle des Travaux publics
 function workEnv(p) {
   const t = p && btpTop(p); if (!t) return 'works';
@@ -25,7 +38,7 @@ const envIn = p => ENV[workEnv(p)].name; // « Société des infrastructures log
 const agencyEnv = a => a.kind === 'office' ? 'office' : ['river', 'water'].includes(a.kind) && bodyOpen('infra') ? 'infra' : 'prog';
 // L'argent des chantiers de l'État, toutes caisses ensemble : avant le premier vote, il est commun
 const worksRoomAll = () => voteNow() ? workEnvs().reduce((t, k) => t + Math.max(0, envRoom(k)), 0) : envRoom('works');
-const houseWorks = k => state.projects.filter(p => statePaid(p) && !p.agency && p.type !== 'segment' && (k === 'reserve' ? /^reserve/.test(p.type) : AGENCY_NEW.includes(k) && (HOUSES_STATE[k].mins.includes(p.ministry) || (HOUSES_STATE[k].types || []).includes(p.type))));
+const houseWorks = k => k === 'trade' ? state.projects.filter(p => p.ownerPay === 'exp') : state.projects.filter(p => statePaid(p) && !p.agency && p.type !== 'segment' && (k === 'reserve' ? /^reserve/.test(p.type) : AGENCY_NEW.includes(k) && (HOUSES_STATE[k].mins.includes(p.ministry) || (HOUSES_STATE[k].types || []).includes(p.type))));
 // Le partage du vote : ce que ses ministères ont obtenu pour bâtir
 function voteSplit(V) {
   if (!V) return {}; if (!V.wk) V.wk = {}; const cap = k => HOUSES_STATE[k].mins.reduce((t, m) => t + (((V.by || {})[m] || {}).capex || 0), 0) * (1 + SESSION.worksMargin);
@@ -48,9 +61,9 @@ function houseCreate(k) {
 // Où en est une agence, d'une ligne : ses chantiers, son argent, ce qui lui manque
 function houseView(k) {
   const H = HOUSES_STATE[k], open = bodyOpen(k), W = houseWorks(k).filter(p => ['active', 'queued', 'planned'].includes(p.status)), b = k === 'btp' ? worksOffice() : null, o = k === 'office' ? housingOffice() : null, T = tresState(), V = voteNow();
-  const sum = f => H.env.reduce((t, e) => t + f(e), 0), cash = b ? b.cash : sum(e => envNow(tresSync(), e)) + (o ? o.cash : 0), due = b ? 0 : sum(e => envDue(e).reduce((t, x) => t + x[1], 0)), cost = W.reduce((t, p) => t + projectLeft(p), 0);
+  const sum = f => H.env.reduce((t, e) => t + f(e), 0), cash = b ? b.cash : k === 'trade' ? (tradeAcct() || { cash: 0 }).cash : sum(e => envNow(tresSync(), e)) + (o ? o.cash : 0), due = b ? 0 : k === 'trade' ? W.reduce((t, p) => t + projectLeft(p), 0) : sum(e => envDue(e).reduce((t, x) => t + x[1], 0)), cost = W.reduce((t, p) => t + projectLeft(p), 0);
   const dir = AGENCY_NEW.includes(k) ? (houseBook()[k] || {}).dir : b ? (b.chief ? { name: b.chief.name || b.chief } : null) : null;
-  return { k, H, open, W, dir, voted: b || !V ? null : sum(envTarget), cash, paid: b ? null : sum(e => T.paid[e] + (T.w[e] || 0)), due, cost, short: AGENCY_NEW.includes(k) && V ? Math.max(0, cost - cash) : 0, on: b ? btpSites(b).length : W.filter(p => p.status === 'active').length, wait: W.filter(p => p.status !== 'active').length };
+  return { k, H, open, W, dir, voted: b || !V || k === 'trade' ? null : sum(envTarget), cash, paid: b || k === 'trade' ? null : sum(e => T.paid[e] + (T.w[e] || 0)), due, cost, short: AGENCY_NEW.includes(k) && V ? Math.max(0, cost - cash) : 0, on: b ? btpSites(b).length : W.filter(p => p.status === 'active').length, wait: W.filter(p => p.status !== 'active').length };
 }
 // ---------- L'emprunt des agences et les sociétés de gestion (28 décembre 2026) ----------
 // Le joueur fixe une fois par an ce qu'une agence peut lever (state.debtPlan) ; sans montant, elle ne lève rien. Ensuite elle lève seule, pour ce qui manque à ses chantiers.
@@ -65,6 +78,53 @@ function houseBorrowWeek() {
     if (v < HOUSE_LOAN.min || launchLevy(v, HOUSE_LOAN.years, 'house:' + k, { kind, to: { [k]: v }, rate: houseLoanRate(kind) })) { houseBook()[k].wait = state.day + 91; continue; }
     addLog(`${HOUSES_STATE[k].name} : elle lève ${fmt(v)} pour ses chantiers.`);
   }
+}
+// ---------- L'Agence de commercialisation (Charles, 28 décembre 2026) ----------
+// L'ancienne centrale d'export : elle achète à la bourse ce que les contrats promettent et le vend au pays, 2 % pour elle. Son surplus ne remonte plus au Trésor : chaque trimestre, elle cherche ce qui
+// empêche de livrer un contrat signé, et paie le quai qui manque, ou prête au producteur de quoi s'agrandir. Un an sans rien à faire : le surplus part au Trésor en janvier. Compte : accts.exp ; mémoire : accts.exp.tr.
+const TRADE = { keepMonths: 0.5, short: 0.9, quay: 0.85, loanMonths: 24, rate: 0.04, margin: 1.1 };
+const tradeAcct = () => state.centrales ? state.centrales.accts.exp || null : null;
+const tradeDeals = () => (state.contracts || []).filter(c => c.endDay > state.day);
+const tradeBook = () => { const a = tradeAcct(); return a ? a.tr || (a.tr = { since: state.day, log: [], loans: [] }) : { log: [], loans: [], since: state.day }; };
+const tradeKeep = () => centralSites().filter(z => z.acct === 'exp').reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0) * TRADE.keepMonths;
+const tradeFund = () => { const a = tradeAcct(); return a && !(a.advance > 0) ? Math.max(0, a.cash - tradeKeep() - houseWorks('trade').filter(p => ['active', 'queued', 'planned'].includes(p.status)).reduce((t, p) => t + projectLeft(p), 0)) : 0; };
+const tradeIdle = () => { const B = tradeBook(); return gameDate().getUTCMonth() === 0 && state.day - B.since >= 365 && !B.log.some(l => state.day - l.day < 365); };
+// Bien par bien : promis, livré, produit, et ce qui bloque : 'start' (rien n'est encore dû), 'ok', 'port', 'prod' ou 'price'
+function tradeLines() {
+  const G = {}; for (const c of tradeDeals()) { const x = G[c.good] = G[c.good] || { g: c.good, L: [], due: 0, sent: 0, on: false }; x.L.push(c); x.due += requiredVolume(c); if (c.lastMonth) { x.on = true; x.sent += c.lastMonth.delivered || 0; x.was = (x.was || 0) + c.lastMonth.required; } }
+  return Object.values(G).map(x => { const prod = localOutput(x.g) * WEEKS_PER_MONTH, held = exportCentralStock(x.g), P = tradePort(x), miss = Math.max(0, (x.was || 0) - x.sent);
+    const why = !x.due || !x.on ? 'start' : x.sent >= x.was * TRADE.short ? 'ok' : held >= miss * 0.5 && (P ? (P.quayUse || 0) >= TRADE.quay : true) ? 'port' : prod < x.due + weeklyUse(x.g) * WEEKS_PER_MONTH ? 'prod' : 'price';
+    return { ...x, prod, held, miss, why, P, v: miss * x.L.reduce((t, c) => t + c.price * c.monthly, 0) / Math.max(1e-9, x.L.reduce((t, c) => t + c.monthly, 0)) }; }).sort((a, b) => b.v - a.v);
+}
+const tradePort = x => { if (x.L.every(c => ROUTES[c.partner].mode === 'land')) return null; const d = exportPort(x.g, x.due); return d ? allPorts().find(P => P.depotId === d.id) || null : null; };
+const tradeWhy = x => ({ start: 'le premier mois est en cours', ok: 'rien : le contrat est servi', port: 'le quai ne suit pas', prod: 'le pays n’en produit pas assez', price: 'nos producteurs en demandent plus cher' })[x.why];
+const dealNote = (g, text, v) => { const B = tradeBook(); B.log.unshift({ day: state.day, g, text, v }); B.log.length = Math.min(B.log.length, 30); addLog(`Agence de commercialisation : ${text}.`); };
+// Le quai : le métier de ce bien sur un quai en pierre libre, sinon un quai en pierre de plus
+function tradeQuay(x) {
+  const P = x.P, c = quayCatOf(x.g); if (!P) return 'aucun port'; const free = (P.cats || []).findIndex((k, i) => !k && (P.mat || [])[i] === 's'), gear = c && !quayCats(P).includes(c) && free >= 0, cost = gear ? specCost(PROJECTS.quayGear) : portQuayCost('stone'); if (cost > tradeFund()) return `il lui manque ${fmt(Math.round(cost - tradeFund()))}`;
+  const e = gear ? equipPort(P, c, free, 'exp') : expandPort(P, 'stone', undefined, 'exp'); if (e) return lowerFirst(e.replace(/\.$/, ''));
+  dealNote(x.g, `elle paie ${gear ? `l’équipement d’un quai pour « ${QUAY_CATS[c].name.toLowerCase()} »` : 'un quai en pierre de plus'} à ${depotById(P.depotId).name}, pour livrer ${lowerFirst(GOODS[x.g].name)}`, cost); return '';
+}
+// Le producteur : celui dont le bien revient le moins cher au port, déjà plein d'ouvriers, et qui peut encore grandir
+function tradeLend(x) {
+  const B = tradeBook(), to = x.P ? depotById(x.P.depotId) : portDepot(), S = state.facilities.filter(f => !f.ruin && !f.co && siteGood(f) === x.g).map(f => ({ f, e: entOf(f) })).filter(({ f, e }) => e && !e.closed && !B.loans.some(l => l.left > 0.5 && l.site === f.id));
+  if (!S.length) return B.loans.some(l => l.left > 0.5 && l.g === x.g) ? 'un prêt est déjà en cours' : 'aucun producteur à qui prêter';
+  const ok = S.filter(({ f }) => siteFill(f) >= PRIVATE.growFull); if (!ok.length) return 'les ateliers n’ont pas tous leurs ouvriers : plus grand ne servirait à rien';
+  const can = ok.filter(({ f }) => nextGrowth(f).kind && (f.level || 1) < siteMaxLevel(f) && (f.firm || !siteGrowthRefusal()) && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued', 'planned'].includes(p.status))).map(({ f, e }) => ({ f, e, c: buildCost(specCost(nextGrowth(f).spec)) * TRADE.margin, a: askPrice(f, x.g) + (to ? landCost(x.g, depotById(f.depotId), to) : 0) })).sort((a, b) => a.a - b.a); if (!can.length) return 'aucun producteur ne peut s’agrandir';
+  const z = can.find(z => z.c <= tradeFund()); if (!z) return `il lui manque ${fmt(Math.round(Math.min(...can.map(z => z.c)) - tradeFund()))}`;
+  const a = tradeAcct(), v = Math.round(z.c), name = z.f.firm ? z.e.name : (ENTERPRISES[z.e.type] || z.e).name; if (z.f.firm) { if (!queuePrivateFinance({ kind: 'expansion', type: z.e.type, facilityId: z.f.id, firmId: z.e.id })) return 'son dossier est déjà déposé'; } else z.f.targetLevel = (z.f.level || 1) + 1;
+  a.cash -= v; txn(a, 'lent', -v, '', 0, name); z.e.cash += v; txn(z.e, 'loan', v, '', 0, 'Agence de commercialisation'); B.loans.unshift({ g: x.g, site: z.f.id, firm: z.f.firm || null, type: z.f.type, name, v, left: v, day: state.day });
+  dealNote(x.g, `elle prête ${fmt(v)} à ${name} pour s’agrandir et livrer ${lowerFirst(GOODS[x.g].name)}`, v); return '';
+}
+// Chaque mois : les prêts reviennent ; chaque trimestre : la revue des contrats
+function dealMonth() {
+  const a = tradeAcct(); if (!a) return; a.name = CENTRALES.expName; for (const z of centralSites()) if (z.acct === 'exp') z.name = CENTRALES.expName; const B = tradeBook();
+  for (const l of B.loans) { if (!(l.left > 0.5)) continue; const e = l.firm ? firmById(l.firm) : state.enterprises[l.type]; if (!e || e.closed) { dealNote(l.g, `${l.name} a fermé : ${fmt(Math.round(l.left))} de prêt sont perdus`, 0); l.lost = l.left; l.left = 0; continue; }
+    if (state.projects.some(p => p.type === 'expand' && p.facilityId === l.site && ['active', 'queued', 'planned'].includes(p.status)) || state.day - l.day < 91) continue; // le chantier d'abord
+    const room = Math.max(0, e.cash - (l.firm ? protectedCash(e) : entSafetyReserve(l.type))), i = Math.min(room, l.left * TRADE.rate / 12), back = Math.min(room - i, l.left, l.v / TRADE.loanMonths); if (!(i + back > 0)) continue;
+    e.cash -= i + back; if (i > 0) txn(e, 'interest', -i); if (back > 0) txn(e, 'repay', -back, '', 0, 'Agence de commercialisation'); a.cash += i + back; txn(a, 'lentback', i + back, '', 0, l.name); l.left -= back; if (l.left < 0.5) { l.left = 0; addLog(`${l.name} a rendu son prêt à l’Agence de commercialisation.`); } }
+  B.loans = B.loans.filter((l, i) => l.left > 0.5 || i < 20); if (gameDate().getUTCMonth() % 3 !== 0) return;
+  B.why = {}; for (const x of tradeLines()) if (x.why === 'port') B.why[x.g] = tradeQuay(x); else if (x.why === 'prod') B.why[x.g] = tradeLend(x);
 }
 const debtOn = use => state.debt.bonds.reduce((t, b) => t + (b.use === use ? b.principal : 0), 0);
 const bondWeekOn = use => state.debt.bonds.reduce((t, b) => t + (b.use === use ? b.principal * b.rate / WEEKS_PER_YEAR : 0), 0);

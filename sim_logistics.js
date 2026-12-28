@@ -147,7 +147,7 @@ const warehouses = () => state.depots.filter(d => d.warehouse);
 // frontière ne sont le stock de personne, sauf celui de la Société tant qu'elle n'a aucun autre entrepôt). Un site de producteur, un chantier ont leur propre dépôt.
 const WH_PRIVATE = ['cap', 'exp', 'reserve', 'ville'];
 const whOwner = d => d.owner || (portAt(d) ? 'port' : state.border && state.border.depotId === d.id ? 'border' : 'snd');
-const WH_OWNER_NAME = { cap: 'la centrale d’achat public', exp: 'la centrale d’export', ville: 'la centrale de ville', reserve: 'la réserve nationale', snd: 'la Société de distribution', port: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt', border: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt' };
+const WH_OWNER_NAME = { cap: 'la centrale d’achat public', exp: 'l’Agence de commercialisation', ville: 'la centrale de ville', reserve: 'la réserve nationale', snd: 'la Société de distribution', port: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt', border: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt' };
 // Attribution d'un entrepôt neuf (hors port et poste frontière) : le premier bâti à la capitale (son district) est celui de la centrale d'achat public ; les autres, à la Société
 function assignWarehouseOwner(d) {
   if (d.owner || portAt(d) || (state.border && state.border.depotId === d.id)) return;
@@ -287,7 +287,7 @@ const exportableStock = (g, price = null) => exportSellers(g, price).reduce((t, 
 // Ce qui peut partir à l'étranger : l'invendu des producteurs et le vieux stock de la Société
 const exportSupply = (g, price = null) => exportCentralStock(g); // lot V4A-1c : ce que la centrale d'export a acheté à la bourse, et le vieux stock de la Société
 const askLow = g => state.facilities.reduce((t, f) => !f.ruin && FACILITIES[f.type] && siteGood(f) === g && entOf(f) && (siteOwn(f)[g] || 0) >= 1 ? Math.min(t, askPrice(f, g)) : t, Infinity); // le producteur le moins cher qui en a
-const sndNoExport = g => `la centrale d’export n’a encore rien acheté à la bourse pour ce bien (${Number.isFinite(askLow(g)) ? `le producteur le moins cher en demande ${fmt(Math.round(askLow(g) * 100) / 100)}, plus le transport` : 'aucun producteur n’en a en stock'}, ou marchandise pas encore arrivée au port) ; ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui l’offre à la bourse`;
+const sndNoExport = g => `l’Agence de commercialisation n’a encore rien acheté à la bourse pour ce bien (${Number.isFinite(askLow(g)) ? `le producteur le moins cher en demande ${fmt(Math.round(askLow(g) * 100) / 100)}, plus le transport` : 'aucun producteur n’en a en stock'}, ou marchandise pas encore arrivée au port) ; ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui l’offre à la bourse`;
 // Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
 // (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
 function agreementSales() {

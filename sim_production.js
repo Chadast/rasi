@@ -197,12 +197,13 @@ function warehouseGrowthRecord(w) {
   return { type: 'expand', name: g.name, ministry: PROJECTS.warehouse.ministry, x: w.x, y: w.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.infrastructure] || 0, warehouseId: w.id, ...(g.kind === 'extension' ? { extension: true } : {}) };
 }
 // Lot V4-L1 : bâtir un quai de plus sur le port même (en bois ou en pierre) : un chantier des Transports, borné par la côte de la case
-function expandPort(P, kind = 'wood', redo) { // redo : le quai à refaire en pierre sur place, 'wild' ou son rang
+function expandPort(P, kind = 'wood', redo, by) { // by : qui paie, si ce n'est pas la caisse du port (l'Agence de commercialisation)
+  // redo : le quai à refaire en pierre sur place, 'wild' ou son rang
   const d = depotById(P.depotId), type = kind === 'stone' ? 'port' : kind === 'wild' ? 'wildQuay' : 'jetty', tpl = PROJECTS[type];
   if (redo !== undefined ? redo === 'wild' ? !portWild(P) : (P.mat || [])[redo] !== 'w' : false) return 'Ce quai est déjà en pierre.';
   if (redo === undefined && portQuays(P) >= quayLimit(P)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(P))} au plus).`;
   if (state.projects.some(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status))) return 'Un quai est déjà en chantier ici.';
-  const p = newProjectRecord({ type, ...(redo === undefined ? {} : { redo }), name: `${redo === undefined ? tpl.name : 'Quai refait en pierre'} : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y, ownerPay: 'port:' + P.depotId, // le quai se bâtit sur la caisse de l'autorité portuaire
+  const p = newProjectRecord({ type, ...(redo === undefined ? {} : { redo }), name: `${redo === undefined ? tpl.name : 'Quai refait en pierre'} : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y, ownerPay: by || 'port:' + P.depotId, // le quai se bâtit sur la caisse de l'autorité portuaire
 
     materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
   state.projects.push(p);
@@ -211,13 +212,13 @@ function expandPort(P, kind = 'wood', redo) { // redo : le quai à refaire en pi
   return null;
 }
 // Changer la spécialisation d'un quai en pierre (28 décembre 2026) : un chantier de l'autorité du port, un seul à la fois ; le quai tourne au débit de base pendant les travaux
-function equipPort(P, cat, i) {
+function equipPort(P, cat, i, by) {
   const d = depotById(P.depotId), tpl = PROJECTS.quayGear, c = QUAY_CATS[cat];
   if (!c) return 'Catégorie inconnue.';
   if ((P.mat || [])[i] !== 's') return 'Seul un quai en pierre se spécialise.';
   if (P.cats[i] === cat) return 'Ce quai fait déjà ce métier.';
   if (quayGearBusy(P)) return 'Un équipement est déjà en chantier ici.';
-  const p = newProjectRecord({ type: 'quayGear', gear: cat, quay: i, ownerPay: 'port:' + P.depotId, name: `${tpl.name} (${c.name.toLowerCase()}) : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
+  const p = newProjectRecord({ type: 'quayGear', gear: cat, quay: i, ownerPay: by || 'port:' + P.depotId, name: `${tpl.name} (${c.name.toLowerCase()}) : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
     materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
   state.projects.push(p);
   const err = launchProject(p);

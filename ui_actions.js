@@ -24,12 +24,12 @@ function onAction(btn, ev) {
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; break;
     case 'tab': ui.tab = Number(btn.dataset.tab); break;
-    case 'open-bureau': return openBureau(btn.dataset.id);
+    case 'open-bureau': if (btn.dataset.id === 'governor') ui.bodySee = ''; return openBureau(btn.dataset.id);
     case 'open-project': { const p = projectById(id); if (p && p.status === 'draft') { bdOpen(p); break; } ui.project = id; ui.enterprise = null; break; }
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
     case 'cell-detail': ui.cellView = { x: Number(btn.dataset.x), y: Number(btn.dataset.y) }; selected = cellAt(ui.cellView.x, ui.cellView.y); break;
-    case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
+    case 'open-sec': { const z = movedTo(btn.dataset.id, btn.dataset.sec); if (z) { goHouse(z); break; } } ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
     case 'list-page': ui.listPage = ui.listPage || {}; ui.listPage[btn.dataset.key] = Math.max(0, Number(btn.dataset.page)); break;
     case 'open-portfolio': ui.portfolio = ui.portfolio || {}; ui.portfolio[btn.dataset.id] = btn.dataset.pid; break;
     case 'series-theme': ui.seriesTheme = Number(btn.dataset.i); break;
@@ -237,7 +237,7 @@ function onAction(btn, ev) {
     case 'goto': { if (btn.dataset.law) { ui.councilLaw = btn.dataset.law; ui.councilDraft = null; }
       const m = btn.dataset.id;
       ui.project = null; ui.enterprise = null; ui.cellView = null;
-      if (m === 'transport' && btn.dataset.sec === 'Ports' && bodyOpen('infra')) { ui.bureau = 'governor'; ui.pages.governor = 'Agences'; ui.bodySee = 'infra'; ui.bodyTab = 'ports'; saveUiPrefs(); break; } // les ports sont chez leur agence
+      { const z = btn.dataset.sec && movedTo(m, btn.dataset.sec, btn.dataset.sub); if (z) { goHouse(z); break; } } // la page est chez son agence
       ui.bureau = m; ui.tab = 0;
       // un ministère qui porte des portefeuilles s'ouvre sur le sien ; un filtre de la liste des chantiers suit le lien
       ui.portfolio = ui.portfolio || {}; if (ministryShown(m)) ui.portfolio[m] = m;

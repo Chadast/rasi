@@ -2551,3 +2551,10 @@ Chaque quai ordinaire a sa matière (`P.mat` : w bois, s pierre), retrouvée dan
 - La dette suit l’ouvrage (`houseDeliver`, `debtMove`) : à la livraison, un quai la donne à la société de gestion de son port, tout autre ouvrage au Trésor. Le port paie ses intérêts puis rend la dette avant l’échéance avec ce qui dépasse sa réserve (`portDebtWeek`). `debtBack` : « Reviendra au Trésor ».
 - Une agence paie ses intérêts sur sa caisse (`houseInterest`). À sec trois mois sans garantie, l’État reprend sa dette.
 - Un Investissement à découvert est couvert par les autres comptes : ils n’affichent plus un argent déjà parti.
+
+## Les pages des agences et l’Agence de commercialisation (28 décembre 2026)
+
+- `HOUSE_PAGES` (`sim_agences.js`) : les pages qu’une agence reprend à un ministère dès qu’elle existe. `movedTo`, `houseTake`, `goHouse` et `houseHtml` (`ui_bureaux.js`) : la page disparaît du ministère (`ministrySecs`), et un lien vers l’ancienne place mène à l’agence. Sans agence, rien ne bouge.
+- L’Agence de commercialisation est l’ancienne centrale d’export (compte `exp`), toujours ouverte dès qu’un contrat existe. Elle garde deux semaines d’achats ; le reste (`tradeFund`) sert les contrats signés.
+- `tradeLines` dit, bien par bien, ce qui empêche de livrer : le quai, la production ou le prix. Au début de chaque trimestre (`dealMonth`), elle paie l’équipement d’un quai en pierre ou un quai de plus (`tradeQuay`), ou prête au producteur le moins cher de quoi monter d’un niveau (`tradeLend`), rendu en vingt-quatre mois à 4 %. Elle ne prête pas à un atelier qui n’a pas tous ses ouvriers.
+- Un an sans rien trouver à faire : en janvier, le surplus part au Trésor (`tradeIdle`).
